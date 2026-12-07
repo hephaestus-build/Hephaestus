@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { conversationOptions } from "@/hooks/conversation-cache";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice, isConversationOutOfReach } from "@/lib/conversation-availability";
+import { PERSONAL_PLACE } from "@/lib/conversation-place";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /** The member's setup in the workspace that the app chrome shows, if they are a member there. */
@@ -38,4 +40,21 @@ export function useConversationInNavigation(): boolean {
 export function useConversationAnswers(): boolean {
 	const setup = useMemberSetup();
 	return setup !== undefined && conversationNotice(setup) === undefined;
+}
+
+/**
+ * The person's own place, as the navigation offers it: `offered` when the server takes their questions
+ * there or they already have a conversation there to read and delete, and `canAsk` when a question can
+ * go there. The account menu, the command palette and a question asked with no workspace all ask here.
+ * Neither holds while the conversation is unread or its read fails, so an entry never shows and then
+ * goes; `/ask` stays reachable by link.
+ */
+export function usePersonalConversationInNavigation() {
+	const { isAuthenticated, isLoading } = useAuth();
+	const { data } = useQuery({
+		...conversationOptions(PERSONAL_PLACE),
+		enabled: isAuthenticated && !isLoading,
+		select: ({ canAsk, id }) => ({ canAsk, offered: canAsk || id !== undefined }),
+	});
+	return { offered: data?.offered === true, canAsk: data?.canAsk === true };
 }

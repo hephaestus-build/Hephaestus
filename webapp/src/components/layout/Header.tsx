@@ -47,6 +47,8 @@ export interface HeaderProps {
 	conversation?: React.ReactNode;
 	/** Whether the account menu links to the reader's Get started page in this workspace. */
 	showGetStarted?: boolean;
+	/** Whether the account menu links to the person's own Ask Hephaestus page. */
+	showAsk?: boolean;
 	onLogin: () => void;
 	onLogout: () => void;
 	/** Reads the session again when the server could not answer. */
@@ -74,6 +76,7 @@ export default function Header({
 	feedbackDialog,
 	conversation,
 	showGetStarted = false,
+	showAsk = false,
 	avatarUrl,
 	onLogin,
 	onLogout,
@@ -221,18 +224,20 @@ export default function Header({
 											<Target aria-hidden />
 											<span>Our work</span>
 										</DropdownMenuItem>
-										<DropdownMenuItem
-											render={
-												<Link
-													to="/ask"
-													search={{ chromeWorkspace: workspaceSlug }}
-													className="[&]:no-underline"
-												/>
-											}
-										>
-											<MessageCircle aria-hidden />
-											<span>Ask Hephaestus</span>
-										</DropdownMenuItem>
+										{showAsk && (
+											<DropdownMenuItem
+												render={
+													<Link
+														to="/ask"
+														search={{ chromeWorkspace: workspaceSlug }}
+														className="[&]:no-underline"
+													/>
+												}
+											>
+												<MessageCircle aria-hidden />
+												<span>Ask Hephaestus</span>
+											</DropdownMenuItem>
+										)}
 										<DropdownMenuItem
 											render={
 												<Link

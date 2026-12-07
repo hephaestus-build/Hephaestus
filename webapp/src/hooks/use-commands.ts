@@ -1,7 +1,10 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useSidebar } from "@/components/ui/sidebar";
-import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
+import {
+	useConversationInNavigation,
+	usePersonalConversationInNavigation,
+} from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import { type Command, commandList } from "@/lib/commands/command-list";
@@ -25,6 +28,7 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 	const { isAppAdmin } = useAuth();
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
+	const showPersonalConversation = usePersonalConversationInNavigation().offered;
 	const switchWorkspace = useWorkspaceSwitcher();
 	const { toggleSidebar } = useSidebar();
 	const { setTheme } = useTheme();
@@ -36,6 +40,7 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 		isOwner: access.role === "OWNER",
 		isAppAdmin,
 		showConversation,
+		showPersonalConversation,
 		returnTo: href,
 	});
 

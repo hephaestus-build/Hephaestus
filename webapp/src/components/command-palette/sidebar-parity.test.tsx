@@ -145,6 +145,8 @@ describe("the palette and the sidebar", () => {
 			const palette = palettePages(
 				commandList({
 					...role,
+					// The person's own place is offered only with no workspace, which this test never shows.
+					showPersonalConversation: false,
 					workspaces: [workspace],
 					activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
 					returnTo: "/w/acme/teams",

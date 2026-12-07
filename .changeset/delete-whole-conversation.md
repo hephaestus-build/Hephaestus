@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Delete your whole conversation with Hephaestus, in a workspace or outside one. Select Delete this conversation and confirm: every question and answer in it goes, and an answer still being written stops. You cannot undo it, and you can ask a new question at once.
+Clear your own conversation with Hephaestus, the one outside any workspace: select Delete this conversation and confirm. Every question and answer in it goes, and an answer still being written stops. You cannot undo it. In a workspace conversation, Delete this conversation shows only while your operator has questions outside a workspace turned on; you can always delete single questions there.

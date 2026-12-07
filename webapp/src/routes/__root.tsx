@@ -42,7 +42,10 @@ import { Toaster } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
+import {
+	useConversationInNavigation,
+	usePersonalConversationInNavigation,
+} from "@/hooks/use-conversation-in-navigation";
 import { useFeedbackAwaitingApproval } from "@/hooks/use-feedback-awaiting-approval";
 import { useLoginNavigation } from "@/hooks/use-login-navigation";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -575,6 +578,7 @@ function HeaderContainer() {
 	const signedIn = !isLoading && isAuthenticated;
 	// Opens the conversation with a question in its draft; the developer reads it and sends it. The panel
 	// opens over this page where it shows, and the conversation page opens elsewhere.
+	const personalConversation = usePersonalConversationInNavigation();
 	const askHephaestus = (draft: string) => {
 		// An account with no workspace asks in its own place.
 		if (chromeWorkspaceSlug === undefined) {
@@ -610,7 +614,13 @@ function HeaderContainer() {
 						key={getUserId() ?? ""}
 						onSendFeedback={() => setFeedbackRequest((previous) => previous + 1)}
 						// The full conversation page already offers a composer.
-						onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
+						onAskHephaestus={
+							// With no workspace, a question goes to the person's own place only where it takes one.
+							isConversationRoute(pathname) ||
+							(chromeWorkspaceSlug === undefined && !personalConversation.canAsk)
+								? undefined
+								: askHephaestus
+						}
 					/>
 				) : null
 			}
@@ -637,6 +647,7 @@ function HeaderContainer() {
 				)
 			}
 			showGetStarted={showGetStarted}
+			showAsk={personalConversation.offered}
 			onLogin={openLogin}
 			onRetrySession={retrySession}
 			onLogout={() => {

@@ -30,6 +30,7 @@ const memberCommands = commandList({
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
+	showPersonalConversation: false,
 });
 
 const adminCommands = commandList({
@@ -39,6 +40,7 @@ const adminCommands = commandList({
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
+	showPersonalConversation: false,
 });
 
 /** An admin's practices, each with its settings, and the workspace's repositories. */
@@ -169,6 +171,7 @@ export const NoWorkspace = meta.story({
 			isOwner: false,
 			isAppAdmin: false,
 			showConversation: false,
+			showPersonalConversation: false,
 		}),
 	},
 	play: async () => {
@@ -207,6 +210,7 @@ export const LongList = meta.story({
 			isOwner: true,
 			isAppAdmin: true,
 			showConversation: true,
+			showPersonalConversation: false,
 		}),
 	},
 	play: async () => {

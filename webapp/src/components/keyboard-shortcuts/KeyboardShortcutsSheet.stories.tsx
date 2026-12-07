@@ -25,6 +25,7 @@ const member: CommandListInputs = {
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
+	showPersonalConversation: false,
 };
 const memberCommands = commandList(member);
 
@@ -152,6 +153,7 @@ export const MemberWithoutPracticeReviews = meta.story({
 				...member,
 				activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 				showConversation: false,
+				showPersonalConversation: false,
 			}),
 		),
 	},

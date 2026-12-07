@@ -133,7 +133,8 @@ export default function CommandPaletteContainer({
 			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
 			recent={recent}
 			onRun={runEntry}
-			onAsk={answers ? onAskHephaestus : undefined}
+			// With no workspace, the header passes a question only where the person's own place takes one.
+			onAsk={answers || chromeWorkspace === undefined ? onAskHephaestus : undefined}
 		/>
 	);
 }

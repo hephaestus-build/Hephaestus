@@ -122,6 +122,20 @@ export const handlers = [
 	http.get("*/user", () => HttpResponse.json(currentUser)),
 	// The app chrome reads these on every signed-in page. The defaults describe an instance with
 	// nothing configured and nothing waiting; a test of one of these surfaces installs its own answer.
+	// The person's own conversation: none yet, and asking outside a workspace is not switched on.
+	http.get("*/user/conversation", () =>
+		HttpResponse.json(
+			{
+				canAsk: false,
+				canDeleteConversation: true,
+				latestSeq: 0,
+				scopeEpoch: 0,
+				activeTurns: [],
+				threads: [],
+			},
+			{ headers: { "X-Conversation-Scope-Epoch": "0" } },
+		),
+	),
 	http.get("*/user/features", () =>
 		HttpResponse.json({
 			PAGE_EXPERIENCE_METRICS: false,

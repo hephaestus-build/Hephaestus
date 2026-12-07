@@ -3,7 +3,10 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 
 import { getAccountAiChoiceOptions } from "@/api/@tanstack/react-query.gen";
-import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
+import {
+	useConversationInNavigation,
+	usePersonalConversationInNavigation,
+} from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { commandList } from "@/lib/commands/command-list";
 import { aiChoiceAllowsBrowserAssistant } from "@/lib/page-tools/browser-grant";
@@ -23,6 +26,7 @@ export function BrowserPageTools() {
 	const { isAppAdmin } = useAuth();
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
+	const showPersonalConversation = usePersonalConversationInNavigation().offered;
 	const aiChoice = useQuery(getAccountAiChoiceOptions({}));
 
 	const commands = commandList({
@@ -32,6 +36,7 @@ export function BrowserPageTools() {
 		isOwner: access.role === "OWNER",
 		isAppAdmin,
 		showConversation,
+		showPersonalConversation,
 		returnTo: href,
 	});
 	const workspaceSlug = access.chromeWorkspaceSlug;

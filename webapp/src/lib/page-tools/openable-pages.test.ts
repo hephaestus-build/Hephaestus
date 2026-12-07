@@ -19,6 +19,7 @@ function everything(overrides: Partial<CommandListInputs> = {}): Command[] {
 		isOwner: true,
 		isAppAdmin: true,
 		showConversation: true,
+		showPersonalConversation: false,
 		...overrides,
 	});
 }

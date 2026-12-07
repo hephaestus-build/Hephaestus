@@ -15,6 +15,7 @@ const member: CommandListInputs = {
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
+	showPersonalConversation: false,
 	returnTo: "/w/acme/teams",
 };
 
@@ -160,11 +161,34 @@ describe("commandList", () => {
 		});
 	});
 
+	it("offers the person's own Ask Hephaestus without a workspace, where the account offers it", () => {
+		const commands = commandList({
+			...member,
+			workspaces: [],
+			activeWorkspace: undefined,
+			showPersonalConversation: true,
+		});
+		expect(idsIn(commands, "You")).toStrictEqual(["ask-hephaestus"]);
+		expect(linkOf(commands, "ask-hephaestus")).toStrictEqual({
+			to: "/ask",
+			search: { chromeWorkspace: undefined },
+		});
+	});
+
+	it("keeps the workspace conversation as Ask Hephaestus inside a workspace", () => {
+		const commands = commandList({ ...member, showPersonalConversation: true });
+		expect(commands.filter(({ id }) => id === "ask-hephaestus")).toHaveLength(1);
+		expect(linkOf(commands, "ask-hephaestus")).toMatchObject({
+			to: "/w/$workspaceSlug/conversation",
+		});
+	});
+
 	it("leaves out the practice pages when practices are off", () => {
 		const commands = commandList({
 			...member,
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 			showConversation: false,
+			showPersonalConversation: false,
 		});
 		expect(idsIn(commands, "You")).toStrictEqual(["activity"]);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(["workspace-activity", "teams"]);
@@ -214,6 +238,7 @@ describe("commandList", () => {
 			...member,
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 			showConversation: false,
+			showPersonalConversation: false,
 		});
 		const ids = commands.filter((command) => command.shortcut).map((command) => command.id);
 		expect(ids).not.toContain("practice-profile");

@@ -90,6 +90,8 @@ export interface CommandListInputs {
 	isAppAdmin: boolean;
 	/** Whether the sidebar lists Ask Hephaestus. */
 	showConversation: boolean;
+	/** Whether the account offers the person's own Ask Hephaestus page, which belongs to no workspace. */
+	showPersonalConversation: boolean;
 	/** Where "Your AI choice" returns after a change: the page that the reader left. */
 	returnTo?: string;
 }
@@ -105,6 +107,7 @@ export function commandList({
 	isOwner,
 	isAppAdmin,
 	showConversation,
+	showPersonalConversation,
 	returnTo,
 }: CommandListInputs): Command[] {
 	const commands: Command[] = [];
@@ -269,6 +272,17 @@ export function commandList({
 				linkOptions({ to: "/w/$workspaceSlug/admin/settings", params }),
 			);
 		}
+	}
+
+	// With no workspace, Ask Hephaestus is the person's own place, as the account menu offers it.
+	if (!activeWorkspace && showPersonalConversation) {
+		page(
+			"ask-hephaestus",
+			"Ask Hephaestus",
+			"You",
+			linkOptions({ to: "/ask", search: { chromeWorkspace } }),
+			["conversation", "question", "chat"],
+		);
 	}
 
 	if (isAppAdmin) {

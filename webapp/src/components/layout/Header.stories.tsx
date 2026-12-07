@@ -192,6 +192,31 @@ export const GetStartedInMenu = meta.story({
 });
 
 /**
+ * Ask Hephaestus in the account menu: the person's own place, which belongs to no workspace. It shows
+ * only where the server takes a question there or the person already has a conversation there.
+ */
+export const AskInMenu = meta.story({
+	args: {
+		session: "signed-in",
+		showAsk: true,
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
+		const menu = within(await screen.findByRole("menu"));
+		const ask = menu.getByRole("menuitem", { name: "Ask Hephaestus" });
+		await expectSettledVisible(ask);
+		await expect(ask).toHaveAttribute("href", "/ask?chromeWorkspace=demo-workspace");
+		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+			"Our work",
+			"Ask Hephaestus",
+			"User settings",
+			"Your reports",
+			"Sign out",
+		]);
+	},
+});
+
+/**
  * Beside the expanded sidebar, the header gets the room left over, not the window's width: at a
  * 768 px window that is 512 px. Its words follow that room, so nothing scrolls sideways.
  */
