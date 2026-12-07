@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Team review responses from the API name the board element that each visible quote comes from. The element keeps the name it had in the reviewed version.
+When a citation in a team review has a board element anchor, the API includes the element's name from the reviewed version.
