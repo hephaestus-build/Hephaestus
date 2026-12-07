@@ -152,7 +152,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         UUID pending = insert(course, provider, IDENTIFIER, null, false);
         UUID otherProviderAssignment = insert(course, otherProvider, IDENTIFIER, null, false);
         UUID otherAccountAssignment = insert(course, provider, "sample-003", null, false);
-        UUID otherApplied = insert(otherCourse, provider, "sample-003", otherAccount, true);
+        UUID otherApplied = insert(otherCourse, provider, IDENTIFIER, otherAccount, true);
 
         var store = store(STORE);
         var scope = new PersonScope(subject, List.of(), List.of());

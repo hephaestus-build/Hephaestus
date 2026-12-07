@@ -25,9 +25,10 @@ import tools.jackson.databind.ObjectMapper;
  * stay with their teams, and their notes are gone by then. A decision is the team's record: it keeps its note and
  * loses its author.
  *
- * <p>Export and erasure reach assignments that applied to the account or match its stored identifier for the
- * same login registration. The assignment store runs before the identity store. If a disconnect clears the
- * identifier, a pending assignment no longer matches, even if it appeared in an earlier preview.
+ * <p>Export and erasure reach assignments that applied to the account. They also reach pending assignments that match
+ * the account's stored identifier for the same login registration. The assignment store runs before the identity
+ * store. If a disconnect clears the identifier, a pending assignment no longer matches, even if it appeared in an
+ * earlier preview.
  *
  * <p>Each store takes the workspace rows of the person's rows first, so it cannot deadlock with a workspace purge.
  *
@@ -41,10 +42,12 @@ import tools.jackson.databind.ObjectMapper;
 public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
 
     private static final String ASSIGNMENT_PREDICATE = """
-        t.applied_account_id = :account OR EXISTS (
-            SELECT 1 FROM jsonb_to_recordset(CAST(:loginIdentifiers AS jsonb))
-                AS stored("providerRegistrationId" text, identifier text)
-            WHERE stored."providerRegistrationId" = t.provider_registration_id AND stored.identifier = t.identifier
+        t.applied_account_id = :account OR (
+            t.applied_at IS NULL AND EXISTS (
+                SELECT 1 FROM jsonb_to_recordset(CAST(:loginIdentifiers AS jsonb))
+                    AS stored("providerRegistrationId" text, identifier text)
+                WHERE stored."providerRegistrationId" = t.provider_registration_id AND stored.identifier = t.identifier
+            )
         )
         """;
 
