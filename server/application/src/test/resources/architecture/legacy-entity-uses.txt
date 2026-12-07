@@ -43,7 +43,7 @@ de.tum.cit.aet.hephaestus.agent.context.providers.conversation.WeeklyDigestConte
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.Conversation x1
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x2
 de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x6
-de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x32
+de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x31
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x36
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter$StartedTurn -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x3
 de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunKind -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x13
