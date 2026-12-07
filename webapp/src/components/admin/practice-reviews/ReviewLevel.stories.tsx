@@ -623,6 +623,11 @@ export const ContinuedPastItsFirstAttempt = meta.story({
 		const execution = panel.getByRole("list", { name: "Timing" });
 		await expect(execution).toHaveTextContent("Attempt 2");
 		await expect(execution).toHaveTextContent("Wait to start: 4 seconds · Running: 3 minutes");
+		// Traces and logs find an attempt by its job id; the random submission reference finds nothing.
+		await expect(execution).toHaveTextContent(
+			"Job ID 0a0a0a0a-1111-4111-8111-000000000101, as hephaestus.job.id in traces and job.id in logs",
+		);
+		await expect(execution).not.toHaveTextContent(/Trace ID|4bf92f3577b34da6a3ce929d0e0e4799/u);
 	},
 });
 
