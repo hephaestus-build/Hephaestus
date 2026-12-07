@@ -255,12 +255,13 @@ export class ConversationFake {
 			http.delete<{ entryId: string }>(`${base}/entries/:entryId/vote`, ({ params }) =>
 				this.vote(params.entryId, null),
 			),
-			// As the contract's empty state: the conversation goes with its scope, which starts again at 0.
+			// The empty state follows. The person's own place goes with its scope, which starts again at
+			// 0; a workspace conversation keeps its row, so its scope advances as for any removal.
 			http.delete(base, () => {
 				this.conversationDeletes += 1;
 				this.entries.length = 0;
 				this.turns.length = 0;
-				this.scopeEpoch = 0;
+				this.scopeEpoch = this.workspaceSlug === undefined ? 0 : this.scopeEpoch + 1;
 				this.started = false;
 				return new HttpResponse(null, { status: 204 });
 			}),
