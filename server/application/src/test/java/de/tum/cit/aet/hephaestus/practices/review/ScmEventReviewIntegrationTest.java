@@ -814,7 +814,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(lateRow.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(resultRows.findById(newerResult).orElseThrow().getEndedAt()).isNull();
 
-        var oldOwner = ActionTestSupport.claimLane(jdbc, mapper, "feedback:" + oldPiece, context)
+        // A post queues on its work's lane, not on the feedback's own.
+        var oldOwner = ActionTestSupport.claimLane(jdbc, mapper, sendLane(item.workspaceId(), oldPiece), context)
                 .orElseThrow();
         assertThat(delivery.claim(item.workspaceId(), oldPiece, oldOwner)).isNotNull();
         assertThat(delivery.fence(
@@ -833,6 +834,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     assertThat(copy.getState()).isNotEqualTo(FeedbackCopyState.WRITE_STARTED);
                     assertThat(copy.getWriteStartedAt()).isNull();
                 });
+        // The refused send ends, which frees the work's lane for the newer piece.
+        ActionTestSupport.record(context, oldOwner, delivery.finish(item.workspaceId(), oldPiece, oldOwner));
 
         // The newer composer reads history only after the old piece was refused.
         var newerPiece = onWork(
@@ -841,8 +844,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 publication.issue(
                         item.workspaceId(), item.itemId(), newer.review().getId(), List.of(developer)));
         assertThat(feedbackRows.findById(newerPiece).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
-        var newerOwner = ActionTestSupport.claimLane(jdbc, mapper, "feedback:" + newerPiece, context)
+        var newerOwner = ActionTestSupport.claimLane(jdbc, mapper, sendLane(item.workspaceId(), newerPiece), context)
                 .orElseThrow();
+        assertThat(newerOwner.idempotencyKey()).startsWith("feedback:" + newerPiece + ":");
         var summary = FeedbackIds.copy(newerPiece, FeedbackCopyKind.SUMMARY, 0);
         assertThat(delivery.claim(item.workspaceId(), newerPiece, newerOwner)).isNotNull();
         assertThat(delivery.fence(item.workspaceId(), newerPiece, newerOwner, List.of(summary), List.of()))
@@ -853,6 +857,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     assertThat(copy.getId()).isEqualTo(summary);
                     assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
                 });
+    }
+
+    private String sendLane(long workspaceId, UUID piece) {
+        return ActionTestSupport.laneOf(jdbc, workspaceId, "feedback:" + piece + ":")
+                .orElseThrow();
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {

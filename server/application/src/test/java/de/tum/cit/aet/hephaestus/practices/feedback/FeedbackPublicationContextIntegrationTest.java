@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
@@ -85,7 +86,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -100,7 +100,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -550,69 +549,49 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldHoldASecondCreateOnTheWorksItemLockUntilTheFirstFenceCommits() throws Exception {
+    void shouldHoldASecondWriteOnTheWorkUntilTheFirstHasSettled() {
         UUID firstReview = review(itemId);
         UUID secondReview = review(itemId);
         long elsewhere = otherItem();
         UUID elsewhereReview = review(elsewhere);
-        // A developer has one copy lane on a work, and a newer copy supersedes an unstarted older one
-        // (MonotoneCopyTest). The first fence writes, so its piece is queued last.
-        var second =
-                publicPiece(secondReview, itemId, "Cover the empty input as well.", contextFor(secondReview, itemId));
         var first = publicPiece(firstReview, itemId, "Name the missing failure case.", contextFor(firstReview, itemId));
         var unrelated = publicPiece(
                 elsewhereReview, elsewhere, "Explain the retry limit.", contextFor(elsewhereReview, elsewhere));
-        for (var piece : List.of(first, second, unrelated))
-            assertThat(transactions.claim(workspace.getId(), piece, owner(piece)))
-                    .isNotNull();
-        var holding = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var holdingPid = new AtomicInteger();
-        // The first fence pauses inside its own transaction, after it holds the work's item lock.
-        doAnswer(call -> {
-                    Feedback row = call.getArgument(0);
-                    FeedbackCheckStage stage = call.getArgument(1);
-                    if (row.getId().equals(first) && stage == FeedbackCheckStage.EGRESS) {
-                        holdingPid.set(
-                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                        holding.countDown();
-                        await(release);
-                    }
-                    return allowed(stage);
-                })
-                .when(gate)
-                .evaluate(any(), any(), anyBoolean());
-        var fences = new ArrayList<CompletableFuture<Boolean>>();
-        var firstFence = CompletableFuture.supplyAsync(() -> fence(first));
-        fences.add(firstFence);
-        try {
-            await(holding);
-            var secondFence = CompletableFuture.supplyAsync(() -> fence(second));
-            fences.add(secondFence);
-            // Match the actual holder's backend, so an unrelated lock waiter cannot satisfy this proof.
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> Objects.requireNonNull(jdbc.queryForObject(
-                                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                                            + " AND wait_event_type = 'Lock' AND ? = ANY(pg_blocking_pids(pid))"
-                                            + " AND query ILIKE '%from item%'",
-                                    Long.class, holdingPid.get()))
-                            > 0);
-            assertThat(secondFence).isNotDone();
-            // Another work's create does not wait for this work's lock.
-            assertThat(fence(unrelated)).isTrue();
-            release.countDown();
-            assertThat(firstFence.get(20, TimeUnit.SECONDS)).isTrue();
-            assertThat(secondFence.get(20, TimeUnit.SECONDS)).isFalse();
-            assertWithheld(second, FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
-            assertThat(copies.findById(FeedbackIds.copy(second, FeedbackCopyKind.SUMMARY, 0))
-                            .orElseThrow()
-                            .getWriteStartedAt())
-                    .isNull();
-        } finally {
-            release.countDown();
-            for (var future : fences) future.get(20, TimeUnit.SECONDS);
-        }
+        assertThat(transactions.claim(workspace.getId(), first, owner(first))).isNotNull();
+        assertThat(fence(first)).isTrue();
+        // Queued after the first write started, so the newer copy cannot supersede it (MonotoneCopyTest).
+        var second =
+                publicPiece(secondReview, itemId, "Cover the empty input as well.", contextFor(secondReview, itemId));
+
+        // Every write on one work shares that work's lane, so the second cannot start while the first runs.
+        assertThat(executionLane(second)).isEqualTo(executionLane(first));
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, executionLane(second), context))
+                .isEmpty();
+        // Another work's write has its own lane and does not wait.
+        assertThat(executionLane(unrelated)).isNotEqualTo(executionLane(first));
+        assertThat(transactions.claim(workspace.getId(), unrelated, owner(unrelated)))
+                .isNotNull();
+        assertThat(fence(unrelated)).isTrue();
+
+        var copy = FeedbackIds.copy(first, FeedbackCopyKind.SUMMARY, 0);
+        provider.physical.put(copy, "Name the missing failure case.");
+        transactions.receipt(
+                workspace.getId(),
+                first,
+                owner(first),
+                List.of(new CopyReceipt(
+                        copy,
+                        CopyDisposition.POSTED,
+                        copy.toString(),
+                        "https://example.test/comments/" + copy,
+                        true,
+                        null)));
+        finishSend(first, owner(first), false);
+        assertThat(copies.findById(FeedbackIds.copy(second, FeedbackCopyKind.SUMMARY, 0))
+                        .orElseThrow()
+                        .getWriteStartedAt())
+                .isNull();
+        assertThat(claimSend(second).idempotencyKey()).startsWith("feedback:" + second + ":");
     }
 
     @Test
@@ -808,7 +787,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             assertThat(after.getFirst().getReadback()).isNotEqualTo(FeedbackCopyReadback.ABSENT);
             var next = publicPiece(nextReview, "Cover the empty input as well.", priorContext);
             newSender().send(workspace.getId(), next);
-            assertWithheld(next, FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
+            assertWaitsForProof(next);
             assertThat(provider.summaryCreates).isZero();
             assertThat(provider.noteCreates).isZero();
         }
@@ -901,7 +880,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 assertThat(after.get(1).getReadback()).isNotEqualTo(FeedbackCopyReadback.ABSENT);
                 var next = publicPiece(nextReview, "Cover the empty input as well.", priorContext);
                 newSender().send(workspace.getId(), next);
-                assertWithheld(next, FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
+                assertWaitsForProof(next);
                 assertThat(provider.summaryCreates).isZero();
             }
         }
@@ -1250,7 +1229,10 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         var owner = owner(feedbackId);
         assertThat(transactions.claim(workspace.getId(), feedbackId, owner)).isNotNull();
         var summary = children().getFirst();
-        assertThat(transactions.fencePackage(workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of()))
+        // A send fences its action together with its first copies, as FirstWrite does.
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fencePackage(
+                                workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of())))
                 .isTrue();
         finishSend(feedbackId, owner, true);
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
@@ -1262,7 +1244,9 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     private void settledPartialPackage(FeedbackCopy summary, FeedbackCopy note) {
         var owner = owner(feedbackId);
         assertThat(transactions.claim(workspace.getId(), feedbackId, owner)).isNotNull();
-        assertThat(transactions.fence(workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of()))
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fence(
+                                workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of())))
                 .isTrue();
         provider.physical.put(summary.getId(), current().getBody());
         transactions.receipt(
@@ -1345,6 +1329,17 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 .exchange();
     }
 
+    /**
+     * A started write that no readback could settle holds every newer write on its work until proof or reconciliation
+     * (ADR 0151 decision 2): the piece stays queued and unsent, not withheld.
+     */
+    private void assertWaitsForProof(UUID piece) {
+        assertThat(feedback.findById(piece).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(sends.findById(piece).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), piece))
+                .allSatisfy(copy -> assertThat(copy.getWriteStartedAt()).isNull());
+    }
+
     private void assertWithheld(UUID piece, FeedbackStopReason reason) {
         var row = feedback.findById(piece).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
@@ -1353,13 +1348,16 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 .allSatisfy(copy -> assertThat(copy.getWriteStartedAt()).isNull());
     }
 
+    /** Fences the piece's summary together with its action, as FirstWrite does. */
     private boolean fence(UUID piece) {
-        return transactions.fence(
-                workspace.getId(),
-                piece,
-                owner(piece),
-                List.of(FeedbackIds.copy(piece, FeedbackCopyKind.SUMMARY, 0)),
-                List.of());
+        var owner = owner(piece);
+        return owner.fence()
+                .beginWrite(() -> transactions.fence(
+                        workspace.getId(),
+                        piece,
+                        owner,
+                        List.of(FeedbackIds.copy(piece, FeedbackCopyKind.SUMMARY, 0)),
+                        List.of()));
     }
 
     private static FeedbackCheck allowed(FeedbackCheckStage stage) {

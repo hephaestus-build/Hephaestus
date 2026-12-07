@@ -280,8 +280,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** Claims the feedback's due send, as a process that then stops at any point would. */
     protected ActionAttempt claimSend(UUID id) {
-        return ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context)
+        var attempt = ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context)
                 .orElseThrow();
+        // Writes on one work share a lane, so its head can belong to another feedback.
+        assertThat(attempt.idempotencyKey()).startsWith("feedback:" + id + ":");
+        return attempt;
     }
 
     /** The claimed send of a feedback, claimed on first use. */
@@ -315,11 +318,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected String executionLane(UUID id) {
-        return jdbc.queryForList("""
-                        SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
-                        ORDER BY created_at DESC, id DESC LIMIT 1
-                        """, String.class, workspace.getId(), "feedback:" + id + ":").stream()
-                .findFirst()
+        return ActionTestSupport.laneOf(jdbc, workspace.getId(), "feedback:" + id + ":")
                 .orElse("feedback:" + id);
     }
 

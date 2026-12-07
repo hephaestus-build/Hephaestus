@@ -69,6 +69,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 null);
         people.ensureHuman(identity, "Another author");
         developerId = people.claim(identity);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                workspace.getId(),
+                developerId);
         var other = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var posted = summary(other, FeedbackCopyState.POSTED);
         provider.physical.put(posted.getId(), "Previously posted");
@@ -88,7 +92,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(true);
         var owner = claimSend(feedbackId);
         var summary = children().getFirst();
-        assertThat(transactions.fence(workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of()))
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fence(
+                                workspace.getId(), feedbackId, owner, List.of(summary.getId()), List.of())))
                 .isTrue();
         provider.physical.put(summary.getId(), current().getBody());
         finishSend(feedbackId, owner, true);
@@ -112,8 +118,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var owner = claimSend(feedbackId);
         var summary = children().getFirst();
         var note = children().get(1);
-        assertThat(transactions.fence(
-                        workspaceId, feedbackId, owner, List.of(summary.getId(), note.getId()), List.of()))
+        // A send fences its action together with its copies, as FirstWrite does.
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fence(
+                                workspaceId, feedbackId, owner, List.of(summary.getId(), note.getId()), List.of())))
                 .isTrue();
         provider.physical.put(summary.getId(), current().getBody());
         provider.physical.put(note.getId(), "Cover the failure case.");

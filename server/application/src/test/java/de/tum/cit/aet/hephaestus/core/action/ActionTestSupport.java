@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -64,6 +65,21 @@ public final class ActionTestSupport {
                 if (due == null || due == 0) return;
             }
         }
+    }
+
+    /** The lane of the newest action in the workspace whose key starts with {@code keyPrefix}. */
+    public static Optional<String> laneOf(JdbcTemplate jdbc, long workspaceId, String keyPrefix) {
+        return jdbc
+                .query(
+                        """
+                        SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                        ORDER BY created_at DESC, id DESC LIMIT 1
+                        """,
+                        (row, index) -> Objects.requireNonNull(row.getString("lane_key")),
+                        workspaceId,
+                        keyPrefix)
+                .stream()
+                .findFirst();
     }
 
     /**
