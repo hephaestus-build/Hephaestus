@@ -45,7 +45,8 @@ public class AccountReferenceService {
         if (accountIds.isEmpty()) return Map.of();
         var pageAccounts = accounts.findAll(accountIds);
         var suppressed = suppression.suppressedAccountIds(accountIds);
-        var visibleAccountIds = accountIds.stream().filter(id -> !suppressed.contains(id)).toList();
+        var visibleAccountIds =
+                accountIds.stream().filter(id -> !suppressed.contains(id)).toList();
         var pageIdentities = identities.activeLinksForAccounts(visibleAccountIds);
         var links = pageIdentities.values().stream().flatMap(List::stream).toList();
         var visibleProviders = visibleProviders(workspaceId, links);
@@ -108,6 +109,7 @@ public class AccountReferenceService {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        return new AccountRefDTO(Long.toString(account.id()), account.status(), account.displayName(), avatar, profiles);
+        return new AccountRefDTO(
+                Long.toString(account.id()), account.status(), account.displayName(), avatar, profiles);
     }
 }

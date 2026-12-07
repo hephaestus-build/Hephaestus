@@ -185,7 +185,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus())
+                .isEqualTo(Account.Status.DELETING);
         assertReporterRefs(reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
     }
 
@@ -195,11 +196,13 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         String email = "active@example.com";
         UUID reportId = submitReportWithReporterEmail(reporter, email);
 
-        assertReporterRefs(reportId, feedbackAdminId(), (body, row) -> body
-                .jsonPath(row + ".account.displayName")
-                .isEqualTo("Member feedback-active")
-                .jsonPath(row + ".account.email")
-                .isEqualTo(email));
+        assertReporterRefs(
+                reportId,
+                feedbackAdminId(),
+                (body, row) -> body.jsonPath(row + ".account.displayName")
+                        .isEqualTo("Member feedback-active")
+                        .jsonPath(row + ".account.email")
+                        .isEqualTo(email));
     }
 
     @Test
@@ -212,7 +215,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 FROM identity WHERE account_id = ?
                 """, reporter.accountId())).isPositive();
 
-        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus())
+                .isEqualTo(Account.Status.ACTIVE);
         assertReporterRefs(reportId, feedbackAdminId(), FeedbackControllerIntegrationTest::assertReporterAbsent);
     }
 
@@ -228,7 +232,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private long feedbackAdminId() {
-        return Objects.requireNonNull(persistInstanceAdmin("Feedback administrator").getId());
+        return Objects.requireNonNull(
+                persistInstanceAdmin("Feedback administrator").getId());
     }
 
     private UUID submitReportWithReporterEmail(Member reporter, String email) {
@@ -240,7 +245,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private UUID startErasure(long accountId, long adminId) {
-        UUID requestId = personData.preview(adminId, accountId, List.of()).request().getId();
+        UUID requestId =
+                personData.preview(adminId, accountId, List.of()).request().getId();
         personData.requestErasure(requestId, adminId, false, false);
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
         return requestId;
