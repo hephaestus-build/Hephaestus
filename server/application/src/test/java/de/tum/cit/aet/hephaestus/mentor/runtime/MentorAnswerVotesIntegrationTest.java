@@ -332,6 +332,8 @@ class MentorAnswerVotesIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(saved);
         identity.setProviderId(Objects.requireNonNull(slack.getId()));
         identity.setProviderUserKey("vote-owner-" + saved.getId());
+        // A Slack identity names its Slack workspace; the person resolver rejects one without it.
+        identity.setTeamKey("T-VOTES");
         identities.saveAndFlush(identity);
         return Objects.requireNonNull(saved.getId());
     }
