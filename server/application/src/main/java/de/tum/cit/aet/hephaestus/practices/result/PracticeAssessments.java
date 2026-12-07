@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.practices.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
@@ -97,7 +98,8 @@ public class PracticeAssessments implements AssessmentPort {
             long teamItemId,
             UUID versionId,
             Collection<UUID> resultIds) {
-        return teamObservations.read(workspaceId, accountId, teamId, teamItemId, versionId, resultIds);
+        return teamObservations.read(
+                workspaceId, accountId, teamId, new SubmittedVersions.Ref(teamItemId, versionId), resultIds);
     }
 
     @Override

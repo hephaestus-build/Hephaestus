@@ -47,6 +47,8 @@ public class ScanBudget {
             return permitsModel(scan, selected);
         } catch (LlmModelUnavailableException unavailable) {
             throw new ScanModelUnavailableException("The frozen scan model is unavailable", unavailable);
+        } catch (ReviewMemberAiPolicy.SourceAttributionUnknown unattributed) {
+            throw new ScanAttributionUnknownException(unattributed);
         }
     }
 

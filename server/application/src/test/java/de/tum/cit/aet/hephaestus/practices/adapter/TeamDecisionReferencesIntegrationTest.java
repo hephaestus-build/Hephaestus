@@ -4,10 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences.Citation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences.ReadableProblem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamDecisionReferences.StoredRef;
+import de.tum.cit.aet.hephaestus.practices.result.TeamObservationReads;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -66,6 +73,15 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Autowired
+    private TeamObservationReads observations;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -132,7 +148,8 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
     void shouldNotCiteWhenTheVersionIsPastItsExpiryButNotSwept() {
         UUID problem = problem(version, "TEAM", SEALED);
         jdbc.update(
-                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
+                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id ="
+                        + " ?",
                 version,
                 ws());
 
@@ -311,6 +328,26 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /**
+     * A problem's summary and its observation enter a model's context. A restricted person who alone submitted the
+     * team item withholds both from each reader (LF-BUILD-1). The same submitter unrestricted withholds nothing.
+     */
+    @Test
+    void shouldWithholdTheObservationsOfAnItemWhoseSoleSubmitterIsRestricted() {
+        UUID problem = problem(version, "TEAM", SEALED);
+        UUID observation = resultOf(problem);
+        String submitter = link(a);
+        var ref = new SubmittedVersions.Ref(board, version);
+
+        assertCitable(problem, c);
+        assertThat(observations.read(ws(), c, team, ref, List.of(observation))).containsOnlyKeys(observation);
+
+        databaseTestUtils.erase(github(), submitter, "");
+
+        assertNotCitable(problem, c);
+        assertThat(observations.read(ws(), c, team, ref, List.of(observation))).isEmpty();
+    }
+
     /** {@code read} in a read-only transaction, as a read route runs it. */
     private <T> T readOnly(Supplier<T> read) {
         var template = new TransactionTemplate(transactions);
@@ -391,6 +428,25 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
 
     private long ws() {
         return Objects.requireNonNull(course.getId());
+    }
+
+    /** A GitHub identity link of the account; returns its native key. */
+    private String link(long account) {
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(github());
+        identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
+        identity.setTeamKey("");
+        identities.saveAndFlush(identity);
+        return identity.getProviderUserKey();
+    }
+
+    private long github() {
+        return Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
+                .getId());
     }
 
     private long account() {

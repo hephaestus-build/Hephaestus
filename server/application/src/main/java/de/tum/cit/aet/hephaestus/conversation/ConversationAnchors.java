@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
@@ -10,6 +11,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -33,11 +37,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * in the turn's workspace. The turn stores only the references, never their content.
  *
  * <p>The send, each build of a turn's context and each read check every reference again. An ended version, a removed
- * item or team, a reader who is no longer an active member of the team, an observation that an erasure froze, a
- * workspace whose team mentor is off (the team AI rule of ADR 0165), and a turn on another model than the course's read
- * as unavailable, with no content. A current member reads the team's whole history, also what came before they joined
- * (ADR 0167 decision 3). A refused send gives one fixed answer, whatever failed, so that a caller cannot learn what
- * exists.
+ * item or team, an inactive team membership, an observation that an erasure froze, or a suppressed source makes a
+ * reference unavailable. The workspace must have its team mentor on (ADR 0165), and the turn must use the course's
+ * model. A current member can read the team's whole history, including work from before they joined
+ * (ADR 0167 decision 3). A refused send gives one fixed answer so that a caller cannot learn what exists.
  */
 @Component
 @ConditionalOnServerRole
@@ -55,6 +58,7 @@ public class ConversationAnchors {
     private final TeamEvidenceModel teamModel;
     private final TeamItems teamItems;
     private final SubmittedVersions versions;
+    private final TeamItemAttribution attribution;
     private final AssessmentPort assessments;
     private final ConversationTurnRepository turns;
     private final ObjectMapper mapper;
@@ -111,47 +115,102 @@ public class ConversationAnchors {
         return check(workspaceId, accountId, anchors, () -> teamModel.admitsNow(workspaceId, accountId));
     }
 
+    /** Checks the stored attachments of a timeline page, with batched attribution before and after the content load. */
+    Map<UUID, List<Checked>> checkPage(long workspaceId, long accountId, Map<UUID, List<Anchor>> byTurn) {
+        Map<UUID, SubmittedVersions.Ref> readable = new HashMap<>();
+        byTurn.forEach((turn, anchors) -> {
+            var work = readableWork(workspaceId, accountId, anchors, () -> teamModel.admitsNow(workspaceId, accountId));
+            if (work != null) readable.put(turn, work);
+        });
+        var allowed = attribution.check(
+                workspaceId,
+                readable.values().stream()
+                        .map(SubmittedVersions.Ref::teamItemId)
+                        .collect(Collectors.toSet()));
+        Map<UUID, Loaded> loaded = new HashMap<>();
+        byTurn.forEach((turn, anchors) -> {
+            var content = load(workspaceId, accountId, anchors, readable.get(turn), allowed);
+            if (content != null) loaded.put(turn, content);
+        });
+        var afterLoad = recheck(workspaceId, loaded.values());
+        Map<UUID, List<Checked>> checked = new HashMap<>();
+        byTurn.forEach((turn, anchors) -> checked.put(turn, render(workspaceId, anchors, loaded.get(turn), afterLoad)));
+        return checked;
+    }
+
     private List<Checked> check(long workspaceId, long accountId, List<Anchor> anchors, BooleanSupplier onTeamModel) {
-        if (anchors.isEmpty()) return List.of();
+        var work = readableWork(workspaceId, accountId, anchors, onTeamModel);
+        var allowed = attribution.check(workspaceId, work == null ? List.of() : List.of(work.teamItemId()));
+        var loaded = load(workspaceId, accountId, anchors, work, allowed);
+        var afterLoad = recheck(workspaceId, loaded == null ? List.of() : List.of(loaded));
+        return render(workspaceId, anchors, loaded, afterLoad);
+    }
+
+    private SubmittedVersions.@Nullable Ref readableWork(
+            long workspaceId, long accountId, List<Anchor> anchors, BooleanSupplier onTeamModel) {
+        if (anchors.isEmpty()) return null;
         Anchor first = anchors.getFirst();
         UUID team = first.teamId();
         SubmittedVersions.@Nullable Ref work = first.kind() == Kind.WORK_ITEM ? work(first) : null;
-        boolean readable = team != null
-                && work != null
-                // The team AI rule (ADR 0165) comes first: with the team mentor off, no team work reaches a model.
-                && teamAi.permitsTeamWork(workspaceId)
-                // Team work uses only the course-approved model, not a model of the person's own choice.
-                && onTeamModel.getAsBoolean()
-                && teams.isCurrentMember(workspaceId, team, accountId)
-                // The guard adds the account's status. Staff outside the team stay out through the membership above.
-                && audience.mayReadTeam(workspaceId, team, accountId)
-                && teamItems
-                        .teamOf(workspaceId, work.teamItemId())
-                        .filter(team::equals)
-                        .isPresent()
-                && versions.states(workspaceId, List.of(work)).get(work) == SubmittedVersions.State.AVAILABLE;
-        String title = null;
-        Map<UUID, AssessmentPort.TeamObservation> observations = Map.of();
-        if (readable) {
-            var version = Objects.requireNonNull(work);
-            title = versions.titles(workspaceId, List.of(version)).get(version);
-            observations = assessments.teamObservations(
-                    workspaceId,
-                    accountId,
-                    Objects.requireNonNull(team),
-                    version.teamItemId(),
-                    version.versionId(),
-                    anchors.stream()
-                            .skip(1)
-                            .map(ConversationAnchors::observation)
-                            .flatMap(Optional::stream)
-                            .toList());
-        }
+        return team != null
+                        && work != null
+                        // Only the course-approved model can read team work with the team mentor on (ADR 0165).
+                        && teamAi.permitsTeamWork(workspaceId)
+                        && onTeamModel.getAsBoolean()
+                        && teams.isCurrentMember(workspaceId, team, accountId)
+                        // The guard adds the account's status. Staff outside the team stay out through membership.
+                        && audience.mayReadTeam(workspaceId, team, accountId)
+                        && teamItems
+                                .teamOf(workspaceId, work.teamItemId())
+                                .filter(team::equals)
+                                .isPresent()
+                        && versions.states(workspaceId, List.of(work)).get(work) == SubmittedVersions.State.AVAILABLE
+                ? work
+                : null;
+    }
+
+    private record Loaded(
+            long teamItemId, @Nullable String title, Map<UUID, AssessmentPort.TeamObservation> observations) {}
+
+    private @Nullable Loaded load(
+            long workspaceId,
+            long accountId,
+            List<Anchor> anchors,
+            SubmittedVersions.@Nullable Ref work,
+            TeamItemAttribution.Read allowed) {
+        if (work == null || !allowed.allows(workspaceId, work.teamItemId())) return null;
+        var title = versions.titles(workspaceId, List.of(work)).get(work);
+        var observations = assessments.teamObservations(
+                workspaceId,
+                accountId,
+                Objects.requireNonNull(anchors.getFirst().teamId()),
+                work.teamItemId(),
+                work.versionId(),
+                anchors.stream()
+                        .skip(1)
+                        .map(ConversationAnchors::observation)
+                        .flatMap(Optional::stream)
+                        .toList());
+        return new Loaded(work.teamItemId(), title, observations);
+    }
+
+    /** A restriction can commit while the content loads, so every loaded work is checked again before it renders. */
+    private TeamItemAttribution.Read recheck(long workspaceId, Collection<Loaded> loaded) {
+        return attribution.check(
+                workspaceId, loaded.stream().map(Loaded::teamItemId).collect(Collectors.toSet()));
+    }
+
+    private static List<Checked> render(
+            long workspaceId, List<Anchor> anchors, @Nullable Loaded loaded, TeamItemAttribution.Read afterLoad) {
+        // The check after the load decides for the work's title and its observations alike.
+        var kept = loaded != null && afterLoad.allows(workspaceId, loaded.teamItemId()) ? loaded : null;
+        var observations = kept == null ? Map.<UUID, AssessmentPort.TeamObservation>of() : kept.observations();
         List<Checked> checked = new ArrayList<>();
         for (int position = 0; position < anchors.size(); position++) {
             Anchor anchor = anchors.get(position);
             if (position == 0) {
-                checked.add(new Checked(Kind.WORK_ITEM, anchor, readable, readable ? title : null, null));
+                checked.add(
+                        new Checked(Kind.WORK_ITEM, anchor, kept != null, kept == null ? null : kept.title(), null));
                 continue;
             }
             var observation = observation(anchor).map(observations::get).orElse(null);

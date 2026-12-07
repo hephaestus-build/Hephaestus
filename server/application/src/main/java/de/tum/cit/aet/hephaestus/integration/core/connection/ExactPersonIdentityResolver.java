@@ -145,7 +145,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 case CONVERSATIONS -> conversations.addAll(ids);
                 case DOCUMENTS -> documents.addAll(ids);
                 case SCM_SOURCES -> scmSources.addAll(ids);
-                // The work stays with the team: an erasure freezes and deletes no team item.
+                // The work stays with the team after an erasure. A person's scope has no team item bucket.
                 case TEAM_ITEMS -> {}
             }
         }

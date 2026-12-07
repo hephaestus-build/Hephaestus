@@ -15878,6 +15878,7 @@ export const ReviewStopReasonSchema = {
 		"NOT_RUN",
 		"AUTHORITY_CHANGED",
 		"TEAM_AI_NOT_PERMITTED",
+		"PERSON_ATTRIBUTION_UNKNOWN",
 	],
 } as const;
 

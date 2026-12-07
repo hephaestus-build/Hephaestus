@@ -15,7 +15,20 @@ import org.springframework.data.repository.query.Param;
 @RawObservationAccess
 public interface TeamAdviceSourceRepository extends JpaRepository<TeamAdviceSource, UUID> {
 
-    List<TeamAdviceSource> findByWorkspaceIdAndRevisionIdOrderByOrdinalAsc(long workspaceId, UUID revisionId);
+    List<TeamAdviceSource> findByWorkspaceIdAndRevisionIdIn(long workspaceId, Collection<UUID> revisionIds);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.advice.TeamAdviceSourceRepository$DecisionRef(
+            d.revisionId, d.decisionId)
+        FROM TeamAdviceDecisionSource d
+        WHERE d.workspaceId = :workspaceId AND d.teamId = :teamId AND d.revisionId IN :revisionIds
+        """)
+    List<DecisionRef> findDecisionRefs(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("revisionIds") Collection<UUID> revisionIds);
+
+    record DecisionRef(UUID revisionId, UUID decisionId) {}
 
     /** The seal of each review that the revision's sources rest on, else its close; null for a review with neither. */
     @Query("""

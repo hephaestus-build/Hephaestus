@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  */
 public interface TeamSubmissions {
 
-    /** The team's items that have a version to read, the item with the newest submission first. */
+    /** The team's items with an available version and a source that is not suppressed, newest submission first. */
     List<Item> items(Sender sender);
 
     /**

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -90,6 +91,11 @@ public class ScanDriver {
                             inventory.record(state.review(), prepared);
                     });
                 }
+                if (hasUnknownAttributionCancellation(candidate.review())) {
+                    transactions.executeWithoutResult(status -> advance(scans.lock(
+                            candidate.review().workspaceId(), candidate.review().id())));
+                    continue;
+                }
                 // The team AI rule comes before reuse and the budget: a refused scan takes no new result and queues no
                 // file. A file that the rule cancelled ends the scan even if the rule permits work now, as a refused
                 // review never reruns by itself. A rule that cannot be read leaves the scan open for a later tick.
@@ -150,6 +156,10 @@ public class ScanDriver {
             close(state, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
             return;
         }
+        if (hasUnknownAttributionCancellation(review)) {
+            closeForUnknownAttribution(state);
+            return;
+        }
         // Capacity ends a job only when no room can come, so the scan's next file would end the same way.
         if (jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
                 review.id(), review.workspaceId(), ReviewJobCancellationReason.NO_SANDBOX_ROOM)) {
@@ -207,6 +217,9 @@ public class ScanDriver {
         } catch (ReviewJobStateConflictException changed) {
             close(state, ReviewStatus.PARTIAL, ReviewStopReason.MODEL_CHANGED);
             return;
+        } catch (ScanAttributionUnknownException unattributed) {
+            closeForUnknownAttribution(state);
+            return;
         } catch (ScanModelUnavailableException unavailable) {
             close(state, ReviewStatus.PARTIAL, ReviewStopReason.MODEL_UNAVAILABLE);
             return;
@@ -245,6 +258,18 @@ public class ScanDriver {
                 state,
                 state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
                 ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+    }
+
+    private boolean hasUnknownAttributionCancellation(ReviewSnapshot review) {
+        return jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                review.id(), review.workspaceId(), ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
+    }
+
+    private void closeForUnknownAttribution(ScanExecutionSnapshot state) {
+        close(
+                state,
+                state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
+                ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
     }
 
     private void closeAfterFailure(ScanExecutionSnapshot candidate, ReviewStopReason reason) {

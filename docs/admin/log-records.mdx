@@ -171,6 +171,12 @@ The `privacy.journal.bucket_check_failed` event means the server could not verif
 The `privacy.journal.checksum_mismatch` event means an object under the entry's key had a different checksum.
 Investigate the journal bucket before retrying the entry.
 
+The `person_data.source_owner_missing` event is an `ERROR`.
+It means that no module of the release names the people of an item kind, so the server withholds every source of that kind.
+It carries only the kind in `item.kind`.
+Each server logs it once for each kind after it starts.
+No alert covers it: [Privacy jobs](./production-operations-runbook#privacy-jobs) in the runbook gives the action.
+
 ## Agent-job lifecycle
 
 Lifecycle records contain `event.name`, `job.id`, `workspace.id`, `review.id`, `job.phase`,

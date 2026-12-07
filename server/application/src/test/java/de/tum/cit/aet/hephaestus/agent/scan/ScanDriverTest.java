@@ -45,6 +45,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -81,7 +83,7 @@ class ScanDriverTest extends BaseUnitTest {
     @BeforeEach
     void setup() {
         when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.empty());
-        when(scans.pending(anyLong(), any(), anyInt())).thenReturn(List.of(assignment));
+        lenient().when(scans.pending(anyLong(), any(), anyInt())).thenReturn(List.of(assignment));
     }
 
     private ScanExecutionSnapshot state(long listed, long judged, long reused, long withheld, boolean cancel) {
@@ -219,6 +221,44 @@ class ScanDriverTest extends BaseUnitTest {
         driver.advance(state);
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.MODEL_UNAVAILABLE);
         verifyNoInteractions(queue);
+    }
+
+    /** Nothing was erased and the model is not at fault: a file whose source no owner attributes closes the scan. */
+    @Test
+    void shouldStopAScanWhoseNextFileHasAnUnattributedSourceWithThatReason() {
+        var state = state(1, 0, 0, 0, false);
+        when(budget.permits(state, List.of(assignment)))
+                .thenThrow(new ScanAttributionUnknownException(new ReviewMemberAiPolicy.SourceAttributionUnknown()));
+        driver.advance(state);
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
+        verifyNoInteractions(queue);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 1, CANCELLED", "1, 0, PARTIAL"})
+    void shouldCloseWithUnknownAttributionWhenAJobRecordsThatCancellation(
+            long judged, long withheld, ReviewStatus expectedStatus) {
+        var state = state(judged + 1, judged, 0, withheld, false);
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(scans.lock(1, review.id())).thenReturn(state);
+        when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                        review.id(), 1L, ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN))
+                .thenReturn(true);
+
+        running().tick();
+
+        assertCompletion(expectedStatus, ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
+        verify(scans, never()).pending(anyLong(), any(), anyInt());
+        verifyNoInteractions(reuse, budget, queue);
+    }
+
+    @Test
+    void shouldCloseTheScanAsPartialWhenBudgetBindingFindsUnknownAttributionAfterAJudgedFile() {
+        var state = state(2, 1, 0, 0, false);
+        when(budget.permits(state, List.of(assignment)))
+                .thenThrow(new ScanAttributionUnknownException(new ReviewMemberAiPolicy.SourceAttributionUnknown()));
+        driver.advance(state);
+        assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
     }
 
     @Test

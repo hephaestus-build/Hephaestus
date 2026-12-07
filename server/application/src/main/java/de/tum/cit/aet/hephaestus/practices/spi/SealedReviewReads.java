@@ -10,8 +10,8 @@ public interface SealedReviewReads {
     /**
      * The admitted results and their problems that a team review recorded for {@code teamId}, or none. Only a review
      * that the team mentor produces counts: never a scan, a trial or a person's review. Every result is linked to the
-     * team, names no person, and reads a version that is still available on an item that is not removed. A review that has a result an active
-     * person erasure froze for deletion returns none.
+     * team, names no person, and reads a version that is still available on an item that is not removed. A review
+     * with any result frozen by an active erasure or based on a suppressed source returns none.
      */
     List<AdmittedResultSnapshot> forTeam(long workspaceId, UUID teamId, UUID reviewId);
 }
