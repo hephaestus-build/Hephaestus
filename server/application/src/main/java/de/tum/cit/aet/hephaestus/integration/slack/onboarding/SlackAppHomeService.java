@@ -123,8 +123,11 @@ public class SlackAppHomeService {
         Optional<AccountSummaryQuery.AccountSummary> developer =
                 identityResolver.resolveDeveloper(workspaceId, teamId, slackUserId);
         Optional<String> login = developer.map(AccountSummaryQuery.AccountSummary::displayName);
+        // An erasure that commits after the resolver read hides the summary, yet the account stays linked and refused.
+        Optional<Long> accountId = developer.map(AccountSummaryQuery.AccountSummary::id)
+                .or(() -> identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId));
         Optional<ConversationRefusal> refusal = conversationReady
-                ? developer.flatMap(user -> conversationAdmission.refusal(workspaceId, user.id()))
+                ? accountId.flatMap(id -> conversationAdmission.refusal(workspaceId, id))
                 : Optional.empty();
         boolean channelMessagesAllowed =
                 !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
@@ -133,13 +136,14 @@ public class SlackAppHomeService {
                 monitoredChannelRepository.countByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE);
 
         blocks.addAll(overviewBlocks(
-                new HomeOverviewState(conversationReady, login, refusal, channelMessagesAllowed, activeChannels)));
+                new HomeOverviewState(
+                        conversationReady, accountId.isPresent(), login, refusal, channelMessagesAllowed, activeChannels)));
         blocks.addAll(openHephaestusBlocks(uiLinks.userSettingsUrl()));
         blocks.add(divider());
         blocks.addAll(channelMessageBlocks(channelMessagesAllowed));
         blocks.add(divider());
 
-        if (login.isEmpty()) {
+        if (accountId.isEmpty()) {
             blocks.addAll(onboardingService.linkCtaBlocks());
         }
 
@@ -150,8 +154,6 @@ public class SlackAppHomeService {
         String conversationState;
         if (!state.conversationReady()) {
             conversationState = "Unavailable";
-        } else if (state.login().isEmpty()) {
-            conversationState = "Check account access";
         } else if (state.refusal().isPresent()) {
             conversationState = switch (state.refusal().get()) {
                 case PERSON_ERASED -> "Personal data erased";
@@ -159,11 +161,14 @@ public class SlackAppHomeService {
                 case CHOICE_REQUIRED -> "Choose your AI";
                 case UNAVAILABLE -> "Unavailable for your AI choice";
             };
+        } else if (!state.linked()) {
+            conversationState = "Check account access";
         } else {
             conversationState = "Enabled for you";
         }
-        String accountState =
-                state.login().map(value -> "Linked as `" + value + "`").orElse("No active linked workspace member");
+        String accountState = state.login()
+                .map(value -> "Linked as `" + value + "`")
+                .orElse(state.linked() ? "Linked" : "No active linked workspace member");
         String activeChannelText =
                 state.activeChannels() == 1 ? "1 active channel" : state.activeChannels() + " active channels";
         return List.of(
@@ -171,11 +176,11 @@ public class SlackAppHomeService {
                 section(s -> s.fields(List.of(
                         markdownText("*Hephaestus*\n"
                                 + stateIcon(state.conversationReady()
-                                        && state.login().isPresent()
+                                        && state.linked()
                                         && state.refusal().isEmpty())
                                 + " "
                                 + conversationState),
-                        markdownText("*Account*\n" + stateIcon(state.login().isPresent()) + " " + accountState),
+                        markdownText("*Account*\n" + stateIcon(state.linked()) + " " + accountState),
                         markdownText("*Channel context*\n"
                                 + stateIcon(state.channelMessagesAllowed() && state.activeChannels() > 0)
                                 + " "
@@ -190,6 +195,7 @@ public class SlackAppHomeService {
 
     record HomeOverviewState(
             boolean conversationReady,
+            boolean linked,
             Optional<String> login,
             Optional<ConversationRefusal> refusal,
             boolean channelMessagesAllowed,
@@ -214,7 +220,7 @@ public class SlackAppHomeService {
         if (!state.conversationReady()) {
             return "*Hephaestus unavailable.* Hephaestus is turned off or not set up for this workspace. You can still manage your privacy here.";
         }
-        if (state.login().isEmpty()) {
+        if (!state.linked()) {
             return "*Check your account access to use Hephaestus.* You need an active Hephaestus account that you linked to Slack. You also need a project identity in this workspace. You can still manage channel-message privacy here.";
         }
         if (state.refusal().isPresent()) {

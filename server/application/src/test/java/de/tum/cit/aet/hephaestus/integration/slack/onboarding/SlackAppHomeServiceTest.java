@@ -208,6 +208,21 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheErasureRefusalWhenTheAccountNameIsAlreadyHidden() {
+        // The erasure commits after the resolver found the active account, so only the summary is hidden.
+        when(identityResolver.resolveDeveloper(7L, "T1", "U1")).thenReturn(Optional.empty());
+        when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.of(314L));
+        when(conversationAdmission.refusal(7L, 314L)).thenReturn(Optional.of(ConversationRefusal.PERSON_ERASED));
+
+        String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
+
+        assertThat(rendered)
+                .contains(ConversationRefusal.PERSON_ERASED.userMessage(), "Personal data erased")
+                .doesNotContain("Check account access", "No active linked workspace member", "octocat");
+        verify(onboardingService, never()).linkCtaBlocks();
+    }
+
+    @Test
     void optedOutMember_rendersChannelMessageOptIn() {
         when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(7L, "U1"))
                 .thenReturn(true);
