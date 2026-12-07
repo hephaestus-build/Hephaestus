@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.productfeedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -18,9 +21,11 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -60,6 +65,9 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private RoutingService routing;
+
+    @Autowired
+    private PersonDataService personData;
 
     /** A member account signed in the way production does: a numeric JWT subject wired to a workspace member. */
     private record Member(long accountId, Account.AppRole role, Workspace workspace) {
@@ -150,6 +158,116 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEmpty();
         assertThat(feedback.findById(stored.getId()).orElseThrow().getResolvedByAccountId())
                 .isEqualTo(member.accountId());
+    }
+
+    @Test
+    void shouldHideReporterNameAndEmailWhenErasureIsRunning() {
+        Member reporter = user("feedback-erasing");
+        UUID reportId = submitReportWithReporterEmail(reporter, "erasing@example.com");
+        long adminId = feedbackAdminId();
+        UUID requestId = startErasure(reporter.accountId(), adminId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertReporterRefs(reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
+    }
+
+    @Test
+    void shouldHideReporterNameAndEmailWhenErasureFailed() {
+        Member reporter = user("feedback-erasure-failed");
+        UUID reportId = submitReportWithReporterEmail(reporter, "failed@example.com");
+        long adminId = feedbackAdminId();
+        UUID requestId = startErasure(reporter.accountId(), adminId);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED', failure_code='SELECTION_INCOMPLETE' WHERE id=?",
+                requestId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertReporterRefs(reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
+    }
+
+    @Test
+    void shouldShowReporterNameAndEmailWhenAccountIsActive() {
+        Member reporter = user("feedback-active");
+        String email = "active@example.com";
+        UUID reportId = submitReportWithReporterEmail(reporter, email);
+
+        assertReporterRefs(reportId, feedbackAdminId(), (body, row) -> body
+                .jsonPath(row + ".account.displayName")
+                .isEqualTo("Member feedback-active")
+                .jsonPath(row + ".account.email")
+                .isEqualTo(email));
+    }
+
+    @Test
+    void shouldHideReporterNameAndEmailWhenAnActiveAccountHasAnErasedIdentity() {
+        Member reporter = user("feedback-erased-identity");
+        UUID reportId = submitReportWithReporterEmail(reporter, "erased-identity@example.com");
+        assertThat(jdbc.update("""
+                INSERT INTO identity_restriction (id, provider_id, provider_user_key, team_key, kind)
+                SELECT gen_random_uuid(), provider_id, provider_user_key, team_key, 'ERASED'
+                FROM identity WHERE account_id = ?
+                """, reporter.accountId())).isPositive();
+
+        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+        assertReporterRefs(reportId, feedbackAdminId(), FeedbackControllerIntegrationTest::assertReporterAbsent);
+    }
+
+    private long feedbackAdminId() {
+        return Objects.requireNonNull(persistInstanceAdmin("Feedback administrator").getId());
+    }
+
+    private UUID submitReportWithReporterEmail(Member reporter, String email) {
+        var account = accounts.findById(reporter.accountId()).orElseThrow();
+        account.setPrimaryEmail(email);
+        accounts.saveAndFlush(account);
+        send(reporter, "A report about the feedback page").expectStatus().isOk().expectBody(Void.class);
+        return feedback.findAllByAccountId(reporter.accountId()).getFirst().getId();
+    }
+
+    private UUID startErasure(long accountId, long adminId) {
+        UUID requestId = personData.preview(adminId, accountId, List.of()).request().getId();
+        personData.requestErasure(requestId, adminId, false, false);
+        assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        return requestId;
+    }
+
+    private void assertReporterRefs(
+            UUID reportId, long adminId, BiConsumer<WebTestClient.BodyContentSpec, String> assertReporter) {
+        Consumer<HttpHeaders> headers = h -> h.setBearerAuth("mock-jwt-sub-" + adminId);
+        String row = "$.content[?(@.id == '" + reportId + "')]";
+        assertAll(
+                () -> {
+                    var list = webTestClient
+                            .get()
+                            .uri("/admin/product-feedback?status=OPEN")
+                            .headers(headers)
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath(row + ".id")
+                            .isEqualTo(reportId.toString());
+                    assertReporter.accept(list, row);
+                },
+                () -> {
+                    var item = webTestClient
+                            .patch()
+                            .uri("/admin/product-feedback/{id}", reportId)
+                            .headers(headers)
+                            .bodyValue(Map.of("resolved", true))
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.id")
+                            .isEqualTo(reportId.toString());
+                    assertReporter.accept(item, "$");
+                });
+    }
+
+    private static void assertReporterAbsent(WebTestClient.BodyContentSpec body, String row) {
+        body.jsonPath(row + ".account").doesNotExist();
     }
 
     @Test
