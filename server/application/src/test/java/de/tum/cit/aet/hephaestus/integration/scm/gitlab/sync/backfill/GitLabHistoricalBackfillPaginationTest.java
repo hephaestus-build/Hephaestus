@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionCl
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
@@ -50,11 +51,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -191,6 +194,141 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
         assertThat(history.storedIds).containsExactlyElementsOf(history.ids(3, 3));
     }
 
+    @ParameterizedTest
+    @EnumSource
+    void shouldReadAPageWhoseItemsAllFailedAgainBeforeHistoryCompletes(Kind kind) {
+        var history = new History(kind);
+        history.pages.put(null, history.page(5, 2, true, "A"));
+        history.pages.put("A", history.page(3, 3, false, null));
+        history.failing.addAll(history.ids(5, 2));
+
+        assertThat(history.runPass()).isEqualTo(1);
+        assertThat(history.storedIds).containsExactlyElementsOf(history.ids(3, 3));
+        assertThat(history.highWaterMark).isEqualTo(5);
+        assertThat(history.checkpoint).isEqualTo(1);
+        assertThat(history.cursor).isNull();
+        assertThat(history.lastError).isEqualTo(history.skipError(2));
+        assertThat(history.runPass())
+                .as("the re-read waits for the error cooldown")
+                .isZero();
+
+        history.failing.clear();
+        history.restart();
+        assertThat(history.runPass()).isEqualTo(1);
+        history.assertTerminal(5);
+        assertThat(history.storedIds).containsAll(history.ids(5, 5));
+        assertThat(history.lastError).isNull();
+        assertThat(history.requests)
+                .containsExactly(
+                        new PageRequest(null, 30),
+                        new PageRequest("A", 30),
+                        new PageRequest(null, 30),
+                        new PageRequest("A", 30));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldContinuePastAFailedItemAndReadItsPageAgainUntilItIsStored(Kind kind) {
+        var history = new History(kind);
+        history.pages.put(null, history.page(80, 30, true, "A"));
+        history.pages.put("A", history.page(50, 20, true, "B"));
+        history.pages.put("B", history.page(30, 30, false, null));
+        String failed = history.globalId(45);
+        history.failing.add(failed);
+
+        assertThat(history.runPass()).isEqualTo(1);
+        assertThat(history.cursor)
+                .as("the saved cursor holds the failed item's page")
+                .isEqualTo("A");
+        assertThat(history.checkpoint).isEqualTo(31);
+        assertThat(history.lastError).isEqualTo(history.skipError(1));
+
+        assertThat(history.runPass()).as("the rest of history goes on").isEqualTo(1);
+        assertThat(history.cursor).isEqualTo("A");
+        assertThat(history.checkpoint)
+                .as("history does not complete while an item is owed")
+                .isEqualTo(1);
+        assertThat(history.storedIds).hasSize(79).doesNotContain(failed);
+        assertThat(history.runPass())
+                .as("the re-read waits for the error cooldown")
+                .isZero();
+        assertThat(history.requests)
+                .containsExactly(new PageRequest(null, 30), new PageRequest("A", 20), new PageRequest("B", 30));
+
+        history.restart();
+        assertThat(history.runPass())
+                .as("an item that still fails is owed again")
+                .isEqualTo(1);
+        assertThat(history.cursor).isEqualTo("A");
+        assertThat(history.checkpoint).isEqualTo(1);
+        assertThat(history.lastError).isEqualTo(history.skipError(1));
+
+        history.failing.clear();
+        history.restart();
+        assertThat(history.runPass()).isEqualTo(1);
+        history.assertTerminal(80);
+        assertThat(history.storedIds).contains(failed);
+        assertThat(history.lastError).isNull();
+        assertThat(history.requests)
+                .containsExactly(
+                        new PageRequest(null, 30),
+                        new PageRequest("A", 20),
+                        new PageRequest("B", 30),
+                        new PageRequest("A", 30),
+                        new PageRequest("B", 30),
+                        new PageRequest("A", 30),
+                        new PageRequest("B", 30));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldSaveTheCursorWhenTheBatchReachesItsPageCap(Kind kind) {
+        var history = new History(kind);
+        int cap = GitLabSyncConstants.BACKFILL_MAX_PAGES_PER_BATCH;
+        history.pages.put(null, history.page(0, 0, true, "P1"));
+        for (int page = 1; page < cap; page++) {
+            history.pages.put("P" + page, history.page(0, 0, true, "P" + (page + 1)));
+        }
+        history.pages.put("P" + cap, history.page(2, 2, false, null));
+
+        assertThat(history.runPass()).isEqualTo(1);
+        assertThat(history.requests).hasSize(cap);
+        assertThat(history.cursor).isEqualTo("P" + cap);
+        assertThat(history.highWaterMark).isNull();
+        assertThat(history.checkpoint).isNull();
+
+        assertThat(history.runPass()).isEqualTo(1);
+        assertThat(history.requests).hasSize(cap + 1).endsWith(new PageRequest("P" + cap, 30));
+        history.assertTerminal(2);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldKeepTheCheckpointWhenAContinuingPageHasNoCursor(Kind kind) {
+        var history = new History(kind);
+        history.highWaterMark = 4;
+        history.checkpoint = 3;
+        history.cursor = "A";
+        history.pages.put("A", history.page(2, 1, true, null));
+
+        history.assertFailedResume(new PageRequest("A", 30));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldContinuePastAnEmptyPageInMidHistory(Kind kind) {
+        var history = new History(kind);
+        history.pages.put(null, history.page(5, 2, true, "A"));
+        history.pages.put("A", history.page(0, 0, true, "B"));
+        history.pages.put("B", history.page(3, 3, false, null));
+
+        assertThat(history.runPass()).isEqualTo(1);
+        history.assertTerminal(5);
+        assertThat(history.storedIds).containsExactlyElementsOf(history.ids(5, 5));
+        assertThat(history.requests)
+                .containsExactly(new PageRequest(null, 30), new PageRequest("A", 30), new PageRequest("B", 30));
+    }
+
     private enum Kind {
         ISSUE("issues", "Issue", "GetProjectIssuesHistorical", SyncCursorKind.ISSUE),
         MERGE_REQUEST(
@@ -217,12 +355,15 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
         private final List<PageRequest> requests = new ArrayList<>();
         private final Map<@Nullable String, ClientGraphQlResponse> pages = new HashMap<>();
         private final List<String> storedIds = new ArrayList<>();
+        private final Set<String> failing = new HashSet<>();
         private final SyncTargetProvider targets = mock(SyncTargetProvider.class);
-        private final GitLabHistoricalBackfillService service;
+        private final Supplier<GitLabHistoricalBackfillService> services;
+        private GitLabHistoricalBackfillService service;
         private final SyncExecutionHandle handle = mock(SyncExecutionHandle.class);
         private @Nullable Integer highWaterMark;
         private @Nullable Integer checkpoint;
         private @Nullable String cursor;
+        private @Nullable String lastError;
 
         private History(Kind kind) {
             this.kind = kind;
@@ -272,6 +413,13 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                     })
                     .when(targets)
                     .updateSyncCursor(eq(TARGET_ID), eq(kind.cursorKind), nullable(String.class));
+            lenient()
+                    .doAnswer(invocation -> {
+                        lastError = invocation.getArgument(2);
+                        return null;
+                    })
+                    .when(targets)
+                    .updateSyncError(eq(TARGET_ID), eq(SyncPass.HISTORICAL_BACKFILL), nullable(String.class));
 
             var provider = mock(GitLabGraphQlClientProvider.class);
             when(provider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
@@ -291,7 +439,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                     Duration.ofSeconds(60),
                     Duration.ZERO,
                     Duration.ofMinutes(5));
-            service = new GitLabHistoricalBackfillService(
+            services = () -> new GitLabHistoricalBackfillService(
                     targets,
                     repositories,
                     actors,
@@ -308,6 +456,18 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                     mock(PullRequestRepository.class),
                     mock(IssueRepository.class),
                     admission);
+            service = services.get();
+        }
+
+        /** A new process: no cooldown and no continuation survive, only the saved state. */
+        private void restart() {
+            service = services.get();
+        }
+
+        private String skipError(int skipped) {
+            return "Historical " + (kind == Kind.ISSUE ? "issue" : "merge request")
+                    + " backfill could not store some items (" + skipped
+                    + " in the last batch). It reads them again before history completes.";
         }
 
         private GitLabIssueSyncService issueReader(
@@ -318,6 +478,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             var processor = mock(GitLabIssueProcessor.class);
             lenient().when(processor.processFromSync(any(), any())).thenAnswer(invocation -> {
                 GitLabIssueProcessor.SyncIssueData data = invocation.getArgument(0);
+                if (failing.contains(data.globalId())) throw new IllegalStateException("Unstorable work item");
                 storedIds.add(Objects.requireNonNull(data.globalId()));
                 return new Issue();
             });
@@ -333,6 +494,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             var processor = mock(GitLabMergeRequestProcessor.class);
             lenient().when(processor.processFromSync(any(), any())).thenAnswer(invocation -> {
                 GitLabMergeRequestProcessor.SyncMergeRequestData data = invocation.getArgument(0);
+                if (failing.contains(data.globalId())) throw new IllegalStateException("Unstorable work item");
                 storedIds.add(Objects.requireNonNull(data.globalId()));
                 var pullRequest = new PullRequest();
                 pullRequest.setDiscussionReadWhole(true);

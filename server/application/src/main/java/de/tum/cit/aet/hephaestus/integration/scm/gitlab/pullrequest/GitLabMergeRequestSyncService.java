@@ -373,7 +373,9 @@ public class GitLabMergeRequestSyncService {
 
     /**
      * Backfills historical merge requests using {@code CREATED_DESC} ordering.
-     * Fetches pages until maxItems is reached or no more pages remain.
+     * Fetches pages until {@code maxItems} or {@link GitLabSyncConstants#BACKFILL_MAX_PAGES_PER_BATCH} is
+     * reached or no page remains. A merge request that cannot be stored is counted as skipped, with the
+     * cursor of its page.
      *
      * @param scopeId    workspace scope ID
      * @param repository the repository to backfill
@@ -401,13 +403,18 @@ public class GitLabMergeRequestSyncService {
         int totalProcessed = 0;
         int minIid = Integer.MAX_VALUE;
         int maxIid = -1;
+        int skipped = 0;
+        String retryCursor = null;
         String currentCursor = cursor;
 
         try {
             int remaining = maxItems;
             GitLabPageInfo lastPage = null;
 
-            while (remaining > 0) {
+            int pagesRead = 0;
+
+            while (remaining > 0 && pagesRead < GitLabSyncConstants.BACKFILL_MAX_PAGES_PER_BATCH) {
+                pagesRead++;
                 graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
@@ -474,6 +481,7 @@ public class GitLabMergeRequestSyncService {
                     } catch (ConcurrencyFailureException conflict) {
                         throw conflict;
                     } catch (Exception e) {
+                        if (skipped++ == 0) retryCursor = currentCursor;
                         log.warn(
                                 "Error in historical MR backfill: project={}, iid={}",
                                 safeProjectPath,
@@ -517,7 +525,14 @@ public class GitLabMergeRequestSyncService {
             if (!admission.current(read)) return new BackfillBatchResult(0, -1, -1, null, false, false);
 
             return new BackfillBatchResult(
-                    totalProcessed, minIid == Integer.MAX_VALUE ? -1 : minIid, maxIid, resumeCursor, complete, false);
+                    totalProcessed,
+                    minIid == Integer.MAX_VALUE ? -1 : minIid,
+                    maxIid,
+                    resumeCursor,
+                    complete,
+                    false,
+                    skipped,
+                    retryCursor);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.info("Historical MR backfill interrupted: project={}", safeProjectPath);

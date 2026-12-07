@@ -296,7 +296,9 @@ public class GitLabIssueSyncService {
 
     /**
      * Backfills historical issues for a repository using {@code CREATED_DESC} ordering.
-     * Fetches one page of issues at a time, tracking IID range for checkpoint progress.
+     * Fetches one page of issues at a time, tracking IID range for checkpoint progress, until
+     * {@code maxItems} or {@link GitLabSyncConstants#BACKFILL_MAX_PAGES_PER_BATCH} is reached or no page
+     * remains. An issue that cannot be stored is counted as skipped, with the cursor of its page.
      *
      * @param scopeId    workspace scope ID
      * @param repository the repository to backfill
@@ -324,13 +326,18 @@ public class GitLabIssueSyncService {
         int totalProcessed = 0;
         int minIid = Integer.MAX_VALUE;
         int maxIid = -1;
+        int skipped = 0;
+        String retryCursor = null;
 
         try {
             int remaining = maxItems;
             String currentCursor = cursor;
             GitLabPageInfo lastPage = null;
 
-            while (remaining > 0) {
+            int pagesRead = 0;
+
+            while (remaining > 0 && pagesRead < GitLabSyncConstants.BACKFILL_MAX_PAGES_PER_BATCH) {
+                pagesRead++;
                 graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
@@ -384,6 +391,7 @@ public class GitLabIssueSyncService {
                     } catch (ConcurrencyFailureException conflict) {
                         throw conflict;
                     } catch (Exception e) {
+                        if (skipped++ == 0) retryCursor = currentCursor;
                         log.warn(
                                 "Error in historical issue backfill: project={}, iid={}",
                                 safeProjectPath,
@@ -427,7 +435,14 @@ public class GitLabIssueSyncService {
             if (!admission.current(read)) return new BackfillBatchResult(0, -1, -1, null, false, false);
 
             return new BackfillBatchResult(
-                    totalProcessed, minIid == Integer.MAX_VALUE ? -1 : minIid, maxIid, resumeCursor, complete, false);
+                    totalProcessed,
+                    minIid == Integer.MAX_VALUE ? -1 : minIid,
+                    maxIid,
+                    resumeCursor,
+                    complete,
+                    false,
+                    skipped,
+                    retryCursor);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.info("Historical issue backfill interrupted: project={}", safeProjectPath);
