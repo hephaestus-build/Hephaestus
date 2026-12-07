@@ -52,6 +52,7 @@ import {
 } from "./WeeklyDigestSection";
 
 export interface SettingsPageProps {
+	back?: ReactNode;
 	passkeys?: ReactNode;
 	emailPreferencesProps: EmailPreferencesSectionProps;
 	weeklyDigestProps: WeeklyDigestSectionProps;
@@ -79,6 +80,7 @@ export interface SettingsPageProps {
 }
 
 export function SettingsPage({
+	back,
 	passkeys,
 	emailPreferencesProps,
 	weeklyDigestProps,
@@ -134,6 +136,7 @@ export function SettingsPage({
 	return (
 		<PageLayout>
 			<PageHeader
+				back={back}
 				icon={<UserRoundCog />}
 				title="User settings"
 				description="Manage your preferences, connected accounts, passkeys, and sessions."

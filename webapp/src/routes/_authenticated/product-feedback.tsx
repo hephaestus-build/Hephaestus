@@ -3,6 +3,7 @@ import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";
 
 import { listMyProductFeedbackOptions } from "@/api/@tanstack/react-query.gen";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import {
@@ -60,6 +61,7 @@ function YourProductFeedbackPage() {
 	return (
 		<PageLayout>
 			<PageHeader
+				back={<PageBack parent={HOME_BACK_PARENT} />}
 				icon={<MessageSquarePlus />}
 				title="Your reports"
 				description="What you sent, and where each report is now."

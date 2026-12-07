@@ -140,13 +140,16 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 }
 
 export function renderRouteAtWithRouter(
-	path: string | string[],
+	path: string | string[] | ReturnType<typeof createMemoryHistory>,
 	queryClient: QueryClient = testQueryClient(),
 ) {
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,
-		history: createMemoryHistory({ initialEntries: Array.isArray(path) ? path : [path] }),
+		history:
+			typeof path === "string" || Array.isArray(path)
+				? createMemoryHistory({ initialEntries: Array.isArray(path) ? path : [path] })
+				: path,
 		context: { queryClient, auth: undefined },
 		// As `main.tsx` sets it, so a test sees what a slow navigation shows.
 		defaultPendingComponent: PageSkeleton,

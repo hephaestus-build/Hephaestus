@@ -1,5 +1,7 @@
 // The palette this page and its levels share is `webapp/DESIGN.md` § Practice surfaces palette.
 
+import type { ReactNode } from "react";
+
 import type { GroupRef, PracticeStanding, ProfileReviewRef } from "@/api/types.gen";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import type { LoadState } from "@/components/common/panel-state";
@@ -34,6 +36,7 @@ import {
 import { firstRunApplies, ProfileFirstRun, type ProfileFirstRunProps } from "./ProfileFirstRun";
 
 export interface PracticeProfilePageProps {
+	back?: ReactNode;
 	/** The review the header's latest-review chip names; absent before the first review. */
 	latestReview?: ProfileReviewRef;
 	/** Every practice with a standing, for the header's overview ring. */
@@ -127,6 +130,7 @@ function feedbackCardsByTab(
 }
 
 export function PracticeProfilePage({
+	back,
 	latestReview,
 	practices,
 	groups,
@@ -158,7 +162,11 @@ export function PracticeProfilePage({
 	if (state.status === "error") {
 		return (
 			<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-				<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+				<PageHeader
+					back={back}
+					title={PRACTICE_PROFILE_TITLE}
+					description={PRACTICE_PROFILE_INTRO}
+				/>
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your practices"
@@ -172,6 +180,7 @@ export function PracticeProfilePage({
 
 	return (
 		<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+			{back}
 			<PracticeProfilePageHeader
 				latestReview={latestReview}
 				activeReview={firstRun?.activeReview}
