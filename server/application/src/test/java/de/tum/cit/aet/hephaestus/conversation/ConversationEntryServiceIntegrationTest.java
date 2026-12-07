@@ -332,7 +332,20 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
             return ids;
         }));
 
+        // The recorder still holds the event from the rolled-back delete.
+        long priorEvents = events.stream(
+                        ConversationLedgerEvents.AttemptTakenBack.class,
+                        ConversationLedgerEvents.AttemptTakenBack::turnId,
+                        running.getId())
+                .count();
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
+        assertThat(events.stream(
+                                ConversationLedgerEvents.AttemptTakenBack.class,
+                                ConversationLedgerEvents.AttemptTakenBack::turnId,
+                                running.getId())
+                        .skip(priorEvents)
+                        .map(ConversationLedgerEvents.AttemptTakenBack::attempt))
+                .containsExactly(running.getAttempt());
         assertWholeTreeGone(thread, inThread);
         assertRunAndCallClosed(runId, callId);
         UUID successor = assertEmptySuccessor(deletedEpoch);
