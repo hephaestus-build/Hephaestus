@@ -290,6 +290,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldDeleteTheWholeConversationAndReplayItsJournalAgainstTheRestoredTree() {
+        jdbcTemplate.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", developerAccountId);
         ConversationTurnService.Submission asked = ask(main, "Whole secret");
         ConversationEntry answer = ended(
                 claim(asked),
@@ -301,11 +302,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         long deletedEpoch = timeline.scopeEpoch(workspace.getId(), developerAccountId) + 1;
         var recordedEntries = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
-            assertThat(timeline.conversation(workspace.getId(), developerAccountId)
-                            .id())
-                    .isNull();
-            assertThat(timeline.scopeEpoch(workspace.getId(), developerAccountId))
-                    .isEqualTo(deletedEpoch);
+            var _ = assertEmptySuccessor(deletedEpoch);
             var ids = jdbcTemplate.queryForList(
                     """
                     SELECT jsonb_array_elements_text(refs -> 'entryIds')::uuid
@@ -324,11 +321,12 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         assertWholeTreeGone(thread, inThread);
-        assertThat(timeline.scopeEpoch(workspace.getId(), developerAccountId)).isEqualTo(deletedEpoch);
+        UUID successor = assertEmptySuccessor(deletedEpoch);
 
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
         assertWholeTreeGone(thread, inThread);
+        assertThat(assertEmptySuccessor(deletedEpoch)).isEqualTo(successor);
         assertThat(recordedDeletes(asked.question().getId()))
                 .as("recovery records no new facts")
                 .isZero();
@@ -352,8 +350,18 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEmpty();
         assertThat(entryRepository.findById(inThread.question().getId())).isEmpty();
         assertThat(turnRepository.findById(inThread.turn().getId())).isEmpty();
-        assertThat(timeline.conversation(workspace.getId(), developerAccountId).id())
-                .isNull();
+    }
+
+    private UUID assertEmptySuccessor(long epoch) {
+        long workspaceId = workspace.getId();
+        Conversation successor =
+                conversationRepository.findMain(workspaceId, developerAccountId).orElseThrow();
+        assertThat(successor.getId()).isNotEqualTo(main.getId());
+        assertThat(successor.getScopeEpoch()).isEqualTo(epoch);
+        assertThat(timeline.conversation(workspaceId, developerAccountId)).isEqualTo(ConversationDTO.emptyAt(epoch));
+        assertThat(timeline.entries(workspaceId, developerAccountId, null, 2).content())
+                .isEmpty();
+        return successor.getId();
     }
 
     @Test
