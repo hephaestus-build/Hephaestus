@@ -44,6 +44,7 @@ const strength: ResultDetail = {
 		openQuestions: [],
 		citations: [
 			{
+				anchor: null,
 				sourceKind: "scm.pull-request.diff",
 				sourcePath: "owner/repo#4821",
 				path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/AgentClient.java",
@@ -57,6 +58,7 @@ const strength: ResultDetail = {
 				verification: null,
 			},
 			{
+				anchor: null,
 				sourceKind: "scm.pull-request.diff",
 				sourcePath: "owner/repo#4821",
 				path: "server/application/src/main/resources/application.yml",

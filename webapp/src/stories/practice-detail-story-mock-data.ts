@@ -101,6 +101,7 @@ function cited(
 	fields: Partial<EvidenceCitation> & Pick<EvidenceCitation, "sourceKind">,
 ): EvidenceCitation {
 	return {
+		anchor: null,
 		sourcePath: null,
 		path: null,
 		side: null,

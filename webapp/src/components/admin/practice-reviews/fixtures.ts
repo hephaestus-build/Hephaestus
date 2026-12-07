@@ -582,6 +582,7 @@ const diff = (
 	endLine: number,
 	quote: string,
 ): EvidenceCitation => ({
+	anchor: null,
 	sourceKind: "scm.pull-request.diff",
 	sourcePath: "inputs/context/change.json",
 	path,
@@ -598,6 +599,7 @@ const diff = (
 });
 
 const cited = (sourceKind: string, path: string, quote: string, line = 1): EvidenceCitation => ({
+	anchor: null,
 	sourceKind,
 	sourcePath: `inputs/context/${sourceKind.replaceAll(".", "-")}.json`,
 	path,
@@ -1930,6 +1932,7 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 	return (spec.problems ?? []).map((problem, position) => {
 		const [place] = problem.citations;
 		return {
+			anchor: null,
 			id: problemIdOf(spec.id, position),
 			resultId: result.id,
 			reviewId: result.reviewId,

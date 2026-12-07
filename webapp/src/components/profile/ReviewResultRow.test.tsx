@@ -28,6 +28,7 @@ function renderOpen(props: Partial<ReviewResultRowProps> = {}) {
 }
 
 const citation = (path: string): EvidenceCitation => ({
+	anchor: null,
 	sourceKind: "scm.pull-request.diff",
 	sourcePath: "owner/repo#1",
 	path,

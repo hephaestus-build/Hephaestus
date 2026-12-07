@@ -470,6 +470,7 @@ export function problemEntry(
 			nextStep: null,
 			citations: [
 				{
+					anchor: null,
 					sourceKind: "scm.file",
 					sourcePath: null,
 					path: "server/src/ScanService.java",
