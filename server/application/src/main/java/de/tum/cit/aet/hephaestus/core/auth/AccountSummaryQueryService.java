@@ -25,8 +25,10 @@ class AccountSummaryQueryService implements AccountSummaryQuery {
     @Transactional(readOnly = true)
     public Map<Long, AccountSummary> findAllByIds(Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
+        // Rows first: an erasure admitted between the two reads is then still caught by the suppression read.
+        var matches = accounts.findAllById(accountIds);
         var suppressed = suppression.suppressedAccountIds(accountIds);
-        return summaries(accounts.findAllById(accountIds).stream()
+        return summaries(matches.stream()
                 .filter(account -> !suppressed.contains(account.getId()))
                 .toList());
     }

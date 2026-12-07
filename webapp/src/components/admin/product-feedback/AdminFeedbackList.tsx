@@ -186,7 +186,7 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 		<Card>
 			<CardHeader className="flex flex-col gap-2">
 				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-					<span className="font-medium">{item.account?.displayName ?? "Deleted account"}</span>
+					<span className="font-medium">{item.account?.displayName ?? "Reporter unavailable"}</span>
 					{hasText(item.account?.email) && (
 						<a
 							href={`mailto:${item.account.email}`}

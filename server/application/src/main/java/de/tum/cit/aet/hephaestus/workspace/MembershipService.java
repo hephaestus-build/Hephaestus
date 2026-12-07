@@ -40,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RequiredArgsConstructor
 public class MembershipService {
+    private static final String ERASING = "a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,"
+            + "de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)";
+
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
     private final MembershipAudit audit;
@@ -336,12 +339,15 @@ public class MembershipService {
         for (var order : pageable.getSort()) {
             sort = sort.and(
                     switch (order.getProperty()) {
+                        // A member whose erasure runs or failed sorts as the nameless row the list shows.
                         case "name" ->
                             JpaSort.unsafe(
                                     order.getDirection(),
-                                    "LOWER(COALESCE(NULLIF(TRIM(a.displayName),''),NULLIF(TRIM(u.name),''),NULLIF(TRIM(u.login),''),'Unnamed"
-                                            + " account'))");
-                        case "username" -> Sort.by(order.withProperty("u.login"));
+                                    "LOWER(CASE WHEN " + ERASING
+                                            + " THEN 'Unnamed account' ELSE COALESCE(NULLIF(TRIM(a.displayName),''),"
+                                            + "NULLIF(TRIM(u.name),''),NULLIF(TRIM(u.login),''),'Unnamed account') END)");
+                        case "username" ->
+                            JpaSort.unsafe(order.getDirection(), "CASE WHEN " + ERASING + " THEN NULL ELSE u.login END");
                         default ->
                             Sort.by(order.withProperty(PropertyPath.from(order.getProperty(), Membership.class)
                                     .toDotPath()));

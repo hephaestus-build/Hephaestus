@@ -331,6 +331,25 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                     assertThat(account.avatarUrl()).isNull();
                     assertThat(account.identities()).isEmpty();
                 });
+        // A search must not tie the hidden name or login back to the nameless row.
+        assertThat(memberIds(workspace, "member-erasure-deleting")).isEmpty();
+        assertThat(memberIds(workspace, "member-erasure-active")).containsExactly(Long.toString(activeId));
+    }
+
+    private List<String> memberIds(Workspace workspace, String query) {
+        var page = Objects.requireNonNull(webTestClient
+                .get()
+                .uri(builder -> builder.path("/workspaces/{slug}/members")
+                        .queryParam("q", query)
+                        .build(workspace.getWorkspaceSlug()))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+        return page.content().stream().map(member -> member.account().id()).toList();
     }
 
     private Team memberTeam(String slug, String organization, IdentityProvider provider, long nativeId) {
