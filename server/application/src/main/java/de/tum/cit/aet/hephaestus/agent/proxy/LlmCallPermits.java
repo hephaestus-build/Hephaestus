@@ -229,7 +229,7 @@ public class LlmCallPermits {
             throw new IllegalStateException("Model calls must acquire capacity outside a database transaction");
         if (ended.getAsBoolean() || expired(deadline)) return null;
         // A pool runs one instance call at a time. Another one does not wait for it: it gets no permit at once, so its
-        // caller is free while the first runs. A personal call has no workspace either, but a person waits for it, so it
+        // caller is free while the first runs. A personal call has no workspace either, but a person waits for it: it
         // queues like a conversation turn.
         boolean instanceCall = caller.workspaceId() == null && band == AgentRunBand.BACKGROUND;
         UUID id = UUID.randomUUID();

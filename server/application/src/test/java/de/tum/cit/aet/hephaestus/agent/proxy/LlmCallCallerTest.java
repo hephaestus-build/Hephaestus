@@ -31,6 +31,7 @@ class LlmCallCallerTest extends BaseUnitTest {
         var caller = new LlmCallPermits.Caller(null, UUID.randomUUID(), 0, null, null);
         assertThatThrownBy(() -> permits.acquire(1, AgentRunBand.BATCH, caller, () -> false, null))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A call without a workspace is an instance call in the background band, or a personal call");
+                .hasMessage(
+                        "A call without a workspace is an instance call in the background band, or a personal call");
     }
 }

@@ -97,7 +97,8 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID abandoned = personal(ada, "OPEN", "PRICED", "0", "0.50", at(month, 2));
         UUID running = personal(ada, "OPEN", "PRICED", "0", "0.25", Instant.now());
 
-        Integer settled = new TransactionTemplate(transactionManager).execute(tx -> ledger.settleAbandonedInstanceCalls());
+        Integer settled =
+                new TransactionTemplate(transactionManager).execute(tx -> ledger.settleAbandonedInstanceCalls());
 
         assertThat(settled).isPositive();
         assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
