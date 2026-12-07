@@ -69,6 +69,9 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private PersonDataService personData;
 
+    @Autowired
+    private KnownIdentities knownIdentities;
+
     /** A member account signed in the way production does: a numeric JWT subject wired to a workspace member. */
     private record Member(long accountId, Account.AppRole role, Workspace workspace) {
         Consumer<HttpHeaders> headers() {
@@ -211,6 +214,17 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
         assertReporterRefs(reportId, feedbackAdminId(), FeedbackControllerIntegrationTest::assertReporterAbsent);
+    }
+
+    @Test
+    void shouldStillRedactTheNameOfAPersonWhoseErasureRuns() {
+        // The admin page hides this person, but a report that names them must still lose the name and stay private.
+        Member reporter = user("feedback-redacts-erasing");
+        submitReportWithReporterEmail(reporter, "redacts-erasing@example.com");
+        startErasure(reporter.accountId(), feedbackAdminId());
+
+        assertThat(knownIdentities.of(reporter.accountId()).names())
+                .contains("Member feedback-redacts-erasing", "redacts-erasing");
     }
 
     private long feedbackAdminId() {
