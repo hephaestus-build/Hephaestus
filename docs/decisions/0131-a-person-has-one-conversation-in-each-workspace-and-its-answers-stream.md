@@ -205,7 +205,7 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
 5. **Earlier conversations stay available.** A turn can reuse an earlier conversation when it is clearly relevant, and cites it. A passing remark never becomes a durable profile fact.
 6. **What deleting removes.** Deleting a message, a thread or a conversation erases its entries and the conversation copies derived from them.
    - It does not delete a Practice Review, a Result, a Problem or Feedback.
-   - These records keep their own owner and retention (ADR 0180 decision 9, accepted at the 12-05 call).
+   - These records keep their own owner and retention ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 9).
 
 **Confirmation of this amendment** (added by its implementing issues):
 

@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Supersedes, if accepted:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
 
-**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention.
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06.
 
 ## Context
 
@@ -163,9 +163,9 @@ Exercise revocation races at each existing fence and compare outcomes across cli
 
 **R6, the sponsorship scope.**
 
-- A sponsorship names its purposes and the people it covers. It names its period if it has one. Whether it has a period depends on the funding model, whose caps stay open (ADR 0180, proposed).
-- A workspace can have an end date. The period then ends at that date, unless the sponsor sets an earlier date (ADR 0180 decision 2, proposed). An early stop by the sponsor is not a second lifecycle date of the workspace.
-- Without a workspace end date, the sponsor sets the period. A project has no end date of its own (ADR 0180 decision 1).
+- A sponsorship names its purposes and the people it covers. It names its period if it has one. Whether it has a period depends on the funding model, whose caps stay open, Felix (R8) ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md)).
+- A workspace can have an end date. The period then ends at that date, unless the sponsor sets an earlier date ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 2). An early stop by the sponsor is not a second lifecycle date of the workspace.
+- Without a workspace end date, the sponsor sets the period. A project has no end date of its own ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 1).
 - The sponsor sees a total for each purpose.
 - A total counts the covered people who used the purpose.
 - Each total follows the whole disclosure rule of [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14.
@@ -178,7 +178,7 @@ Exercise revocation races at each existing fence and compare outcomes across cli
 - The sponsor sees no person's content and no person's use.
 - A sponsorship can cover private mentoring about the workspace's work. It gives the sponsor no read of that mentoring.
 - **Who pays (Felix, 12-05 call).** A team review uses the project or team budget. Private use charges the person or an explicit sponsorship, never the workspace only because a turn read its sources.
-- ADR 0180 compares the funding models. This ADR chooses none.
+- [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) compares the funding models. This ADR chooses none.
 
 **R12, one more declaration.**
 
