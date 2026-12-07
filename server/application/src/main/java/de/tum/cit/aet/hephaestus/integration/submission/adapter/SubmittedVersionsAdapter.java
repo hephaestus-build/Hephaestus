@@ -93,6 +93,27 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
                                 new SnapshotRef(row.getVersionId(), row.getSnapshotKey()), row.getSnapshotId())));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<ElementRef, String> labels(long workspaceId, Collection<ElementRef> elements) {
+        if (elements.isEmpty()) return Map.of();
+        return only(
+                elements,
+                versions
+                        .findAvailableLabels(
+                                workspaceId,
+                                elements.stream()
+                                        .map(ElementRef::snapshotId)
+                                        .distinct()
+                                        .toList(),
+                                elements.stream()
+                                        .map(ElementRef::elementId)
+                                        .distinct()
+                                        .toList())
+                        .stream()
+                        .map(row -> Map.entry(new ElementRef(row.snapshotId(), row.elementId()), row.label())));
+    }
+
     private static List<UUID> versionIds(Collection<Ref> refs) {
         return refs.stream().map(Ref::versionId).distinct().toList();
     }
