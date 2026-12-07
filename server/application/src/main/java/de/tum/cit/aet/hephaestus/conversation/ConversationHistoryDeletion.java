@@ -70,7 +70,8 @@ public class ConversationHistoryDeletion {
             if (found.isEmpty()) continue;
             Conversation root = found.get();
             List<UUID> treeIds = conversations.findTreeIds(workspaceId, root.getAccountId(), id);
-            if (!deletedEntryIds.containsAll(entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new)))) continue;
+            if (!deletedEntryIds.containsAll(entries.findIdsInTree(workspaceId, treeIds.toArray(UUID[]::new))))
+                continue;
             events.publishEvent(new ConversationLedgerEvents.TreeDeleting(workspaceId, treeIds));
             claims.closeDeletedConversationClaims(workspaceId, treeIds);
             deleteTree(root, treeIds);

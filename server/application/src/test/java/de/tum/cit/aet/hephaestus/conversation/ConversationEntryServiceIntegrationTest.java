@@ -301,16 +301,22 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         long deletedEpoch = timeline.scopeEpoch(workspace.getId(), developerAccountId) + 1;
         var recordedEntries = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
-            assertThat(timeline.conversation(workspace.getId(), developerAccountId).id())
+            assertThat(timeline.conversation(workspace.getId(), developerAccountId)
+                            .id())
                     .isNull();
             assertThat(timeline.scopeEpoch(workspace.getId(), developerAccountId))
                     .isEqualTo(deletedEpoch);
-            var ids = jdbcTemplate.queryForList("""
+            var ids = jdbcTemplate.queryForList(
+                    """
                     SELECT jsonb_array_elements_text(refs -> 'entryIds')::uuid
                     FROM privacy_journal WHERE kind = 'CONVERSATION_ENTRIES_DELETED'
                       AND (refs ->> 'workspaceId')::bigint = ? AND jsonb_exists(refs -> 'conversationIds', ?)
                     """, UUID.class, workspace.getId(), main.getId().toString());
-            assertThat(ids).contains(asked.question().getId(), answer.getId(), inThread.question().getId());
+            assertThat(ids)
+                    .contains(
+                            asked.question().getId(),
+                            answer.getId(),
+                            inThread.question().getId());
             // Return to the database state before this delete, as a restored backup would.
             status.setRollbackOnly();
             return ids;
@@ -323,7 +329,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         restoredDeletes.deleteAgain(workspace.getId(), recordedEntries, List.of(), List.of(main.getId()));
         historyDeletion.deleteConversation(workspace.getId(), developerAccountId);
         assertWholeTreeGone(thread, inThread);
-        assertThat(recordedDeletes(asked.question().getId())).as("recovery records no new facts").isZero();
+        assertThat(recordedDeletes(asked.question().getId()))
+                .as("recovery records no new facts")
+                .isZero();
     }
 
     @Test

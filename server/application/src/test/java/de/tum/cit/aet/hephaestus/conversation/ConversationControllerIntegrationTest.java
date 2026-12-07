@@ -950,9 +950,13 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .contains(ConversationTurn.Status.QUEUED);
 
         ask(UUID.randomUUID(), "A fresh question.", null).expectStatus().isOk();
-        get("").jsonPath("$.id").value(String.class, id -> assertThat(id).isNotEqualTo(main.getId().toString()));
+        get("").jsonPath("$.id")
+                .value(
+                        String.class,
+                        id -> assertThat(id).isNotEqualTo(main.getId().toString()));
         assertThat(scopeEpochOf("")).isEqualTo(Integer.toString(deletedEpoch));
-        get("/entries").jsonPath("$.content.length()")
+        get("/entries")
+                .jsonPath("$.content.length()")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].text")
                 .isEqualTo("A fresh question.");
