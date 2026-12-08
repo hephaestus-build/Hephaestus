@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call).
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -23,7 +23,7 @@ It runs once for each review and keeps nothing between reviews.
 Practice Review stays the assessor. It decides what the work shows.
 The mentor of ADR 0158 now owns what to say, whether and when to surface it, and the follow-through.
 A person needs lasting advice about a practice, not a new card for each review.
-A work comment must still reach authors who have no Hephaestus account.
+A work comment must still reach authors who have no Hephaestus account. Since the [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor), the mentor decides that comment too.
 
 ## Decision drivers
 
@@ -51,7 +51,7 @@ Option 3.
    - The choice is made once and never made again. A flag change affects only later seals. A server without the column takes `LEGACY`.
 2. **A mentor review is a typed mailbox event.**
    - With `MENTOR`, the seal writes one `REVIEW_SEALED` reference for the reviewed account, with IDs only. It does not continue to `REVIEW_COMPOSE`.
-   - The mentor's intake refuses a review whose producer is not `MENTOR`.
+   - The mentor's intake refuses a review whose producer is not `MENTOR`. The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) adds the inbox of a work place for `WORK_PLACE`.
 3. **The mentor decides three independent outcomes.** Any combination is valid, including silence.
    - **A fix on the work.** The mentor starts a bounded task: the work-place composer, built from the review's scoped handoff (ADR 0121). It reads public inputs only.
      - The result goes through the existing feedback gate, its approval and its delivery.
@@ -60,7 +60,8 @@ Option 3.
      - A handoff that expires before the task starts records silence for this outcome.
    - **Advice on the Practice profile.** See § Advice on the Practice profile.
    - **Contact or silence.** The contact policy decides after authorization, and the default is silence. There are no more per-review conversation notes.
-4. **`WORK_PLACE` reviews get only the fix on the work.** They have no advice, no contact and no account-owned rows. So `REVIEW_COMPOSE` can be removed without losing work comments for unlinked authors.
+4. **`WORK_PLACE` reviews get only the fix on the work.** They have no advice, no contact and no account-owned rows. So `REVIEW_COMPOSE` can be removed. The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) states what unlinked authors can lose.
+   The mentor decides that fix ([amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 5. **What is retired, kept and reused.**
 
    | Item | Decision |
@@ -70,6 +71,8 @@ Option 3.
    | Old practice-page cards | Read-only history. No new card is written |
    | The scoped handoff and the work-place composer | Kept. The composer is the mentor's task on the work |
    | The feedback gate, approval, send queue, text policy, formatter, edit, retract and thread resolver | Kept |
+
+   The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) adds the weekly digest to the retired items.
 
 6. **The transition rolls in five steps.**
    1. Expand: add the producer column, the mailbox kind and the advice table. The mentor's review handler stays dark.
@@ -143,7 +146,7 @@ The product says "Advice from Hephaestus". The code uses `PracticeAdvice`.
 
 - Good: one producer per review, chosen once, so a flag change never sends twice.
 - Good: advice lasts across reviews, and the person sees one entry per practice.
-- Good: unlinked authors still get the fix on their work.
+- Good: unlinked authors still get the fix on their work. The mentor decides it, so it can also stay silent ([amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 - Bad: the cutover runs two producers side by side until the legacy reviews drain.
 - Bad: the advice table needs its retention, erasure and export.
 
@@ -239,3 +242,45 @@ This amendment updates decisions 1 to 5. The seal still pins one producer for th
 
 **Planned check.** Replay eligible references to the same decision. Only one effect reaches the send queue.
 If the work changes after consideration, keep the intended route and record why delivery stopped.
+
+## Amendment of 2026-12-08: the work-place producer decides through the mentor
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-08).
+**Basis:** on 2026-12-08, Felix asked that a practice review never sends learner feedback outside the mentor's decision. He also asked for no permanent parallel path.
+
+Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor decision. After the drain, that would be a permanent second path to the learner. This amendment removes that path. It updates decisions 1 to 6, and items 1 and 2 of the amendment of 2026-12-06.
+
+1. **The work place has an inbox.** For `WORK_PLACE`, the seal still pins the producer and records the reason.
+   An eligible reference goes to the mentor's inbox for that work place. The reference names the workspace and the work place. It names no account.
+   - This inbox is one more owner of the mentor mailbox of [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) decision 1. Its key is the workspace and the work place.
+   - It holds no personal commitment, so no person's mentor row orders it. A lock keyed by the workspace and the reviewed item orders its decisions, because a decision can combine or defer references from several reviews of that work place. Every review of the work place has that key. The lock adds no store.
+   - Each reference keeps its disposition and wake time, as in ADR 0158 decision 1. Its workspace scope, retention and erasure are those of the mailbox.
+   - `TEAM` and `OBSERVATIONS` reviews keep their own destinations ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+2. **The mentor decides with no personal context.** It has the outcomes of item 2 of the amendment of 2026-12-06: respond with a fix on the work, combine compatible references, defer until a bounded time, or stay silent. It records the decision and its reason.
+   - It reads only the review's scoped handoff. That is the same public input that the work-place composer reads ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md)).
+   - It reads no advice, memory, goal, conversation or AI choice of any account. It writes no account-owned row.
+   - Decision 4 stays: no advice and no contact.
+3. **A fix on the work follows decision 3.** The mentor starts the work-place composer as its bounded task.
+   The result goes through the feedback gate, its approval and its delivery, with the key and readback of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
+4. **No direct path.** Nothing starts the work-place composer or writes a work copy for a `WORK_PLACE` review without a recorded mentor decision for that reference.
+   If the inbox refuses the reference, the review records the stop reason and sends nothing. It never falls back to a direct composition.
+5. **The weekly digest is a legacy route.** It writes a recap outside the mentor's decision. Decision 5 did not name it.
+   It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
+   - Hephaestus sends a notice as its own message to each person who has the digest on when the notices begin. It uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
+   - It sends the notice twice, at least one week apart.
+   - Once the notices begin, the digest can no longer be turned on. Its setting points to the weekly reflection. Turning the reflection off then no longer restores the digest.
+   - Step 5 waits until both notices were sent or recorded as failed. A failed notice does not block step 5.
+   - Step 5 is not reversed. The digest does not come back.
+   - The person can turn the weekly reflection on or off at any time. After step 5, it is the only weekly contact.
+   - No digest subscription becomes a reflection without the person's choice.
+
+**Consequence.** An author with no linked, consenting account no longer gets a work comment by default. The mentor can stay silent. If the inbox refuses the reference or the mentor cannot run, the author gets no comment, and the review records why.
+
+**Confirmation of this amendment:** tests beside the mentor's units.
+
+- A `WORK_PLACE` seal writes one inbox reference for the work place. It writes no account-owned row.
+- No work copy of a `WORK_PLACE` review reaches the send queue without a recorded mentor decision for its reference. An architecture test refuses a direct start of the work-place composer from the seal or from admission.
+- A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
+- A silent decision records its reason and writes nothing on the work.
+- A refused inbox reference records the stop reason. No composition starts.
+- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.

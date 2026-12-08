@@ -953,6 +953,11 @@ The seal takes the account's write fence, rereads the account under it, and hold
 So a leave, a hide, a status change or a preference change commits after the seal or refuses the event.
 A deletion of the review deletes its event. A Slack disconnect deletes provider events only.
 
+Accepted design, not built: for `WORK_PLACE`, the mentor will also decide ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
+An eligible reference will go to the mentor's inbox for the work place, and it will name no account.
+The mentor will decide a fix on the work or silence. It will read only the scoped handoff, and no personal context.
+Nothing will start the work-place composer without that decision. No code acts on a `WORK_PLACE` pin yet.
+
 Two settings select the mentor, and both are off by default:
 
 - `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` opens the gate. It is for a synthetic proof environment only.
@@ -962,7 +967,7 @@ The gate stays closed in production until a release opens it. That release needs
 
 - It comes after the release that registers the advice stores in the erasure inventory.
 - Every seal, claim and repair replica runs a release that knows the producer.
-- Both consumers run: the mentor's review handler and the work-place task.
+- Both consumers run: the mentor's review handler and the work-place task. After the amendment of 2026-12-08, the handler also decides for a `WORK_PLACE` review.
 - The ADR 0121 step-3 proof passed.
 - The hand-off, reclaim and repair guards below shipped.
 
