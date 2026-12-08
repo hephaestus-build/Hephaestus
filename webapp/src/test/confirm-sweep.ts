@@ -161,10 +161,14 @@ async function settle(
  */
 function withTimerFrames(): () => void {
 	const frame = window.requestAnimationFrame;
+	const cancelFrame = window.cancelAnimationFrame;
 	window.requestAnimationFrame = (onFrame) =>
 		window.setTimeout(() => onFrame(performance.now()), 0);
+	// A frame is now a timer, so cancelling one must clear that timer.
+	window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
 	return () => {
 		window.requestAnimationFrame = frame;
+		window.cancelAnimationFrame = cancelFrame;
 	};
 }
 
