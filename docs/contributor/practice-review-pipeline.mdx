@@ -973,7 +973,8 @@ The guardrails are these:
    A code span also takes the mention run that directly follows it, and code spans that touch become one.
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
    An indented code block becomes a fenced one, so no layer that strips or flattens lines makes it live.
-   A drop or a stripped character leaves no blank or line break at an edge, and no empty emphasis.
+   A drop or stripped character leaves no edge blank or line break, and no empty emphasis or link.
+   A link keeps a blank at its own edge, because it may be all that separates two words.
    A pipe that ends a line loses the spaces and tabs after it, and its line break is soft.
    Then both parsers count the same cells in a row.
    GitHub builds no table whose header row and delimiter row differ in their cell count.
@@ -981,7 +982,7 @@ The guardrails are these:
    It repeats this until no table changes, because an escaped row can start a new table.
    Each run of `$` in text becomes code, so no `$…$` or `` $`…`$ `` becomes math.
    A backslash or an entity does not stop math on GitHub.
-   The sanitizer first joins the text that a dropped or unlinked node split.
+   The sanitizer first joins the text that a dropped, unlinked or emptied node split.
    So it escapes the run that the reader sees, such as `@<b></b>carol`.
    Sanitizing a sanitized copy gives the same copy.
    Only `CopyMarkdown.addressed` adds a mention.

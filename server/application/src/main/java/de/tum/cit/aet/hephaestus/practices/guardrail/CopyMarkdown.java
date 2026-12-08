@@ -473,21 +473,27 @@ public final class CopyMarkdown {
                 trim(container);
                 if (container.getFirstChild() == null && !(container instanceof Heading)) container.unlink();
             }
+            // A removed container leaves the texts around it as neighbours, which the reader sees as one run.
+            for (Text text : texts) join(text);
             for (Text text : texts) if (text.getParent() != null) escape(text);
         }
 
         /**
-         * Leaves no blank or line break at either end of a container, no two breaks in a row and no two touching code
-         * spans. A drop, a stripped hidden character or a backslash at the end of a paragraph's first line leaves one,
-         * and the renderer's output for it reads differently a second time.
+         * Leaves no line break at either end of a container, no blank at either end of a paragraph, heading or
+         * emphasis, no two breaks in a row and no two touching code spans. A drop, a stripped hidden character or a
+         * backslash at the end of a paragraph's first line leaves one, and the renderer's output for it reads
+         * differently a second time.
          */
         private static void trim(Node container) {
+            // A link has no flanking rule, so a blank at its edge may be all that keeps two words apart.
+            boolean edges = !(container instanceof Link);
             for (Node child = container.getFirstChild(); child != null; ) {
                 Node next = child.getNext();
                 if (child instanceof Text text) {
                     String literal = text.getLiteral();
-                    if (child.getPrevious() == null || lineBreak(child.getPrevious())) literal = literal.stripLeading();
-                    if (next == null || lineBreak(next)) literal = literal.stripTrailing();
+                    if ((edges && child.getPrevious() == null) || lineBreak(child.getPrevious()))
+                        literal = literal.stripLeading();
+                    if ((edges && next == null) || lineBreak(next)) literal = literal.stripTrailing();
                     if (literal.isEmpty()) text.unlink();
                     else text.setLiteral(literal);
                 }

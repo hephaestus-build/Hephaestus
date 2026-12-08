@@ -13,7 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -68,7 +70,17 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"[a@b](https://evil.example).com", "`a@b.com`"},
         {"Hi <b></b>@<b></b>carol", "Hi `@carol`"},
         {"@carol$5", "`@carol$`5"},
-        {"\\~~~ not a fence", "\\~~~ not a fence"}
+        {"\\~~~ not a fence", "\\~~~ not a fence"},
+        // A link or emphasis that the drops leave empty is removed, and the texts around it join.
+        {"@[<b></b>](https://github.com/x)carol hi", "`@carol` hi"},
+        {"@[&#8203;](https://github.com/x)carol hi", "`@carol` hi"},
+        {"@[![i](https://github.com/x.png)](https://github.com/x)carol hi", "`@carol` hi"},
+        {"https:/[<b></b>](https://github.com/x)/evil.example/x", "`https://evil.example/x`"},
+        {"https:/*<b></b>*/evil.example/x", "`https://evil.example/x`"},
+        {"https:/**&#8203;**/evil.example/x", "`https://evil.example/x`"},
+        {"www[<b></b>](https://github.com/x).evil.example", "`www.evil.example`"},
+        {"a@[<b></b>](https://github.com/x)b.example", "`a@b.example`"},
+        {"/[<b></b>](https://github.com/x)approve", "`/approve`"}
     };
     // Each input, and the text that the sanitizer makes of it. A table whose rows differ in their cell count is one
     // paragraph on GitHub, so its delimiter row loses the table. Tildes that open no fence stay as they are.
@@ -133,7 +145,13 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"*<b></b>*\n\nhi", "hi"},
         {"`x`<b></b>`x`", "`xx`"},
         {"<b></b> hi", "hi"},
-        {"hi <b></b>\nb", "hi\nb"}
+        {"hi <b></b>\nb", "hi\nb"},
+        // A link has no flanking rule, so a blank at its edge stays: it may be all that keeps two words apart.
+        {
+            "Rotate the key in [config ](https://github.com/o/r)now.",
+            "Rotate the key in [config ](https://github.com/o/r)now."
+        },
+        {"See[ the PR](https://github.com/o/r/pull/1) now", "See[ the PR](https://github.com/o/r/pull/1) now"}
     };
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
@@ -287,6 +305,34 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @MethodSource("splitRuns")
     void shouldEscapeALiveRunWhenADroppedOrUnlinkedNodeSplitIt(String text, String expected) {
         assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+    }
+
+    /**
+     * Splits each kind of live run at each position with a node that the sanitizer removes. A live run in the output
+     * would become code on a second pass, so each output must come back unchanged.
+     */
+    @Test
+    void shouldLeaveNoLiveRunWhereARemovedNodeSplitIt() {
+        var removed = List.of(
+                "[<b></b>](https://github.com/x)",
+                "[&#8203;](https://github.com/x)",
+                "*<b></b>*",
+                "**&#8203;**",
+                "![i](https://github.com/x.png)",
+                "[<b></b>](https://evil.example)");
+        var runs = List.of(
+                "@carol@dave", "https://evil.example/x", "www.evil.example", "a@b.example", "/approve", "cli/cli#3");
+        var live = new ArrayList<String>();
+        for (String run : runs)
+            for (int cut = 1; cut < run.length(); cut++)
+                for (String node : removed)
+                    for (String before : List.of("", "Hi ", "x\n")) {
+                        String once = CopyMarkdown.sanitize(
+                                before + run.substring(0, cut) + node + run.substring(cut) + " ok", HOSTS);
+                        if (!CopyMarkdown.sanitize(once, HOSTS).equals(once)) live.add(once);
+                    }
+
+        assertThat(live).isEmpty();
     }
 
     @ParameterizedTest
