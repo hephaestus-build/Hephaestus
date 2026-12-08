@@ -12,6 +12,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 type Agent = Awaited<ReturnType<typeof pageBridge>>["agent"];
 type Entry = Extract<Awaited<ReturnType<Agent["query"]>>, readonly unknown[]>[number];
 type Step = Parameters<typeof AllowModule.allowPageStep>[0];
+type SectionOpening = Parameters<Agent["act"]>[0]["steps"][number] & { label: string };
 
 /**
  * How many closed places one call of `query` opens before it stops without a report: `reach` in
@@ -91,6 +92,56 @@ function modalDialogs(): HTMLElement[] {
 	return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
 }
 
+/** Matches the section names that the bridge reports to the tabs and accordion items that open them. */
+function namedSectionOpenings(entries: readonly Entry[]) {
+	const openings = new Map<string, SectionOpening | undefined>();
+	for (const entry of entries) {
+		const action = entry.component === "tabs" ? "setValue" : "open";
+		if (
+			(entry.component !== "tabs" && entry.component !== "accordion") ||
+			!entry.actions.includes(action)
+		) {
+			continue;
+		}
+		for (const item of entry.items ?? []) {
+			const path = entry.section === undefined ? item.label : `${entry.section} > ${item.label}`;
+			openings.set(
+				path,
+				openings.has(path)
+					? undefined
+					: { ref: entry.ref, action, args: [item.value], label: path },
+			);
+		}
+	}
+	return openings;
+}
+
+function numericValueToTry(entry: Entry): number | undefined {
+	const { value } = entry;
+	const min = typeof entry.min === "number" ? entry.min : undefined;
+	const max = typeof entry.max === "number" ? entry.max : undefined;
+	// The bridge reports a native input's numeric value as text and converts a number back to text
+	// when it sets the input. Match a whole decimal value, including any fractional part or exponent.
+	let number = typeof value === "number" ? value : undefined;
+	if (
+		entry.component === "input" &&
+		typeof value === "string" &&
+		/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(value)
+	) {
+		number = Number(value);
+	}
+	if (number === undefined || !Number.isFinite(number)) {
+		return min ?? max;
+	}
+	const step = typeof entry.step === "number" && entry.step > 0 ? entry.step : 1;
+	const higher = number + step;
+	// A native input can report its value without its ceiling. Step down from positive values
+	// when it gives no bounds, so values such as a timeout at its ceiling can still change.
+	const tryLower =
+		typeof value === "string" && min === undefined && max === undefined && number > step;
+	return tryLower || (max !== undefined && higher > max) ? number - step : higher;
+}
+
 /** The value that a step sets: another item, the other state, or a text. */
 function argsFor(entry: Entry, action: string): unknown[] | undefined {
 	switch (action) {
@@ -120,7 +171,7 @@ function argsFor(entry: Entry, action: string): unknown[] | undefined {
 			if (entry.items !== undefined) {
 				return undefined;
 			}
-			return [typeof entry.value === "number" ? entry.value + 1 : "Changed by the sweep"];
+			return [numericValueToTry(entry) ?? "Changed by the sweep"];
 		}
 		default: {
 			return undefined;
@@ -270,10 +321,26 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				current = `going back to ${href}`;
 				router.history.push(href);
 				await settle(queryClient, router);
+				return [];
 			}
+			return opened.flatMap((each) =>
+				each.component === "collapsible"
+					? [{ ref: each.ref, action: "setOpen", args: [true], label: each.label ?? each.ref }]
+					: [],
+			);
 		};
 
+		const namedOpenings = namedSectionOpenings(entries);
+		const revealingSections = new Map<string, SectionOpening[]>();
 		for (const entry of entries) {
+			let sections = entry.offPage === true ? (revealingSections.get(entry.ref) ?? []) : [];
+			const named =
+				entry.offPage === true
+					? (entry.section?.split(" > ").flatMap((_, index, names) => {
+							const opening = namedOpenings.get(names.slice(0, index + 1).join(" > "));
+							return opening === undefined || opening.ref === entry.ref ? [] : [opening];
+						}) ?? [])
+					: [];
 			for (const action of entry.actions) {
 				// A press is refused before it reaches the control (decision 1), so it cannot write.
 				if (action === "press") {
@@ -283,11 +350,34 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				if (args === undefined) {
 					continue;
 				}
+				// Reopen the sections already found during the sweep. The bridge otherwise searches
+				// the closed sections again to reach this control.
+				const needsNamedOpening =
+					named.length > 0 &&
+					!agent.snapshot().some((each) => each.ref === entry.ref && each.offPage !== true);
+				const openings = needsNamedOpening ? [...named, ...sections] : sections;
+				for (const { label, ...step } of openings) {
+					current = `opening "${label}"`;
+					await agent.act({ steps: [step] });
+					await settle(queryClient, router);
+				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
-				await agent.act({ steps: [{ ref: entry.ref, action, args }] });
+				const result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				await settle(queryClient, router);
-				await putBack();
+				const restored = await putBack();
+				// If the section itself appeared, the result also includes what the bridge found
+				// on the way to it. Only remember controls revealed by a section already on the page.
+				const openedSection =
+					result.ok &&
+					restored.some((section) => section.ref === entry.ref) &&
+					!result.appeared.some((child) => child.ref === entry.ref);
+				for (const child of openedSection ? result.appeared : []) {
+					revealingSections.set(child.ref, restored);
+				}
+				if (entry.offPage === true) {
+					sections = restored;
+				}
 			}
 		}
 		return {
