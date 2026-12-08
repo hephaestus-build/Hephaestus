@@ -305,8 +305,10 @@ public class ConversationTurnCompletion {
 
     /**
      * Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). A turn that is gone
-     * by now, after its person's erasure, has no claim to settle: the erasure unlinks every copy from it. Its calls
-     * still sit in the usage ledger, so only their cost is recorded, not the turn's surface or status.
+     * by now has no claim to settle: the deletion unlinks every copy from it. After a workspace purge, its calls still
+     * sit in the usage ledger under the turn, so their cost is recorded, but not the turn's surface or status. After a
+     * person's erasure, the erasure has detached those rows from the turn ({@code AgentPersonDataCatalog}), so
+     * nothing is recorded.
      */
     @ApplicationModuleListener
     public void billTakenBack(ConversationLedgerEvents.AttemptTakenBack taken) {

@@ -725,11 +725,19 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getWorkspaceId(), turn.getId(), turn.getAttempt(), null, now.minusSeconds(60), now);
     }
 
-    /** An erasure removes the turn: the entries and copies that name it are unlinked, the usage rows stay. */
-    private void erase(ConversationTurn turn) {
+    /** Deletes the turn as a workspace purge does: entries and copies that name it are unlinked, usage rows stay. */
+    private void purge(ConversationTurn turn) {
         ConversationReceipts.awaitSettled(jdbc);
         assertThat(schemaOwner.update("DELETE FROM conversation_turn WHERE id = ?", turn.getId()))
                 .isEqualTo(1);
+    }
+
+    /** Deletes the turn as a person's erasure does, which also re-points its usage rows (AgentPersonDataCatalog). */
+    private void erase(ConversationTurn turn) {
+        purge(turn);
+        schemaOwner.update(
+                "UPDATE llm_usage_event SET source_id = gen_random_uuid(), review_id = NULL WHERE source_id = ?",
+                turn.getId());
     }
 
     @Test
@@ -747,10 +755,11 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldStillRecordTheCostOfATakenBackAttemptWhoseTurnWasErasedAndKeepItsUsageRows() {
+    void shouldStillRecordTheCostOfATakenBackAttemptWhoseTurnWasPurgedWithItsWorkspaceAndKeepItsUsageRows() {
+        // A workspace purge deletes the turns and leaves the usage rows linked until the usage retention sweeps them.
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         proxyCall(turn, 30_000);
-        erase(turn);
+        purge(turn);
         Costs before = costs();
 
         completion.billTakenBack(takenBack(turn));
@@ -776,10 +785,35 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldWriteNoReceiptWhenTheTurnWasErasedAndLeaveTheClaimUnlinked() {
+    void shouldCompleteWithoutRecordingCostWhenAPersonsErasureDetachedTheUsageRowsOfTheTurn() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        proxyCall(turn, 30_000);
+        erase(turn);
+        Costs before = costs();
+
+        completion.billTakenBack(takenBack(turn));
+
+        assertThat(costs()).as("no row is linked to the erased turn").isEqualTo(before);
+        assertThat(ledger(turn)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM llm_usage_event WHERE workspace_id = ?"
+                                + " AND source_type = 'CONVERSATION_TURN' AND input_tokens = 30000 AND source_id <> ?",
+                        Integer.class,
+                        turn.getWorkspaceId(),
+                        turn.getId()))
+                .as("the rows stay, detached from the turn")
+                .isPositive();
+        assertThat(turnRepository.findById(turn.getId())).isEmpty();
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(ConversationReceipts.failed(jdbc)).isZero();
+    }
+
+    @Test
+    void shouldLeaveTheClaimUnlinkedAndWriteNoReceiptWhenSettlingForAnErasedTurn() {
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         UUID called = claimed(turn);
-        erase(turn);
+        // No read finds the unlinked claim, so this proves the early return; the unit test covers the answer read.
+        purge(turn);
         Instant now = Instant.now();
 
         completion.settle(new ConversationReceiptsDue(

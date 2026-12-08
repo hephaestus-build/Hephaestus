@@ -62,6 +62,10 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      * Listener ({@code Type.method(Parameter)}) to the domain exceptions that escape it today, and why. Each name is
      * qualified below {@code BASE_PACKAGE}, so two types with one simple name cannot share an entry. It may only
      * shrink: settle a failure in its listener and remove it here.
+     *
+     * <p>The walk cannot see this remainder (#5196): {@code ConversationTurnCompletion.settle}, through {@code
+     * FeedbackStoreService.lock}, can still retry on a feedback deleted after its claim was read ({@code
+     * EntityNotFoundException}), or on one already gone ({@code NoSuchElementException}, which it does not track).
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
