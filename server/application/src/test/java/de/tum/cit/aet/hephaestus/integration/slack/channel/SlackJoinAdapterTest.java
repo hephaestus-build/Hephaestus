@@ -224,14 +224,32 @@ class SlackJoinAdapterTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(
-            strings = {"no_active_slack_connection", "invalid_auth", "account_inactive", "token_revoked", "not_authed"})
+            strings = {
+                "no_active_slack_connection",
+                "invalid_auth",
+                "account_inactive",
+                "token_revoked",
+                "token_expired",
+                "not_authed"
+            })
     void shouldEndTheJoinUnprovenWhenNoCredentialCanReadTheChannel(String error) {
         lookup(new SlackMessageService.ConversationLookup.Unavailable(error));
         assertThat(adapter.check(restoreCheck())).isEqualTo(new CheckResult.Unprovable(SlackJoinAdapter.NO_CONNECTION));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing_scope", "team_access_not_granted", "not_allowed_token_type", "ekm_access_denied"})
+    @ValueSource(
+            strings = {
+                "missing_scope",
+                "team_access_not_granted",
+                "not_allowed_token_type",
+                "ekm_access_denied",
+                "access_denied",
+                "no_permission",
+                "channel_is_limited_access",
+                "enterprise_is_restricted",
+                "accesslimited"
+            })
     void shouldEndTheJoinUnprovenWhenTheAppLacksTheRightToReadTheChannel(String error) {
         lookup(new SlackMessageService.ConversationLookup.Unavailable(error));
         assertThat(adapter.check(restoreCheck())).isEqualTo(new CheckResult.Unprovable(SlackJoinAdapter.NO_PERMISSION));

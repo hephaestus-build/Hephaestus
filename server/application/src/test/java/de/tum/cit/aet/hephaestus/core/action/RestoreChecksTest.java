@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -35,6 +36,7 @@ class RestoreChecksTest extends BaseUnitTest {
                             .containsOnlyKeys("event.name", "action.id", "action.kind")
                             .containsEntry("action.id", ID.toString())
                             .containsEntry("action.kind", "SLACK_JOIN"));
+            assertThat(logs.messagesAtLeast(Level.WARN)).containsExactly("Restore check proved nothing");
             assertThat(logs.events("restore.check.failed")).isEmpty();
         }
         verify(store).settle(eq(claim()), eq(new CheckResult.Unknown()), any(), any());

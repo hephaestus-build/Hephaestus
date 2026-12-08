@@ -35,19 +35,38 @@ class SlackJoinAdapter implements ActionAdapter {
     /** The restore reason of a join whose workspace has no Slack credential that can read the channel any more. */
     static final String NO_CONNECTION = "NO_CONNECTION";
 
-    /** Slack's answers, and the lookup's own, when no credential can make the read: no retry changes them. */
-    private static final Set<String> NO_CREDENTIAL =
-            Set.of("no_active_slack_connection", "invalid_auth", "account_inactive", "token_revoked", "not_authed");
+    /**
+     * Slack's answers, and the lookup's own ({@code no_active_slack_connection}), when no credential can make the read.
+     * Hephaestus never refreshes a Slack token, so an expired one stays expired until Slack is reconnected.
+     */
+    private static final Set<String> NO_CREDENTIAL = Set.of(
+            "no_active_slack_connection",
+            "invalid_auth",
+            "account_inactive",
+            "token_revoked",
+            "token_expired",
+            "not_authed");
 
-    /** The restore reason of a join whose Slack app may no longer read the channel until someone reconnects Slack. */
+    /** The restore reason of a join whose Slack app may no longer read the channel. */
     static final String NO_PERMISSION = "NO_PERMISSION";
 
     /**
-     * Slack's answers when the installed app lacks a scope or the right to read the workspace. Only a person who
-     * reconnects Slack changes them, so the restore barrier does not wait for one: it would hold every workspace's outbox.
+     * Slack's answers when the installed app lacks a scope or the right to read. A reconnect that grants the scope
+     * changes {@code missing_scope}; a Slack admin changes {@code team_access_not_granted}, {@code ekm_access_denied} and
+     * the access rules behind the others. No retry does, so the restore barrier does not wait for one: it would hold
+     * every workspace's outbox. The list is explicit: a join that a check ends has no way back, because retrying a
+     * failed channel activation queues no new join.
      */
-    private static final Set<String> NO_PERMISSION_ERRORS =
-            Set.of("missing_scope", "team_access_not_granted", "not_allowed_token_type", "ekm_access_denied");
+    private static final Set<String> NO_PERMISSION_ERRORS = Set.of(
+            "missing_scope",
+            "team_access_not_granted",
+            "not_allowed_token_type",
+            "ekm_access_denied",
+            "access_denied",
+            "no_permission",
+            "channel_is_limited_access",
+            "enterprise_is_restricted",
+            "accesslimited");
 
     private final ObjectProvider<SlackMessageService> clients;
     private final SlackMonitoredChannelRepository channels;
@@ -124,11 +143,11 @@ class SlackJoinAdapter implements ActionAdapter {
             when found.info().member() -> new CheckResult.Found(join.channelId());
             case SlackMessageService.ConversationLookup.Found _, SlackMessageService.ConversationLookup.NotFound _ ->
                 new CheckResult.Absent();
+            // A rate limit or a transport error proves nothing: the barrier stays, and the check reads again later.
             case SlackMessageService.ConversationLookup.Unavailable unavailable
             when NO_CREDENTIAL.contains(unavailable.slackError()) -> new CheckResult.Unprovable(NO_CONNECTION);
             case SlackMessageService.ConversationLookup.Unavailable unavailable
             when NO_PERMISSION_ERRORS.contains(unavailable.slackError()) -> new CheckResult.Unprovable(NO_PERMISSION);
-            // A rate limit or a transport error proves nothing: the barrier stays, and the check reads again later.
             case SlackMessageService.ConversationLookup.Unavailable _ -> new CheckResult.Unknown();
         };
     }
