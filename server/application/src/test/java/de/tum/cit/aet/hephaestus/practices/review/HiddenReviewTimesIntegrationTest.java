@@ -230,6 +230,59 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(ids(body(dayStart))).doesNotContain(ofTeam.getReviewId());
     }
 
+    /** R16: the overview counts a hidden review in a window by its UTC day only, as the list does. */
+    @Test
+    void shouldCountAHiddenReviewInTheOverviewByItsUtcDayOnly() {
+        var aroundIt =
+                "/practices/reviews/overview?from=" + HIDDEN_AT.minusSeconds(60) + "&to=" + HIDDEN_AT.plusSeconds(60);
+        var dayStart = "/practices/reviews/overview?from=" + DAY + "&to=" + DAY.plusSeconds(60);
+
+        assertThat(overviewReviews(body(aroundIt))).isZero();
+        assertThat(overviewReviews(body(dayStart))).isEqualTo(1);
+
+        joinTeam();
+        assertThat(overviewReviews(body(aroundIt))).isEqualTo(1);
+        assertThat(overviewReviews(body(dayStart))).isZero();
+    }
+
+    /** R17: the timing of the reviews leaves out a hidden review, whose durations are exact timings. */
+    @Test
+    void shouldLeaveAHiddenReviewOutOfTheTimings() {
+        var ofDay = "/practices/reviews/timing?from=" + DAY + "&to=" + DAY.plus(1, ChronoUnit.DAYS);
+
+        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(2);
+
+        joinTeam();
+        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(3);
+    }
+
+    /** R18: an all-time range starts at the first review, a hidden one at its UTC day. */
+    @Test
+    void shouldStartAnAllTimeRangeAtAHiddenFirstReviewsUtcDay() {
+        jdbc.sql("UPDATE review SET created_at = created_at - interval '1 day' WHERE id = :id")
+                .param("id", ofTeam.getReviewId())
+                .update();
+        var firstDay = DAY.minus(1, ChronoUnit.DAYS);
+
+        assertThat(time(body("/practices/reviews/overview?allTime=true"), "from"))
+                .isEqualTo(firstDay);
+        assertThat(time(body("/practices/reviews/timing?allTime=true"), "from")).isEqualTo(firstDay);
+
+        joinTeam();
+        assertThat(time(body("/practices/reviews/overview?allTime=true"), "from"))
+                .isEqualTo(HIDDEN_AT.minus(1, ChronoUnit.DAYS));
+    }
+
+    /** The completed reviews that an overview counts, checked against the sum of its buckets. */
+    private static long overviewReviews(JsonNode overview) {
+        long complete = overview.path("reviews").get("complete").asLong();
+        long bucketed = StreamSupport.stream(overview.get("buckets").spliterator(), false)
+                .mapToLong(bucket -> bucket.get("reviews").asLong())
+                .sum();
+        assertThat(bucketed).as("the buckets' reviews").isEqualTo(complete);
+        return complete;
+    }
+
     /**
      * R11 and R12: a hidden review's job counts in waiting, but takes no place in the head and no part in the oldest
      * wait, because its place among exact waits would bound its own. A member of the team sees it at its exact time.

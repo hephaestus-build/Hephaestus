@@ -52,8 +52,9 @@ public class ReviewOverviewController {
     @GetMapping("/overview")
     @Operation(
             summary = "Count practice reviews, results and feedback in a time range",
-            description = "In total, over time and by practice. Reviews count by when they were created,"
-                    + " results by when they were recorded and feedback by when it was created, as the review,"
+            description = "In total, over time and by practice. Reviews count by when they were created, a team"
+                    + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
+                    + " and feedback by when it was created, as the review,"
                     + " result and feedback lists filter them. The range is split into days, weeks or months,"
                     + " by its length, in the given time zone.",
             operationId = "getReviewOverview")
@@ -78,8 +79,9 @@ public class ReviewOverviewController {
     @GetMapping("/timing")
     @Operation(
             summary = "Measure how long each stage of the practice reviews in a time range took",
-            description = "The median and 90th percentile of each stage, over the reviews created in the range as the"
-                    + " overview counts them, and the reviews that need a look. Queue waits and budget holds are"
+            description = "The median and 90th percentile of each stage, over the reviews created in the range,"
+                    + " and the reviews that need a look. A team review that the reader cannot read is left out, as"
+                    + " its stage times are exact. Queue waits and budget holds are"
                     + " counted as they stand now, whenever the review was requested.",
             operationId = "getReviewTiming")
     @ApiResponse(responseCode = "200", description = "Practice reviews measured")

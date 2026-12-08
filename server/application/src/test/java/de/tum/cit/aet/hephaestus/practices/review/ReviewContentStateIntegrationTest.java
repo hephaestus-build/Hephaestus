@@ -270,7 +270,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
         fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
-        var from = at.minusSeconds(3600);
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        var from = at.truncatedTo(ChronoUnit.DAYS);
         var to = Instant.now().plusSeconds(60);
 
         for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
@@ -307,7 +308,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     void shouldCountTeamRunsInTheOverviewAndLimitTheirOutcomesToMembers() {
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
         withheld(ofTeam);
-        var path = "/practices/reviews/overview?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        var path = "/practices/reviews/overview?from=" + at.truncatedTo(ChronoUnit.DAYS) + "&to=" + at.plusSeconds(120);
         var outside = body(path);
         assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(2);
         assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();
@@ -356,16 +358,17 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         var outside = body(range);
         assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isOne();
-        assertThat(outside.path("finishedAfterMerge").asLong()).isEqualTo(2);
+        assertThat(outside.path("finishedAfterMerge").asLong()).isOne();
 
         joinTeam();
         var inside = body(range);
         assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
-        assertThat(inside.path("finishedAfterMerge")).isEqualTo(outside.path("finishedAfterMerge"));
+        assertThat(inside.path("finishedAfterMerge").asLong()).isEqualTo(2);
     }
 
+    /** A team review's stage times are exact, so only a member of its team reads them (ADR 0125 decision 14). */
     @Test
-    void shouldCountReviewCompletionTimesForAdministratorsAndTeamFeedbackTimingForMembers() {
+    void shouldTimeATeamReviewOnlyForTheMembersOfItsTeam() {
         for (var result : List.of(shown, ofTeam)) {
             jdbc.sql("UPDATE review SET public_review_at = completed_at WHERE id = :id")
                     .param("id", result.getReviewId())
@@ -375,14 +378,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         }
         var range = "/practices/reviews/timing?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
         var outside = body(range);
-        assertThat(outside.path("finished").path("count").asInt()).isEqualTo(2);
-        for (var stage : List.of("posted", "read", "total"))
+        for (var stage : List.of("finished", "posted", "read", "total"))
             assertThat(outside.path(stage).path("count").asInt()).as(stage).isOne();
 
         joinTeam();
         var inside = body(range);
-        assertThat(inside.path("finished")).isEqualTo(outside.path("finished"));
-        for (var stage : List.of("posted", "read", "total"))
+        for (var stage : List.of("finished", "posted", "read", "total"))
             assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(2);
     }
 

@@ -17,7 +17,7 @@ export const getReviewTimingQueryKey = (options: Options<GetReviewTimingData>) =
 /**
  * Measure how long each stage of the practice reviews in a time range took
  *
- * The median and 90th percentile of each stage, over the reviews created in the range as the overview counts them, and the reviews that need a look. Queue waits and budget holds are counted as they stand now, whenever the review was requested.
+ * The median and 90th percentile of each stage, over the reviews created in the range, and the reviews that need a look. A team review that the reader cannot read is left out, as its stage times are exact. Queue waits and budget holds are counted as they stand now, whenever the review was requested.
  */
 export const getReviewTimingOptions = (options: Options<GetReviewTimingData>) =>
 	queryOptions<

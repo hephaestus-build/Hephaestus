@@ -44,6 +44,14 @@ public final class TeamAudience {
     public static final String REVIEW_LISTED_AT = "(CASE WHEN " + REVIEW_HIDDEN
             + " THEN date_trunc('day', q.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' ELSE q.created_at END)";
 
+    /**
+     * Native SQL on review alias {@code q}: {@link #REVIEW_LISTED_AT} is in {@code [:from, :to)}. The plain bounds on
+     * {@code created_at} follow from it, because a day starts at or before its time, so they drop no hidden review.
+     */
+    public static final String REVIEW_LISTED_IN_WINDOW = "q.created_at>=:from"
+            + " AND q.created_at<CAST(:to AS timestamptz)+interval '1 day'"
+            + " AND " + REVIEW_LISTED_AT + ">=:from AND " + REVIEW_LISTED_AT + "<:to";
+
     /** Native SQL on result alias {@code r}: it is not the result of a team review. */
     public static final String RESULT = "NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = r.review_id AND team_audience_review.workspace_id = r.workspace_id"
