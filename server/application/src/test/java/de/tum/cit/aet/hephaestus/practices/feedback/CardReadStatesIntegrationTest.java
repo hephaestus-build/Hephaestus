@@ -209,7 +209,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertHidden(read(page), "NONE");
     }
 
-    /** A restore of retracted copies posts while its send runs (F2). */
+    /** A restore of retracted copies posts while its send runs, since the time its send was queued (F2, G11). */
     @Test
     void shouldReadPostingWhileARestoreOfRetractedCopiesRuns() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -218,11 +218,19 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         withdraw(onWork, AT.plusSeconds(60), developerId);
         decide(onWork, FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), secondAccount());
         sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        Instant queued = sendQueue
+                .current(workspace.getId(), onWork.getId())
+                .orElseThrow()
+                .getCreatedAt();
 
         var card = read(page);
 
         assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
+        // Not the retracted copy's own first write at AT: the restore states only its own time.
+        assertThat(Instant.parse(card.path("startedAt").asString()))
+                .isEqualTo(queued)
+                .isNotEqualTo(AT);
     }
 
     /** After a restore ended with every copy still retracted, the person's withdrawal that it undid stands (F2). */
@@ -440,6 +448,27 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(card.path("words").path("summary").asString()).isEqualTo("The older words.");
     }
 
+    /**
+     * The copies of one replaced row carry two generations: a withheld sibling keeps the earlier one. The walk starts
+     * from the highest, so it does not go back to a replaced row in between, and it ends (OPUS-V6275 N1).
+     */
+    @Test
+    void shouldEndTheWalkWhenTheCopiesOfAReplacedRowCarryTwoGenerations() {
+        UUID between = review();
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var replaced = save(onWorkRow(reviewId, FeedbackState.REPLACED, null).createdAt(AT.plusSeconds(60)));
+        // The withheld copy keeps generation 1 of its test marker; only a planned copy takes a new marker.
+        copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        generation(copy(replaced, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED), 3);
+        var middle = save(onWorkRow(between, FeedbackState.REPLACED, null));
+        generation(copy(middle, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
+        // The send that superseded both belongs to a team review, which the person does not read.
+        var team = save(onWorkRow(teamReview(), FeedbackState.READY, null));
+        generation(copy(team, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 4);
+
+        assertHidden(read(page), "NONE");
+    }
+
     /** A replaced row without an edit that still has a posted copy is the card's row (F7). */
     @Test
     void shouldReadAReplacedCopyThatIsStillOnTheWorkAsPosted() {
@@ -553,6 +582,26 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                         FeedbackTestMarkers.key(copy.getId().toString()),
                         "summary"),
                 copy.getId());
+    }
+
+    private UUID teamReview() {
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id,workspace_id,name,created_at) VALUES (?,?,'Cups',now())",
+                team,
+                workspace.getId());
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
+                        + "version_kind,audience,audience_team_id)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'SUBMITTED_VERSION','TEAM',?)",
+                id,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT),
+                Timestamp.from(AT),
+                team);
+        return id;
     }
 
     private long secondAccount() {

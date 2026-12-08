@@ -1630,9 +1630,12 @@ A `REPLACED` row is not the card's row when it has no posted copy:
 - A repair that edited a posted copy replaces it, so the card reads the newest edit.
 - A newer send of the same work and person replaces a copy before its first write.
   The card then reads the copy of the newest send in that copy lane. Without one, it has no copy.
-  The newest send has the highest generation.
-  Each copy's write marker records its lane and generation.
-  So the pick does not depend on which review is newer.
+
+The newest send has the highest generation.
+Each copy's write marker records its lane and generation.
+So the pick does not depend on which review is newer.
+A withheld copy keeps the generation of an earlier send.
+So the card compares the highest generation of the replaced copies.
 
 `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
 
@@ -1641,6 +1644,7 @@ A `REPLACED` row is not the card's row when it has no posted copy:
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
 3. Any posted copy is `POSTED`. This includes a partial post.
 4. A restore of retracted copies is `POSTING` while its send runs.
+   Its start time is the time that its send was queued, because no copy records when a restore wrote.
    After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
 5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 

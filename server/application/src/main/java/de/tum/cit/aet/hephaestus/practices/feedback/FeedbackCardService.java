@@ -22,9 +22,11 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -93,7 +95,10 @@ public class FeedbackCardService {
      */
     private Optional<Feedback> current(Feedback row) {
         Feedback current = row;
+        // Each step goes to a higher generation, so no row comes back; the set ends the walk on any rows all the same.
+        Set<UUID> visited = new HashSet<>();
         while (current.getState() == FeedbackState.REPLACED) {
+            if (!visited.add(current.getId())) return Optional.empty();
             var replaced = current;
             var edit = feedback.findNewestEdit(replaced.getWorkspaceId(), replaced.getId());
             if (edit.isPresent()) {
@@ -141,9 +146,13 @@ public class FeedbackCardService {
         }
         if (!posted.isEmpty()) return posted(row, item, posted);
         // A restore of retracted copies: it posts while its send runs; once it ends, the withdrawal it undid stands.
+        // No copy records when a restore wrote, so the card states the time that its send was queued (G11).
         if (own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED)) {
-            if (started.isPresent() && running(row))
-                return new FeedbackCardDTO.WriteStarted("POSTING", item, started.get());
+            var restore = sends.current(row.getWorkspaceId(), row.getId())
+                    .filter(send -> send.getState() != FeedbackSendState.DONE);
+            if (restore.isPresent())
+                return new FeedbackCardDTO.WriteStarted(
+                        "POSTING", item, restore.get().getCreatedAt());
             return visibility
                     .lastWithdrawal(row.getWorkspaceId(), row.getId())
                     .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
@@ -172,7 +181,7 @@ public class FeedbackCardService {
 
     /**
      * A state that stays with the admins: a proposal, an admin's or a policy's decision. The card states only whether
-     * a workspace admin approves this practice's feedback first (onboarding guideline 8).
+     * a workspace admin approves the copy first (onboarding guideline 8, G12).
      */
     private FeedbackCardDTO hidden(Feedback row, ItemRefDTO item) {
         return gate.requiresApproval(row)
