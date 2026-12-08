@@ -8,12 +8,14 @@ import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
@@ -61,6 +63,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     private static final String CONTINUATION = "Continue this in Hephaestus.";
     private static final String ANSWERED = "Hephaestus replied.";
     private static final String OPEN_IN_APP = "mentor_open_in_app";
+    private static final String EFFECT_GONE = "EFFECT_GONE";
+    private static final String NO_CONNECTION = "NO_CONNECTION";
 
     private final ObjectProvider<SlackMessageService> messages;
     private final ObjectProvider<SlackHephaestusUiLinks> links;
@@ -147,6 +151,36 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 observed,
                 MentorSlackWire.RETRY_DELAY,
                 allowed -> post(attempt, proof, bound, observed, allowed));
+    }
+
+    /**
+     * Reads Slack back for an action that a restore left live, by the marker of the post that the effect makes or that a
+     * retract removes. It writes nothing. A read that fails throws, so the barrier stays and reads again later.
+     */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var proof = runtime.getIfAvailable();
+        if (proof == null) return new CheckResult.Unknown();
+        var payload = mapper.treeToValue(check.payload(), Payload.class);
+        var target = proof.restoreReadback(new EffectRef(payload.effectId())).orElse(null);
+        if (target == null) return new CheckResult.Unprovable(EFFECT_GONE);
+        var route = target.route();
+        if (!Objects.equals(check.workspaceId(), route.workspaceId())) {
+            return new CheckResult.Unprovable(ProofRefusal.OBSERVATION_MISMATCH.name());
+        }
+        // A blank marker matches no post, so its absence would prove nothing.
+        if (target.marker().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        var bound = bind(route).orElse(null);
+        // The route's connection is gone or replaced, so no credential can read this DM again.
+        if (bound == null) return new CheckResult.Unprovable(NO_CONNECTION);
+        var found = bound.readPost(target.marker(), MentorSlackWire.READBACK_PAGES);
+        if (target.kind() == EffectKind.RETRACT) return retraction.check(target, found);
+        if (found.more() || found.ts().size() > 1) {
+            return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
+        }
+        return found.ts().isEmpty()
+                ? new CheckResult.Absent()
+                : new CheckResult.Found(found.ts().getFirst());
     }
 
     /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */

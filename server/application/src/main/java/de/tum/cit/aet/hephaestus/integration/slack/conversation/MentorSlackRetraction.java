@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ObservationTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
+import de.tum.cit.aet.hephaestus.mentor.spi.RestoreReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import java.time.Clock;
@@ -99,6 +101,27 @@ final class MentorSlackRetraction {
             }
             return delete(retract.reason(), wire.fence(attempt, proof, observed, allowed), bound, ts);
         });
+    }
+
+    /**
+     * A restore check of a retract, with the meaning of a post check inverted: an absent post is a done removal, and a
+     * post that is still there makes the retract run. Without the original's receipt, a done removal would settle as
+     * unconfirmed, so the retract runs instead, reads the same absence and ends {@code ABSENT}.
+     */
+    CheckResult check(RestoreReadback target, SlackMessageService.Matches found) {
+        var ts = target.providerRef();
+        if (found.more() || found.ts().size() > 1) return unprovable();
+        if (!found.ts().isEmpty()) {
+            return ts == null || ts.equals(found.ts().getFirst()) ? new CheckResult.Absent() : unprovable();
+        }
+        if (ts == null) return new CheckResult.Absent();
+        var posted = SlackTs.toInstant(ts);
+        if (posted == null || posted.plus(ABSENCE_PROVABLE).isBefore(clock.instant())) return unprovable();
+        return new CheckResult.Found(ts);
+    }
+
+    private static CheckResult unprovable() {
+        return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
     }
 
     /**
