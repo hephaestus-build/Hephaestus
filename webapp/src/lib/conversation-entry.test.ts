@@ -123,6 +123,22 @@ describe("parseLiveEvent", () => {
 			parseLiveEvent("entry", JSON.stringify({ ...ENTRY, createdAt: "yesterday" })),
 		).toBeUndefined();
 		expect(parseLiveEvent("ping", "{}")).toBeUndefined();
+		// Every turn names its scope; one without it cannot be placed against newer reads.
+		expect(
+			parseLiveEvent(
+				"turn",
+				JSON.stringify({
+					id: T1,
+					conversationId: C1,
+					requestId: R1,
+					status: "QUEUED",
+					attempt: 0,
+					maxAttempts: 2,
+					surface: "APP",
+					createdAt: "2026-10-08T09:12:00Z",
+				}),
+			),
+		).toBeUndefined();
 	});
 });
 
