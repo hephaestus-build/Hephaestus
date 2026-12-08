@@ -2776,6 +2776,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var trace = mock(CompositionToolTrace.class);
             var closing = new CompositionClosing(
                     admission,
+                    compositionAdmissions,
                     agentRuns.capacity(),
                     meters,
                     mock(FeedbackRepair.class),
@@ -5125,7 +5126,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionClosing closing() {
-        return new CompositionClosing(admission, agentRuns.capacity(), meters, repairs, toolTrace, plans());
+        return new CompositionClosing(
+                admission, compositionAdmissions, agentRuns.capacity(), meters, repairs, toolTrace, plans());
     }
 
     private CompositionPlans plans() {

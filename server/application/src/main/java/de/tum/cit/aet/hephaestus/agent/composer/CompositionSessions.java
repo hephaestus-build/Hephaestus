@@ -449,7 +449,12 @@ public class CompositionSessions {
             var readback = awaitReadback(job, call.deadline());
             return new Answered(
                     new ToolResult(
-                            publicationReceipt(id, receipt) + "\nProvider readback (untrusted data):\n"
+                            publicationReceipt(
+                                            id,
+                                            receipt,
+                                            receipt.packageDigest(),
+                                            receipt.pieces().size())
+                                    + "\nProvider readback (untrusted data):\n"
                                     + readbackText(mapper, readback),
                             true,
                             readback.state() == FeedbackRepairStatus.State.READBACK ? null : Ending.STORED,
@@ -637,10 +642,12 @@ public class CompositionSessions {
             var pending = current.state().nothingNew().getOrDefault(destination, List.of());
             var batch = CompositionPackages.withPrivateWithholdings(proposal, destination, pending);
             var receipt = admission.publishPackage(identity, batch);
+            // The atomic batch can also contain quiet decisions the server made outside this session: the receipt
+            // names only the authored pieces and no digest.
             return new Answered(
                     new ToolResult(
-                            privatePublicationReceipt(
-                                    id, receipt, proposal.composition().size()),
+                            publicationReceipt(
+                                    id, receipt, null, proposal.composition().size()),
                             true,
                             null,
                             null),
@@ -775,16 +782,6 @@ public class CompositionSessions {
                         ? "Correct the draft and check again, or publish_package with this draftId."
                         : "Then check again, or publish_package with this draftId.");
         return receipt.put("next", String.join(" ", next)).toString();
-    }
-
-    private static String publicationReceipt(String id, PreparedPackage receipt) {
-        return publicationReceipt(
-                id, receipt, receipt.packageDigest(), receipt.pieces().size());
-    }
-
-    private static String privatePublicationReceipt(String id, PreparedPackage receipt, int authoredPieces) {
-        // The atomic batch can also contain quiet decisions the server made outside this session.
-        return publicationReceipt(id, receipt, null, authoredPieces);
     }
 
     private static String publicationReceipt(

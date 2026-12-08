@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
@@ -26,11 +27,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class CompositionAdmissions {
     private final ResultAdmissionService admission;
     private final AgentRuns runs;
+    private final ReviewJobRepository jobs;
     private final TransactionTemplate transactions;
 
-    public CompositionAdmissions(ResultAdmissionService admission, AgentRuns runs, PlatformTransactionManager manager) {
+    public CompositionAdmissions(
+            ResultAdmissionService admission,
+            AgentRuns runs,
+            ReviewJobRepository jobs,
+            PlatformTransactionManager manager) {
         this.admission = admission;
         this.runs = runs;
+        this.jobs = jobs;
         this.transactions = new TransactionTemplate(manager);
     }
 
@@ -64,6 +71,15 @@ public class CompositionAdmissions {
             } catch (StaleRunException lost) {
                 throw new StaleAttemptException(lost);
             }
+        });
+    }
+
+    /** Records a terminal close whose decisions could not be written. */
+    public void markCompositionUnrecorded(AdmissionIdentity identity) {
+        transactions.executeWithoutResult(status -> {
+            var job = admission.ownedJob(identity);
+            job.markCompositionUnrecorded();
+            jobs.saveAndFlush(job);
         });
     }
 }

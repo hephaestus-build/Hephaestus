@@ -127,7 +127,7 @@ class CompositionClosedDestinationTest {
                         .counter()
                         .count())
                 .isGreaterThan(0);
-        verify(server.admission).markCompositionUnrecorded(identity(server));
+        verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
     }
 
     private enum CloseRefusal {
@@ -148,11 +148,11 @@ class CompositionClosedDestinationTest {
         assertThat(outcome.packages().isEmpty()).isTrue();
         if (refusal == CloseRefusal.RETRYABLE) {
             assertThat(outcome.handedOn()).isEqualTo("UNEXPECTED");
-            verify(server.admission, never()).markCompositionUnrecorded(any());
+            verify(server.compositionAdmissions, never()).markCompositionUnrecorded(any());
             assertEnded(server, CompositionStop.UNEXPECTED, ReviewJobStatus.QUEUED);
         } else {
             assertThat(outcome.handedOn()).isNull();
-            verify(server.admission).markCompositionUnrecorded(identity(server));
+            verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
             assertEnded(server, null, ReviewJobStatus.FAILED);
         }
     }
@@ -170,7 +170,7 @@ class CompositionClosedDestinationTest {
         assertThat(outcome.handedOn()).isEqualTo("UNEXPECTED");
         assertThat(server.accepted).isEmpty();
         verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
-        verify(server.admission, never()).markCompositionUnrecorded(any());
+        verify(server.compositionAdmissions, never()).markCompositionUnrecorded(any());
         assertEnded(server, CompositionStop.UNEXPECTED, ReviewJobStatus.QUEUED);
     }
 
@@ -207,7 +207,7 @@ class CompositionClosedDestinationTest {
                     server.job.markCompositionUnrecorded();
                     return null;
                 })
-                .when(server.admission)
+                .when(server.compositionAdmissions)
                 .markCompositionUnrecorded(identity(server));
     }
 
@@ -388,7 +388,7 @@ class CompositionClosedDestinationTest {
                     assertThat(piece.destination()).isEqualTo(FeedbackDestination.PRACTICE_PAGE);
                     assertThat(piece.withheldReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
                 }));
-        verify(server.admission).markCompositionUnrecorded(identity(server));
+        verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
         verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "NO_DECISION");
         assertEnded(server, null, ReviewJobStatus.FAILED);
     }
@@ -682,7 +682,7 @@ class CompositionClosedDestinationTest {
         }
         if (retry) {
             assertThat(server.job.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
-            verify(server.admission, never()).markCompositionUnrecorded(any());
+            verify(server.compositionAdmissions, never()).markCompositionUnrecorded(any());
             assertEnded(server, handOn, ReviewJobStatus.QUEUED);
         } else {
             assertEnded(server, null, ReviewJobStatus.COMPLETED);
@@ -741,7 +741,7 @@ class CompositionClosedDestinationTest {
         }
         if (retry) {
             assertThat(server.job.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
-            verify(server.admission, never()).markCompositionUnrecorded(any());
+            verify(server.compositionAdmissions, never()).markCompositionUnrecorded(any());
             assertEnded(server, handOn, ReviewJobStatus.QUEUED);
         } else {
             var status = unrecorded ? ReviewJobStatus.FAILED : ReviewJobStatus.COMPLETED;

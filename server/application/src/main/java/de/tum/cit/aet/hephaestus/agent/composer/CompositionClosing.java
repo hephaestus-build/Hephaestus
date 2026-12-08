@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -42,6 +43,7 @@ public class CompositionClosing {
     private static final Logger log = LoggerFactory.getLogger(CompositionClosing.class);
 
     private final ResultAdmissionService admission;
+    private final CompositionAdmissions compositionAdmissions;
     private final AgentCapacityProperties agentCapacity;
     private final MeterRegistry meters;
     private final FeedbackRepair repairs;
@@ -50,12 +52,14 @@ public class CompositionClosing {
 
     public CompositionClosing(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             AgentCapacityProperties agentCapacity,
             MeterRegistry meters,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
         this.admission = admission;
+        this.compositionAdmissions = compositionAdmissions;
         this.agentCapacity = agentCapacity;
         this.meters = meters;
         this.repairs = repairs;
@@ -156,7 +160,7 @@ public class CompositionClosing {
             // A retry cannot free space in the review history. Finish any smaller writes that still fit.
             for (var withholding : deferred) settle(withholding);
             stopRepair(job, CompositionStop.UNEXPECTED);
-            admission.markCompositionUnrecorded(plan.identity());
+            compositionAdmissions.markCompositionUnrecorded(plan.identity());
             return null;
         }
         if (handedOn != null) count(handedOn, "handed_on", 1);

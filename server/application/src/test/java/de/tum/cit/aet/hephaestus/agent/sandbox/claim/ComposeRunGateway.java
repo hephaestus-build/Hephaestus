@@ -150,6 +150,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 plans);
         var closing = new CompositionClosing(
                 admission,
+                compositionAdmissions,
                 runs.capacity(),
                 context.getBean(MeterRegistry.class),
                 context.getBean(FeedbackRepair.class),

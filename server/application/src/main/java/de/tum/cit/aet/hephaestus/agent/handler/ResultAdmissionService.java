@@ -437,15 +437,6 @@ public class ResultAdmissionService {
         return Objects.requireNonNull(applyPackage(identity, request, true));
     }
 
-    /** Records a terminal close whose decisions could not be written. */
-    public void markCompositionUnrecorded(AdmissionIdentity identity) {
-        transactions.executeWithoutResult(status -> {
-            var job = ownedJob(identity);
-            job.markCompositionUnrecorded();
-            jobs.saveAndFlush(job);
-        });
-    }
-
     /**
      * Checks or publishes a feedback package. Publishing decides each piece's fate against the mirror under the
      * package's locks, so the mirror is synced first, with no transaction, as at practice start: the compose run's

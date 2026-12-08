@@ -476,7 +476,7 @@ final class ComposerReplay {
         }
 
         CompositionClosing closing(MeterRegistry meters) {
-            return new CompositionClosing(admission, capacity, meters, repairs, trace, plans());
+            return new CompositionClosing(admission, compositionAdmissions, capacity, meters, repairs, trace, plans());
         }
 
         private CompositionPlans plans() {
