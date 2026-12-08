@@ -1,0 +1,46 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"gzipBytes": 79820,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"gzipBytes": 52044,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"gzipBytes": 104766,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"gzipBytes": 93093,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"gzipBytes": 117511,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
+			"gzipBytes": 72682,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/index.tsx?tsr-split=component",
+			"gzipBytes": 43500,
+			"acceptedBy": "branch refactor/pagination-on-ui-sdk-1",
+			"reason": "Pagination is built from UI SDK's Pagination parts and primitive (page state, range, step and link behavior) in place of hand-rolled markup around its paginationRange helper; each table route that paginates now loads that code."
+		}
+	]
+}

@@ -33,7 +33,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"label",
 	"listbox",
 	"message-scroller",
-	"pagination",
 	"popover",
 	"radio-group",
 	"scroll-area",
