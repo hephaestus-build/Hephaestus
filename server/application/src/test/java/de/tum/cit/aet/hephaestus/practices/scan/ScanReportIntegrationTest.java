@@ -431,6 +431,71 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * R9, R10 and the scan list's order: an administrator outside the team reads each time of a team scan as its UTC
+     * day, and the list sorts the scan by that day (ADR 0125 decision 14). A team member reads the exact times.
+     */
+    @Test
+    void shouldShowATeamScansTimesAsUtcDaysAndSortItByThatDayOutsideTheTeam() {
+        var day = Instant.parse("2026-11-20T00:00:00Z");
+        var hiddenAt = day.plusSeconds(10 * 3600 + 30);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(12 * 3600));
+        var ofTeam = data.scan(scenario, ReviewStatus.COMPLETE, hiddenAt);
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(8 * 3600));
+        long ws = ofTeam.getWorkspaceId();
+        var rows = new TeamReviewRows(jdbc);
+        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
+        rows.audience(ofTeam.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        when(runtime.usage(anyLong(), any()))
+                .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans";
+        var ofDay = List.of(
+                later.getId().toString(),
+                ofTeam.getId().toString(),
+                earlier.getId().toString());
+
+        var outside = scanJson(root + "?size=100");
+        assertThat(scanIds(outside, ofDay))
+                .containsExactly(
+                        later.getId().toString(),
+                        earlier.getId().toString(),
+                        ofTeam.getId().toString());
+        var row = scanRow(outside, ofTeam.getId());
+        var detail = scanJson(root + "/" + ofTeam.getId());
+        for (var hidden : List.of(row, detail)) {
+            assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
+            for (var field : List.of("createdAt", "startedAt", "completedAt"))
+                assertThat(Instant.parse(hidden.get(field).asString()))
+                        .as(field)
+                        .isEqualTo(day);
+        }
+        assertThat(Instant.parse(
+                        scanRow(outside, later.getId()).get("createdAt").asString()))
+                .isEqualTo(day.plusSeconds(12 * 3600));
+
+        rows.join(ws, team, scenarioAccountId);
+        var member = scanJson(root + "?size=100");
+        assertThat(scanIds(member, ofDay)).containsExactly(ofDay.toArray(String[]::new));
+        for (var shown : List.of(scanRow(member, ofTeam.getId()), scanJson(root + "/" + ofTeam.getId())))
+            for (var field : List.of("createdAt", "startedAt", "completedAt"))
+                assertThat(Instant.parse(shown.get(field).asString())).as(field).isEqualTo(hiddenAt);
+    }
+
+    private static List<String> scanIds(JsonNode page, List<String> of) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .map(scan -> scan.get("id").asString())
+                .filter(of::contains)
+                .toList();
+    }
+
+    private static JsonNode scanRow(JsonNode page, UUID id) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .filter(scan -> scan.get("id").asString().equals(id.toString()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /**
      * The team's administrators can export a scan while they are current members.
      */
     @Test

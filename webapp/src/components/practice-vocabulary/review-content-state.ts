@@ -22,3 +22,23 @@ export function withheldContentWords(state: ReviewContentState): string | undefi
 	}
 	return state === "UNAVAILABLE" ? WITHHELD_CONTENT.UNAVAILABLE : WITHHELD_CONTENT.HIDDEN;
 }
+
+/**
+ * Whether a read carries the review's times as they are. A HIDDEN read carries each time as the start
+ * of its UTC day, and lists sort and filter it by that day (ADR 0125 decision 14): it names the day
+ * only, never a clock time or a duration. A state this client does not know reads as HIDDEN.
+ */
+export function showsTimes(state: ReviewContentState): boolean {
+	return state === "SHOWN" || state === "UNAVAILABLE";
+}
+
+/** What a time that names only its UTC day says on a pointer's title. */
+export const UTC_DAY_TITLE = "The day only, in UTC";
+
+/**
+ * The local date of the UTC day that a HIDDEN time names. A list that groups its rows by local day
+ * puts the row under the day that its cell says.
+ */
+export function localDateOfUtcDay(at: Date): Date {
+	return new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
+}

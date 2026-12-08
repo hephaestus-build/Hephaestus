@@ -40,12 +40,14 @@ public class ReviewOverviewService {
     public TimeRange allTime(long ws, @Nullable Instant to) {
         var now = clock.instant();
         var end = to == null || to.isAfter(now) ? now : to;
-        return new TimeRange(counts.first(ws).filter(t -> t.isBefore(end)).orElse(end), end);
+        var first = counts.first(ws, teamContent.read(ws).teamsParameter());
+        return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
     }
 
     public ReviewOverviewDTO overview(long ws, TimeBuckets buckets) {
         var range = buckets.range();
-        // Run totals cover the workspace. Outcome and feedback counts follow the reader's team memberships.
+        // Run totals cover the workspace, and count a hidden review on its UTC day. Outcome and feedback counts follow
+        // the reader's team memberships.
         var content = teamContent.read(ws);
         var outcomes = counts.outcomes(
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
@@ -53,7 +55,7 @@ public class ReviewOverviewService {
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
         var incorrect = counts.incorrect(
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
-        var status = counts.statuses(ws, range.from(), range.to()).stream()
+        var status = counts.statuses(ws, range.from(), range.to(), content.teamsParameter()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));

@@ -191,7 +191,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         .param("ws", result.getWorkspaceId())
                         .param("id", jobId)
                         .update());
-        when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5)))
+        when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5), any()))
                 .thenReturn(new ReviewQueueSnapshot(
                         FROM,
                         2,
@@ -222,7 +222,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExposeAnEmptyQueueWithRequiredNullWaitingClock() {
-        when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5)))
+        when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5), any()))
                 .thenReturn(new ReviewQueueSnapshot(FROM, 0, 0, null, 0, List.of(), 0, 0));
         get("/queue")
                 .expectStatus()

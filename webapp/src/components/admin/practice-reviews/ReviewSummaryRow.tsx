@@ -7,7 +7,11 @@ import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLi
 import { type ReviewColumn, ReviewItemCell } from "@/components/practice-trace/ReviewDayTable";
 import { PracticeTableRow } from "@/components/practice-vocabulary/PracticeTable";
 import { RecordTimeCell } from "@/components/practice-vocabulary/RecordTable";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	localDateOfUtcDay,
+	showsTimes,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	REVIEW_STATUS_DEFS,
@@ -17,7 +21,7 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { TableCell } from "@/components/ui/table";
-import { formatDayTime } from "@/lib/dates";
+import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";
@@ -36,10 +40,21 @@ export interface ReviewSummaryRowProps {
 	request?: RowReviewRequest;
 }
 
+/**
+ * The date under which a list of local days puts the review: when it was asked for, or, for a
+ * review whose times are UTC days, that day's local date, so the heading says the cell's day.
+ */
+export function reviewListedDate(review: ReviewSummary): Date {
+	return showsTimes(review.contentState) ? review.createdAt : localDateOfUtcDay(review.createdAt);
+}
+
 export function ReviewSummaryRow({ review, open = false, request }: ReviewSummaryRowProps) {
 	const today = new Date(useNow());
 	const name = review.item.label;
-	const when = formatDayTime(review.createdAt, today);
+	const utcDay = !showsTimes(review.contentState);
+	const when = utcDay
+		? formatCalendarDate(review.createdAt)
+		: formatDayTime(review.createdAt, today);
 	const tracked = useTracked({ kind: "review", id: review.id });
 	return (
 		<PracticeTableRow
@@ -62,6 +77,7 @@ export function ReviewSummaryRow({ review, open = false, request }: ReviewSummar
 				status={shownReviewStatusDef(REVIEW_STATUS_DEFS, review.status, review.progress)}
 				at={review.createdAt}
 				statusTooltip={false}
+				utcDay={utcDay}
 			/>
 			<ReviewItemCell item={review.item} linked={false}>
 				<ReviewMarkers review={review} />

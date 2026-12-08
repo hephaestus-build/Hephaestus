@@ -6,24 +6,31 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface ReviewTimingRepository extends Repository<Review, UUID> {
+    /** The most reviews that one call of {@link #window} returns. */
+    int WINDOW_PAGE = 1000;
+
+    /**
+     * The reviews whose timings the reader may see. A hidden review is left out: its durations and its place in a
+     * narrow window are exact timings (ADR 0125 decision 14).
+     */
     @Query(value = """
-        SELECT id,created_at AS createdAt FROM review WHERE workspace_id=:workspaceId AND origin<>'TRIAL'
-          AND created_at>=:from AND created_at<:to AND (CAST(:afterTime AS timestamptz) IS NULL
-            OR (created_at,id::text)>(CAST(:afterTime AS timestamptz),CAST(:afterId AS text)))
-        ORDER BY created_at,id::text
-        """, nativeQuery = true)
+        SELECT q.id,q.created_at AS createdAt FROM review q WHERE q.workspace_id=:workspaceId AND q.origin<>'TRIAL'
+          AND q.created_at>=:from AND q.created_at<:to AND NOT\s""" + TeamAudience.REVIEW_HIDDEN + """
+
+          AND (CAST(:afterTime AS timestamptz) IS NULL
+            OR (q.created_at,q.id::text)>(CAST(:afterTime AS timestamptz),CAST(:afterId AS text)))
+        ORDER BY q.created_at,q.id::text LIMIT\s""" + WINDOW_PAGE, nativeQuery = true)
     List<CursorRow> window(
             long workspaceId,
             Instant from,
             Instant to,
+            String readableTeams,
             @Nullable Instant afterTime,
-            @Nullable UUID afterId,
-            Pageable page);
+            @Nullable UUID afterId);
 
     @Query(
             value = "SELECT COUNT(*) FROM feedback f WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"

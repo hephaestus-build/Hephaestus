@@ -6,9 +6,14 @@ import { DotSeparator } from "@/components/common/DotSeparator";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import type { TableSkeletonColumn } from "@/components/common/TableRowsSkeleton";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	showsTimes,
+	UTC_DAY_TITLE,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { formatUtcShortDay } from "@/lib/dates";
 
 import {
 	countedNothing,
@@ -125,7 +130,16 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 							{nothing ? <NotCounted /> : counts.problems}
 						</TableCell>
 						<TableCell className="text-sm text-muted-foreground">
-							<RelativeTime value={scan.startedAt ?? scan.createdAt} />
+							{showsTimes(scan.contentState) ? (
+								<RelativeTime value={scan.startedAt ?? scan.createdAt} />
+							) : (
+								<time
+									dateTime={(scan.startedAt ?? scan.createdAt).toISOString().slice(0, 10)}
+									title={UTC_DAY_TITLE}
+								>
+									{formatUtcShortDay(scan.startedAt ?? scan.createdAt)}
+								</time>
+							)}
 						</TableCell>
 					</TableRow>
 				);

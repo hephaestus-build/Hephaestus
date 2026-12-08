@@ -14,9 +14,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { formatDayTime, formatTime } from "@/lib/dates";
+import { formatDayTime, formatTime, formatUtcShortDay } from "@/lib/dates";
 
 import { OPEN_ROW_BAR, ROW_ACTIONS_RULE } from "./PracticeTable";
+import { UTC_DAY_TITLE } from "./review-content-state";
 import { StatusGlyph, StatusIcon } from "./StatusTooltip";
 
 /** One head of a record table; each row draws a cell under every one. */
@@ -361,6 +362,8 @@ export interface RecordTimeCellProps {
 	 * the same day would otherwise head the rows again each time it came back.
 	 */
 	withDay?: boolean;
+	/** The time names only its UTC day, as a HIDDEN review's times do: the cell says that day. */
+	utcDay?: boolean;
 }
 
 /** The time of day beside the record's state; the day is the heading above, or `withDay` says it. */
@@ -369,6 +372,7 @@ export function RecordTimeCell({
 	at,
 	statusTooltip = true,
 	withDay = false,
+	utcDay = false,
 }: RecordTimeCellProps) {
 	const today = new Date(useNow());
 	return (
@@ -376,9 +380,19 @@ export function RecordTimeCell({
 			<span className="flex min-w-0 items-center gap-2">
 				{status !== undefined &&
 					(statusTooltip ? <StatusIcon def={status} /> : <StatusGlyph def={status} />)}
-				<time dateTime={at.toISOString()} className="font-semibold">
-					{withDay ? formatDayTime(at, today) : formatTime(at)}
-				</time>
+				{utcDay ? (
+					<time
+						dateTime={at.toISOString().slice(0, 10)}
+						title={UTC_DAY_TITLE}
+						className="font-semibold"
+					>
+						{formatUtcShortDay(at)}
+					</time>
+				) : (
+					<time dateTime={at.toISOString()} className="font-semibold">
+						{withDay ? formatDayTime(at, today) : formatTime(at)}
+					</time>
+				)}
 			</span>
 		</TableCell>
 	);

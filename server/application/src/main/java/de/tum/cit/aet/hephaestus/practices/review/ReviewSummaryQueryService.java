@@ -103,15 +103,15 @@ public class ReviewSummaryQueryService {
      */
     public Page<ReviewSummaryDTO> list(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
-        var found = reviews.search(
-                workspaceId, filter, setupId, pageReferences.teamContentForFilter(workspaceId, filter), page);
+        // The readable teams decide which rows sort and filter by their UTC day, and what a practice filter reads.
+        var content = pageReferences.teamContent(workspaceId);
+        var found = reviews.search(workspaceId, filter, setupId, content, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
 
     public long count(long workspaceId, ReviewFilterParams filter) {
-        return reviews.countMatching(
-                workspaceId, filter, null, pageReferences.teamContentForFilter(workspaceId, filter));
+        return reviews.countMatching(workspaceId, filter, null, pageReferences.teamContent(workspaceId));
     }
 
     public ReviewRefDTO ref(Review review) {
@@ -193,6 +193,9 @@ public class ReviewSummaryQueryService {
                     ? later
                     : Objects.requireNonNull(view.states().get(review.getId()));
             boolean shown = state == ReviewContentState.SHOWN;
+            // A hidden review's times are its UTC days, and it names no batch, whose other reviews show their own
+            // times (ADR 0125 decision 14).
+            boolean hidden = state == ReviewContentState.HIDDEN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
             var feedback =
@@ -205,16 +208,16 @@ public class ReviewSummaryQueryService {
                             review.getId(),
                             state,
                             review.getKind(),
-                            shown ? item : ReviewContentStates.withheld(item),
+                            shown ? item : ReviewContentStates.withheld(item, hidden),
                             shown ? review.getItemVersion() : null,
                             review.getOrigin(),
                             review.getStatus(),
-                            review.getCreatedAt(),
-                            review.getCompletedAt(),
-                            review.getSealedAt(),
+                            hidden ? ReviewContentStates.day(review.getCreatedAt()) : review.getCreatedAt(),
+                            hidden ? ReviewContentStates.dayOrNull(review.getCompletedAt()) : review.getCompletedAt(),
+                            hidden ? ReviewContentStates.dayOrNull(review.getSealedAt()) : review.getSealedAt(),
                             shown ? event : null,
-                            review.getBatchId(),
-                            review.getOrderedAt(),
+                            hidden ? null : review.getBatchId(),
+                            hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
                             shown ? reads.resultCounts(review.getId(), null) : null,
@@ -427,6 +430,7 @@ public class ReviewSummaryQueryService {
         var snapshot = runtime.runtime(ws, id).orElse(null);
         // A job's error text can quote the reviewed work.
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
+        boolean hidden = s.contentState() == ReviewContentState.HIDDEN;
         var runtimeDTO = snapshot == null
                 ? null
                 : new ReviewRuntimeDTO(snapshot.jobs().stream()
@@ -435,9 +439,9 @@ public class ReviewSummaryQueryService {
                                 j.status(),
                                 j.attempt(),
                                 j.processingStatus(),
-                                j.availableAt(),
-                                j.startedAt(),
-                                j.completedAt(),
+                                hidden ? ReviewContentStates.day(j.availableAt()) : j.availableAt(),
+                                hidden ? ReviewContentStates.dayOrNull(j.startedAt()) : j.startedAt(),
+                                hidden ? ReviewContentStates.dayOrNull(j.completedAt()) : j.completedAt(),
                                 j.exitCode(),
                                 shown ? j.errorMessage() : null,
                                 j.traceId()))

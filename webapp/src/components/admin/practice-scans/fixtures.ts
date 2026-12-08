@@ -9,6 +9,7 @@ import type {
 	ScanReportProblem,
 	ScanSummary,
 } from "@/api/types.gen";
+import { utcDayOf } from "@/components/admin/practice-reviews/fixtures";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 export const ADA: AccountRef = {
@@ -159,7 +160,7 @@ export const FAILED_SCAN = scanSummary({
 
 /**
  * {@link scan} as a team scan on an admin route (ADR 0167 decision 3): the repository by its kind
- * only, without the version, baseline or counts.
+ * only, without the version, baseline or counts, and its times as UTC days (ADR 0125 decision 14).
  */
 export function teamScan(scan: ScanSummary): ScanSummary {
 	const { id, kind, provider } = scan.repository;
@@ -169,9 +170,9 @@ export function teamScan(scan: ScanSummary): ScanSummary {
 		repository: { id, kind, provider, label: "Team work" },
 		origin: scan.origin,
 		status: scan.status,
-		createdAt: scan.createdAt,
-		startedAt: scan.startedAt,
-		completedAt: scan.completedAt,
+		createdAt: utcDayOf(scan.createdAt),
+		startedAt: scan.startedAt ? utcDayOf(scan.startedAt) : scan.startedAt,
+		completedAt: scan.completedAt ? utcDayOf(scan.completedAt) : scan.completedAt,
 		practiceCount: scan.practiceCount,
 	};
 }

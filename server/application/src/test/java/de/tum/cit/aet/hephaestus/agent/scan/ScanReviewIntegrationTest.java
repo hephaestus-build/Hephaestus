@@ -393,7 +393,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         var timing = adapter.timing(workspace.getId(), from, to, at.plusSeconds(10));
         assertThat(Objects.requireNonNull(timing.stages().get("ASKED")).count()).isEqualTo(2);
         assertThat(timing.waitingLong()).isZero();
-        var queue = adapter.queue(workspace.getId(), at.plusSeconds(1000), 10);
+        var queue = adapter.queue(workspace.getId(), at.plusSeconds(1000), 10, Set.of(first.getReviewId(), retained));
         assertThat(queue.waiting()).isZero();
         assertThat(queue.heldForBudget()).isEqualTo(1);
         assertThat(queue.oldestWaitingSince()).isNull();

@@ -15451,9 +15451,10 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/overview:
     get:
       description: "In total, over time and by practice. Reviews count by when they\
-        \ were created, results by when they were recorded and feedback by when it\
-        \ was created, as the review, result and feedback lists filter them. The range\
-        \ is split into days, weeks or months, by its length, in the given time zone."
+        \ were created, a team review that the reader cannot read by the UTC day of\
+        \ it, results by when they were recorded and feedback by when it was created,\
+        \ as the review, result and feedback lists filter them. The range is split\
+        \ into days, weeks or months, by its length, in the given time zone."
       operationId: getReviewOverview
       parameters:
       - description: Workspace slug
@@ -16170,9 +16171,10 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/timing:
     get:
       description: "The median and 90th percentile of each stage, over the reviews\
-        \ created in the range as the overview counts them, and the reviews that need\
-        \ a look. Queue waits and budget holds are counted as they stand now, whenever\
-        \ the review was requested."
+        \ created in the range, and the reviews that need a look. A team review that\
+        \ the reader cannot read is left out, as its stage times are exact. Queue\
+        \ waits and budget holds are counted as they stand now, whenever the review\
+        \ was requested."
       operationId: getReviewTiming
       parameters:
       - description: Workspace slug
@@ -30816,10 +30818,11 @@ components:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name. What this read shows of the review's content. HIDDEN: an administrator\
-        \ outside the team sees the review's setup, status, times, cost, and coverage\
-        \ by process state. UNAVAILABLE: the submitted version that the review read\
-        \ is no longer available, so no evidence, outcome or count is shown. In both,\
-        \ practices is empty and results is null."
+        \ outside the team sees the review's setup, status, cost, and coverage by\
+        \ process state. Each of its times is the start of its UTC day, and a list\
+        \ sorts and filters it by that day. UNAVAILABLE: the submitted version that\
+        \ the review read is no longer available, so no evidence, outcome or count\
+        \ is shown. In both, practices is empty and results is null."
       examples:
       - SHOWN
       - HIDDEN
@@ -32135,6 +32138,9 @@ components:
           format: double
         head:
           type: array
+          description: "The jobs that have waited longest, among the reviews that\
+            \ the reader may read. A job of a team review that the reader may not\
+            \ read counts in running, waiting and heldForBudget, but is not here."
           items:
             $ref: "#/components/schemas/ReviewQueueItem"
         heldForBudget:
@@ -32145,6 +32151,9 @@ components:
           - string
           - "null"
           format: date-time
+          description: "When the job that has waited longest became available. A waiting\
+            \ job of a team review that the reader may not read counts in waiting,\
+            \ but not here."
         running:
           type: integer
           format: int64

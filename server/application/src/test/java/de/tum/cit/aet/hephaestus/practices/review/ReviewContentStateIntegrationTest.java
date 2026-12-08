@@ -240,13 +240,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         cancel(twin.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
     }
 
+    /** A hidden review's job takes no place in the queue's head (ADR 0125 decision 14); a member sees its work. */
     @Test
-    void shouldShowTheQueueStatusOutsideTheTeamAndNameTheWorkForMembers() {
+    void shouldKeepAHiddenJobOutOfTheQueueHeadAndNameTheWorkForMembers() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.readBy(queued.getId(), team);
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        var outside = byReview(body("/practices/reviews/queue").get("head"), queued.getId());
-        assertThat(outside.path("item").path("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
+                .doesNotContain(queued.getId().toString());
 
         joinTeam();
         assertThat(byReview(body("/practices/reviews/queue").get("head"), queued.getId())
@@ -258,9 +259,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         removeTeam();
         var head = body("/practices/reviews/queue").get("head");
 
-        var teamJob = byReview(head, queued.getId());
-        assertThat(teamJob.get("item").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
-        assertThat(teamJob.get("item").path("title").isMissingNode()).isTrue();
+        assertThat(reviewsOf(head)).doesNotContain(queued.getId().toString());
         assertThat(byReview(head, twin.getId()).get("item").get("label").asString())
                 .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
     }
@@ -271,7 +270,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
         fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
-        var from = at.minusSeconds(3600);
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        var from = at.truncatedTo(ChronoUnit.DAYS);
         var to = Instant.now().plusSeconds(60);
 
         for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
@@ -308,7 +308,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     void shouldCountTeamRunsInTheOverviewAndLimitTheirOutcomesToMembers() {
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
         withheld(ofTeam);
-        var path = "/practices/reviews/overview?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
+        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
+        var path = "/practices/reviews/overview?from=" + at.truncatedTo(ChronoUnit.DAYS) + "&to=" + at.plusSeconds(120);
         var outside = body(path);
         assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(2);
         assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();
@@ -357,16 +358,17 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         var outside = body(range);
         assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isOne();
-        assertThat(outside.path("finishedAfterMerge").asLong()).isEqualTo(2);
+        assertThat(outside.path("finishedAfterMerge").asLong()).isOne();
 
         joinTeam();
         var inside = body(range);
         assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
-        assertThat(inside.path("finishedAfterMerge")).isEqualTo(outside.path("finishedAfterMerge"));
+        assertThat(inside.path("finishedAfterMerge").asLong()).isEqualTo(2);
     }
 
+    /** A team review's stage times are exact, so only a member of its team reads them (ADR 0125 decision 14). */
     @Test
-    void shouldCountReviewCompletionTimesForAdministratorsAndTeamFeedbackTimingForMembers() {
+    void shouldTimeATeamReviewOnlyForTheMembersOfItsTeam() {
         for (var result : List.of(shown, ofTeam)) {
             jdbc.sql("UPDATE review SET public_review_at = completed_at WHERE id = :id")
                     .param("id", result.getReviewId())
@@ -376,14 +378,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         }
         var range = "/practices/reviews/timing?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
         var outside = body(range);
-        assertThat(outside.path("finished").path("count").asInt()).isEqualTo(2);
-        for (var stage : List.of("posted", "read", "total"))
+        for (var stage : List.of("finished", "posted", "read", "total"))
             assertThat(outside.path(stage).path("count").asInt()).as(stage).isOne();
 
         joinTeam();
         var inside = body(range);
-        assertThat(inside.path("finished")).isEqualTo(outside.path("finished"));
-        for (var stage : List.of("posted", "read", "total"))
+        for (var stage : List.of("finished", "posted", "read", "total"))
             assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(2);
     }
 
@@ -960,6 +960,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .filter(review -> review.get("id").asString().equals(id.toString()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no review " + id));
+    }
+
+    private static List<String> reviewsOf(JsonNode head) {
+        return StreamSupport.stream(head.spliterator(), false)
+                .map(job -> job.get("reviewId").asString())
+                .toList();
     }
 
     private static JsonNode byReview(JsonNode head, UUID reviewId) {

@@ -10,8 +10,12 @@ import type {
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import { formatCalendarDate } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -43,6 +47,7 @@ import {
 	reviewUsageTwoAttempts,
 	reviewUsageUnpriced,
 	resultCounts,
+	utcDayOf,
 	withheldReview,
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
@@ -150,8 +155,9 @@ export const Default = meta.story({
 
 /**
  * A team review that the reader may not read, for example once its team is removed: its status,
- * times, cost and coverage, and none of its observations (ADR 0167 decision 3). Its title is the
- * kind of work, and no list of observations opens from it.
+ * cost and coverage, and none of its observations (ADR 0167 decision 3). Its title is the kind of
+ * work, and no list of observations opens from it. Each of its times is a UTC day, so it says the
+ * date only and no wait or run time (ADR 0125 decision 14).
  */
 export const TeamReview = meta.story({
 	args: { review: ready(withheldReview(reviewDetailCompleted, "HIDDEN")) },
@@ -160,8 +166,16 @@ export const TeamReview = meta.story({
 		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
 		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
 		await expect(panel.queryByRole("link", { name: /met/iu })).toBeNull();
-		panel.getByRole("list", { name: "History" });
+		const history = panel.getByRole("list", { name: "History" });
 		panel.getByText("Review ID");
+		const finished = formatCalendarDate(utcDayOf(reviewDetailCompleted.completedAt ?? new Date(0)));
+		await expect(panel.getAllByTitle(UTC_DAY_TITLE).length).toBeGreaterThan(1);
+		await expect(panel.getAllByText(finished).length).toBeGreaterThan(0);
+		await expect(panel.queryByText(/from request/u)).toBeNull();
+		await expect(history).not.toHaveTextContent(/in the queue|after it was asked for/u);
+		await expect(panel.getByRole("list", { name: "Timing" })).not.toHaveTextContent(
+			/Wait to start|Running:/u,
+		);
 	},
 });
 

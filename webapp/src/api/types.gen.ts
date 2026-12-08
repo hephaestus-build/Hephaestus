@@ -6468,7 +6468,7 @@ export type ReviewComparison = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, times, cost, and coverage by process state. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export type ReviewContentState = string;
 
@@ -6955,8 +6955,14 @@ export type ReviewQueue = {
 	finishedLastDay: number;
 	finishedLastHour: number;
 	finishedPerHourLastDay: number;
+	/**
+	 * The jobs that have waited longest, among the reviews that the reader may read. A job of a team review that the reader may not read counts in running, waiting and heldForBudget, but is not here.
+	 */
 	head: Array<ReviewQueueItem>;
 	heldForBudget: number;
+	/**
+	 * When the job that has waited longest became available. A waiting job of a team review that the reader may not read counts in waiting, but not here.
+	 */
 	oldestWaitingSince: Date | null;
 	running: number;
 	waiting: number;
