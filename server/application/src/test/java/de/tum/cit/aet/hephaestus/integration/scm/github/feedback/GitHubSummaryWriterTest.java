@@ -435,11 +435,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         pageInfo.put("hasPreviousPage", hasPreviousPage);
         pageInfo.put("startCursor", startCursor);
         Map<String, Object> connection = Map.of("nodes", nodes, "pageInfo", pageInfo);
-        assertVendorCouldReturn(
-                GITHUB,
-                "GetPullRequestCommentsNewest",
-                commentsPath,
-                connection);
+        assertVendorCouldReturn(GITHUB, "GetPullRequestCommentsNewest", commentsPath, connection);
         when(field.getValue()).thenReturn(connection);
         lenient().when(response.getErrors()).thenReturn(List.of());
         return response;

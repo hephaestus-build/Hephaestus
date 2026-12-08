@@ -13,8 +13,8 @@ public record UserSettingsDTO(
         @NonNull
         @NotNull(message = "practiceFeedbackDeliveryEnabled must not be null")
         @Schema(
-                description = "Whether new practice-feedback comments may be delivered on issues,"
-                        + " pull requests, and merge requests authored by the user,"
+                description = "Whether new practice-feedback comments may be delivered on pull requests"
+                        + " and merge requests authored by the user,"
                         + " together with related Slack reminders")
         Boolean practiceFeedbackDeliveryEnabled,
 

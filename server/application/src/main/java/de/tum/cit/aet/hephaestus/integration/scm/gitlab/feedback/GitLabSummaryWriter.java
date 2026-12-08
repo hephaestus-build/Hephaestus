@@ -257,7 +257,8 @@ public class GitLabSummaryWriter implements SummaryWriter {
                 }
 
                 String currentUserId = response.field("currentUser.id").getValue();
-                Map<String, Object> connection = response.field("project.mergeRequest.notes").getValue();
+                Map<String, Object> connection =
+                        response.field("project.mergeRequest.notes").getValue();
                 if (currentUserId == null
                         || currentUserId.isBlank()
                         || connection == null

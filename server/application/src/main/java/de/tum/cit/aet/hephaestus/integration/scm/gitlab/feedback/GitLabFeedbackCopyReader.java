@@ -57,7 +57,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         this.mapper = mapper;
     }
 
-    // A copy on an issue keeps its reader, edit, retract and erasure after issue reviews stopped posting.
+    // Copies already posted on an issue still need their reader for edit, retract and erasure (ADR 0160 d5).
     private static boolean isIssueSubject(String subjectExternalId) {
         return subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
     }
