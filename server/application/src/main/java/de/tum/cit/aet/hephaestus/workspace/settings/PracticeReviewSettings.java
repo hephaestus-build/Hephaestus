@@ -54,6 +54,14 @@ public class PracticeReviewSettings {
     @Nullable
     private String defaultFeedbackMode;
 
+    /**
+     * Whether a copy may appear on the work for a practice that follows this default. False keeps Results and the
+     * private destinations. A workspace that stored no default mode has it off whatever this column holds.
+     */
+    @ColumnDefault("true")
+    @Column(name = "work_copy_enabled", nullable = false)
+    private boolean workCopyEnabled = true;
+
     public PracticeReviewPolicy snapshot() {
         return new PracticeReviewPolicy(
                 deliverToMerged,
@@ -63,7 +71,8 @@ public class PracticeReviewSettings {
                 deliveryStatus,
                 rolloutRevision,
                 configVersion,
-                defaultFeedbackMode);
+                defaultFeedbackMode,
+                workCopyEnabled);
     }
 
     public static PracticeReviewSettings detached(PracticeReviewPolicy policy) {
@@ -81,6 +90,7 @@ public class PracticeReviewSettings {
         reviewScopePeople = policy.reviewScopePeople();
         deliveryStatus = policy.deliveryStatus();
         defaultFeedbackMode = policy.defaultFeedbackMode();
+        workCopyEnabled = policy.workCopyEnabled();
     }
 
     public boolean resolveDeliverToMerged(boolean fallback) {
@@ -123,6 +133,11 @@ public class PracticeReviewSettings {
         if (tierName != null) {
             this.defaultFeedbackMode = tierName;
         }
+    }
+
+    /** PATCH semantics: null leaves the flag as it is. */
+    public void applyWorkCopyEnabled(@Nullable Boolean enabled) {
+        if (enabled != null) this.workCopyEnabled = enabled;
     }
 
     /** Clear the named fields back to {@code null} (inherit the fleet default). */

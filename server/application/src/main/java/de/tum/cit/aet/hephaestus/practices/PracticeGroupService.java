@@ -119,11 +119,14 @@ public class PracticeGroupService {
     }
 
     @Transactional
-    public PracticeGroup setFeedbackMode(WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode) {
+    public PracticeGroup setFeedbackMode(
+            WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
+        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         PracticeGroup group = getGroup(ctx, slug);
         var before = PracticeGroupSnapshot.of(group);
         group.setFeedbackMode(mode);
+        if (workCopyEnabled != null) group.setWorkCopyEnabled(workCopyEnabled);
         groups.save(group);
         record(ctx, group, before);
         return group;

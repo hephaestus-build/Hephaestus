@@ -121,7 +121,11 @@ public class CatalogOriginPresenter {
                 current,
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
-                new FeedbackModeAssignmentDTO(practice.getFeedbackMode(), effective.mode(), effective.source()),
+                new FeedbackModeAssignmentDTO(
+                        practice.getFeedbackMode(),
+                        effective.mode(),
+                        effective.source(),
+                        practice.isWorkCopyEnabled()),
                 origin(practice, effectiveCatalog),
                 practice.getEditedIn(),
                 identity,
@@ -169,7 +173,8 @@ public class CatalogOriginPresenter {
                 group.getColor(),
                 group.getPosition(),
                 group.isShownToPeople(),
-                new FeedbackModeAssignmentDTO(group.getFeedbackMode(), effective.mode(), effective.source()),
+                new FeedbackModeAssignmentDTO(
+                        group.getFeedbackMode(), effective.mode(), effective.source(), group.isWorkCopyEnabled()),
                 new CatalogOriginDTO(source, state, List.of(), null),
                 group.getCreatedAt(),
                 group.getUpdatedAt());

@@ -47,9 +47,81 @@ class PracticeReviewSettingsControllerIntegrationTest extends BaseIntegrationTes
                 .jsonPath("$.revision")
                 .isEqualTo("0")
                 .jsonPath("$.defaultFeedbackMode")
-                .isEqualTo("APPROVE_FIRST")
+                .isEqualTo("AUTOMATIC")
+                .jsonPath("$.workCopyEnabled")
+                .isEqualTo(false)
                 .jsonPath("$.reviewScope.people")
                 .isEqualTo("ALL");
+    }
+
+    String etag(String token) {
+        return http.get()
+                .uri(root() + "/practices/review-settings")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .returnResult(Void.class)
+                .getResponseHeaders()
+                .getETag();
+    }
+
+    WebTestClient.ResponseSpec patch(String token, Map<String, Object> body) {
+        return http.patch()
+                .uri(root() + "/practices/review-settings")
+                .headers(h -> {
+                    h.setBearerAuth(token);
+                    h.setIfMatch(etag(ReviewIntegrationData.memberToken(scenario)));
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange();
+    }
+
+    @Test
+    void anAdminTurnsTheWorkCopyBackOnAndOffAgain() {
+        String admin = ReviewIntegrationData.memberToken(scenario);
+
+        patch(admin, Map.of("workCopyEnabled", true))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workCopyEnabled")
+                .isEqualTo(true)
+                .jsonPath("$.defaultFeedbackModeOverride")
+                .isEqualTo("AUTOMATIC");
+        patch(admin, Map.of("workCopyEnabled", false))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workCopyEnabled")
+                .isEqualTo(false)
+                .jsonPath("$.defaultFeedbackMode")
+                .isEqualTo("AUTOMATIC");
+    }
+
+    @Test
+    void aMemberCannotTurnTheWorkCopyOn() {
+        var member = data.member(scenario.workspace().getId());
+
+        patch("mock-jwt-member-" + member.getId(), Map.of("workCopyEnabled", true))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        get("/practices/review-settings")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workCopyEnabled")
+                .isEqualTo(false);
+    }
+
+    @Test
+    void approveFirstIsNoLongerAChoice() {
+        patch(ReviewIntegrationData.memberToken(scenario), Map.of("defaultFeedbackMode", "APPROVE_FIRST"))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
     }
 
     @Test

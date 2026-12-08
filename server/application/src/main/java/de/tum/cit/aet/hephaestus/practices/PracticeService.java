@@ -190,18 +190,21 @@ public class PracticeService {
     }
 
     @Transactional
-    public Practice setFeedbackMode(WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode) {
+    public Practice setFeedbackMode(
+            WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
+        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = new PracticeUsageSnapshot(practice.getFeedbackMode());
+        var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());
         practice.setFeedbackMode(mode);
+        if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
         practices.save(practice);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_USAGE,
                 practice.getId(),
                 ctx.id(),
                 before,
-                new PracticeUsageSnapshot(practice.getFeedbackMode())));
+                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled())));
         return practice;
     }
 

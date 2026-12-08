@@ -28,7 +28,7 @@ class SetDefaultFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["etag", "defaultFeedbackMode"], "additionalProperties": false,
              "properties": {
                %s,
-               "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC", null],
+               "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
                  "description": "The mode of every practice and group that sets none; null returns to the instance's default"}}}
             """.formatted(ReviewSettingsChanges.ETAG_PROPERTY);
 

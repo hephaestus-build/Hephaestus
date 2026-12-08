@@ -264,7 +264,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .uri(uri)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new SetFeedbackModeRequestDTO(null))
+                .bodyValue(new SetFeedbackModeRequestDTO(null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -272,7 +272,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .jsonPath("$.feedbackMode.override")
                 .isEmpty()
                 .jsonPath("$.feedbackMode.effective")
-                .isEqualTo("APPROVE_FIRST");
+                .isEqualTo("AUTOMATIC");
     }
 
     @Test

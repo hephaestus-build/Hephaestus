@@ -97,7 +97,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         assertThat(dto.id()).isEqualTo("9007199254740993");
         assertThat(dto.currentVersion()).isEqualTo(current);
         assertThat(dto.catalogOrigin().state()).isEqualTo(CatalogEntryState.YOURS);
-        assertThat(dto.feedbackMode().effective()).isEqualTo(FeedbackMode.APPROVE_FIRST);
+        assertThat(dto.feedbackMode().effective()).isEqualTo(FeedbackMode.AUTOMATIC);
         assertThat(dto.feedbackMode().source()).isEqualTo(FeedbackModeSource.INSTANCE);
     }
 }

@@ -82,8 +82,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @BeforeEach
     void admitPolicyRevision() {
+        // A workspace that stored no default has no copy on the work, so the checks of a work copy store one.
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
+            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4,
+                practice_default_feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?
             """, workspace.getId());
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
@@ -108,6 +110,50 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         when(authorization.permitsForNewDelivery(
                         eq(workspace.getId()), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.of(result.getId()));
+    }
+
+    @Test
+    void shouldRecordWorkCopyOffWhenTheWorkspaceTurnedTheCopyOnTheWorkOff() {
+        supportOnWorkFeedback();
+        assertThat(check().allowed()).isTrue();
+
+        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+
+        var refused = check();
+        assertThat(refused.allowed()).isFalse();
+        assertThat(refused.reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+    }
+
+    @Test
+    void shouldRecordWorkCopyOffWhenAPracticeOverrideTurnedTheCopyOnTheWorkOff() {
+        supportOnWorkFeedback();
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=false WHERE id=?",
+                supportedPracticeId);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+    }
+
+    @Test
+    void shouldNotLetAnOverrideTurnOnACopyOnTheWorkThatTheWorkspaceTurnedOff() {
+        supportOnWorkFeedback();
+        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?",
+                supportedPracticeId);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+    }
+
+    @Test
+    void shouldKeepThePracticePageOpenWhenTheCopyOnTheWorkIsOff() {
+        supportOnWorkFeedback();
+        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(page, resultWithStateFilter("state", "open"));
+
+        assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS, false).reason())
+                .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
     }
 
     @AfterEach

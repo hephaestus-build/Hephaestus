@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.dto.FeedbackModeRollupDTO;
+import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,10 @@ public class FeedbackModeRollupService {
             }
         }
         return new FeedbackModeRollupDTO(
-                off, onRequest, approval, automatic, workspace == null ? FeedbackMode.APPROVE_FIRST : workspace);
+                off,
+                onRequest,
+                approval,
+                automatic,
+                workspace == null ? WorkspaceReviewDefaults.UNSET.defaultFeedbackMode() : workspace);
     }
 }

@@ -47,7 +47,7 @@ public record CatalogAdoptionPlan(
                 groupSlug,
                 group,
                 position,
-                FeedbackMode.APPROVE_FIRST,
+                FeedbackMode.ON_REQUEST,
                 offeredDigest,
                 tag);
     }

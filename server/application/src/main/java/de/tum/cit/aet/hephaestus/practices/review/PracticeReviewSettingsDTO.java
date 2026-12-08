@@ -50,8 +50,15 @@ public record PracticeReviewSettingsDTO(
         @NonNull @Schema(description = "The default feedback mode when neither the practice nor its group selects one.")
         FeedbackMode defaultFeedbackMode,
 
-        @Schema(description = "Raw override; null inherits APPROVE_FIRST") @Nullable
+        @Schema(description = "Raw override; null inherits AUTOMATIC with no copy on the work") @Nullable
         FeedbackMode defaultFeedbackModeOverride,
+
+        @NonNull
+        @Schema(
+                description =
+                        "Whether the default lets a copy appear on the work. False keeps Results and the private"
+                                + " destinations. A default with no stored mode has it off.")
+        Boolean workCopyEnabled,
 
         @NonNull
         @Schema(

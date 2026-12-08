@@ -484,16 +484,22 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("etag", scoped.path("etag").asString(), "reviewScope", resumed.path("reviewScope"))));
         assertThat(restored.path("reviewScope")).isEqualTo(resumed.path("reviewScope"));
 
-        JsonNode approveFirst = structured(call(
+        // Approve first ended at the cutover: the tool no longer takes it.
+        JsonNode refused = call(
                 writeToken,
                 "set_default_feedback_mode",
-                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST")));
-        assertThat(approveFirst.path("defaultFeedbackMode").asString()).isEqualTo("APPROVE_FIRST");
-        assertThat(approveFirst.path("defaultFeedbackModeOverride").asString()).isEqualTo("APPROVE_FIRST");
+                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST"));
+        assertThat(refused.path("isError").asBoolean()).isTrue();
+        JsonNode onRequest = structured(call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
+        assertThat(onRequest.path("defaultFeedbackMode").asString()).isEqualTo("ON_REQUEST");
+        assertThat(onRequest.path("defaultFeedbackModeOverride").asString()).isEqualTo("ON_REQUEST");
         // The undo names the earlier override, so a workspace that inherited inherits again.
         assertThat(settings.path("defaultFeedbackModeOverride").isNull()).isTrue();
         Map<String, Object> undo = new HashMap<>();
-        undo.put("etag", approveFirst.path("etag").asString());
+        undo.put("etag", onRequest.path("etag").asString());
         undo.put("defaultFeedbackMode", null);
         JsonNode undone = structured(call(writeToken, "set_default_feedback_mode", undo));
         assertThat(undone.path("defaultFeedbackModeOverride").isNull()).isTrue();

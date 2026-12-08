@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeSource;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,8 @@ public final class FeedbackModeResolver {
         if (practice != null) return new EffectiveFeedbackMode(practice, FeedbackModeSource.PRACTICE);
         if (group != null) return new EffectiveFeedbackMode(group, FeedbackModeSource.GROUP);
         if (workspace != null) return new EffectiveFeedbackMode(workspace, FeedbackModeSource.WORKSPACE);
-        return new EffectiveFeedbackMode(FeedbackMode.APPROVE_FIRST, FeedbackModeSource.INSTANCE);
+        return new EffectiveFeedbackMode(
+                WorkspaceReviewDefaults.UNSET.defaultFeedbackMode(), FeedbackModeSource.INSTANCE);
     }
 
     public static EffectiveFeedbackMode resolvePractice(Practice practice, @Nullable FeedbackMode workspace) {
@@ -24,6 +26,23 @@ public final class FeedbackModeResolver {
 
     public static EffectiveFeedbackMode resolveGroup(@Nullable PracticeGroup group, @Nullable FeedbackMode workspace) {
         return resolve(null, group == null ? null : group.getFeedbackMode(), workspace);
+    }
+
+    /**
+     * Whether a copy may appear on the work for {@code practice}. A workspace that stored no default has it off, and so
+     * has one whose default turned it off. An override with a mode of its own can only narrow: its {@code false}
+     * wins, and its {@code true} cannot turn on what the workspace turned off.
+     */
+    public static boolean workCopyOn(Practice practice, @Nullable FeedbackMode workspace, boolean workspaceWorkCopy) {
+        if (workspace == null || !workspaceWorkCopy) return false;
+        PracticeGroup group = practice.getGroup();
+        return allows(practice.getFeedbackMode(), practice.isWorkCopyEnabled())
+                && (group == null || allows(group.getFeedbackMode(), group.isWorkCopyEnabled()));
+    }
+
+    /** The flag of an override counts only while the override sets a mode. */
+    private static boolean allows(@Nullable FeedbackMode mode, boolean workCopyEnabled) {
+        return mode == null || workCopyEnabled;
     }
 
     public static FeedbackMode effectiveModeOf(Practice practice, @Nullable FeedbackMode workspace) {
