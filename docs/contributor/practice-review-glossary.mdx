@@ -85,7 +85,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Practice script**     | Code that reviews one practice for one item and returns one candidate observation.                                                                            | definition.script                                   |
 | **Candidate**           | The proposed observation that a script returns before server admission.                                                                                       | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
-| **Feedback mode**       | How the workspace permits feedback: Off, On request, Approve first or Automatic.                                                                              | feedback_mode                                       |
+| **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8) and stays only as a stored value until D1.                                                                              | feedback_mode                                       |
 | **Publication context** | What other reviews communicated on the same work to the same person, as one history read issued it.    A public piece keeps the context it was composed from. | publicationContext                                  |
 | **Evidence**            | The material that a review captured and read.                                                                                                                 | result.evidence                                     |
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
@@ -143,8 +143,14 @@ A script that fails does not fall back to it.
 Feedback mode is separate from Reviewed by.
 Off prevents feedback at every destination but does not prevent eligible observation recording.
 An Off practice records observations at milestones and outcomes, not on every push or edit ([Select a review](./practice-review-pipeline#select-a-review)).
-Approve first requires an admin decision before feedback leaves on the work.
-Automatic permits that delivery after the normal policy checks.
+Approve first ended at the cutover.
+No new draft waits for an admin decision, and an unsent draft closed with `APPROVAL_RETIRED`.
+Automatic permits delivery on the work after the normal policy checks and when the work copy is on.
+
+
+The work copy setting `work_copy_enabled` drops only the destination on the work. A false value stops a copy with `WORK_COPY_OFF`.
+A practice or group can only narrow it.
+
 The two active modes permit eligible practice-page and conversation feedback without public approval.
 
 **On request** keeps the feedback with the person ([ADR 0137](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0137-on-request-is-a-feedback-mode.md)).

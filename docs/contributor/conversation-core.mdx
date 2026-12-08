@@ -176,7 +176,9 @@ The design adds the `PENDING` state to `feedback.state`, and the stop reasons `D
 At the deadline, the server withholds every `PENDING` copy that the composer did not stage, in both modes. The stop reason is `DEADLINE_PASSED`.
 The deadline also withholds a `READY` Automatic copy whose write did not start (ADR 0122 decision 4).
 
-Approve first keeps its own clock after staging: a copy that waits for approval expires after main's one day (ADR 0122 decision 5). A second refusal of the composer's guardrails withholds with the refusal reason.
+Approve first ended at the cutover (C8), so no new copy is staged.
+Until D1 removes the state, an already staged copy keeps its own clock.
+A copy that waits for approval expires after main's one day (ADR 0122 decision 5). A second refusal of the composer's guardrails withholds with the refusal reason.
 A merge, a close or a newer version acts on each of the three states in "No write started". A write that started ends that state.
 
 Before the provider call, the first-write transaction checks the create predicate again. It marks the action and each of its native parts started (ADR 0151 decision 2).

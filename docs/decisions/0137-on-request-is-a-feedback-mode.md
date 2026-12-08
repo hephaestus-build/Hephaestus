@@ -146,3 +146,10 @@ This amendment separates what starts a review from how Hephaestus can use its Re
 
 **Planned check.** Run the same policy cases for internal review, feedback on work with chat off, and a private question about one exact review.
 Pausing one destination keeps the other authorized destinations available.
+
+## Update — 2026-12-12: Approve first ended at the cutover (C8)
+
+Item 6 took effect in one migration, with no compatibility mode.
+A former Approve first scope keeps its Results and its private destinations, and its work copies are off until an admin turns them on (`work_copy_enabled`).
+Each unsent draft closed with the stop reason `APPROVAL_RETIRED` and was never posted.
+[ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md#update--2026-12-12-approve-first-ended-at-the-cutover-c8) has the details.

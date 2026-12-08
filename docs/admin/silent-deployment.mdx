@@ -43,7 +43,7 @@ Contain or roll back, as [Contain an incident](./contain-an-incident) and [Upgra
 ## Turn off silent mode
 
 1. Check the review scope, the account consent and the feedback mode of each workspace.
-   For a first pilot, set the test practice to **Approve first** ([Feedback mode](/user/practice-reviews#feedback-mode)).
+   For a first pilot, set the test practice to **Automatic** and turn on its work copy ([Feedback mode](/user/practice-reviews#feedback-mode)).
 2. Open **Instance administration → Instance settings**.
 3. Select **Turn off silent mode…**.
 4. Enter `turn off`.
@@ -56,20 +56,12 @@ Contain or roll back, as [Contain an incident](./contain-an-incident) and [Upgra
 2. Start a new eligible review on another controlled item with the same conditions as the first.
    Use a problem that produces one summary and no line or file notes.
 
-### Approve first
-
-1. Open the new review under **Reviews**.
-   Select the **awaiting approval** count under **Feedback**.
-   Open the entry for the test item. Its state is **Awaiting approval**.
-2. Read the exact text of the test proposal under **What will be sent**.
-   Check on the provider for zero posts of this feedback before approval.
-3. Select **Approve for delivery**.
-   On the provider, check that the approved summary appears once on the test item.
-
 ### Automatic
 
 On the provider, check that the summary appears once after the new eligible review passes all delivery checks.
 This mode sends the feedback without approval.
+If the summary does not appear, check that the work copy is on for the test practice.
+A practice with the work copy off records the stop reason `WORK_COPY_OFF`.
 
 ## Undo
 
