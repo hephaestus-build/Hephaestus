@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
@@ -134,7 +134,9 @@ export const SectionsLoading = meta.story({
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "Journey map, version 2" }),
 		).toBeVisible();
-		await expect(canvas.queryByText(/caregiver/u)).toBeNull();
+		// The comparison names the same problem, so look only in the section that is loading.
+		const observations = canvas.getByRole("region", { name: "Observations" });
+		await expect(within(observations).queryByText(/caregiver/u)).toBeNull();
 	},
 });
 
