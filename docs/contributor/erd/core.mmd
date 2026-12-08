@@ -358,7 +358,7 @@ erDiagram
     }
 
     RestoreTargetRead {
-        BIGINT workspace_id PK,FK
+        BIGINT workspace_id PK
         TEXT provider_target PK
         TIMESTAMPTZ barrier_held_since PK
         TIMESTAMPTZ read_at "NOT NULL"
@@ -407,7 +407,6 @@ erDiagram
     Account ||--o{ PasskeyRecoveryCode : has
     PersonDataRequest ||--o{ PersonDataReplyDeletion : has
     Account ||--o{ PersonDataRequest : has
-    Workspace ||--o{ RestoreTargetRead : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

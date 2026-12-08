@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796753349025-1" author="hephaestus">
+        <comment>A restore target read keeps its workspace as a plain id: core may not point a foreign key at the workspace module (ADR 0138). A workspace purge keeps the workspace row, so the key never cascaded on a purge.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE restore_target_read DROP CONSTRAINT sfk_restore_target_read_workspace;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE restore_target_read ADD CONSTRAINT sfk_restore_target_read_workspace
+                  FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE CASCADE;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
