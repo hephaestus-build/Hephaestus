@@ -336,10 +336,9 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void passThatDidNoWorkLeavesTheRepositoryEligibleForTheNextPass() {
-        // No issues at all: didWork stays false, so no COOLDOWN_NORMAL is parked on the target.
+    void shouldLeaveTheRepositoryEligibleWhenTheBatchReportsNoProgress() {
         when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), any()))
-                .thenReturn(BackfillBatchResult.empty());
+                .thenReturn(new BackfillBatchResult(0, -1, -1, null, false, false));
 
         assertThat(service.runBackfillPass(SCOPE_ID, handle)).isZero();
         assertThat(service.runBackfillPass(SCOPE_ID, handle)).isZero();

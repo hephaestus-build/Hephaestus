@@ -133,6 +133,14 @@ public final class GitLabSyncConstants {
      */
     public static final int MAX_PAGINATION_PAGES = 1000;
 
+    /**
+     * Maximum number of pages one historical backfill batch reads.
+     * <p>
+     * Empty pages do not count against the batch's item limit, so this bound ends a batch that a
+     * provider keeps feeding empty pages with new cursors. The next batch continues from the saved cursor.
+     */
+    public static final int BACKFILL_MAX_PAGES_PER_BATCH = 10;
+
     // Transport Retry Configuration
 
     /** Maximum retries for transport-level errors. */
