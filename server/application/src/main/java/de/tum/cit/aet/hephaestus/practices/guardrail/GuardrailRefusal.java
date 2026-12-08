@@ -40,7 +40,11 @@ public record GuardrailRefusal(Reason reason, String detail) {
                 Check.REQUIRED_PROBLEM,
                 "A Critical or Major problem lacks its stored label or statement, word for word and not struck"
                         + " (write each tilde of it as code, and keep a space or punctuation around it)"),
-        EMPTY_AFTER_SANITIZE(Check.MARKDOWN, "A part of the copy is empty once unsafe Markdown is dropped");
+        EMPTY_AFTER_SANITIZE(Check.MARKDOWN, "A part of the copy is empty once unsafe Markdown is dropped"),
+        /** Each pass of the sanitizer still changed the part, so no output is safe to post. */
+        MARKDOWN_UNSETTLED(
+                Check.MARKDOWN,
+                "A part of the copy changes each time unsafe Markdown is escaped (write it more plainly)");
 
         private final Check check;
         private final String text;

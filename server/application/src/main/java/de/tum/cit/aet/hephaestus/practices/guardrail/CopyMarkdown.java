@@ -8,6 +8,7 @@ import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.commonmark.ext.gfm.tables.TableBlock;
@@ -55,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  * a suggestion, and an indented code block is written fenced, so no layer that strips or flattens lines makes it text.
  * A drop leaves no blank line, line break or empty emphasis behind. Each run of {@code $} in text is code, so none starts math: GitHub finds math before it reads a
  * backslash escape. Text that a dropped, unlinked or emptied node split is joined first, so the escaping sees the run that the
- * reader will. Only {@link #addressed} adds a mention. Sanitizing sanitized Markdown gives it back unchanged.
+ * reader will. Only {@link #addressed} adds a mention. The pass repeats until its output settles, so sanitizing sanitized Markdown gives it back unchanged.
  *
  * <p>Delivery still writes each copy for its provider ({@code PostedText}).
  */
@@ -77,19 +78,35 @@ public final class CopyMarkdown {
 
     private static final String NAME = "[A-Za-z0-9_.](?:[A-Za-z0-9_./-]*[A-Za-z0-9_])?";
 
-    // Each alternative is a run that GitHub or GitLab would turn into a link, a notification or a command. Every run
-    // takes the mention run that directly follows it: a code span that ends before `@b` leaves `@b` live after it.
+    // Each alternative is a run that GitHub or GitLab would turn into a link, a notification or a command. Each one
+    // follows a provider's rule and, where it cannot follow it exactly, takes more: code costs a link, a live run costs
+    // trust. The rules are cmark-gfm's `extensions/autolink.c` (GitHub) and comrak's `autolink.rs` (GitLab), and the
+    // providers' reference filters, which read Ruby's ASCII-only `\w`. Every run takes the mention run that directly
+    // follows it: a code span that ends before `@b` leaves `@b` live after it.
     private static final Pattern LIVE = Pattern.compile("(?:"
             + String.join(
                     "|",
-                    "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+",
+                    // An e-mail address. Both renderers step back from the `@` over ASCII letters, digits and `.+-_`,
+                    // and read a domain of ASCII letters, digits, `-`, `_` and dots, with a dot before a letter or
+                    // digit. The domain may start with a dot.
+                    "[A-Za-z0-9._%+-]+@[A-Za-z0-9_.-]*\\.[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?",
+                    // A user or team mention, after no ASCII word character, so `鍵@carol` is live.
                     "(?<![A-Za-z0-9_])@" + NAME,
-                    "(?i:(?<![\\p{L}\\p{N}])(?:[a-z][a-z0-9+.-]*://|www\\.)[^\\s<>\"'`]+)",
+                    // An address with a scheme. Both renderers step back only over ASCII letters to find the scheme, so
+                    // a scheme after a digit, `é` or `鍵` is live, and a letter before it joins this run. They end the
+                    // address only at a blank or `<`, so quotes and backticks belong to it.
+                    "(?i:(?<![a-z])[a-z][a-z0-9+.-]*://[^\\s<]+)",
+                    // An address that starts with `www.`. The renderers link it only after a blank or `*_~(`; this
+                    // takes it after anything but a letter or digit.
+                    "(?i:(?<![\\p{L}\\p{N}])www\\.[^\\s<]+)",
+                    // A reference to another repository: GitHub's `owner/repo#n`, GitLab's `group/project#n` or `!n`.
                     "(?<![A-Za-z0-9_])[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[#!][0-9]+",
+                    // GitHub's `GH-n`.
                     "(?i:(?<![A-Za-z0-9_])GH-[0-9]+)")
             + ")(?:@" + NAME + ")*");
 
-    // A GitLab quick action is a line that starts with `/` and a command name.
+    // A GitLab quick action is a source line whose first character is `/`, followed by a command name. This takes any
+    // name, in either case.
     private static final Pattern QUICK_ACTION = Pattern.compile("^/[A-Za-z_]\\S*");
 
     // A task marker is `[ ]` or `[x]` followed by a space or the end; any other character after `]` could start a link.
@@ -116,10 +133,32 @@ public final class CopyMarkdown {
 
     private CopyMarkdown() {}
 
-    /** The model's Markdown with everything that the copy may not carry dropped or escaped. */
-    public static String sanitize(String markdown, Set<String> linkHosts) {
+    /** The passes that {@link #sanitize} makes at most before it gives up. */
+    static final int PASSES = 8;
+
+    /**
+     * The model's Markdown with everything that the copy may not carry dropped or escaped, or empty when it does not
+     * settle. A pass reads its input as the provider reads it, but its output can read differently again: a drop can
+     * end the emphasis that kept an address apart from the text after it. So the passes repeat until one gives back its
+     * input, and that output has nothing left that a pass would escape.
+     */
+    public static Optional<String> sanitize(String markdown, Set<String> linkHosts) {
+        return sanitize(markdown, linkHosts, PASSES);
+    }
+
+    static Optional<String> sanitize(String markdown, Set<String> linkHosts, int passes) {
         var hosts =
                 linkHosts.stream().map(host -> host.toLowerCase(Locale.ROOT)).toList();
+        String out = pass(markdown, hosts);
+        for (int pass = 1; pass < passes; pass++) {
+            String again = pass(out, hosts);
+            if (again.equals(out)) return Optional.of(out);
+            out = again;
+        }
+        return Optional.empty();
+    }
+
+    private static String pass(String markdown, List<String> hosts) {
         Node document = PARSER.parse(HiddenCharacters.strip(markdown));
         var unsafe = new Unsafe(hosts);
         document.accept(unsafe);
@@ -494,9 +533,8 @@ public final class CopyMarkdown {
             // flanking counts every Unicode blank.
             boolean edges = !(container instanceof Link);
             boolean emphasis = container instanceof Emphasis || container instanceof StrongEmphasis;
-            // A removed node leaves the texts around it as neighbours, which the reader sees as one run. Every parent
-            // of
-            // a text is a container, trimmed after its children.
+            // A removed node leaves the texts around it as neighbours, which the reader sees as one run. Every
+            // parent of a text is a container, trimmed after its children.
             for (Node child = container.getFirstChild(); child != null; child = child.getNext())
                 if (child instanceof Text text) join(text);
             for (Node child = container.getFirstChild(); child != null; ) {
@@ -531,6 +569,35 @@ public final class CopyMarkdown {
                 }
                 child = next;
             }
+        }
+
+        /**
+         * The address without the punctuation that cmark-gfm's {@code autolink_delim} leaves out of the link. It keeps a
+         * closing parenthesis that one in the address opens, which changes no host, so this drops each. It also leaves
+         * out `*`, `_` and an entity, but the renderer escapes those, and GitHub then links the backslash with the
+         * address. So they stay in, and the address with them is no allowed one.
+         */
+        private static String linked(String run) {
+            int end = run.length();
+            while (end > 0 && "?!.,:~'\")".indexOf(run.charAt(end - 1)) >= 0) end--;
+            return run.substring(0, end);
+        }
+
+        /**
+         * Whether a blank, a line end or the end of the block comes after the text. The renderers read an address up to a
+         * blank, so the code span, emphasis or link that follows would extend it to another host.
+         */
+        private static boolean blankFollows(Node text) {
+            Node node = text;
+            while (node.getNext() == null
+                    && (node.getParent() instanceof Emphasis || node.getParent() instanceof StrongEmphasis))
+                node = node.getParent();
+            Node next = node.getNext();
+            return next == null
+                    || lineBreak(next)
+                    || (next instanceof Text after
+                            && (after.getLiteral().startsWith(" ")
+                                    || after.getLiteral().startsWith("\t")));
         }
 
         private static boolean lineBreak(@Nullable Node node) {
@@ -578,7 +645,10 @@ public final class CopyMarkdown {
             while (live.find()) {
                 String run = live.group();
                 // A `$` becomes code and ends the link there, so the text after it would read as a new run.
-                if (!run.contains("@") && !run.contains("$") && allowed(run)) continue;
+                if (!run.contains("@")
+                        && !run.contains("$")
+                        && allowed(linked(run))
+                        && (live.end() < literal.length() || blankFollows(text))) continue;
                 if (live.start() > from) text(pieces, literal.substring(from, live.start()));
                 code(pieces, run);
                 from = live.end();

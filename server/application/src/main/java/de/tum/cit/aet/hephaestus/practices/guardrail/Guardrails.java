@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.guardrail;
 
 import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,9 +19,6 @@ import java.util.UUID;
 public final class Guardrails {
     // Joins the visible text of two parts, so that no label spans the end of one part and the start of the next.
     private static final String BETWEEN_PARTS = "\n\n";
-
-    private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
-    private static final int ZERO_WIDTH_JOINER = 0x200D;
 
     private Guardrails() {}
 
@@ -36,12 +35,20 @@ public final class Guardrails {
     }
 
     public static Verdict check(WorkCopyFacts facts, ComposedCopy copy) {
+        return check(facts, copy, CopyMarkdown.PASSES);
+    }
+
+    static Verdict check(WorkCopyFacts facts, ComposedCopy copy, int passes) {
         var eligible = EligibleSet.of(facts);
         var refusal = destination(facts, eligible).or(() -> references(facts, eligible, copy));
         if (refusal.isPresent()) return new Verdict.Refused(refusal.get());
-        var sanitized = copy.parts().stream()
-                .map(part -> CopyMarkdown.sanitize(part.text(), facts.linkHosts()))
-                .toList();
+        var sanitized = new ArrayList<String>();
+        for (int index = 0; index < copy.parts().size(); index++) {
+            var text = CopyMarkdown.sanitize(copy.parts().get(index).text(), facts.linkHosts(), passes);
+            if (text.isEmpty())
+                return new Verdict.Refused(new GuardrailRefusal(Reason.MARKDOWN_UNSETTLED, part(index)));
+            sanitized.add(text.get());
+        }
         var required = requiredProblems(eligible, copy, sanitized);
         if (required.isPresent()) return new Verdict.Refused(required.get());
         for (int index = 0; index < sanitized.size(); index++)
@@ -162,31 +169,27 @@ public final class Guardrails {
     }
 
     /**
-     * Each span of the visible text that holds {@code needle} with nothing that joins it to the text around it, and
-     * that strikethrough may not strike: there the reader sees the stored words and no others.
+     * Each span of the visible text that holds {@code needle} at a word boundary on both sides, and that strikethrough
+     * may not strike: there the reader sees the stored words and no others. The boundaries are Unicode's (UAX #29): a
+     * letter or digit beside another makes one word, so `15` does not hold `5` and `main.x` does not hold `main.`, a
+     * mark or joiner belongs to the character before it, and `。詳` holds `。`.
      */
     private static List<int[]> standing(CopyMarkdown.Shown shown, String needle) {
         String text = shown.text();
-        boolean marked = !needle.isEmpty() && mark(needle.codePointAt(0));
+        var words = BreakIterator.getWordInstance(Locale.ROOT);
+        words.setText(text);
         return occurrences(text, needle).stream()
-                .filter(at -> at[0] == 0 || !(marked || joins(text.codePointBefore(at[0]))))
-                .filter(at -> at[1] == text.length() || !joins(text.codePointAt(at[1])))
+                .filter(at -> boundary(text, words, at[0]) && boundary(text, words, at[1]))
                 .filter(at -> !shown.strikes(at[0], at[1]))
                 .toList();
     }
 
-    /** A letter or digit makes one word with its neighbour, and a mark or joiner makes one letter. */
-    private static boolean joins(int codePoint) {
-        return Character.isLetterOrDigit(codePoint) || mark(codePoint);
-    }
-
-    private static boolean mark(int codePoint) {
-        int type = Character.getType(codePoint);
-        return type == Character.NON_SPACING_MARK
-                || type == Character.COMBINING_SPACING_MARK
-                || type == Character.ENCLOSING_MARK
-                || codePoint == ZERO_WIDTH_NON_JOINER
-                || codePoint == ZERO_WIDTH_JOINER;
+    /** The JDK's tables miss letters outside the Basic Multilingual Plane, such as `𝐀`, so code points decide too. */
+    private static boolean boundary(String text, BreakIterator words, int at) {
+        if (at == 0 || at == text.length()) return true;
+        return words.isBoundary(at)
+                && !(Character.isLetterOrDigit(text.codePointBefore(at))
+                        && Character.isLetterOrDigit(text.codePointAt(at)));
     }
 
     /** Each span of {@code text} that holds {@code needle}. */

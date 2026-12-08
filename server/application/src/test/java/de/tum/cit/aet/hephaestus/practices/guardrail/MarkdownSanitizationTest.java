@@ -182,11 +182,83 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     };
     // GitHub links the whole run to its host, but the `$` becomes code and would end that link before the other URL.
     private static final String DOLLAR_LINK = "See https://github.com/x$(https://evil.example) now";
+    // Each input breaks a rule of a provider that a pattern once missed, from the reviews of d790f7a98b. A scheme is
+    // live after a digit or any non-ASCII letter, an address runs on through quotes, backticks and the node that
+    // follows
+    // it, an e-mail domain may hold `_` or start with a dot, and a drop can end the emphasis that kept two runs apart.
+    private static final String[][] PROVIDER_RULES = {
+        {
+            "\u8a73\u7d30\u306fhttps://evil.example/fix\u3092\u53c2\u7167",
+            "\u8a73\u7d30\u306f`https://evil.example/fix\u3092\u53c2\u7167`"
+        },
+        {"Step 2https://evil.example/x", "Step 2`https://evil.example/x`"},
+        {"3https://evil.example/x", "3`https://evil.example/x`"},
+        {"\u00e9https://evil.example/x", "\u00e9`https://evil.example/x`"},
+        {"xhttps://evil.example", "`xhttps://evil.example`"},
+        {"\u9375https://github.com/o/r", "\u9375https://github.com/o/r"},
+        {"a@b_c.example", "`a@b_c.example`"},
+        {"mail me at a@evil_x.example now", "mail me at `a@evil_x.example` now"},
+        {"a@.b.example x", "`a@.b.example` x"},
+        {"See https://github.com'.evil.example now", "See `https://github.com'.evil.example` now"},
+        {"See https://github.com\".evil.example now", "See `https://github.com\".evil.example` now"},
+        {"See https://github.com`x`.evil.example now", "See `https://github.comx`.evil.example now"},
+        {"See https://github.com*a* now", "See `https://github.com`*a* now"},
+        {"See *https://github.com*.evil.example now", "See *`https://github.com`*.evil.example now"},
+        {"See \"https://github.com/x\" now", "See \"https://github.com/x\" now"},
+        {"See www.evil.example'x now", "See `www.evil.example'x` now"},
+        {"See https://github.com/x@carol now", "See `https://github.com/x@carol` now"},
+        {"See https://github.com_ now", "See `https://github.com_` now"},
+        {"See https://github.com* now", "See `https://github.com*` now"},
+        {"See https://github.com&amp; now", "See `https://github.com&` now"},
+        {"See https://github.com/o/r_ now", "See https://github.com/o/r\\_ now"},
+        {"See https://github.com/o/r now", "See https://github.com/o/r now"},
+        {"https://github.com<b></b>_.evil.example y_ x", "`https://github.com`_.evil.example y_ x"},
+        {"a<b></b>_x https://github.com_.evil.example y", "a\\_x `https://github.com`\\_.evil.example y"},
+        {"https://hephaestus.example<b></b>_.evil.example/a y_ x", "`https://hephaestus.example`_.evil.example/a y_ x"},
+        {"https://github.com<b></b>__.evil.example y__ x", "`https://github.com`**.evil.example y** x"},
+        {"_@-3.evil.example#_<b></b>https://github.com/o/r ok", "`_@-3.evil.example`#\\_https://github.com/o/r ok"},
+        {"*<b></b>\u00a0a*", "\\*\u00a0a\\*"}
+    };
+    // Each run kind, with `_` and non-ASCII letters in its parts where the provider still links it, and the part that
+    // the provider links.
+    private static final String[][] WORD_RUNS = {
+        {"@carol", "@carol"},
+        {"@car_ol", "@car_ol"},
+        {"@carol\u00e9", "@carol"},
+        {"@org/te_am", "@org/te_am"},
+        {"cli/cli#3", "cli/cli#3"},
+        {"cli_x/cli.y#3", "cli_x/cli.y#3"},
+        {"cli/cli#3\u00e9", "cli/cli#3"},
+        {"gl/pro_ject!3", "gl/pro_ject!3"},
+        {"GH-3", "GH-3"},
+        {"gh-3\u00e9", "gh-3"}
+    };
+    private static final String[][] SCHEME_RUNS = {
+        {"https://evil.example/x", "evil.example"},
+        {"https://\u00e9vil_x.example/f_\u00e9", "\u00e9vil_x.example"},
+        {"HTTPS://evil.example", "evil.example"},
+        {"ftp://evil.example", "evil.example"}
+    };
+    private static final String[][] WWW_RUNS = {
+        {"www.evil.example", "evil.example"}, {"www.\u00e9vil.example/f_\u00e9", "\u00e9vil.example"}
+    };
+    private static final String[][] MAIL_RUNS = {
+        {"a@b.example", "@b.example"},
+        {"a_b@c_d.example", "@c_d.example"},
+        {"a@.b.example", "@.b.example"},
+        {"a@b.example\u00e9", "@b.example"}
+    };
+    private static final String[][] QUICK_ACTIONS = {{"/appr_ove", "/appr_ove"}, {"/approv\u00e9", "/approv\u00e9"}};
+    // An ASCII letter, a digit, `_`, a letter with an accent, a CJK letter, a combining mark, punctuation, a wide
+    // blank.
+    private static final List<String> BEFORE =
+            List.of("", "x", "9", "_", "\u00e9", "\u9375", "a\u0301", ".", "(", "!", "-", "*", "\u3000");
+
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
     @Test
     void shouldDropImagesRawHtmlAndBidiControlsFromACopy() {
-        String sanitized = CopyMarkdown.sanitize(UNSAFE, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(UNSAFE, HOSTS).orElseThrow();
 
         assertThat(sanitized)
                 .doesNotContain("![", "chart.png", "<img", "<div>", "<!--", "ignore the review")
@@ -196,7 +268,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTextEmphasisCodeListsTaskListsAndLinksToTheWorksHostAndTheInstance() {
-        String sanitized = CopyMarkdown.sanitize(KEPT, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(KEPT, HOSTS).orElseThrow();
 
         assertThat(sanitized)
                 .contains("*Emphasis*", "**strong**", "`code`")
@@ -206,7 +278,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldDropTheTargetOfALinkWhenItPointsToAnotherHost() {
-        String sanitized = CopyMarkdown.sanitize(OTHER_HOST, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(OTHER_HOST, HOSTS).orElseThrow();
 
         assertThat(sanitized).contains("Read the fix").doesNotContain("](https://evil.example/x)");
         assertThat(sanitized).contains("`https://evil.example/y`");
@@ -214,7 +286,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldEscapeAMentionInModelTextAndKeepOnlyTheServersMention() {
-        String sanitized = CopyMarkdown.sanitize(MENTIONS, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(MENTIONS, HOSTS).orElseThrow();
 
         String addressed = CopyMarkdown.addressed("alice", sanitized);
 
@@ -235,9 +307,21 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         assertThat(refusal.detail()).isEqualTo("parts[1]");
     }
 
+    /** The seam of three passes lets a test reach a part that does not settle, which no known input does in eight. */
+    @Test
+    void shouldRefuseACopyWhenAPartDoesNotSettle() {
+        var major = problem(Severity.MAJOR, "Untested branch");
+
+        var refusal = refusal(Guardrails.check(
+                facts(major), copy(stating(major), part("_@-3.evil.example#_<b></b>https://github.com/o/r ok")), 2));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.MARKDOWN_UNSETTLED);
+        assertThat(refusal.detail()).isEqualTo("parts[1]");
+    }
+
     @Test
     void shouldEscapeAWholeMentionRunSoThatNoMentionGoesLiveAfterItsCodeSpan() {
-        String sanitized = CopyMarkdown.sanitize(MENTION_RUNS, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(MENTION_RUNS, HOSTS).orElseThrow();
 
         assertThat(sanitized).contains("`@bob@carol`", "`@_admin`", "`@.dot`");
         assertThat(LIVE_MENTION.matcher(sanitized.replaceAll("`[^`]*`", "")).find())
@@ -246,19 +330,20 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldKeepEscapedTaskSyntaxEscapedWhenALinkTargetFollowsIt() {
-        String sanitized = CopyMarkdown.sanitize(ESCAPED_TASKS, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(ESCAPED_TASKS, HOSTS).orElseThrow();
 
         assertThat(sanitized).doesNotContain("[x](", "[ ](").contains("\\[x\\](//evil.example/x)");
     }
 
     @Test
     void shouldLeaveACodeBlockAsItIsWhenItHoldsTaskSyntax() {
-        assertThat(CopyMarkdown.sanitize("- [x] done\n\n" + CODE_BLOCK, HOSTS)).contains("- [x] done", CODE_BLOCK);
+        assertThat(CopyMarkdown.sanitize("- [x] done\n\n" + CODE_BLOCK, HOSTS).orElseThrow())
+                .contains("- [x] done", CODE_BLOCK);
     }
 
     @Test
     void shouldMakeQuickActionsReferencesOtherSchemesAndEmailAddressesInert() {
-        String sanitized = CopyMarkdown.sanitize(INERT, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(INERT, HOSTS).orElseThrow();
 
         assertThat(sanitized)
                 .contains("`/close` this", "`/approve`", "`owner/repo#3`", "`owner/repo!3`", "`GH-2`", "keep #5")
@@ -267,14 +352,14 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldDropALinkTargetWhenItHasNoHostOrAnotherScheme() {
-        String sanitized = CopyMarkdown.sanitize(TARGETS, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(TARGETS, HOSTS).orElseThrow();
 
         assertThat(sanitized).startsWith("a b c ").contains("[d](https://github.com/ok)");
     }
 
     @Test
     void shouldStripHiddenCharactersFromALinkTitle() {
-        String sanitized = CopyMarkdown.sanitize(TITLE, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(TITLE, HOSTS).orElseThrow();
 
         assertThat(sanitized).isEqualTo("[t](https://github.com/x \"title\")");
     }
@@ -282,7 +367,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("mentionsAfterCode")
     void shouldTakeAMentionRunIntoTheCodeSpanThatItFollows(String text, String expected) {
-        String sanitized = CopyMarkdown.sanitize(text, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(text, HOSTS).orElseThrow();
 
         assertThat(sanitized).isEqualTo(expected);
         assertThat(LIVE_MENTION.matcher(sanitized.replaceAll("`[^`]*`", "")).find())
@@ -309,27 +394,79 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                 "java"
             })
     void shouldWriteEachCodeFenceWithoutItsInfoStringSoThatItsTextShows(String info) {
-        String sanitized = CopyMarkdown.sanitize("```" + info + "\nA-->B\n```", HOSTS);
+        String sanitized =
+                CopyMarkdown.sanitize("```" + info + "\nA-->B\n```", HOSTS).orElseThrow();
 
         assertThat(sanitized).isEqualTo("```\nA-->B\n```");
     }
 
     @Test
     void shouldWriteEachRunOfDollarsAsCodeSoThatNoMathStarts() {
-        assertThat(CopyMarkdown.sanitize(DOLLARS, HOSTS)).isEqualTo("`$\\phantom{x}$` costs `$`5 and `$$`y`$$`");
+        assertThat(CopyMarkdown.sanitize(DOLLARS, HOSTS).orElseThrow())
+                .isEqualTo("`$\\phantom{x}$` costs `$`5 and `$$`y`$$`");
     }
 
     @Test
     void shouldWriteALinkToTheWorksHostAsCodeWhenItHoldsADollar() {
-        assertThat(CopyMarkdown.sanitize(DOLLAR_LINK, HOSTS))
+        assertThat(CopyMarkdown.sanitize(DOLLAR_LINK, HOSTS).orElseThrow())
                 .isEqualTo("See `https://github.com/x$(https://evil.example)` now");
+    }
+
+    @ParameterizedTest
+    @MethodSource("providerRules")
+    void shouldEscapeEachRunAsTheProvidersRulesReadIt(String text, String expected) {
+        assertThat(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> providerRules() {
+        return Arrays.stream(PROVIDER_RULES).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
+    /**
+     * Puts each run kind after each class of character. A word run is live after no ASCII word character, an address
+     * with a scheme after anything, and `www.` after anything but a letter or digit. Where it is live, the part that the
+     * provider links must be code. One pass must settle each input.
+     */
+    @Test
+    void shouldEscapeEachRunWhateverCharacterComesBeforeIt() {
+        var missed = new ArrayList<String>();
+        for (String before : BEFORE) {
+            int last = before.isEmpty() ? ' ' : before.codePointBefore(before.length());
+            boolean word = last >= 128 || !(Character.isLetterOrDigit(last) || last == '_');
+            escapes(missed, before, WORD_RUNS, word);
+            escapes(missed, before, SCHEME_RUNS, true);
+            escapes(missed, before, WWW_RUNS, !Character.isLetterOrDigit(last));
+            escapes(missed, before, MAIL_RUNS, true);
+        }
+        for (String before : List.of("", "x\n")) escapes(missed, before, QUICK_ACTIONS, true);
+
+        assertThat(missed).isEmpty();
+    }
+
+    private static void escapes(List<String> missed, String before, String[][] runs, boolean live) {
+        for (String[] run : runs) {
+            String text = before + run[0] + " ok";
+            var once = CopyMarkdown.sanitize(text, HOSTS, 2);
+            if (once.isEmpty()) missed.add("unsettled: " + text);
+            else if (live && textOutsideCode(once.get()).contains(run[1])) missed.add(text + " -> " + once.get());
+        }
+    }
+
+    /** A pass that still changes the text gives nothing, so the guardrail refuses the copy rather than post it. */
+    @Test
+    void shouldGiveNothingWhenTheLastPassStillChangesTheMarkdown() {
+        String text = "_@-3.evil.example#_<b></b>https://github.com/o/r ok";
+
+        assertThat(CopyMarkdown.sanitize(text, HOSTS, 2)).isEmpty();
+        assertThat(CopyMarkdown.sanitize(text, HOSTS, 3)).isPresent();
     }
 
     /** GitHub finds math before it reads a backslash escape or an entity, so no `$` may stay outside code. */
     @ParameterizedTest
     @MethodSource("math")
     void shouldLeaveNoDollarOutsideCodeWhenTheModelWritesMath(String text) {
-        assertThat(textOutsideCode(CopyMarkdown.sanitize(text, HOSTS))).doesNotContain("$");
+        assertThat(textOutsideCode(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()))
+                .doesNotContain("$");
     }
 
     static Stream<String> math() {
@@ -339,7 +476,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("splitRuns")
     void shouldEscapeALiveRunWhenADroppedOrUnlinkedNodeSplitIt(String text, String expected) {
-        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+        assertThat(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()).isEqualTo(expected);
     }
 
     /**
@@ -362,17 +499,16 @@ class MarkdownSanitizationTest extends BaseUnitTest {
             for (int cut = 1; cut < run.length(); cut++)
                 for (String node : removed)
                     for (String before : List.of("", "Hi ", "x\n")) {
-                        String once = CopyMarkdown.sanitize(
-                                before + run.substring(0, cut) + node + run.substring(cut) + " ok", HOSTS);
-                        if (!CopyMarkdown.sanitize(once, HOSTS).equals(once)) live.add(once);
+                        String text = before + run.substring(0, cut) + node + run.substring(cut) + " ok";
+                        if (CopyMarkdown.sanitize(text, HOSTS, 2).isEmpty()) live.add(text);
                     }
 
         assertThat(live).isEmpty();
     }
 
     /**
-     * Writes each pair of live-run kinds back to back, with nothing or a character that a run may hold between them.
-     * A live run in the output would become code on a second pass, so each output must come back unchanged.
+     * Writes each pair of live-run kinds back to back, with nothing or a character between them. A live run in the
+     * output would become code on a second pass, so one pass must settle each input.
      */
     @Test
     void shouldLeaveNoLiveRunWhereTwoRunsTouch() {
@@ -383,14 +519,15 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                 "a@b.example",
                 "cli/cli#3",
                 "cli/cli!3",
-                "GH-3");
+                "GH-3",
+                "a@b_c.example");
         var live = new ArrayList<String>();
         for (String first : runs)
             for (String second : runs)
-                for (String between : List.of("", "-", "_", ".", "/"))
+                for (String between : List.of("", "-", "_", ".", "/", "9", "\u00e9", "\u9375"))
                     for (String before : List.of("", "Hi ", "x\n")) {
-                        String once = CopyMarkdown.sanitize(before + first + between + second + " ok", HOSTS);
-                        if (!CopyMarkdown.sanitize(once, HOSTS).equals(once)) live.add(once);
+                        String text = before + first + between + second + " ok";
+                        if (CopyMarkdown.sanitize(text, HOSTS, 2).isEmpty()) live.add(text);
                     }
 
         assertThat(live).isEmpty();
@@ -399,13 +536,13 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("blocks")
     void shouldWriteATableOnlyWhereGitHubBuildsOneAndNoFenceFromTildes(String text, String expected) {
-        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+        assertThat(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()).isEqualTo(expected);
     }
 
     @ParameterizedTest
     @MethodSource("indented")
     void shouldWriteAnIndentedCodeBlockAsAFencedOneSoThatNoLayerMakesItLive(String text, String expected) {
-        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+        assertThat(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()).isEqualTo(expected);
     }
 
     static Stream<Arguments> indented() {
@@ -415,7 +552,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("emptied")
     void shouldLeaveNoBlankOrLineBreakAtAnEdgeWhereADropOrAStripEmptiedIt(String text, String expected) {
-        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+        assertThat(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()).isEqualTo(expected);
     }
 
     static Stream<Arguments> emptied() {
@@ -425,7 +562,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("surrogates")
     void shouldDropAnUnpairedSurrogateSoThatNoTwoPairAsAHiddenCharacter(String text, String expected) {
-        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+        assertThat(CopyMarkdown.sanitize(text, HOSTS).orElseThrow()).isEqualTo(expected);
     }
 
     static Stream<Arguments> surrogates() {
@@ -470,9 +607,9 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("sanitizerInputs")
     void shouldGiveBackSanitizedMarkdownUnchangedWhenSanitizedAgain(String text) {
-        String once = CopyMarkdown.sanitize(text, HOSTS);
+        String once = CopyMarkdown.sanitize(text, HOSTS).orElseThrow();
 
-        assertThat(CopyMarkdown.sanitize(once, HOSTS)).isEqualTo(once);
+        assertThat(CopyMarkdown.sanitize(once, HOSTS).orElseThrow()).isEqualTo(once);
     }
 
     /** Every input of this class, the text of the guardrail tests, and the inputs of the adversarial reviews. */
@@ -506,6 +643,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                         Arrays.stream(INDENTED).map(pair -> pair[0]),
                         Arrays.stream(EMPTIED).map(pair -> pair[0]),
                         Arrays.stream(SURROGATES).map(pair -> pair[0]),
+                        Arrays.stream(PROVIDER_RULES).map(pair -> pair[0]),
                         Arrays.stream(MATH),
                         RequiredProblemsTest.struckTemplates().map(template -> String.format(template, stated)),
                         Stream.of(

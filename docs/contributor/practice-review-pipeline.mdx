@@ -948,7 +948,10 @@ The guardrails are these:
    A table cell after the header row's last column does not count, because GitHub does not show it.
    The copy states each Critical and Major problem of the eligible set.
    The part that first cites the problem shows its stored label and statement word for word.
-   No letter, digit, combining mark or joiner may touch either end, so `15` does not stand for a stored `5`.
+   Each end must be a word boundary as Unicode defines it (UAX #29).
+   So `15` or `1.5` does not stand for a stored `5`.
+   A mark or joiner belongs to the letter before it.
+   A letter may follow a stop such as `。`, because Japanese and Chinese prose puts no blank there.
    A statement that shows no text, such as only an image, asks for no words.
    Its label must still show.
    The check reads the stored text inline only, so a line that starts like a heading keeps its `#`.
@@ -970,9 +973,16 @@ The guardrails are these:
    Each run that a provider would make live becomes code, which neither provider links.
    Such runs are mentions, e-mail addresses, bare addresses that may not link, `GH-n`, and GitLab quick actions.
    References to another repository in the form `owner/repo#n` or `owner/repo!n` are such runs too.
+   Each pattern follows a provider's own rule, and takes more where it cannot follow it exactly.
+   `CopyMarkdown.LIVE` names the rule that each pattern follows: cmark-gfm, comrak, or a reference filter.
+   A scheme is live after any character but an ASCII letter, such as a digit or `鍵`.
+   An address runs on to a blank or `<`, through quotes and backticks.
+   An e-mail domain may hold `_` and may start with a dot.
    A run can start right after a code span, so two runs that touch both become code.
    These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
    A link to the work's host that holds a `$` becomes code. A `$` in code would end the link.
+   Such a link stays a link only when a blank or a line end follows it.
+   A code span, emphasis or link right after it would extend the address to another host.
    A code span also takes the mention run that directly follows it, and code spans that touch become one.
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
    An indented code block becomes a fenced one, so no layer that strips or flattens lines makes it live.
@@ -990,7 +1000,9 @@ The guardrails are these:
    A backslash or an entity does not stop math on GitHub.
    The sanitizer first joins the text that a dropped, unlinked or emptied node split.
    So it escapes the run that the reader sees, such as `@<b></b>carol`.
-   Sanitizing a sanitized copy gives the same copy.
+   A drop can change what the output means, such as emphasis that kept an address apart from the next text.
+   So the sanitizer repeats its pass until the output does not change, at most eight times.
+   A part that still changes is refused (`MARKDOWN_UNSETTLED`). So sanitizing a sanitized copy gives the same copy.
    Only `CopyMarkdown.addressed` adds a mention.
    A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
 

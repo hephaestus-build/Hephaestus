@@ -218,8 +218,9 @@ class RequiredProblemsTest extends BaseUnitTest {
     }
 
     /**
-     * A letter or digit that touches the stored text in the copy makes other words, such as 15 for 5. Each row puts the
-     * copy first, because JUnit reads a row that starts with {@code #} as a comment.
+     * A letter or digit that touches the stored text in the copy makes other words, such as 15 for 5, and so does a
+     * point between digits or letters (UAX #29). Each row puts the copy first, because JUnit reads a row that starts
+     * with {@code #} as a comment.
      */
     @ParameterizedTest
     @CsvSource(
@@ -228,6 +229,8 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "**Secret in the diff** 15 tests fail on main. | 5 tests fail on main.",
                 "**Secret in the diffs** 5 tests fail on main. | 5 tests fail on main.",
                 "**Secret in the diff** 5 tests fail on main.x | 5 tests fail on main.",
+                "**Secret in the diff** 1.5 tests fail on main. | 5 tests fail on main.",
+                "**Secret in the diff** 0.5 tests fail on main. | 5 tests fail on main.",
                 "**Secret in the diff** None of tests fail on main. | # of tests fail on main.",
                 "**Secret in the diff** 5 tests fail on main. | - 5 tests fail on main."
             })
@@ -301,8 +304,9 @@ class RequiredProblemsTest extends BaseUnitTest {
     }
 
     /**
-     * Punctuation may touch the stored text. A stored text that starts like a block keeps its marker, which the copy
-     * shows escaped at a line start or as text inside a line.
+     * Punctuation may touch the stored text, and a letter may follow a full stop that ends no word, such as `。`. A
+     * stored text that starts like a block keeps its marker, which the copy shows escaped at a line start or as text
+     * inside a line.
      */
     @ParameterizedTest
     @CsvSource(
@@ -312,7 +316,8 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "**Secret in the diff** (5 tests fail on main.) | 5 tests fail on main.",
                 "**Secret in the diff**\\n\\n\\# of tests fail on main. | # of tests fail on main.",
                 "**Secret in the diff** # of tests fail on main. | # of tests fail on main.",
-                "**Secret in the diff** - 5 tests fail on main. | - 5 tests fail on main."
+                "**Secret in the diff** - 5 tests fail on main. | - 5 tests fail on main.",
+                "**Secret in the diff** \u9375\u304c\u6f0f\u308c\u305f\u3002\u8a73\u7d30 | \u9375\u304c\u6f0f\u308c\u305f\u3002"
             })
     void shouldPassARequiredProblemWhenOnlyPunctuationTouchesItsStoredText(String copied, String stored) {
         var counted = statement(critical, stored);
@@ -360,6 +365,24 @@ class RequiredProblemsTest extends BaseUnitTest {
         var verdict = Guardrails.check(facts(indented, minor), copy(kept, stating(minor)));
 
         assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    /** Japanese prose runs into an address with no blank; the address becomes code and the statement still shows. */
+    @Test
+    void shouldPassARequiredProblemWhenJapaneseProseRunsIntoAnAddressAfterIt() {
+        var japanese = statement(critical, "\u9375\u304c\u6f0f\u308c\u305f\u3002");
+        var kept = part(
+                "**" + critical.label() + "** " + japanese.statement()
+                        + "\u8a73\u7d30\u306fhttps://evil.example/fix\u3092\u53c2\u7167",
+                japanese);
+
+        var verdict = Guardrails.check(facts(japanese, minor), copy(kept, stating(minor)));
+
+        assertThat(verdict)
+                .isInstanceOfSatisfying(
+                        Guardrails.Verdict.Passed.class,
+                        passed -> assertThat(passed.parts().getFirst())
+                                .endsWith("\u8a73\u7d30\u306f`https://evil.example/fix\u3092\u53c2\u7167`"));
     }
 
     /** A struck range that reaches only the first or the last character of the stored text still strikes it. */
