@@ -5,13 +5,39 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyO
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +45,11 @@ import org.junit.jupiter.api.Test;
  * decisions 4, 5 and 12). Its side, the handoff it reads, the composer and the on-work turn, never reaches a private
  * source or a write path, not even through another class. Only the scope builds a handoff, so the scope is the one
  * place that decides what the public writer may read.
+ *
+ * <p>Practice review admits results with their evidence. It does not compose or send learner feedback itself (ADR 0160).
+ * Only the Mentor's decision and the delivery path behind the gate call a door that composes or sends learner feedback.
+ * A legacy path may still call a door until its removal checkpoint. Each such path is an entry in {@link
+ * #LEGACY_SENDERS} or {@link #LEGACY_SURFACES}. The work-place producer has no entry: it goes through the Mentor's inbox.
  */
 class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String COMPOSER = BASE_PACKAGE + ".agent.composer.";
@@ -71,6 +102,102 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             .or(DescribedPredicate.describe(
                     "the legacy composition's private half", type -> named(type, COMPOSER, LEGACY_COMPOSITION)));
 
+    private static final String MENTOR = BASE_PACKAGE + ".mentor.";
+
+    private static final String DELIVERY = BASE_PACKAGE + ".practices.feedback.";
+
+    private static final String INTEGRATION = BASE_PACKAGE + ".integration.";
+
+    /**
+     * A method that composes learner feedback or sends it, and the packages that may call it. A subtype's method of the
+     * same name is the same door.
+     */
+    record Door(String owner, Set<String> methods, Set<String> callers) {}
+
+    static final List<Door> DOORS = List.of(
+            new Door(BASE_PACKAGE + ".practices.spi.OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
+            new Door(BASE_PACKAGE + ".practices.spi.TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
+            new Door(BASE_PACKAGE + ".conversation.spi.TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
+            new Door(
+                    BASE_PACKAGE + ".practices.spi.FeedbackStore",
+                    Set.of("prepareAll", "decide", "retry"),
+                    Set.of(DELIVERY)),
+            new Door(BASE_PACKAGE + ".practices.spi.FeedbackRepair", Set.of("prepare"), Set.of(DELIVERY)),
+            new Door(
+                    BASE_PACKAGE + ".practices.spi.ConversationClaims",
+                    Set.of("claimConversationCopy"),
+                    Set.of(DELIVERY)),
+            new Door(HANDLER + "FeedbackCompositionService", Set.of("prepare", "repair"), Set.of()),
+            new Door(BASE_PACKAGE + ".practices.weeklydigest.WeeklyDigestFacts", Set.of("compose"), Set.of()),
+            new Door(
+                    INTEGRATION + "core.spi.LineNoteWriter",
+                    Set.of("postPackage", "restore", "editOwn"),
+                    Set.of(DELIVERY, INTEGRATION)),
+            new Door(
+                    INTEGRATION + "core.spi.SummaryWriter",
+                    Set.of("postSummary", "updateSummary"),
+                    Set.of(DELIVERY, INTEGRATION)),
+            new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of(INTEGRATION)));
+
+    /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
+    record Exemption(String caller, String path, String checkpoint) {}
+
+    /** The marker of an exemption that has no removal checkpoint yet. It fails the test. */
+    static final String NO_CHECKPOINT = "TODO";
+
+    private static final String LEGACY_DRAIN = "ADR 0121 step 4 drains and deletes REVIEW_COMPOSE (ADR 0160 d6 step 5)";
+
+    private static final String DIGEST_RETIRED = "retired with D1";
+
+    static final List<Exemption> LEGACY_SENDERS = List.of(
+            new Exemption(
+                    HANDLER + "ResultAdmissionService",
+                    "the legacy composer's package and repair, for the work, the practice page and conversation",
+                    LEGACY_DRAIN),
+            new Exemption(
+                    HANDLER + "FeedbackCompositionService",
+                    "the legacy composer's feedback store and quiet correction",
+                    LEGACY_DRAIN),
+            new Exemption(
+                    BASE_PACKAGE + ".agent.conversation.host.ConversationTurnContexts",
+                    "the legacy conversation turn shows ready feedback",
+                    "MentorIntake routes conversations to the Mentor (R5, after the person-data inventory release)"),
+            new Exemption(
+                    BASE_PACKAGE + ".agent.conversation.weeklydigest.DigestSchedule",
+                    "the weekly digest composes its recap",
+                    DIGEST_RETIRED),
+            new Exemption(
+                    BASE_PACKAGE + ".agent.conversation.weeklydigest.DigestAdmission",
+                    "the weekly digest checks its recap before delivery",
+                    DIGEST_RETIRED));
+
+    /** An item kind outside the work place that still declares a copy on the work. */
+    static final List<Exemption> LEGACY_SURFACES = List.of(new Exemption(
+            INTEGRATION + "scm.domain.item.IssueItemDescriptor", "the issue summary on the work", "removed by #6286"));
+
+    /** A caller that sends fixed product text, with no practice content. It is not learner feedback. */
+    record StatusText(String caller, String text) {}
+
+    static final List<StatusText> STATUS_TEXT = List.of(new StatusText(
+            BASE_PACKAGE + ".practices.review.ReviewCommandListener",
+            "the answer to a review command that judged nothing"));
+
+    /** The item kinds of the work place: their copy on the work is the Mentor's to decide after the cutover. */
+    private static final Set<String> WORK_PLACE_SURFACES = Set.of(
+            INTEGRATION + "scm.domain.item.PullRequestItemDescriptor",
+            INTEGRATION + "scm.domain.item.PullRequestReviewItemDescriptor");
+
+    private static final Set<String> ON_WORK_COPIES =
+            Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());
+
+    /** Whether the class is the producer that ADR 0160 d4 sends through the Mentor's inbox, or one of its nested types. */
+    private static boolean isWorkPlaceProducer(JavaClass type) {
+        var name = type.getName();
+        return name.startsWith(COMPOSER + "WorkPlace")
+                || name.startsWith(COMPOSER + "OnWorkTurn")
+                || name.startsWith(HANDLER + "WorkPlace");
+    }
+
     private static boolean named(JavaClass type, String prefix, Set<String> names) {
         return names.stream()
                 .anyMatch(name ->
@@ -99,5 +226,240 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                                 call.getTargetOwner().getName().equals(COMPOSER + "WorkPlaceHandoff")))
                 .because("the scope is the one place that decides what the public writer reads")
                 .check(classes);
+    }
+
+    @Test
+    void shouldLetOnlyTheMentorAndTheDeliveryPathComposeOrSendLearnerFeedback() {
+        assertThat(unlisted(doorCallers(classes), listedSenders()))
+                .as("a caller of a learner-feedback door outside the Mentor and the delivery path."
+                        + " Send through the Mentor; do not add a parallel path")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldKeepEachLegacyExemptionCurrentAndOnACheckpoint() {
+        var listed = listedSenders();
+        AllowlistEntries.assertEachNamesAClass(
+                "The learner-feedback exemptions",
+                Stream.concat(listed.stream(), LEGACY_SURFACES.stream().map(Exemption::caller))
+                        .toList(),
+                classes);
+        assertThat(stale(doorCallers(classes).keySet(), listed))
+                .as("exemptions that call no learner-feedback door any more; remove them")
+                .isEmpty();
+        assertThat(withoutCheckpoint(Stream.concat(LEGACY_SENDERS.stream(), LEGACY_SURFACES.stream())
+                        .toList()))
+                .as("legacy paths without a removal checkpoint")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldGiveACopyOnTheWorkOnlyToTheWorkPlace() {
+        var expected = new TreeSet<>(WORK_PLACE_SURFACES);
+        LEGACY_SURFACES.forEach(surface -> expected.add(surface.caller()));
+        assertThat(onWorkSurfaces(classes))
+                .as("item kinds that declare a copy on the work")
+                .containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void shouldKeepTheWorkPlaceProducerOffEveryDoor() {
+        assertThat(workPlaceWirings(classes, WorkPlaceComposerBoundaryArchTest::isWorkPlaceProducer))
+                .as("the work-place producer reaches the learner through the Mentor's inbox only")
+                .isEmpty();
+    }
+
+    @Test
+    void flagsADoorCallerThatIsNotOnTheList() {
+        assertThat(unlisted(doorCallers(FIXTURES), listedSenders()))
+                .containsOnlyKeys(
+                        UnlistedSender.class.getName(),
+                        MentorDoorFromOutside.class.getName(),
+                        LegacyRelay.class.getName(),
+                        WorkPlaceShortcut.class.getName());
+    }
+
+    @Test
+    void flagsAnExemptionThatIsGoneOrHasNoCheckpoint() {
+        var gone = HANDLER + "RetiredSender";
+        assertThat(stale(doorCallers(FIXTURES).keySet(), Set.of(UnlistedSender.class.getName(), gone)))
+                .containsExactly(gone);
+        assertThatThrownBy(() -> AllowlistEntries.assertEachNamesAClass("A fixture list", List.of(gone), FIXTURES))
+                .isInstanceOf(AssertionError.class);
+        assertThat(withoutCheckpoint(List.of(
+                        new Exemption(gone, "a marked path", NO_CHECKPOINT + ": name the checkpoint"),
+                        new Exemption(UnlistedSender.class.getName(), "a blank path", " "),
+                        new Exemption(LegacyRelay.class.getName(), "a named path", "removed by #1"))))
+                .containsExactly(gone, UnlistedSender.class.getName());
+    }
+
+    @Test
+    void flagsACopyOnTheWorkOutsideTheWorkPlace() {
+        assertThat(onWorkSurfaces(FIXTURES)).containsExactly(IssueLikeSurface.class.getName());
+    }
+
+    @Test
+    void flagsAWorkPlaceProducerThatReachesADoorDirectlyOrThroughALegacyCaller() {
+        var shortcut = WorkPlaceShortcut.class.getName();
+        assertThat(workPlaceWirings(FIXTURES, type -> type.getName().equals(shortcut)))
+                .containsExactlyInAnyOrder(
+                        shortcut + " -> LegacyRelay.relay", shortcut + " -> LineNoteWriter.postPackage");
+    }
+
+    private static Set<String> listedSenders() {
+        var listed = new TreeSet<String>();
+        LEGACY_SENDERS.forEach(exemption -> listed.add(exemption.caller()));
+        STATUS_TEXT.forEach(status -> listed.add(status.caller()));
+        return listed;
+    }
+
+    /** The classes that call a door from outside the door's callers, with the doors they call. */
+    static Map<String, Set<String>> doorCallers(JavaClasses scope) {
+        var callers = new TreeMap<String, Set<String>>();
+        for (var type : scope) {
+            for (var access : accessesFrom(type.getMethodCallsFromSelf(), type.getMethodReferencesFromSelf())) {
+                door(access)
+                        .filter(door -> !permitted(door, access))
+                        .ifPresent(door -> callers.computeIfAbsent(type.getName(), name -> new TreeSet<>())
+                                .add(door.owner().substring(door.owner().lastIndexOf('.') + 1) + "."
+                                        + access.getName()));
+            }
+        }
+        return callers;
+    }
+
+    static Map<String, Set<String>> unlisted(Map<String, Set<String>> callers, Set<String> listed) {
+        var unlisted = new TreeMap<>(callers);
+        unlisted.keySet().removeIf(caller -> covers(listed, caller));
+        return unlisted;
+    }
+
+    static Set<String> stale(Set<String> callers, Set<String> listed) {
+        var stale = new TreeSet<String>();
+        for (var entry : listed) {
+            if (callers.stream().noneMatch(caller -> covers(Set.of(entry), caller))) stale.add(entry);
+        }
+        return stale;
+    }
+
+    static List<String> withoutCheckpoint(List<Exemption> exemptions) {
+        return exemptions.stream()
+                .filter(exemption -> exemption.checkpoint().isBlank()
+                        || exemption.checkpoint().contains(NO_CHECKPOINT))
+                .map(Exemption::caller)
+                .toList();
+    }
+
+    /** The classes whose declared copy capabilities include a copy on the work. */
+    static Set<String> onWorkSurfaces(JavaClasses scope) {
+        var surfaces = new TreeSet<String>();
+        for (var type : scope) {
+            for (var access : type.getFieldAccessesFromSelf()) {
+                if (access.getOrigin().getName().equals("copyCapabilities")
+                        && access.getTargetOwner().isEquivalentTo(CopyCapability.class)
+                        && ON_WORK_COPIES.contains(access.getName())) surfaces.add(type.getName());
+            }
+        }
+        return surfaces;
+    }
+
+    /**
+     * The calls of the producer to a door, or to a method that calls a door. One step through another class is enough
+     * to catch a reuse of the legacy composer's admission.
+     */
+    static Set<String> workPlaceWirings(JavaClasses scope, Predicate<JavaClass> producer) {
+        var relays = new HashSet<JavaCodeUnit>();
+        for (var type : scope) {
+            for (var unit : type.getCodeUnits()) {
+                if (accessesFrom(unit.getMethodCallsFromSelf(), unit.getMethodReferencesFromSelf()).stream()
+                        .anyMatch(access -> door(access).isPresent())) relays.add(unit);
+            }
+        }
+        var wirings = new TreeSet<String>();
+        for (var type : scope) {
+            if (!producer.test(type)) continue;
+            for (var access : accessesFrom(type.getMethodCallsFromSelf(), type.getMethodReferencesFromSelf())) {
+                boolean relay = access.getTarget()
+                        .resolveMember()
+                        .filter(relays::contains)
+                        .isPresent();
+                if (door(access).isPresent() || relay)
+                    wirings.add(
+                            type.getName() + " -> " + access.getTargetOwner().getSimpleName() + "." + access.getName());
+            }
+        }
+        return wirings;
+    }
+
+    private static List<JavaAccess<?>> accessesFrom(
+            Collection<? extends JavaAccess<?>> calls, Collection<? extends JavaAccess<?>> references) {
+        var accesses = new ArrayList<JavaAccess<?>>(calls);
+        accesses.addAll(references);
+        return accesses;
+    }
+
+    private static Optional<Door> door(JavaAccess<?> access) {
+        return DOORS.stream()
+                .filter(door -> door.methods().contains(access.getName())
+                        && access.getTargetOwner().isAssignableTo(door.owner()))
+                .findFirst();
+    }
+
+    private static boolean permitted(Door door, JavaAccess<?> access) {
+        var origin = access.getOriginOwner();
+        return origin.equals(access.getTargetOwner())
+                || door.callers().stream().anyMatch(prefix -> (origin.getPackageName() + ".").startsWith(prefix));
+    }
+
+    private static boolean covers(Set<String> listed, String caller) {
+        return listed.stream().anyMatch(entry -> caller.equals(entry) || caller.startsWith(entry + "$"));
+    }
+
+    private static final JavaClasses FIXTURES = new ClassFileImporter()
+            .importClasses(
+                    UnlistedSender.class,
+                    MentorDoorFromOutside.class,
+                    LegacyRelay.class,
+                    WorkPlaceShortcut.class,
+                    IssueLikeSurface.class);
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class UnlistedSender {
+        PreparedPackage send(FeedbackStore store) {
+            return store.prepareAll(1L, UUID.randomUUID(), List.of());
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class MentorDoorFromOutside {
+        PreparedPackage submit(OnWorkFeedback mentorDoor) {
+            return mentorDoor.submit(1L, UUID.randomUUID(), List.of());
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class LegacyRelay {
+        PreparedPackage relay(FeedbackStore store) {
+            return store.prepareAll(1L, UUID.randomUUID(), List.of());
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class WorkPlaceShortcut {
+        PreparedPackage throughTheLegacyComposer(LegacyRelay relay, FeedbackStore store) {
+            return relay.relay(store);
+        }
+
+        CopyWriteResult onTheWork(
+                LineNoteWriter writer, FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+            return writer.postPackage(target, publication, fence);
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class IssueLikeSurface {
+        Set<CopyCapability> copyCapabilities() {
+            return Set.of(CopyCapability.SUMMARY);
+        }
     }
 }
