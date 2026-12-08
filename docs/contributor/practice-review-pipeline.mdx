@@ -1870,8 +1870,9 @@ A `POSTED` card allows `WITHDRAW`.
 After a withdrawal, it allows `WITHDRAW` again only while the provider did not confirm the removal of a posted copy (`TRANSIENT`).
 That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
 
-A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person exists.
+A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person was queued to post.
 Posting the older words would replace that newer feedback on the work.
+Newer feedback that was queued blocks the post also when it never reaches the work, for example after an admin rejects it.
 A `WITHDRAWN` card allows `POST_EXACT` when each withdrawal since the last restore is the person's own, and the restore can succeed.
 A restore can succeed when the work did not move on.
 It also needs a retracted copy that rests on no result marked incorrect and has no permanent error.

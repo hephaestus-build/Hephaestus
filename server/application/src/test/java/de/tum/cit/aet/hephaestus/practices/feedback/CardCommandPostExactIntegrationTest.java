@@ -7,7 +7,9 @@ import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
@@ -21,13 +23,19 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -45,6 +53,9 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
 
     @Autowired
     FeedbackContentDigest digests;
+
+    @Autowired
+    WorkCopyGenerationRepository generations;
 
     /** The confirmation takes the place of the seal's deadline, and the composed words post unchanged (ADR 0122). */
     @Test
@@ -171,6 +182,76 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         assertThat(rejected(send(page, UUID.randomUUID(), revision, "POST_EXACT")))
                 .isEqualTo("card-command.rejected.not-allowed-now");
         assertThat(writes()).isEqualTo(before);
+    }
+
+    /**
+     * A newer review's seal holds the copy lane while the person confirms, so the card's read cannot see its copy. The
+     * post waits for the seal to commit, finds the newer copy, and is rejected with nothing recorded (G26).
+     */
+    @Test
+    void shouldRejectAPostWhenANewerReviewSealsWhileThePersonConfirms() {
+        var page = missed();
+        String revision = card(page).path("revision").asString();
+        String marker = Objects.requireNonNull(children().getFirst().getWriteMarker());
+        var parsed = DeliveryKeys.workMarkerOf(marker).orElseThrow();
+        String lane = Objects.requireNonNull(parsed.lane());
+        long before = writes();
+        var held = new CountDownLatch(1);
+        var seal =
+                CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+                    var newer = onAnotherReview(FeedbackState.READY, FeedbackCopyState.PLANNED);
+                    int generation = generations.next(workspace.getId(), developerId, lane);
+                    jdbc.update(
+                            "UPDATE feedback_copy SET write_marker=? WHERE feedback_id=?",
+                            marker.replace(" gen=" + parsed.gen() + " ", " gen=" + generation + " "),
+                            newer.getId());
+                    held.countDown();
+                    awaitAWaiter();
+                }));
+        // A seal that fails before it holds the lane fails the test with its own exception.
+        CompletableFuture.anyOf(seal, CompletableFuture.runAsync(() -> awaitUninterruptibly(held)))
+                .join();
+        assertThat(held.getCount()).isZero();
+
+        var response = client.mutate()
+                .responseTimeout(Duration.ofSeconds(60))
+                .build()
+                .post()
+                .uri(path(page) + "/card/commands")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("operationId", UUID.randomUUID(), "revision", revision, "command", "POST_EXACT"))
+                .exchange();
+
+        assertThat(rejected(response)).isEqualTo("card-command.rejected.not-allowed-now");
+        seal.join();
+        assertThat(writes()).isEqualTo(before);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+    }
+
+    /** An admin's restore while a post waits does not make the post a restore, so a failed note refuses it (G26). */
+    @Test
+    void shouldSettleAPostRefusedBesideAFailedNoteWhenAnAdminRestoresWhileItWaits() {
+        var page = missed();
+        UUID operationId = UUID.randomUUID();
+        var command =
+                accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
+        decisions.saveAndFlush(FeedbackDecision.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .feedbackId(feedbackId)
+                .action(FeedbackDecisionAction.RESTORE)
+                .actorAccountId(
+                        Objects.requireNonNull(persistAccount("Second admin").getId()))
+                .note("Restore this guidance.")
+                .decidedAt(Instant.parse(command.path("confirmedAt").asString()).plusSeconds(1))
+                .build());
+        provider.noteFailure = Failure.NOT_SENT;
+
+        run();
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
+        assertRefusedAttemptLimit(page, operationId);
     }
 
     /** A copy on a result marked incorrect stays withheld, and the post is done without it (G26). */
@@ -328,6 +409,28 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         doAnswer(call -> new FeedbackCheck(call.getArgument(1), false, reason, Instant.now(), FACTS))
                 .when(gate)
                 .evaluate(any(), any(), anyBoolean());
+    }
+
+    /** Waits until another transaction waits for this one, as the confirmation waits for the seal's lane. */
+    private void awaitAWaiter() {
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'"
+                                + " AND transactionid = pg_current_xact_id()::xid",
+                        Long.class))
+                == 0) {
+            if (System.nanoTime() > deadline) throw new IllegalStateException("The confirmation never waited.");
+            LockSupport.parkNanos(Duration.ofMillis(50).toNanos());
+        }
+    }
+
+    private static boolean awaitUninterruptibly(CountDownLatch latch) {
+        try {
+            return latch.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private void assertRefusedAttemptLimit(UUID page, UUID operationId) {

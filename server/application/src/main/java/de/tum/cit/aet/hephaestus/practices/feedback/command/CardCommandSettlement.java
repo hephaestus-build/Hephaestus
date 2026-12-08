@@ -20,6 +20,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -97,13 +98,20 @@ public class CardCommandSettlement {
     }
 
     /**
-     * Whether a {@code POST_EXACT} restores the person's withdrawal: its {@code RESTORE} decision came with the
-     * confirmation. From {@code DEADLINE_PASSED} it records no decision.
+     * Whether a {@code POST_EXACT} restores the person's withdrawal: the person's own {@code RESTORE} decision came with
+     * the confirmation. From {@code DEADLINE_PASSED} it records no decision, and an admin's restore while the post waits
+     * does not make it one.
      */
     private boolean restore(CardCommand command) {
+        long workspaceId = command.getWorkspaceId();
+        UUID copyFeedbackId = command.getCopyFeedbackId();
         return command.getCommand() == CardCommandKind.POST_EXACT
-                && visibility
-                        .last(command.getWorkspaceId(), command.getCopyFeedbackId(), FeedbackDecisionAction.RESTORE)
+                && feedback.lockByIdAndWorkspaceId(copyFeedbackId, workspaceId)
+                        .flatMap(row -> visibility.lastBy(
+                                workspaceId,
+                                copyFeedbackId,
+                                row.getDeveloperId(),
+                                Set.of(FeedbackDecisionAction.RESTORE)))
                         .filter(decision -> !decision.getDecidedAt().isBefore(command.getConfirmedAt()))
                         .isPresent();
     }

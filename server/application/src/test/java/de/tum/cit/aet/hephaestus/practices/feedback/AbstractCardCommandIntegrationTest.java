@@ -216,7 +216,7 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 workspace.getId()));
     }
 
-    private String path(UUID page) {
+    String path(UUID page) {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + page;
     }
 }

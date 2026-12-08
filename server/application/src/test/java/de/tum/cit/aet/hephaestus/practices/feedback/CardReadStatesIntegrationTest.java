@@ -368,6 +368,40 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(allowed(card)).isEmpty();
     }
 
+    /** An admin's withdrawal that a restore undid stands under no later one, so the person may undo their own (G25). */
+    @Test
+    void shouldOfferPostExactWhenAnAdminsWithdrawalWasRestoredBeforeThePersonWithdrew() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        long admin = secondAccount();
+        withdraw(onWork, AT.plusSeconds(60), admin);
+        decide(onWork, FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), admin);
+        withdraw(onWork, AT.plusSeconds(180), developerId);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card)).containsExactly("POST_EXACT");
+    }
+
+    /** A restore leaves a copy on a result marked incorrect off the work, so it is not offered for one (G22). */
+    @Test
+    void shouldOfferNoPostExactWhenTheOnlyRetractedCopyRestsOnAnIncorrectResult() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        var result = negativeResult();
+        bind(onWork, result);
+        markIncorrect(result.getId());
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card)).isEmpty();
+    }
+
     /** A restore puts back only a retracted copy. A copy whose write is unknown is in the words, not restorable. */
     @Test
     void shouldOfferNoPostExactWithoutARetractedCopy() {
