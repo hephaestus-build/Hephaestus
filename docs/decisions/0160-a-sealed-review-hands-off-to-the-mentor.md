@@ -253,7 +253,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 1. **The work place has an inbox.** For `WORK_PLACE`, the seal still pins the producer and records the reason.
    An eligible reference goes to the mentor's inbox for that work place. The reference names the workspace and the work place. It names no account.
    - This inbox is one more owner of the mentor mailbox of [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) decision 1. Its key is the workspace and the work place.
-   - It holds no personal commitment, so no person's mentor row orders it. The row of the work place's shared thread ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md)) orders its decisions, because a decision can combine or defer references from several reviews of that work place. This adds no store.
+   - It holds no personal commitment, so no person's mentor row orders it. A lock keyed by the workspace and the reviewed item orders its decisions, because a decision can combine or defer references from several reviews of that work place. Every review of the work place has that key. The lock adds no store.
    - Each reference keeps its disposition and wake time, as in ADR 0158 decision 1. Its workspace scope, retention and erasure are those of the mailbox.
    - `TEAM` and `OBSERVATIONS` reviews keep their own destinations ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 2. **The mentor decides with no personal context.** It has the outcomes of item 2 of the amendment of 2026-12-06: respond with a fix on the work, combine compatible references, defer until a bounded time, or stay silent. It records the decision and its reason.
@@ -266,9 +266,9 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
    If the inbox refuses the reference, the review records the stop reason and sends nothing. It never falls back to a direct composition.
 5. **The weekly digest is a legacy route.** It writes a recap outside the mentor's decision. Decision 5 did not name it.
    It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
-   - Each person with the digest on gets a notice in two digests. The notice uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
-   - A digest with nothing else to say still sends the notice.
-   - Step 5 retires the digest only after every person with the digest on received the notice twice.
+   - Hephaestus sends a notice as its own message to each person who has the digest on when the notices begin. It uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
+   - It sends the notice twice, at least one week apart.
+   - Step 5 waits until both notices were sent or recorded as failed. A failed notice does not block step 5.
    - Step 5 is not reversed. The digest does not come back.
    - The person can turn the weekly reflection on or off at any time. After step 5, it is the only weekly contact.
    - No digest subscription becomes a reflection without the person's choice.
@@ -282,4 +282,4 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
-- Each person with the digest on receives the notice twice, in their digest channel, before step 5 retires the digest. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. A failed notice is recorded. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
