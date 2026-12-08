@@ -125,10 +125,6 @@ public class GitLabSummaryWriter implements SummaryWriter {
         if (gitLabProvider.isRateLimitCritical(scopeId)) {
             throw new FeedbackDeliveryException("The GitLab rate limit is critical for scope " + scopeId);
         }
-        if (isIssueSubject(subject)) {
-            MrCoordinates issue = GitLabMrResolver.parseIssueSubjectExternalId(subject);
-            return mrResolver.resolveIssueGid(scopeId, issue.projectPath(), issue.iid());
-        }
         MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
         return mrResolver.resolve(scopeId, mr.projectPath(), mr.iid()).globalId();
     }
@@ -219,7 +215,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
     private static final int EXISTING_SUMMARY_SEARCH_PAGE_BUDGET = 3;
 
     /**
-     * Scans this MR/issue's notes for the note the authenticated identity wrote with the exact body
+     * Scans this MR's notes for the note the authenticated identity wrote with the exact body
      * {@link #postSummary} sends, walking the connection backwards from its newest end — the
      * summary a crashed delivery already posted is the newest note. A marker-bearing note that is
      * not that copy, a human's included, leaves the answer {@code UNKNOWN} unless the copy itself
@@ -240,18 +236,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
             return SummaryLookup.unknown();
         }
         String subject = targets.subject(target, IntegrationKind.GITLAB);
-        String documentName;
-        String notesPath;
-        MrCoordinates coordinates;
-        if (isIssueSubject(subject)) {
-            documentName = "GetIssueNotesNewest";
-            notesPath = "project.issue.notes";
-            coordinates = GitLabMrResolver.parseIssueSubjectExternalId(subject);
-        } else {
-            documentName = "GetMergeRequestNotesNewest";
-            notesPath = "project.mergeRequest.notes";
-            coordinates = GitLabMrResolver.parseSubjectExternalId(subject);
-        }
+        MrCoordinates coordinates = GitLabMrResolver.parseSubjectExternalId(subject);
 
         String cursor = null;
         boolean conflict = false;
@@ -259,7 +244,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
             try {
                 ClientGraphQlResponse response = gitLabProvider
                         .forScope(scopeId)
-                        .documentName(documentName)
+                        .documentName("GetMergeRequestNotesNewest")
                         .variable("fullPath", coordinates.projectPath())
                         .variable("iid", String.valueOf(coordinates.iid()))
                         .variable("last", EXISTING_SUMMARY_SEARCH_PAGE_SIZE)
@@ -272,7 +257,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
                 }
 
                 String currentUserId = response.field("currentUser.id").getValue();
-                Map<String, Object> connection = response.field(notesPath).getValue();
+                Map<String, Object> connection = response.field("project.mergeRequest.notes").getValue();
                 if (currentUserId == null
                         || currentUserId.isBlank()
                         || connection == null
@@ -317,10 +302,6 @@ public class GitLabSummaryWriter implements SummaryWriter {
             }
         }
         return SummaryLookup.unknown();
-    }
-
-    static boolean isIssueSubject(String subjectExternalId) {
-        return subjectExternalId != null && subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
     }
 
     // GitLab reports deleted notes through free-text mutation errors.

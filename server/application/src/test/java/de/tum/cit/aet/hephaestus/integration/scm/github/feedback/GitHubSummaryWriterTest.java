@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -146,15 +145,14 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void anIssueThatCannotBeResolvedIsNotSent() {
+    void anIssueSubjectIsNotSentAndResolvesNothing() {
         FeedbackTarget target = ScmFeedbackFixtures.target(
                 new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo/issues/42", null);
-        when(prNodeIdResolver.resolveIssue(1L, "owner", "repo", 42))
-                .thenThrow(new FeedbackDeliveryException("Issue not found via GraphQL"));
 
         assertThatThrownBy(() -> channel.postSummary(target, ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(FeedbackNotSentException.class)
-                .hasMessageContaining("Issue not found");
+                .hasMessageContaining("Invalid GitHub PR subjectExternalId");
+        verifyNoInteractions(prNodeIdResolver);
         verify(gitHubProvider, never()).forScope(anyLong());
     }
 
@@ -363,32 +361,6 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         return response;
     }
 
-    @Test
-    void postSummary_forAnIssueSubject_resolvesViaIssueNodeId_notThePrResolver() {
-        // resolve() targets pullRequest and returns null for an issue, so an issue subject must
-        // route through
-        // resolveIssue.
-        FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo/issues/42", null);
-
-        when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
-        when(prNodeIdResolver.resolveIssue(1L, "owner", "repo", 42)).thenReturn("I_node789");
-
-        HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitHubProvider.forScope(1L)).thenReturn(client);
-        when(client.documentName(any())).thenReturn(spec);
-        when(spec.variable(any(), any())).thenReturn(spec);
-        ClientGraphQlResponse response = mockGraphQlResponse("addComment.commentEdge.node.id", "IC_issuecmt");
-        when(spec.execute()).thenReturn(Mono.just(response));
-
-        SummaryHandle handle = channel.postSummary(target, ScmFeedbackFixtures.summary("body", "marker"));
-
-        assertThat(handle.externalRef()).isEqualTo("IC_issuecmt");
-        verify(prNodeIdResolver).resolveIssue(1L, "owner", "repo", 42);
-        verify(prNodeIdResolver, never()).resolve(anyLong(), any(), any(), anyInt());
-    }
-
     private static final FeedbackTarget PR_TARGET =
             ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
 
@@ -465,7 +437,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         Map<String, Object> connection = Map.of("nodes", nodes, "pageInfo", pageInfo);
         assertVendorCouldReturn(
                 GITHUB,
-                commentsPath.startsWith("repository.issue") ? "GetIssueCommentsNewest" : "GetPullRequestCommentsNewest",
+                "GetPullRequestCommentsNewest",
                 commentsPath,
                 connection);
         when(field.getValue()).thenReturn(connection);
@@ -548,30 +520,6 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         verify(spec).variable("before", null);
         verify(spec, never()).variable(eq("first"), any());
         verify(spec, never()).variable(eq("after"), any());
-    }
-
-    @Test
-    void findExistingSummary_issueSubject_pagesTheIssueConnectionFromTheNewestEnd() {
-        FeedbackTarget issueTarget = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo/issues/42", null);
-        when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
-        GraphQlClient.RequestSpec spec = mockRequestChain();
-        ClientGraphQlResponse response = mockCommentsPageResponse(
-                "repository.issue.comments",
-                List.of(comment(
-                        "IC_1",
-                        ScmFeedbackFixtures.formatter()
-                                .footer(issueTarget.item())
-                                .summary(EXPECTED))),
-                false,
-                null);
-        when(spec.execute()).thenReturn(Mono.just(response));
-
-        SummaryLookup result = channel.findExistingSummary(issueTarget, EXPECTED);
-
-        assertThat(result.presence()).isEqualTo(LookupPresence.FOUND);
-        verify(graphQlClient).documentName("GetIssueCommentsNewest");
-        verify(spec).variable("last", 100);
     }
 
     @Test

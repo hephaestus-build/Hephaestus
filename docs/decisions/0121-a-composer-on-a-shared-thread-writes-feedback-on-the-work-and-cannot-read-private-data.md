@@ -260,3 +260,14 @@ The checks cover these six cases.
 - Stale evidence causes withholding.
 - If no workspace admin validates, eligibility waits. The work copy is withheld when its window expires.
 - Revoked audience or policy stops the write at the fence.
+
+## Update — 2026-12-09: issue reviews no longer post a public summary
+
+This update resolves the difference that the amendment of 2026-12-06 names. The other sections stay.
+
+LEGACY no longer composes feedback for an issue (`scm.issue`).
+A review of an issue stores only its sealed observations, like a review of any item kind that no producer composes for.
+Hephaestus posts no summary on a GitHub or GitLab issue, as decision 3 requires.
+The Mentor will produce private feedback for an issue.
+A summary that Hephaestus already posted on an issue stays on the provider.
+Staff can still edit, retract, restore and erase it.

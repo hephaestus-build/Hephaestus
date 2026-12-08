@@ -209,7 +209,6 @@ public class FeedbackProducerSelection {
     static final Set<ItemKind> LEGACY_KINDS = Set.of(
             WorkPlaceHandoffEnrolment.PULL_REQUEST,
             new ItemKind("scm.pull_request_review"),
-            new ItemKind("scm.issue"),
             new ItemKind("scm.file"),
             new ItemKind("scm.repository"),
             new ItemKind("docs.document"),

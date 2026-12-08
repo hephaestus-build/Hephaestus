@@ -32,9 +32,9 @@ export function PracticeFeedbackSection({
 				<FieldContent>
 					<FieldLabel>Comments on your work</FieldLabel>
 					<FieldDescription>
-						Turn this off to stop new comments on issues, pull requests, and merge requests you
-						author. Reviews still run, and workspace admins can still see the observations. This
-						choice applies in every workspace.
+						Turn this off to stop new comments on pull requests and merge requests you author. Reviews
+						still run, and workspace admins can still see the observations. This choice applies in
+						every workspace.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
@@ -46,7 +46,7 @@ export function PracticeFeedbackSection({
 					}}
 					disabled={isLoading}
 					aria-busy={isLoading}
-					data-agent-confirm="Turns comments from Hephaestus on your issues, pull requests and merge requests on or off in every workspace."
+					data-agent-confirm="Turns comments from Hephaestus on your pull requests and merge requests on or off in every workspace."
 				/>
 			</Field>
 		</section>

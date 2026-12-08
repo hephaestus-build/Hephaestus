@@ -57,6 +57,11 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         this.mapper = mapper;
     }
 
+    // A copy on an issue keeps its reader, edit, retract and erasure after issue reviews stopped posting.
+    private static boolean isIssueSubject(String subjectExternalId) {
+        return subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
+    }
+
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
@@ -71,7 +76,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             long workspace = target.item().workspaceId();
             if (provider.isRateLimitCritical(workspace)) return unavailable(copies);
             String subject = targets.subject(target, kind());
-            boolean issue = GitLabSummaryWriter.isIssueSubject(subject);
+            boolean issue = isIssueSubject(subject);
             var item = issue
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);

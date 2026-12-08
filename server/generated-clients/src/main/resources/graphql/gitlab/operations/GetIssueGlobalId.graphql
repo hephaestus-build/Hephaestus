@@ -1,9 +1,0 @@
-# Resolves an issue's GraphQL global ID, the noteableId that createNote needs to comment on an issue.
-
-query GetIssueGlobalId($fullPath: ID!, $iid: String!) {
-    project(fullPath: $fullPath) {
-        issue(iid: $iid) {
-            id
-        }
-    }
-}
