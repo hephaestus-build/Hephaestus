@@ -454,8 +454,7 @@ public class ConversationTurnCompletion {
      * call, or a call without a price, records nothing.
      */
     private void bill(long workspaceId, UUID turnId, int attempt) {
-        BigDecimal cost =
-                usage.sumAttemptCost(workspaceId, UsageSourceType.CONVERSATION_TURN.name(), turnId, attempt);
+        BigDecimal cost = usage.sumAttemptCost(workspaceId, UsageSourceType.CONVERSATION_TURN.name(), turnId, attempt);
         if (cost == null) return;
         DistributionSummary.builder(AgentMetrics.CONVERSATION_TURN_COST)
                 .baseUnit("usd")

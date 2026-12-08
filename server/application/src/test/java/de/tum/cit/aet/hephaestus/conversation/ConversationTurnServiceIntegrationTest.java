@@ -705,7 +705,9 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         ConversationTurn ended = stored(running);
         assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
         assertThat(turns.isHeld(ended)).isFalse();
-        assertThat(turns.answer(workspace.getId(), running.getId()).answerEntryId())
+        assertThat(turns.findAnswer(workspace.getId(), running.getId())
+                        .orElseThrow()
+                        .answerEntryId())
                 .isNotNull();
         assertThat(claims.claimNext())
                 .hasValueSatisfying(next ->
@@ -727,7 +729,9 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         ConversationTurnService.LostAttempt retried = claims.takeBackUnbilled(first);
         assertThat(retried.attempt()).isEqualTo(1);
         assertThat(stored(first).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
-        assertThat(turns.answer(workspace.getId(), first.getId()).answerEntryId())
+        assertThat(turns.findAnswer(workspace.getId(), first.getId())
+                        .orElseThrow()
+                        .answerEntryId())
                 .as("a lost attempt stored nothing")
                 .isNull();
 
@@ -816,7 +820,8 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         null,
                         null));
 
-        ConversationTurnService.Answer answer = turns.answer(workspace.getId(), running.getId());
+        ConversationTurnService.Answer answer =
+                turns.findAnswer(workspace.getId(), running.getId()).orElseThrow();
 
         List<ConversationEntry> written =
                 ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), running.getId());

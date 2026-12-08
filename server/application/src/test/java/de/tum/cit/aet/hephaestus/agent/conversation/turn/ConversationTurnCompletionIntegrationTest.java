@@ -767,8 +767,12 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         Costs after = costs();
         assertThat(after.count() - before.count()).as("the call is still owed").isEqualTo(1);
         assertThat(after.totalUsd() - before.totalUsd()).isCloseTo(0.30, within(1e-9));
-        assertThat(ledger(turn)).extracting(Billed::attempt, Billed::inputTokens).containsExactly(tuple(1, 30_000L));
-        assertThat(turnRepository.findById(turn.getId())).as("the turn is not re-created").isEmpty();
+        assertThat(ledger(turn))
+                .extracting(Billed::attempt, Billed::inputTokens)
+                .containsExactly(tuple(1, 30_000L));
+        assertThat(turnRepository.findById(turn.getId()))
+                .as("the turn is not re-created")
+                .isEmpty();
         assertThat(ConversationReceipts.failed(jdbc)).isZero();
     }
 

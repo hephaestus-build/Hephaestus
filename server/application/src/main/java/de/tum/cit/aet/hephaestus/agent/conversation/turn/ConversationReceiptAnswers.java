@@ -20,7 +20,7 @@ public class ConversationReceiptAnswers {
     private final OwnerScope owners;
 
     /**
-     * The answer entry that showed each piece of feedback, by feedback id ({@link ConversationTurnService#answer}), or
+     * The answer entry that showed each piece of feedback, by feedback id ({@link ConversationTurnService#findAnswer}), or
      * empty when the turn cannot be read as {@code personAccountId}, the account that the claimed feedback stores.
      */
     @Transactional(readOnly = true)

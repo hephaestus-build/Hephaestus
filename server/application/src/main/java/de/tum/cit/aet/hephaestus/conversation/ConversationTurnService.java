@@ -542,26 +542,22 @@ public class ConversationTurnService {
      * {@code show_feedback} calls of the turn whose tool result succeeded, in the order Hephaestus showed it.
      */
     @Transactional(readOnly = true)
-    public Answer answer(long workspaceId, UUID turnId) {
-        return findAnswer(workspaceId, turnId)
-                .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
-    }
-
-    /** {@link #answer}, or empty when the turn or its conversation is gone. */
-    @Transactional(readOnly = true)
     public Optional<Answer> findAnswer(long workspaceId, UUID turnId) {
-        return find(workspaceId, turnId)
-                .flatMap(turn -> findAccountId(turn).map(account -> answerOf(turn, account, workspaceId, turnId)));
-    }
-
-    private Answer answerOf(ConversationTurn turn, long accountId, long workspaceId, UUID turnId) {
+        // Empty when the turn or its conversation is gone, for example after the person's erasure.
+        Optional<ConversationTurn> found = find(workspaceId, turnId);
+        if (found.isEmpty()) return Optional.empty();
+        ConversationTurn turn = found.get();
+        Optional<Long> owner =
+                conversations.findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId());
+        if (owner.isEmpty()) return Optional.empty();
+        long accountId = owner.get();
         List<ConversationEntry> messages = entries
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(workspaceId, turnId, ConversationEntry.Kind.ANSWER)
                 .stream()
                 .filter(entry -> !entry.isRedacted())
                 .toList();
         if (messages.isEmpty()) {
-            return new Answer(turn, accountId, null, Map.of());
+            return Optional.of(new Answer(turn, accountId, null, Map.of()));
         }
         Set<ConversationPiEntries.ShownCall> succeeded = entries.shownLinkCalls(workspaceId, List.of(turnId));
         Map<UUID, UUID> shown = new LinkedHashMap<>();
@@ -572,7 +568,7 @@ public class ConversationTurnService {
                 }
             }
         }
-        return new Answer(turn, accountId, messages.getLast().getId(), Collections.unmodifiableMap(shown));
+        return Optional.of(new Answer(turn, accountId, messages.getLast().getId(), Collections.unmodifiableMap(shown)));
     }
 
     /**
@@ -641,14 +637,10 @@ public class ConversationTurnService {
 
     /** The account the turn answers: its conversation's owner. */
     public long accountId(ConversationTurn turn) {
-        return findAccountId(turn)
+        return conversations
+                .findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Conversation", turn.getConversationId().toString()));
-    }
-
-    /** {@link #accountId}, or empty when the conversation is gone. */
-    private Optional<Long> findAccountId(ConversationTurn turn) {
-        return conversations.findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId());
     }
 
     /**
