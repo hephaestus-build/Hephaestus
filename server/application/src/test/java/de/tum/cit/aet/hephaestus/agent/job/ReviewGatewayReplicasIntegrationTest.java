@@ -538,8 +538,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 telemetry,
                 files,
-                beans.getBean(AgentRunAuthority.class),
-                mock(ReviewPoolAdmission.class));
+                beans.getBean(AgentRunAuthority.class));
         var terminal = SandboxReviewClaims.terminal(beans);
         var results = new ReviewAttemptResults(
                 jobs,

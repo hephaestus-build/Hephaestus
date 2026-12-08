@@ -1636,7 +1636,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             jdbc.update("UPDATE review_job SET status='COMPLETED', completed_at=now() WHERE id=?", running.getId());
         });
         jdbc.update("UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", wide.getId());
-        assertThat(admission.sessionLimit(pool.poolId(), admitted))
+        assertThat(jobs.findById(wide.getId())
+                        .orElseThrow()
+                        .getConfigSnapshot()
+                        .path(ReviewPoolAdmission.SESSION_LIMIT)
+                        .asInt())
                 .as("preparation keeps its reservation")
                 .isEqualTo(3);
         assertThat(admission.pass(reviews).admits(due(narrow))).isTrue();
@@ -1686,7 +1690,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(poolAdmission.pass(reviews).admits(due(retry))).isTrue();
         assertThat(claimLeased(retry, pool.claims())).isPresent();
         var runningRetry = jobs.findById(retry.getId()).orElseThrow();
-        assertThat(poolAdmission.sessionLimit(pool.poolId(), runningRetry)).isEqualTo(1);
+        assertThat(runningRetry
+                        .getConfigSnapshot()
+                        .path(ReviewPoolAdmission.SESSION_LIMIT)
+                        .asInt())
+                .isEqualTo(1);
 
         jdbc.update(
                 "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
@@ -2002,22 +2010,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         .path(ReviewPoolAdmission.SESSION_LIMIT)
                         .asInt())
                 .isEqualTo(6);
-    }
-
-    @Test
-    void shouldLeaveRoomForOtherMeasurementsWhenPreparingALegacyClaim() {
-        var pool = poolScenario();
-        jdbc.update("UPDATE llm_call_pool SET learned_limit=8 WHERE id=?", pool.poolId());
-        var queued = queued(pool.selected());
-        var started = Instant.now().minus(Duration.ofMinutes(2));
-        var legacy = runningMeasurement(pool, queued, started, 8);
-        runningMeasurement(pool, queued, started, 2);
-        var admitted = jobs.findById(legacy.getId()).orElseThrow();
-        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
-
-        assertThat(admitted.getConfigSnapshot().has(ReviewPoolAdmission.SESSION_LIMIT))
-                .isFalse();
-        assertThat(admission.sessionLimit(pool.poolId(), admitted)).isEqualTo(4);
     }
 
     @Test
