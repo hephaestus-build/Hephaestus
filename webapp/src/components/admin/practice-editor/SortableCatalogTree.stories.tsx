@@ -11,6 +11,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { expectNoOverflowingElement, expectTargetSize } from "@/stories/reflow";
+import { nextFrame } from "@/test/async";
 
 import {
 	type SortableCatalogEntry,
@@ -64,11 +65,21 @@ interface HarnessProps {
 	/** When set, only these rows are listed — the shape a search box produces. */
 	visible?: readonly string[];
 	rejectPlacement?: boolean;
+	/**
+	 * A save that starts one task after the move, as a mutation does, and stays pending until the
+	 * story ends it. The row and the groups are disabled meanwhile.
+	 */
+	holdSave?: boolean;
+	/** A practice that stays in Unassigned because its saved group is gone. */
+	withMissingGroup?: boolean;
+	/** Display names for groups, by slug, in place of the defaults. */
+	groupNames?: Readonly<Record<string, string>>;
 	onPlaceEntry: (entrySlug: string, groupSlug: string | null, position: number) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 }
 
 const NONE: readonly string[] = [];
+const NO_NAMES: Readonly<Record<string, string>> = {};
 
 /**
  * Applies the moves the tree asks for, so focus restoration and the badge counts are observable.
@@ -85,16 +96,51 @@ function CatalogTreeHarness({
 	groupLockedEntries = NONE,
 	visible,
 	rejectPlacement = false,
+	holdSave = false,
+	withMissingGroup = false,
+	groupNames = NO_NAMES,
 	onPlaceEntry,
 	onReorderGroups,
 }: HarnessProps) {
-	const [rows, setRows] = useState(entries);
-	const [orderedGroups, setOrderedGroups] = useState(groups);
+	const namedGroups = groups.map((group) => ({
+		...group,
+		name: groupNames[group.slug] ?? group.name,
+	}));
+	const [rows, setRows] = useState<SortableCatalogEntry[]>(
+		withMissingGroup
+			? [
+					...entries,
+					{
+						slug: "gone",
+						name: "Outlived its group",
+						groupSlug: null,
+						moveSourceGroupSlug: "removed",
+						position: 1,
+					},
+				]
+			: entries,
+	);
+	const [savingEntries, setSavingEntries] = useState<readonly string[]>(NONE);
+	const [savingGroups, setSavingGroups] = useState(false);
+	const [orderedGroups, setOrderedGroups] = useState(namedGroups);
 	const [previousRows, setPreviousRows] = useState<SortableCatalogEntry[] | null>(null);
 	const [placementFailed, setPlacementFailed] = useState(false);
 
+	const startSave = (entrySlug: string | null) => {
+		if (holdSave) {
+			setTimeout(() => {
+				if (entrySlug === null) {
+					setSavingGroups(true);
+				} else {
+					setSavingEntries([entrySlug]);
+				}
+			}, 0);
+		}
+	};
+
 	const place = (entrySlug: string, groupSlug: string | null, position: number) => {
 		onPlaceEntry(entrySlug, groupSlug, position);
+		startSave(entrySlug);
 		if (rejectPlacement) {
 			setPreviousRows(rows);
 		}
@@ -124,9 +170,20 @@ function CatalogTreeHarness({
 						setRows(previousRows);
 						setPreviousRows(null);
 						setPlacementFailed(true);
+						setSavingEntries(NONE);
 					}}
 				>
 					Reject save
+				</Button>
+			)}
+			{(savingEntries.length > 0 || savingGroups) && (
+				<Button
+					onClick={() => {
+						setSavingEntries(NONE);
+						setSavingGroups(false);
+					}}
+				>
+					Finish save
 				</Button>
 			)}
 			{placementFailed && <p role="alert">Could not save the practice order.</p>}
@@ -136,16 +193,17 @@ function CatalogTreeHarness({
 					groupLockedEntries.includes(row.slug) ? { ...row, groupLocked: true } : row,
 				)}
 				visibleEntrySlugs={visible ? new Set(visible) : undefined}
-				groupReorderDisabled={false}
+				groupReorderDisabled={savingGroups}
 				disabledGroupSlugs={new Set(disabledGroups)}
-				disabledEntrySlugs={new Set(disabledEntries)}
+				disabledEntrySlugs={new Set([...disabledEntries, ...savingEntries])}
 				blockedEntryOrderBuckets={new Set(blockedOrderBuckets)}
 				blockedMoveDestinationSlugs={new Set(blockedDestinations)}
 				showEntryReorderHandles
 				onReorderGroups={(slugs) => {
 					onReorderGroups(slugs);
+					startSave(null);
 					setOrderedGroups(
-						groups.map((group) => ({ ...group, position: slugs.indexOf(group.slug) })),
+						namedGroups.map((group) => ({ ...group, position: slugs.indexOf(group.slug) })),
 					);
 				}}
 				onPlaceEntry={place}
@@ -189,7 +247,7 @@ function CatalogTreeHarness({
 							>
 								Move to Unassigned
 							</DropdownMenuItem>
-							{groups.map((group) => (
+							{namedGroups.map((group) => (
 								<DropdownMenuItem
 									key={group.slug}
 									aria-disabled={
@@ -369,10 +427,16 @@ export const AGroupWithItsOwnMoveInFlightHoldsItsPosition = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("button", { name: "Reorder Delivery" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Reorder Delivery" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		// Quality's own grip, not its "Group down": it is the last group, so down is refused by the
 		// ends-of-list arithmetic whatever this prop does, and asserting that would prove nothing.
-		await expect(canvas.getByRole("button", { name: "Reorder Quality" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Reorder Quality" })).not.toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 
 		const menu = await openActions(canvas, "Explain what changed and why");
 		await userEvent.click(menu.getByRole("menuitem", { name: "Move down" }));
@@ -393,7 +457,7 @@ export const ARowWithItsOwnMoveInFlightCannotLeaveEither = meta.story({
 
 		await expect(
 			canvas.getByRole("button", { name: "Reorder Explain what changed and why" }),
-		).toBeDisabled();
+		).toHaveAttribute("aria-disabled", "true");
 
 		// A guard applied to the bucket rather than to the slug would look identical on the pinned row.
 		const sibling = await openActions(canvas, "Drafts are not left open");
@@ -685,6 +749,214 @@ export const FailedPersistenceRestoresTheSavedOrder = meta.story({
 			groupPanel(canvas, "Delivery").getByRole("button", { name: firstPracticeHandle }),
 		).toBeVisible();
 		await expect(rowOf(canvas, firstPractice)).not.toHaveAttribute("data-moving");
+	},
+});
+
+const focusIsInMenu = () => screen.getByRole("menu").contains(document.activeElement);
+
+const frames = async () => {
+	await nextFrame();
+	await nextFrame();
+};
+
+/**
+ * A save disables the grip that started it. A native `disabled` blurs a focused button, and Chromium
+ * does not give the focus back when the button is enabled again, so the next Tab would start at the
+ * top of the page (WCAG 2.2 SC 2.4.3 Focus Order).
+ */
+export const KeyboardDropKeepsFocusOnThePracticeGripWhileTheSaveRuns = meta.story({
+	args: { holdSave: true },
+	play: async ({ args, canvas }) => {
+		const grip = () =>
+			groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle });
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+
+		await userEvent.keyboard("[Space][ArrowRight][Space]");
+
+		await expect(args.onPlaceEntry).toHaveBeenCalledWith("small-changes", "quality", 0);
+		await waitFor(async () => expect(grip()).toHaveAttribute("aria-disabled", "true"));
+		await frames();
+		await expect(grip()).toHaveFocus();
+		canvas.getByRole("button", { name: "Finish save" }).click();
+		await waitFor(async () => expect(grip()).not.toHaveAttribute("aria-disabled", "true"));
+		await frames();
+		await expect(grip()).toHaveFocus();
+	},
+});
+
+export const KeyboardDropKeepsFocusOnTheGroupGripWhileTheSaveRuns = meta.story({
+	args: { holdSave: true },
+	play: async ({ args, canvas }) => {
+		const grip = () => canvas.getByRole("button", { name: "Reorder Delivery" });
+		grip().focus();
+
+		await userEvent.keyboard("[Space][ArrowDown][Space]");
+
+		await expect(args.onReorderGroups).toHaveBeenCalledWith(["quality", "delivery"]);
+		await waitFor(async () => expect(grip()).toHaveAttribute("aria-disabled", "true"));
+		await frames();
+		await expect(grip()).toHaveFocus();
+		canvas.getByRole("button", { name: "Finish save" }).click();
+		await waitFor(async () => expect(grip()).not.toHaveAttribute("aria-disabled", "true"));
+		await frames();
+		await expect(grip()).toHaveFocus();
+	},
+});
+
+/** The row returns to its saved group, which remounts it. The grip that started the move takes focus. */
+export const ARefusedKeyboardMoveReturnsFocusToTheGrip = meta.story({
+	args: { holdSave: true, rejectPlacement: true },
+	play: async ({ canvas }) => {
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+		await userEvent.keyboard("[Space][ArrowRight][Space]");
+		await waitFor(async () =>
+			expect(
+				groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle }),
+			).toHaveAttribute("aria-disabled", "true"),
+		);
+		await frames();
+
+		// A script click leaves focus where it is, as the response to a request does.
+		canvas.getByRole("button", { name: "Reject save" }).click();
+
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"Could not save the practice order.",
+		);
+		await waitFor(async () =>
+			expect(
+				groupPanel(canvas, "Delivery").getByRole("button", { name: firstPracticeHandle }),
+			).toHaveFocus(),
+		);
+	},
+});
+
+/** A long save must not pull focus back from a control that the reader moved to meanwhile. */
+export const ARefusedMoveLeavesFocusWhereTheReaderMovedIt = meta.story({
+	args: { holdSave: true, rejectPlacement: true },
+	play: async ({ canvas }) => {
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+		await userEvent.keyboard("[Space][ArrowRight][Space]");
+		await waitFor(async () =>
+			expect(
+				groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle }),
+			).toHaveAttribute("aria-disabled", "true"),
+		);
+		const elsewhere = canvas.getByRole("button", { name: "Reorder Quality" });
+		elsewhere.focus();
+
+		canvas.getByRole("button", { name: "Reject save" }).click();
+
+		await expect(await canvas.findByRole("alert")).toBeVisible();
+		await frames();
+		await expect(elsewhere).toHaveFocus();
+	},
+});
+
+export const ARefusedMenuMoveReturnsFocusToTheRowsActions = meta.story({
+	args: { holdSave: true, rejectPlacement: true },
+	play: async ({ canvas }) => {
+		const actions = (group: string) =>
+			groupPanel(canvas, group).getByRole("button", { name: `More actions for ${firstPractice}` });
+		const menu = await openActions(canvas, firstPractice);
+
+		await userEvent.click(menu.getByRole("menuitem", { name: "Move to Quality" }));
+
+		await waitFor(async () => expect(actions("Quality")).toHaveFocus());
+		await frames();
+		await expect(actions("Quality")).toHaveFocus();
+		canvas.getByRole("button", { name: "Reject save" }).click();
+
+		await waitFor(async () => expect(actions("Delivery")).toHaveFocus());
+	},
+});
+
+/**
+ * A reader who moved on while the save ran is not pulled back later. The save ending is the end of
+ * the move, so a re-render with focus lost, as after a pointer drag in Safari, leaves the old grip
+ * alone.
+ */
+export const AFinishedSaveDoesNotPullFocusBackToTheOldGripLater = meta.story({
+	args: { holdSave: true },
+	play: async ({ canvas }) => {
+		const grip = () =>
+			groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle });
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+		await userEvent.keyboard("[Space][ArrowRight][Space]");
+		await waitFor(async () => expect(grip()).toHaveAttribute("aria-disabled", "true"));
+		const elsewhere = canvas.getByRole("button", { name: "Reorder Delivery" });
+		elsewhere.focus();
+
+		canvas.getByRole("button", { name: "Finish save" }).click();
+
+		await waitFor(async () => expect(grip()).not.toHaveAttribute("aria-disabled", "true"));
+		await frames();
+		await expect(elsewhere).toHaveFocus();
+		// A pointer drag re-renders the tree, and it leaves focus on the document.
+		elsewhere.blur();
+		const neighbor = rowOf(canvas, "Explain what changed and why").getBoundingClientRect();
+		await dragTo(
+			canvas.getByRole("button", { name: "Reorder Drafts are not left open" }),
+			Math.round(neighbor.top + 2),
+		);
+		await frames();
+
+		await expect(grip()).not.toHaveFocus();
+	},
+});
+
+/** Focus in another row's open menu belongs to the reader, also when a save ends meanwhile. */
+export const AFinishedSaveLeavesAnotherRowsOpenMenuAlone = meta.story({
+	args: { holdSave: true },
+	play: async ({ canvas }) => {
+		const grip = () =>
+			groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle });
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+		await userEvent.keyboard("[Space][ArrowRight][Space]");
+		await waitFor(async () => expect(grip()).toHaveAttribute("aria-disabled", "true"));
+		await openActions(canvas, "Explain what changed and why");
+		await waitFor(async () => expect(focusIsInMenu()).toBe(true));
+
+		canvas.getByRole("button", { name: "Finish save" }).click();
+
+		await waitFor(async () => expect(grip()).not.toHaveAttribute("aria-disabled", "true"));
+		await frames();
+		await expect(grip()).not.toHaveFocus();
+		await expect(focusIsInMenu()).toBe(true);
+	},
+});
+
+export const MovingToUnassignedCountsPracticesWhoseGroupIsGone = meta.story({
+	args: { withMissingGroup: true },
+	play: async ({ canvas }) => {
+		const unassigned = canvas.getByText("Unassigned").parentElement;
+		await expect(unassigned).toHaveTextContent("2");
+		const menu = await openActions(canvas, firstPractice);
+
+		await userEvent.click(menu.getByRole("menuitem", { name: "Move to Unassigned" }));
+
+		await waitFor(async () =>
+			expect(announcement()).toBe(`Moved ${firstPractice} to position 2 of 3 in Unassigned.`),
+		);
+		await expect(unassigned).toHaveTextContent("3");
+	},
+});
+
+/** The announcement counts the list that the row lands in, not whichever list shares the name. */
+export const AGroupNamedUnassignedCountsOnlyItsOwnRows = meta.story({
+	args: { withMissingGroup: true, groupNames: { quality: "Unassigned" } },
+	play: async ({ canvas }) => {
+		const menu = await openActions(canvas, firstPractice);
+
+		// The real Unassigned list comes first, then the groups in their order.
+		const group = menu.getAllByRole("menuitem", { name: "Move to Unassigned" }).at(1);
+		if (group === undefined) {
+			throw new Error("No menu item for the group");
+		}
+		await userEvent.click(group);
+
+		await waitFor(async () =>
+			expect(announcement()).toBe(`Moved ${firstPractice} to position 2 of 2 in Unassigned.`),
+		);
 	},
 });
 

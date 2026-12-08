@@ -20,6 +20,23 @@ interface CatalogOrderState extends CatalogOrderValue {
 	entryDraft: TransferDraft | null;
 }
 
+/** What started a move: the actions menu, a keyboard drop, or a pointer drag. */
+export type MoveSource = "menu" | "keyboard" | "pointer";
+
+const sourceOfReason = (reason: "drag" | "move-key" | "imperative"): MoveSource => {
+	switch (reason) {
+		case "imperative": {
+			return "menu";
+		}
+		case "move-key": {
+			return "keyboard";
+		}
+		case "drag": {
+			return "pointer";
+		}
+	}
+};
+
 interface CatalogOrderOptions extends CatalogOrderValue {
 	rules: {
 		canMoveGroup: (slug: string) => boolean;
@@ -31,13 +48,18 @@ interface CatalogOrderOptions extends CatalogOrderValue {
 		entryLabel: (slug: string) => string | undefined;
 		listLabel: (slug: string) => string | undefined;
 		listOrder: string[];
-		onGroupMove: (order: string[], menuSlug: string | undefined) => void;
-		onEntryMove: (slug: string, list: string, index: number, fromMenu: boolean) => void;
+		/**
+		 * The count that a screen reader hears for a list that shows rows the primitive does not hold.
+		 * It gets the list's key, so a group that shares a display name with another list stays apart.
+		 */
+		listTotal: (list: string, total: number, key: string) => number;
+		onGroupMove: (order: string[], slug: string | undefined, source: MoveSource) => void;
+		onEntryMove: (slug: string, list: string, index: number, source: MoveSource) => void;
 	};
 }
 
-function moveMessage(message: ReorderMessage | TransferMessage) {
-	const { type, label, position, total } = message;
+function moveMessage(message: ReorderMessage | TransferMessage, total = message.total) {
+	const { type, label, position } = message;
 	const place = `position ${position} of ${total}${"list" in message ? ` in ${message.list}` : ""}`;
 	switch (type) {
 		case "grab": {
@@ -56,9 +78,9 @@ function moveMessage(message: ReorderMessage | TransferMessage) {
 }
 
 function targetList(draft: TransferDraft | null) {
-	return (
-		draft && Object.entries(draft.lists).find(([, entries]) => entries.includes(draft.key))?.[0]
-	);
+	return draft === null
+		? undefined
+		: Object.entries(draft.lists).find(([, entries]) => entries.includes(draft.key))?.[0];
 }
 
 const catalog = definePrimitive({
@@ -75,6 +97,7 @@ const catalog = definePrimitive({
 	api: (context) => {
 		const { options, store } = context;
 		let menuGroup: string | undefined;
+		let menuList: string | undefined;
 		const reorder = createReorder<CatalogOrderState, { value: string }>(context, {
 			slot: "group",
 			key: "groupOrder",
@@ -85,13 +108,13 @@ const catalog = definePrimitive({
 				const name = options().rules.groupLabel(key);
 				return name === undefined ? undefined : `${name} group`;
 			},
-			message: moveMessage,
-			set: (order) => {
+			message: (message) => moveMessage(message),
+			set: (order, { reason }) => {
 				const draft = store.get().groupDraft;
 				if (draft && !options().rules.canMoveGroup(draft.key)) {
 					return false;
 				}
-				options().rules.onGroupMove(order, menuGroup);
+				options().rules.onGroupMove(order, draft?.key ?? menuGroup, sourceOfReason(reason));
 				return true;
 			},
 		});
@@ -103,7 +126,17 @@ const catalog = definePrimitive({
 			order: () => options().rules.listOrder,
 			label: (key) => options().rules.entryLabel(key),
 			listLabel: (list) => options().rules.listLabel(list),
-			message: moveMessage,
+			// The message names its list by display name only. A draft shows the list that holds the
+			// row, and a menu move is announced before any draft exists, so `moveEntry` records its list.
+			message: (message) => {
+				const list = menuList ?? targetList(store.get().entryDraft);
+				return moveMessage(
+					message,
+					list === undefined
+						? message.total
+						: options().rules.listTotal(list, message.total, message.key),
+				);
+			},
 			set: (_lists, { reason, key, from, to, index }) => {
 				const { rules } = options();
 				if (
@@ -112,7 +145,7 @@ const catalog = definePrimitive({
 				) {
 					return false;
 				}
-				rules.onEntryMove(key, to, index, reason === "imperative");
+				rules.onEntryMove(key, to, index, sourceOfReason(reason));
 				return true;
 			},
 		});
@@ -135,7 +168,12 @@ const catalog = definePrimitive({
 			},
 			moveEntry: (slug: string, list: string, index: number) => {
 				if (!store.get().groupDraft && !store.get().entryDraft) {
-					transfer.move(slug, list, index);
+					menuList = list;
+					try {
+						transfer.move(slug, list, index);
+					} finally {
+						menuList = undefined;
+					}
 				}
 			},
 		};

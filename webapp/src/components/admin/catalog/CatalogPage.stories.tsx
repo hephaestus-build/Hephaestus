@@ -185,7 +185,10 @@ export const APracticeWhoseGroupIsGone = meta.story({
 		const grip = canvas.getByRole("button", {
 			name: "Reorder Outlived the group it was filed under",
 		});
-		await expect(grip).toBeDisabled();
+		// The reason is only worth writing if a keyboard reader can reach the grip that holds it.
+		grip.focus();
+		await expect(grip).toHaveFocus();
+		await expect(grip).toHaveAttribute("aria-disabled", "true");
 		await expect(grip).toHaveAccessibleDescription(
 			"The group no longer exists. Use the actions menu to move this practice.",
 		);

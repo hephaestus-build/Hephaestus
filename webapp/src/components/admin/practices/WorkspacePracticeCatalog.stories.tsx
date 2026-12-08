@@ -550,12 +550,12 @@ export const Reordering = meta.story({
 			canvas.getByRole("button", {
 				name: `Reorder ${nameOf(mockPracticeLongText)}`,
 			}),
-		).toBeDisabled();
+		).toHaveAttribute("aria-disabled", "true");
 		await expect(
 			canvas.getByRole("button", {
 				name: `Reorder ${nameOf(mockUnassignedPractice)}`,
 			}),
-		).toBeEnabled();
+		).not.toHaveAttribute("aria-disabled", "true");
 	},
 });
 

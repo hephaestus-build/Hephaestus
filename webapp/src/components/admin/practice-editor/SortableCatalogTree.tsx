@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemGroup } from "@/components/ui/item";
 import { byPosition } from "@/hooks/practice-catalog-cache";
 
-import { catalogOrder } from "./catalog-order";
+import { catalogOrder, type MoveSource } from "./catalog-order";
 
 export const UNASSIGNED_CATALOG_BUCKET = "__unassigned__";
 
@@ -32,7 +32,7 @@ export interface SortableCatalogEntry {
 	groupLocked?: boolean;
 }
 
-/** Restores focus to the row's action trigger after a reorder moves it. */
+/** Restores focus to the control that started a move, after the move remounts it. */
 export type ActionTriggerRef = (node: HTMLButtonElement | null) => void;
 
 export interface CatalogMoveActions {
@@ -82,7 +82,7 @@ export interface SortableCatalogTreeProps<
 }
 
 const handleClassName =
-	"shrink-0 cursor-grab touch-none active:cursor-grabbing disabled:cursor-default";
+	"shrink-0 cursor-grab touch-none active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-50";
 const bucketClassName = "min-h-12 rounded-md border border-transparent";
 
 const bucketOf = (groupSlug: string | null) => groupSlug ?? UNASSIGNED_CATALOG_BUCKET;
@@ -114,7 +114,12 @@ export function SortableCatalogTree<
 	unassignedLabel = "Unassigned",
 }: SortableCatalogTreeProps<TGroup, TEntry>) {
 	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
-	const focusAfterMove = useRef<string | null>(null);
+	// The control that started a move, until the move's save settles. `sawSave` tells a render that
+	// has not yet seen the save start from one that sees it end. `menu` is the actions menu that
+	// started a menu move.
+	const focusAfterMove = useRef<{ key: string; sawSave: boolean; menu: Element | null } | null>(
+		null,
+	);
 	const instructionsId = useId();
 	const missingGroupInstructionsId = useId();
 	const groupOrder = [...groups].sort(byPosition).map(({ slug }) => slug);
@@ -152,14 +157,51 @@ export function SortableCatalogTree<
 		);
 	};
 
-	const registerActionTrigger = (key: string) => (node: HTMLButtonElement | null) => {
-		if (node && !node.disabled && focusAfterMove.current === key) {
-			node.focus();
-			if (document.activeElement === node) {
-				focusAfterMove.current = null;
-			}
+	const unassignedMissingRows = (movedSlug: string) =>
+		unassignedSources
+			.flatMap((source) => entryLists[source] ?? [])
+			.filter((slug) => slug !== movedSlug).length;
+
+	const followMove = (kind: "group" | "entry", slug: string, source: MoveSource) => {
+		if (source !== "pointer") {
+			focusAfterMove.current = {
+				key: `${source === "menu" ? "action" : "grip"}:${kind}:${slug}`,
+				sawSave: false,
+				menu: source === "menu" ? (document.activeElement?.closest('[role="menu"]') ?? null) : null,
+			};
 		}
 	};
+
+	/**
+	 * A save can remount the row, and a refused save puts it back in its saved group. Either loses
+	 * focus. The control that started the move takes it back, but only while focus is lost: a reader
+	 * who has moved on keeps their place. The control stays the target until its save has started and
+	 * ended, so a rollback gets the same restore as the move. The target ends with the save, whether
+	 * or not focus came back, so a later render never pulls focus away from another task.
+	 */
+	const registerFocusTarget =
+		(key: string, saving: boolean) => (node: HTMLButtonElement | null) => {
+			const target = focusAfterMove.current;
+			if (node === null || target?.key !== key) {
+				return;
+			}
+			if (saving) {
+				target.sawSave = true;
+			}
+			const active = document.activeElement;
+			// The menu that started the move closes with focus inside it, and a closed one leaves focus
+			// on the document. Focus in any other menu belongs to the reader.
+			const lost =
+				active === null ||
+				active === document.body ||
+				(target.menu !== null && target.menu.contains(active));
+			if (lost && !node.disabled) {
+				node.focus();
+			}
+			if (!saving && target.sawSave) {
+				focusAfterMove.current = null;
+			}
+		};
 
 	return (
 		<catalogOrder.Root
@@ -177,13 +219,17 @@ export function SortableCatalogTree<
 				listLabel: (slug) =>
 					slug === UNASSIGNED_CATALOG_BUCKET ? unassignedLabel : groupBySlug.get(slug)?.name,
 				listOrder: [...groupOrder, ...unassignedSources, UNASSIGNED_CATALOG_BUCKET],
-				onGroupMove: (order, menuSlug) => {
-					if (menuSlug !== undefined) {
-						focusAfterMove.current = `group:${menuSlug}`;
+				// Practices whose group is missing show in Unassigned, which the user counts, but they
+				// stay out of its list.
+				listTotal: (list, total, key) =>
+					list === UNASSIGNED_CATALOG_BUCKET ? total + unassignedMissingRows(key) : total,
+				onGroupMove: (order, slug, source) => {
+					if (slug !== undefined) {
+						followMove("group", slug, source);
 					}
 					onReorderGroups(order);
 				},
-				onEntryMove: (slug, destination, position, fromMenu) => {
+				onEntryMove: (slug, destination, position, source) => {
 					const groupSlug = destination === UNASSIGNED_CATALOG_BUCKET ? null : destination;
 					if (groupSlug !== null) {
 						setCollapsedGroups((collapsed) =>
@@ -192,9 +238,7 @@ export function SortableCatalogTree<
 								: collapsed,
 						);
 					}
-					if (fromMenu) {
-						focusAfterMove.current = `entry:${slug}`;
-					}
+					followMove("entry", slug, source);
 					onPlaceEntry(slug, groupSlug, position);
 				},
 			}}
@@ -217,6 +261,7 @@ export function SortableCatalogTree<
 								const source = sourceOf(entry);
 								const sourceEntries = entryLists[source] ?? [];
 								const index = sourceEntries.indexOf(slug);
+								const saving = disabledEntrySlugs.has(slug);
 								const canReorder = canPickUpEntry(slug);
 								const canMoveUp = canReorder && index > 0;
 								const canMoveDown = canReorder && index !== -1 && index < sourceEntries.length - 1;
@@ -235,14 +280,17 @@ export function SortableCatalogTree<
 										{showEntryReorderHandles && (
 											<catalogOrder.EntryHandle
 												value={slug}
-												render={<Button variant="quiet" size="icon-sm" />}
+												render={<Button variant="quiet" size="icon-sm" focusableWhenDisabled />}
 												className={handleClassName}
+												ref={registerFocusTarget(`grip:entry:${slug}`, saving)}
 												aria-label={`Reorder ${entry.name}`}
 												aria-describedby={
 													entry.moveSourceGroupSlug === undefined
 														? instructionsId
 														: missingGroupInstructionsId
 												}
+												// A native `disabled` would blur the grip that a save started from, and the reason
+												// above would stay out of reach of Tab.
 												disabled={!canReorder}
 											>
 												<GripVertical className="size-4" aria-hidden />
@@ -274,7 +322,7 @@ export function SortableCatalogTree<
 														}
 													},
 												},
-												registerActionTrigger(`entry:${slug}`),
+												registerFocusTarget(`action:entry:${slug}`, saving),
 											)}
 										</ItemActions>
 									</catalogOrder.Entry>
@@ -340,8 +388,9 @@ export function SortableCatalogTree<
 										<div className="flex items-center gap-2 rounded-lg px-2">
 											<catalogOrder.GroupHandle
 												value={slug}
-												render={<Button variant="quiet" size="icon" />}
+												render={<Button variant="quiet" size="icon" focusableWhenDisabled />}
 												className={handleClassName}
+												ref={registerFocusTarget(`grip:group:${slug}`, disabled)}
 												aria-label={`Reorder ${group.name}`}
 												aria-describedby={instructionsId}
 												disabled={disabled}
@@ -379,7 +428,7 @@ export function SortableCatalogTree<
 															}
 														},
 													},
-													registerActionTrigger(`group:${slug}`),
+													registerFocusTarget(`action:group:${slug}`, disabled),
 												)}
 											</div>
 										</div>

@@ -101,6 +101,7 @@ export function CatalogTree({
 			practice,
 		};
 	});
+	const allPracticeSlugs = new Set(practices.map((practice) => practice.slug));
 	const blockedBuckets = canReorder
 		? new Set<string>()
 		: new Set([...groups.map((group) => group.slug), UNASSIGNED_CATALOG_BUCKET]);
@@ -113,10 +114,11 @@ export function CatalogTree({
 			forceOpenGroupSlugs={forceOpenGroupSlugs}
 			groupReorderDisabled={!canReorder || writePending}
 			disabledGroupSlugs={pendingGroupSlugs}
-			disabledEntrySlugs={pendingPracticeSlugs}
+			// The grips stay in the page while a write runs: a grip that unmounts takes focus with it.
+			disabledEntrySlugs={writePending ? allPracticeSlugs : pendingPracticeSlugs}
 			blockedEntryOrderBuckets={blockedBuckets}
 			blockedMoveDestinationSlugs={blockedBuckets}
-			showEntryReorderHandles={canReorder && !writePending}
+			showEntryReorderHandles={canReorder}
 			onReorderGroups={onReorderGroups}
 			onPlaceEntry={onPlacePractice}
 			renderGroupLeading={(group) => (

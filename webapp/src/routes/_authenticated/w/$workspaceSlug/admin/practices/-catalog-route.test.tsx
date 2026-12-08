@@ -87,8 +87,10 @@ describe("practice catalog route", () => {
 			await waitFor(() =>
 				expect(sent).toHaveBeenCalledExactlyOnceWith({ groupSlug: "quality", position: 0 }),
 			);
-			inQuality.getByRole("button", handleName);
+			const savingHandle = inQuality.getByRole("button", handleName);
 			expect(inDelivery.queryByRole("button", handleName)).toBeNull();
+			expect(savingHandle.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(savingHandle);
 		} finally {
 			reply.resolve();
 		}
@@ -98,14 +100,68 @@ describe("practice catalog route", () => {
 		expect(inQuality.queryByRole("button", handleName)).toBeNull();
 		expect(restoredHandle.closest("[data-moving]")).toBeNull();
 
-		await waitFor(() => expect(restoredHandle.hasAttribute("disabled")).toBe(false));
-		restoredHandle.focus();
+		await waitFor(() => expect(restoredHandle.getAttribute("aria-disabled")).not.toBe("true"));
+		expect(document.activeElement).toBe(restoredHandle);
 		await user.keyboard("[Space][ArrowRight]");
 		const retryHandle = await inQuality.findByRole("button", handleName);
 		await waitFor(() => expect(document.activeElement).toBe(retryHandle));
 		await user.keyboard("[Escape]");
 		expect(inQuality.queryByRole("button", handleName)).toBeNull();
 		expect(sent).toHaveBeenCalledOnce();
+	});
+
+	it("returns focus to a practice's actions when its menu move fails", async () => {
+		const delivery = wireGroup("delivery", "Delivery");
+		const quality = wireGroup("quality", "Quality", { position: 1 });
+		const practice = wirePractice({
+			slug: "small-changes",
+			groupSlug: "delivery",
+			definition: definitionOf({ name: "Small changes" }),
+		});
+		const reply = deferred();
+		const sent = vi.fn<(body: unknown) => void>();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
+				HttpResponse.json([delivery, quality]),
+			),
+			...practicesHandlers([practice]),
+			http.patch("*/workspaces/acme/practices/small-changes/group", async ({ request }) => {
+				sent(await request.json());
+				await reply.promise;
+				return HttpResponse.json({ status: 409, title: "Order changed" }, { status: 409 });
+			}),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "More actions for Small changes" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.click(await screen.findByRole("menuitemradio", { name: "Quality" }));
+		await waitFor(() =>
+			expect(sent).toHaveBeenCalledExactlyOnceWith({ groupSlug: "quality", position: 0 }),
+		);
+		const movedActions = await screen.findByRole("button", {
+			name: "More actions for Small changes",
+		});
+		await waitFor(() => expect(document.activeElement).toBe(movedActions));
+		reply.resolve();
+
+		await screen.findByText("We could not move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
+		const deliveryPanelId = screen
+			.getByRole("button", { name: /^Delivery/u })
+			.getAttribute("aria-controls");
+		assert(deliveryPanelId !== null);
+		const deliveryPanel = document.getElementById(deliveryPanelId);
+		assert(deliveryPanel instanceof HTMLElement);
+		const restoredActions = within(deliveryPanel).getByRole("button", {
+			name: "More actions for Small changes",
+		});
+		await waitFor(() => expect(document.activeElement).toBe(restoredActions));
 	});
 
 	it("keeps a group visible on practice profiles while a change is pending and if it fails", async () => {
