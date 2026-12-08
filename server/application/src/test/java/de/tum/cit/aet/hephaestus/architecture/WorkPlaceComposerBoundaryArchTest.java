@@ -37,6 +37,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -118,6 +119,12 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(BASE_PACKAGE + ".practices.spi.OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
             new Door(BASE_PACKAGE + ".practices.spi.TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
             new Door(BASE_PACKAGE + ".conversation.spi.TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
+            new Door(BASE_PACKAGE + ".practices.spi.PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
+            new Door(BASE_PACKAGE + ".practices.spi.TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
+            new Door(
+                    BASE_PACKAGE + ".conversation.ConversationEntryService",
+                    Set.of("append", "appendOnce"),
+                    Set.of(MENTOR)),
             new Door(
                     BASE_PACKAGE + ".practices.spi.FeedbackStore",
                     Set.of("prepareAll", "decide", "retry"),
@@ -127,17 +134,17 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".practices.spi.ConversationClaims",
                     Set.of("claimConversationCopy"),
                     Set.of(DELIVERY)),
+            new Door(DELIVERY + "delivery.FeedbackPreparationService", Set.of("prepare"), Set.of(DELIVERY, MENTOR)),
+            new Door(
+                    DELIVERY + "FeedbackSendQueue", Set.of("queue", "queueBySeal", "follow"), Set.of(DELIVERY, MENTOR)),
             new Door(HANDLER + "FeedbackCompositionService", Set.of("prepare", "repair"), Set.of()),
             new Door(BASE_PACKAGE + ".practices.weeklydigest.WeeklyDigestFacts", Set.of("compose"), Set.of()),
             new Door(
                     INTEGRATION + "core.spi.LineNoteWriter",
                     Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY, INTEGRATION)),
-            new Door(
-                    INTEGRATION + "core.spi.SummaryWriter",
-                    Set.of("postSummary", "updateSummary"),
-                    Set.of(DELIVERY, INTEGRATION)),
-            new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of(INTEGRATION)));
+                    Set.of(DELIVERY)),
+            new Door(INTEGRATION + "core.spi.SummaryWriter", Set.of("postSummary", "updateSummary"), Set.of(DELIVERY)),
+            new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of()));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -161,7 +168,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Exemption(
                     BASE_PACKAGE + ".agent.conversation.host.ConversationTurnContexts",
                     "the legacy conversation turn shows ready feedback",
-                    "MentorIntake routes conversations to the Mentor (R5, after the person-data inventory release)"),
+                    "ADR 0158 decision 11 moves each conversation route to the Mentor, and the legacy consumer drains"),
             new Exemption(
                     BASE_PACKAGE + ".agent.conversation.weeklydigest.DigestSchedule",
                     "the weekly digest composes its recap",
@@ -264,6 +271,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldKeepTheWorkPlaceProducerOffEveryDoor() {
+        var producer = new ArrayList<String>();
+        for (var type : classes) if (isWorkPlaceProducer(type)) producer.add(type.getName());
+        assertThat(producer)
+                .as("the work-place producer's classes; rename the predicate with them")
+                .isNotEmpty();
         assertThat(workPlaceWirings(classes, WorkPlaceComposerBoundaryArchTest::isWorkPlaceProducer))
                 .as("the work-place producer reaches the learner through the Mentor's inbox only")
                 .isEmpty();
@@ -303,7 +315,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         var shortcut = WorkPlaceShortcut.class.getName();
         assertThat(workPlaceWirings(FIXTURES, type -> type.getName().equals(shortcut)))
                 .containsExactlyInAnyOrder(
-                        shortcut + " -> LegacyRelay.relay", shortcut + " -> LineNoteWriter.postPackage");
+                        shortcut + " -> LegacyRelay.publish",
+                        shortcut + " -> LegacyRelay.publishLater",
+                        shortcut + " -> LineNoteWriter.postPackage");
     }
 
     private static Set<String> listedSenders() {
@@ -364,8 +378,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The calls of the producer to a door, or to a method that calls a door. One step through another class is enough
-     * to catch a reuse of the legacy composer's admission.
+     * The calls of the producer to a door, or to a method that reaches a door. A method reaches a door when it calls
+     * one, or calls a method of its own class that reaches one. ArchUnit counts a lambda body as part of its method. The
+     * check does not follow a call from that method into a third class, or into an interface's implementations.
      */
     static Set<String> workPlaceWirings(JavaClasses scope, Predicate<JavaClass> producer) {
         var relays = new HashSet<JavaCodeUnit>();
@@ -373,6 +388,24 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             for (var unit : type.getCodeUnits()) {
                 if (accessesFrom(unit.getMethodCallsFromSelf(), unit.getMethodReferencesFromSelf()).stream()
                         .anyMatch(access -> door(access).isPresent())) relays.add(unit);
+            }
+        }
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (var type : scope) {
+                for (var unit : type.getCodeUnits()) {
+                    if (!relays.contains(unit)
+                            && accessesFrom(unit.getMethodCallsFromSelf(), unit.getMethodReferencesFromSelf()).stream()
+                                    .anyMatch(access -> access.getTargetOwner().equals(type)
+                                            && access.getTarget()
+                                                    .resolveMember()
+                                                    .filter(relays::contains)
+                                                    .isPresent())) {
+                        relays.add(unit);
+                        grew = true;
+                    }
+                }
             }
         }
         var wirings = new TreeSet<String>();
@@ -439,7 +472,16 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class LegacyRelay {
-        PreparedPackage relay(FeedbackStore store) {
+        public PreparedPackage publish(FeedbackStore store) {
+            return apply(store);
+        }
+
+        public PreparedPackage publishLater(FeedbackStore store) {
+            Supplier<PreparedPackage> later = () -> apply(store);
+            return later.get();
+        }
+
+        private PreparedPackage apply(FeedbackStore store) {
             return store.prepareAll(1L, UUID.randomUUID(), List.of());
         }
     }
@@ -447,7 +489,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class WorkPlaceShortcut {
         PreparedPackage throughTheLegacyComposer(LegacyRelay relay, FeedbackStore store) {
-            return relay.relay(store);
+            return relay.publish(store);
+        }
+
+        PreparedPackage laterThroughTheLegacyComposer(LegacyRelay relay, FeedbackStore store) {
+            return relay.publishLater(store);
         }
 
         CopyWriteResult onTheWork(
