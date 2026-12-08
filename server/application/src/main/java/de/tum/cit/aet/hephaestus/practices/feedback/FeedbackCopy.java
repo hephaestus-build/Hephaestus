@@ -115,6 +115,7 @@ public class FeedbackCopy {
     private @Nullable String writeKey;
 
     @Column(name = "write_marker", nullable = true, columnDefinition = "TEXT")
+    @Setter(AccessLevel.PACKAGE)
     private @Nullable String writeMarker;
 
     @Column(name = "external_ref", nullable = true, columnDefinition = "TEXT")

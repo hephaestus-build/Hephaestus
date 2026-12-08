@@ -1013,6 +1013,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.MENTOR_EFFECT,
                 KEY,
+                "v0:key",
                 mapper.valueToTree(new MentorSlackEffectAdapter.Payload(REF.effectId())),
                 1,
                 3L,

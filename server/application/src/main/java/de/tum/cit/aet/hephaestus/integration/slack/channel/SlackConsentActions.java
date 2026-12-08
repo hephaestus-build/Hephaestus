@@ -47,17 +47,13 @@ public class SlackConsentActions {
                 marker,
                 SlackTs.ofInstant(firstActivation.minus(READBACK_CLOCK_MARGIN)),
                 retry);
-        actions.enqueue(new ActionRequest(
+        actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_CONSENT,
                 workspace,
                 SlackChannelJoinActions.lane(workspace, channel.getSlackChannelId()),
                 SlackConsentAnnouncement.idempotencyKey(workspace, requestId),
                 mapper.valueToTree(payload),
-                null,
-                3,
-                null,
-                null,
-                new RestoreScope.SourceTime(firstActivation)));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(firstActivation))));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

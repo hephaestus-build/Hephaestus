@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -47,6 +49,9 @@ public class FeedbackSendQueue {
     private final FeedbackVisibilityService visibility;
     private final ConfigAuditPort audit;
     private final Optional<WorkRestoreTarget> restoreTargets;
+    private final WorkDeliveryTarget deliveryTargets;
+    private final FeedbackBasisRepository basis;
+    private final WorkCopyGenerationRepository generations;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
@@ -97,24 +102,61 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, prior, deadline);
+        next(row, action, deadline);
     }
 
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
-        next(row, action, actions.newestInLane(row.getWorkspaceId(), lane(row.getId())), null);
+        next(row, action, null);
     }
 
-    private void next(Feedback row, FeedbackSendAction action, Optional<LaneAction> prior, @Nullable Instant deadline) {
-        actions.cancelPending(row.getWorkspaceId(), lane(row.getId()));
-        int generation = prior.map(p -> generationOf(p.idempotencyKey()) + 1).orElse(1);
+    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
+        long workspaceId = row.getWorkspaceId();
+        UUID feedbackId = row.getId();
+        String outboxLane = lane(feedbackId);
+        actions.cancelPending(workspaceId, outboxLane);
+        var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
+        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
+                && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);
+        if (!writesCopy) {
+            String idempotencyKey = outboxLane + ":" + TimeOrderedIds.next() + ":" + action.name();
+            actions.enqueue(ActionRequest.keyedByIdempotency(
+                    kindOf(action),
+                    workspaceId,
+                    outboxLane,
+                    idempotencyKey,
+                    payload,
+                    new ActionRequest.Options(
+                            row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action))));
+            return;
+        }
+        String target = deliveryTargets
+                .find(workspaceId, Objects.requireNonNull(row.getItemId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The work is unavailable."));
+        var delivery = new WorkCopyDelivery(workspaceId, target, row.getDeveloperId());
+        String copyLane = delivery.lane();
+        int generation = generations.next(workspaceId, row.getDeveloperId(), copyLane);
+        String key = delivery.key(action, basis.findProblemIds(workspaceId, feedbackId), generation);
+        for (var copy : children) {
+            if (copy.getState() != FeedbackCopyState.PLANNED) continue;
+            String part = switch (copy.getKind()) {
+                case SUMMARY -> "summary";
+                case LINE_NOTE -> "line-" + copy.getPosition();
+                case FILE_NOTE -> "file-" + copy.getPosition();
+                case CHAT_TURN -> throw new IllegalStateException("A chat turn has no copy on the work.");
+            };
+            copy.setWriteMarker(DeliveryKeys.workMarker(copyLane, generation, key, part));
+        }
+        payload.put("copyLane", copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(
                 kindOf(action),
-                row.getWorkspaceId(),
-                lane(row.getId()),
-                lane(row.getId()) + ":" + generation + ":" + action.name(),
-                mapper.createObjectNode().put("feedbackId", row.getId().toString()),
+                workspaceId,
+                outboxLane,
+                outboxLane + ":" + copyLane + ":w" + generation + ":" + action.name(),
+                key,
+                payload,
                 row.getDeveloperId(),
                 MAX_ATTEMPTS,
                 deadline,
@@ -150,18 +192,13 @@ public class FeedbackSendQueue {
         return PREFIX + feedbackId;
     }
 
-    /** The key is {@code feedback:<feedback>:<generation>:<action>}. */
+    /** Reads the action suffix of a feedback send key, including keys made before delivery generations. */
     public static FeedbackSendAction actionOf(String idempotencyKey) {
         return FeedbackSendAction.valueOf(idempotencyKey.substring(idempotencyKey.lastIndexOf(':') + 1));
     }
 
     public static UUID feedbackOf(String idempotencyKey) {
         return UUID.fromString(idempotencyKey.substring(PREFIX.length(), PREFIX.length() + 36));
-    }
-
-    private static int generationOf(String idempotencyKey) {
-        String rest = idempotencyKey.substring(PREFIX.length() + 37);
-        return Integer.parseInt(rest.substring(0, rest.indexOf(':')));
     }
 
     /**

@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import static de.tum.cit.aet.hephaestus.core.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
@@ -12,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
@@ -19,10 +23,110 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private PeopleRegistryService people;
+
+    @Test
+    void shouldRetryOnTheClaimedLaneWhenTheOldKeyIsRetained() {
+        long workspaceId = workspace.getId();
+        long claimed = developerId;
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long unclaimed = people.ensureHuman(identity, "Unclaimed author");
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
+        developerId = unclaimed;
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspaceId, reviewId, unclaimed);
+        prepare(false);
+
+        provider.summaryFailure = Failure.BEFORE_CREATE;
+        sender.send(workspaceId, feedbackId);
+        settledWrites();
+        due();
+        newSender().send(workspaceId, feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        String oldKey =
+                Objects.requireNonNull(jdbc.queryForObject("""
+                    SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND ended_at IS NOT NULL
+                    """, String.class, workspaceId, "feedback:" + feedbackId));
+
+        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
+        assertThat(current().getDeveloperId()).isEqualTo(claimed);
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        UUID.class,
+                        workspaceId,
+                        oldKey))
+                .isEmpty();
+        // Keep the original key occupied by a terminal row without an account FK, as earlier writes can be.
+        retainFailedSend(workspaceId, oldKey, "v0:" + oldKey);
+
+        provider.summaryFailure = Failure.NONE;
+        store.retry(workspaceId, feedbackId, claimed);
+
+        String claimedLane = new WorkCopyDelivery(workspaceId, "github:123#31", claimed).lane();
+        String newKey = "feedback:" + feedbackId + ":" + claimedLane + ":w1:POST";
+        assertThat(oldKey).isNotEqualTo(newKey);
+        assertThat(jdbc.queryForList("""
+            SELECT idempotency_key FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND state = 'ADMITTED'
+            """, String.class, workspaceId, "feedback:" + feedbackId))
+                .containsExactly(newKey);
+        newSender().send(workspaceId, feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @Test
+    void shouldRetryAnOldFailedActionAfterTheUpgrade() {
+        prepare(false);
+        long workspaceId = workspace.getId();
+        String oldKey = "feedback:" + feedbackId + ":1:POST";
+        jdbc.update(
+                "DELETE FROM agent_action WHERE workspace_id = ? AND lane_key = ?",
+                workspaceId,
+                "feedback:" + feedbackId);
+        jdbc.update(
+                "DELETE FROM work_copy_generation WHERE workspace_id = ? AND account_id = ?", workspaceId, developerId);
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'FAILED', readback = 'ABSENT' WHERE workspace_id = ? AND feedback_id"
+                        + " = ?",
+                workspaceId,
+                feedbackId);
+        jdbc.update("UPDATE feedback SET state = 'FAILED' WHERE workspace_id = ? AND id = ?", workspaceId, feedbackId);
+        retainFailedSend(workspaceId, oldKey, "v0:" + oldKey);
+
+        store.retry(workspaceId, feedbackId, developerId);
+
+        String copyLane = new WorkCopyDelivery(workspaceId, "github:123#31", developerId).lane();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        String.class,
+                        workspaceId,
+                        "feedback:" + feedbackId + ":" + copyLane + ":w1:POST"))
+                .isEqualTo("ADMITTED");
+        newSender().send(workspaceId, feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    private void retainFailedSend(long workspaceId, String idempotencyKey, String deliveryKey) {
+        jdbc.update("""
+            INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key,
+                state, attempts, max_attempts, stop_reason, ended_at, created_at, updated_at, next_attempt_at)
+            VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', ?, ?, ?, 'FAILED', 1, 3,
+                'REJECTED', now(), now(), now(), now())
+            """, workspaceId, "feedback:" + feedbackId, idempotencyKey, deliveryKey);
+    }
+
     @Test
     void shouldRecoverAnExpiredClaimBeforeAnyFenceWithOneCreate() {
         prepare(false);
@@ -143,17 +247,27 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private void seedHistoricalCopy(boolean confirmed) {
         prepare(false);
         var copy = children().getFirst();
+        // A copy from before the upgrade got its marker when it was inserted. The fence guard never lets an update
+        // change a marker after a write starts, so the fixture writes the row again as the earlier release wrote it.
+        String prepared = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT to_jsonb(c)::text FROM feedback_copy c WHERE id = ? AND workspace_id = ?",
+                String.class,
+                copy.getId(),
+                workspace.getId()));
+        jdbc.update("DELETE FROM feedback_copy WHERE id = ? AND workspace_id = ?", copy.getId(), workspace.getId());
         jdbc.update(
-                "UPDATE feedback_copy SET write_key='released-write-key',write_marker='<!--"
-                        + " released-feedback-marker"
-                        + " -->',write_started_at=?,state=?,external_ref=?,posted_at=? WHERE id=? AND"
-                        + " workspace_id=?",
+                """
+                INSERT INTO feedback_copy
+                SELECT (jsonb_populate_record(NULL::feedback_copy, ?::jsonb || jsonb_build_object(
+                    'write_key', 'released-write-key', 'write_marker', '<!-- released-feedback-marker -->',
+                    'write_started_at', ?::timestamptz, 'state', ?::text, 'external_ref', ?::text,
+                    'posted_at', ?::timestamptz))).*
+                """,
+                prepared,
                 Timestamp.from(AT),
                 confirmed ? "POSTED" : "WRITE_STARTED",
                 confirmed ? copy.getId().toString() : null,
-                confirmed ? Timestamp.from(AT) : null,
-                copy.getId(),
-                workspace.getId());
+                confirmed ? Timestamp.from(AT) : null);
         jdbc.update(
                 "UPDATE feedback SET state=?,stop_reason=?,delivered_at=? WHERE id=? AND" + " workspace_id=?",
                 confirmed ? "DELIVERED" : "UNCONFIRMED",

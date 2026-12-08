@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
@@ -75,6 +76,7 @@ public class FeedbackSendTransactions {
     private final ItemIndexService itemLocks;
     private final FeedbackPublicationContext publication;
     private final FeedbackRepository feedback;
+    private final WorkCopyGenerationRepository generations;
 
     /**
      * The copies are in position order, the order a send writes them in. The claim locks them in id order, which a
@@ -106,7 +108,8 @@ public class FeedbackSendTransactions {
      * person-data write fence and commits before the provider call, so no erasure or account change waits on the
      * provider. A refused hold withholds the feedback and returns false: the writers swallow an exception from here.
      * A send calls it inside the action's write fence ({@link FirstWrite}), so the copies' fences commit with the
-     * action's start in one transaction, or neither commits.
+     * action's start in one transaction, or neither commits. The generation floor is locked after the feedback rows
+     * so enqueue, restore and a first write take those locks in the same order.
      */
     @Transactional
     public boolean fence(
@@ -164,6 +167,7 @@ public class FeedbackSendTransactions {
                 return false;
             }
         }
+        if (belowFloor(workspaceId, owner)) return false;
         for (UUID id : attempting) {
             if (copies.beginWrite(workspaceId, feedbackId, id, clock.instant()) != 1)
                 throw new IllegalStateException("A copy is no longer eligible for a write.");
@@ -343,6 +347,7 @@ public class FeedbackSendTransactions {
     public ActionResult finish(long workspaceId, UUID feedbackId, ActionAttempt owner) {
         var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return new ActionResult.Abandoned();
+        if (belowFloor(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean unresolved = children.stream()
@@ -350,6 +355,22 @@ public class FeedbackSendTransactions {
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
         project(row, children, unresolved);
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean superseded(long workspaceId, ActionAttempt owner) {
+        return belowFloor(workspaceId, owner);
+    }
+
+    private boolean belowFloor(long workspaceId, ActionAttempt owner) {
+        var lane = owner.payload().path("copyLane");
+        return lane.isString()
+                && !owner.writeStarted()
+                && !actions.writeStarted(workspaceId, owner)
+                && generations.superseded(
+                        workspaceId,
+                        lane.asString(),
+                        owner.payload().path("copyGeneration").asInt());
     }
 
     /**
@@ -364,6 +385,14 @@ public class FeedbackSendTransactions {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) return;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        if (reason == ActionStopReason.SUPERSEDED) {
+            if (row.get().getState() == FeedbackState.READY) {
+                copies.withholdPlanned(workspaceId, feedbackId, null);
+                outcomes.update(
+                        row.get(), FeedbackState.REPLACED, null, row.get().getDeliveredAt());
+            }
+            return;
+        }
         if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)
                 && row.get().getState() == FeedbackState.READY
                 && children.stream().allMatch(c -> c.getWriteStartedAt() == null && c.getPostedAt() == null)) {

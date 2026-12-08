@@ -169,8 +169,8 @@ de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.endLost(java.util.UU
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.findIdByIdempotencyKey(java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.findStale(java.util.Collection, java.lang.String, int)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.holds(java.util.UUID, long)
-de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
-de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
+de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
+de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.maintenanceBarrierLifted()
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.maxLiveAttempts(java.util.Collection)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.oldestPendingCheckSeconds()
@@ -568,6 +568,7 @@ de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.absorbDeveloper(
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.oldestWaitingOnWorkSeconds()
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
+de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
 de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
 de.tum.cit.aet.hephaestus.practices.research.ResearchDatasetRepository.cutoff()

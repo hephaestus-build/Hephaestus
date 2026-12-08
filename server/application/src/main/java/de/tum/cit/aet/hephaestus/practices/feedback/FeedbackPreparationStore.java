@@ -402,8 +402,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (!input.id().equals(FeedbackIds.copy(draft.id(), input.kind(), input.position()))
                 || !input.writeKey().equals(input.id().toString()))
             throw new IllegalArgumentException("Copy identity must match its prepared position.");
-        if (input.writeMarker() != null && !input.writeMarker().equals(FeedbackIds.writeMarker(input.id())))
-            throw new IllegalArgumentException("Copy marker must match its identity.");
         if (input.kind() == FeedbackCopyKind.CHAT_TURN && input.body() != null)
             throw new IllegalArgumentException("Chat copy words are recorded from the completed assistant message.");
         if (input.kind() == FeedbackCopyKind.SUMMARY && input.body() != null)
@@ -438,7 +436,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .state(reason == null ? FeedbackCopyState.PLANNED : FeedbackCopyState.WITHHELD)
                 .stopReason(reason)
                 .writeKey(input.writeKey())
-                .writeMarker(input.writeMarker())
                 .createdAt(clock.instant())
                 .build();
     }
@@ -457,8 +454,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             @Nullable Integer startLine,
             @Nullable Integer endLine,
             @Nullable CitationSide side,
-            @Nullable String writeKey,
-            @Nullable String writeMarker) {}
+            @Nullable String writeKey) {}
 
     private static List<BasisContent> basisContent(List<FeedbackBasis> edges) {
         return edges.stream()
@@ -479,8 +475,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         copy.getStartLine(),
                         copy.getEndLine(),
                         copy.getSide(),
-                        copy.getWriteKey(),
-                        copy.getWriteMarker()))
+                        copy.getWriteKey()))
                 .toList();
     }
 

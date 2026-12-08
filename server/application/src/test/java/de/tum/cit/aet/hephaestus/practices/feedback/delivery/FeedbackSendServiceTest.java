@@ -43,9 +43,9 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -74,6 +74,7 @@ class FeedbackSendServiceTest {
             1L,
             ActionKind.DELIVER_FEEDBACK,
             "feedback:" + id + ":1:POST",
+            "v0:key",
             JsonNodeFactory.instance.objectNode(),
             1,
             1,
@@ -129,7 +130,7 @@ class FeedbackSendServiceTest {
                                 ? Instant.EPOCH
                                 : null)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .build();
     }
 
@@ -252,7 +253,7 @@ class FeedbackSendServiceTest {
                 .state(state)
                 .writeStartedAt(state == FeedbackCopyState.PLANNED ? null : Instant.EPOCH)
                 .writeKey(noteId.toString())
-                .writeMarker(FeedbackIds.writeMarker(noteId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(noteId))
                 .build();
     }
 
@@ -367,6 +368,7 @@ class FeedbackSendServiceTest {
                 1L,
                 ActionKind.DELIVER_FEEDBACK,
                 owner.idempotencyKey(),
+                "v0:key",
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 1,

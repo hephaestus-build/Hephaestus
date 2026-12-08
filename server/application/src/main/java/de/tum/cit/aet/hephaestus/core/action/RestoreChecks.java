@@ -100,6 +100,7 @@ public class RestoreChecks {
                     claim.workspaceId(),
                     claim.kind(),
                     claim.idempotencyKey(),
+                    claim.deliveryKey(),
                     mapper.readTree(claim.payload()),
                     claim.readbackRef(),
                     claim.nativeRecipient() == null

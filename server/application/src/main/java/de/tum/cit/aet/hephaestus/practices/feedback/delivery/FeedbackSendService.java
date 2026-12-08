@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
@@ -71,6 +72,7 @@ public class FeedbackSendService {
         long workspaceId = Objects.requireNonNull(owner.workspaceId());
         UUID feedbackId = FeedbackSendQueue.feedbackOf(owner.idempotencyKey());
         var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
+        if (transactions.superseded(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
         // The fence checks the sources against this server's mirror under its locks. A provider that cannot be reached
         // here throws before the claim, which the outbox retries; the piece is never withheld for a cold mirror.
         if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
@@ -338,8 +340,14 @@ public class FeedbackSendService {
                 new FeedbackAnchor(
                         Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
                 Objects.requireNonNull(copy.getBody()),
-                Objects.requireNonNull(copy.getWriteKey()),
+                providerWriteKey(copy),
                 Objects.requireNonNull(copy.getWriteMarker()),
                 copy.getProvenance());
+    }
+
+    static String providerWriteKey(FeedbackCopy copy) {
+        return DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
+                .map(marker -> marker.key() + ":" + marker.part())
+                .orElseGet(() -> Objects.requireNonNull(copy.getWriteKey()));
     }
 }

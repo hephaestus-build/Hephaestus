@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
@@ -27,9 +29,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -100,6 +106,26 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(results.findById(supportingResult.getId()).orElseThrow().getEndedAt())
                 .isNull();
+    }
+
+    @Test
+    void shouldRollBackMarkRemovalWhenTheQueueCannotFindTheWork() {
+        prepare(false);
+        UUID markId = mark(supportingResult.getId());
+        doReturn(Optional.empty()).when(deliveryTargets).find(workspace.getId(), itemId);
+
+        assertThatThrownBy(() ->
+                        new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(jdbc.queryForObject(
+                        "SELECT removed_at IS NULL FROM result_mark WHERE workspace_id = ? AND id = ?",
+                        Boolean.class,
+                        workspace.getId(),
+                        markId))
+                .isTrue();
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
     }
 
     @Test
@@ -284,8 +310,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 3,
                 3,
                 CitationSide.NEW,
-                second.toString(),
-                FeedbackIds.writeMarker(second)));
+                second.toString()));
         store.prepareAll(
                 workspace.getId(),
                 reviewId,

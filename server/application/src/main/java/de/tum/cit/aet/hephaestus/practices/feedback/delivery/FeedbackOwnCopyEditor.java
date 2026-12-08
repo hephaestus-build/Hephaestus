@@ -143,7 +143,7 @@ public class FeedbackOwnCopyEditor {
                                         true,
                                         null,
                                         prior.getThreadRef()),
-                                Objects.requireNonNull(prior.getWriteKey()),
+                                FeedbackSendService.providerWriteKey(prior),
                                 FeedbackSendService.line(copy))))
                 .stream()
                 .filter(receipt -> receipt.copyId().equals(copy.getId()))

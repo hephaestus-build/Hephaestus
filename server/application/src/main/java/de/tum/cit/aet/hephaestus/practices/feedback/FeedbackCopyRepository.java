@@ -192,22 +192,24 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     int withholdPlanned(
             @Param("workspaceId") long workspaceId,
             @Param("feedbackId") UUID feedbackId,
-            @Param("reason") String reason);
+            @Param("reason") @Nullable String reason);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT'
-        WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='PLANNED'
-          AND (c.write_started_at IS NULL OR c.readback='ABSENT') AND""" + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
+          UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT'
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='PLANNED'
+            AND (c.write_started_at IS NULL OR c.readback='ABSENT') AND\
+          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
     int withholdIncorrect(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /** Restores the unsent copies that a mark withheld. A copy that still rests on another mark stays withheld. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
-        WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
-          AND c.stop_reason='RESULT_MARKED_INCORRECT' AND (c.write_started_at IS NULL OR c.readback='ABSENT')
-          AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL AND NOT""" + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
+          UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
+            AND c.stop_reason='RESULT_MARKED_INCORRECT' AND (c.write_started_at IS NULL OR c.readback='ABSENT')
+            AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL AND NOT\
+          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
     int restoreUnsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

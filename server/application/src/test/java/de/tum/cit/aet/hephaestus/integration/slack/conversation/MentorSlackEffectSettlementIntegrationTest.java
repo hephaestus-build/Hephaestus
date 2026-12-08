@@ -127,7 +127,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 ? RenderProjection.Answer.of(UUID.randomUUID(), "Add a test for the retry path.", true)
                 : new RenderProjection.FixedText(kind);
         var allowed = new Proof.Allowed(intent, render);
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 WORKSPACE,
                 key,
@@ -135,11 +135,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null,
-                new RestoreScope.SourceTime(Instant.EPOCH)));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
@@ -212,7 +208,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                         "original-marker",
                         removal == Removal.UNCONFIRMED ? null : ts,
                         RetractReason.QUESTION_DELETED));
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 WORKSPACE,
                 key,
@@ -220,11 +216,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null,
-                new RestoreScope.SourceTime(Instant.EPOCH)));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))

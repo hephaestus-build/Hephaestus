@@ -91,6 +91,7 @@ class EmailAdapterTest extends BaseUnitTest {
                 null,
                 ActionKind.EMAIL,
                 key,
+                "v0:key",
                 payload(message),
                 1,
                 1,

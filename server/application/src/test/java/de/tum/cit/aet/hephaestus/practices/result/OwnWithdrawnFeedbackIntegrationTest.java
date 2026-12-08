@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -255,7 +256,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .param("path", note ? "src/App.java" : null)
                 .param("line", note ? 12 : null)
                 .param("key", id.toString())
-                .param("marker", FeedbackIds.writeMarker(id))
+                .param("marker", FeedbackTestMarkers.copyMarker(id))
                 .param("at", Timestamp.from(at))
                 .param("ref", "copy-" + name)
                 .param("url", "https://github.com/example/project/pull/1#" + name)

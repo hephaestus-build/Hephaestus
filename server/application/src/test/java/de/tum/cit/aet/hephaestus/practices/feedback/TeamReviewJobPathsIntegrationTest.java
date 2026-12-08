@@ -265,7 +265,7 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                 "Discuss a focused regression test.",
                 List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
                 List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)),
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
                 Map.of(),
                 null,
                 null);

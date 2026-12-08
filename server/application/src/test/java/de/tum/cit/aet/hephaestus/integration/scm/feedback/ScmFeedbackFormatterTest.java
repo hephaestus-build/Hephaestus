@@ -22,8 +22,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     @Test
     void shouldUseTheFinalAppendedKeyWhenFeedbackQuotesAnotherTag() {
-        String body =
-                "Quoted <!-- hephaestus-diff-note-ck=wrong -->\n" + ScmFeedbackFormatter.deliveryTag("actual-copy");
+        String body = "Quoted <!-- hephaestus-diff-note-ck=wrong -->\n<!-- hephaestus-diff-note-ck=actual-copy -->";
         assertThat(body).endsWith("<!-- hephaestus-diff-note-ck=actual-copy -->");
         assertThat(ScmFeedbackFormatter.lastDeliveryKey(body)).isEqualTo("actual-copy");
         assertThat(ScmFeedbackFormatter.lastDeliveryKey("no delivery tag")).isNull();

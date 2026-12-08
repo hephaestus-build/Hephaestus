@@ -70,6 +70,7 @@ class EmailSmtpIntegrationTest {
                                 null,
                                 ActionKind.EMAIL,
                                 "email:test:smtp",
+                                "v0:key",
                                 mapper.createObjectNode()
                                         .put(EmailAdapter.PAYLOAD_KIND, EmailKind.TEST_MESSAGE.name())
                                         .set(

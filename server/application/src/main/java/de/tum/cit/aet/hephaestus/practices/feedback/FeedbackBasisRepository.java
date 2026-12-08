@@ -35,6 +35,14 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
 
     record ReadRow(UUID feedbackId, UUID resultId, @Nullable UUID problemId, int ordinal) {}
 
+    @Query("""
+        SELECT DISTINCT p.id FROM FeedbackBasis b
+        JOIN Problem p ON p.resultId = b.resultId AND p.workspaceId = b.workspaceId
+            AND (b.problemId IS NULL OR b.problemId = p.id)
+        WHERE b.workspaceId = :workspaceId AND b.feedbackId = :feedbackId
+        """)
+    List<UUID> findProblemIds(long workspaceId, UUID feedbackId);
+
     List<FeedbackBasis> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
 
     List<FeedbackBasis> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);

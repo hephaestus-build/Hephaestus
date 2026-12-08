@@ -68,7 +68,7 @@ erDiagram
         VARCHAR(32) stop_reason
         BIGINT subject_account_id FK
         TIMESTAMPTZ updated_at "NOT NULL"
-        BIGINT workspace_id FK
+        BIGINT workspace_id FK,UK
         TIMESTAMPTZ write_started_at
         JSONB native_recipient
         TIMESTAMPTZ restore_barrier_at
@@ -78,6 +78,7 @@ erDiagram
         UUID check_token
         INTEGER checks "NOT NULL"
         TEXT restore_reason
+        TEXT delivery_key UK "NOT NULL"
     }
 
     AuthEvent {

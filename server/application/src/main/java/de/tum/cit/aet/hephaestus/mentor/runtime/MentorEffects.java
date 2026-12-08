@@ -273,7 +273,7 @@ class MentorEffects {
     /** Writes the row and its outbox action, or nothing when the key is taken. Whether it wrote the row. */
     private boolean write(NewEffect effect, String lane, Duration delay, Instant sourceTime) {
         if (effects.insert(effect) != 1) return false;
-        var request = new ActionRequest(
+        var request = ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 effect.workspace(),
                 lane,
@@ -281,11 +281,7 @@ class MentorEffects {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", effect.id().toString()),
-                effect.account(),
-                MAX_ATTEMPTS,
-                effect.deadline(),
-                null,
-                new RestoreScope.SourceTime(sourceTime));
+                new ActionRequest.Options(effect.account(), MAX_ATTEMPTS, effect.deadline(), null, new RestoreScope.SourceTime(sourceTime)));
         // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
         UUID action = actions.enqueueNew(request, delay)
                 .orElseThrow(() -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));

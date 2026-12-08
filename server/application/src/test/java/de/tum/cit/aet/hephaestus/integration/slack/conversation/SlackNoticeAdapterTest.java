@@ -87,6 +87,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 WORKSPACE,
                 ActionKind.SLACK_NOTICE,
                 "slack_notice:42:T1:D9:100.1",
+                "v0:key",
                 mapper.valueToTree(new SlackNotice(CHANNEL, null, "100.1", "Not available", false)),
                 started ? 2 : 1,
                 started ? 2L : 1L,

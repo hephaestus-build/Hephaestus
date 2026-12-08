@@ -491,8 +491,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                             10 + position,
                             10 + position,
                             CitationSide.NEW,
-                            copyId.toString(),
-                            FeedbackIds.writeMarker(copyId));
+                            copyId.toString());
                 })
                 .toList();
         return new FeedbackDraft(
@@ -541,7 +540,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 "Discuss the token boundary.",
                 previous.basis(),
                 List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)),
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
                 Map.of(),
                 trace,
                 null);
@@ -981,7 +980,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 "Discuss a focused regression test.",
                 List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
                 List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)),
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
                 Map.of(),
                 null,
                 null);

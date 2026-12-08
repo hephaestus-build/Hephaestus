@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -1425,7 +1426,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,
                   write_started_at,posted_at,external_ref,created_at)
                 VALUES (?,?,?,'SUMMARY',1,'POSTED',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'note-late',CURRENT_TIMESTAMP)
-                """, late, fixture.workspaceId(), fixture.feedbackId(), late.toString(), FeedbackIds.writeMarker(late));
+                """,
+                late,
+                fixture.workspaceId(),
+                fixture.feedbackId(),
+                late.toString(),
+                FeedbackTestMarkers.copyMarker(late));
 
         assertThatThrownBy(() -> personData.requestErasure(request, fixture.administratorId(), true, false))
                 .isInstanceOf(ResponseStatusException.class)
@@ -1740,10 +1746,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 modelFixtures.feedback(result, FeedbackDestination.ON_WORK, FeedbackState.READY, "Prepared feedback");
         var job = work.job();
         jdbc.update("""
-            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,state,payload,subject_account_id,
+            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
               max_attempts,next_attempt_at,created_at,updated_at)
             SELECT uuidv7(),f.workspace_id,'DELIVER_FEEDBACK','feedback:' || f.id,'feedback:' || f.id || ':1:POST',
-              'ADMITTED',jsonb_build_object('feedbackId',f.id),f.person_account_id,8,CURRENT_TIMESTAMP + INTERVAL '1 day',
+              'v0:' || gen_random_uuid(), 'ADMITTED',jsonb_build_object('feedbackId',f.id),f.person_account_id,8,CURRENT_TIMESTAMP + INTERVAL '1 day',
               CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
               FROM feedback f WHERE f.workspace_id=? AND f.id=?
             """, workspace.getId(), feedback.getId());
@@ -1757,7 +1763,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 feedback.getId(),
                 copyId.toString(),
-                FeedbackIds.writeMarker(copyId),
+                FeedbackTestMarkers.copyMarker(copyId),
                 reviewedWorkUrl);
         return new ExternalInspectionFixture(
                 Objects.requireNonNull(administrator.getId()),
@@ -2030,11 +2036,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         for (Account addressed : List.of(targetAccount, otherAccount)) {
             String key = "email:erasure-test:" + UUID.randomUUID();
             jdbc.update("""
-                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, subject_account_id,
+                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, subject_account_id,
                   max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, 'EMAIL', ?, ?, 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now())
+                VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now())
                 """, UUID.randomUUID(), key, key, addressed.getId());
         }
+        // A copy generation lane for each person: the erasure deletes only the target's.
+        for (Account holder : List.of(targetAccount, otherAccount))
+            jdbc.update(
+                    "INSERT INTO work_copy_generation(workspace_id,copy_lane,account_id,last_generation)"
+                            + " VALUES (?,?,?,2)",
+                    firstWorkspace,
+                    "erasure-test:" + holder.getId(),
+                    holder.getId());
         PersonScope otherScope = resolver.resolve(Objects.requireNonNull(otherAccount.getId()), List.of());
         // Shared source aggregates change; compare the other person's own rows.
         PersonScope otherPrimaryScope =
@@ -3026,7 +3040,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         feedbackCopyRepository.saveAndFlush(FeedbackCopy.builder()
                 .id(copyId)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .workspaceId(target.workspaceId())
                 .feedbackId(target.deliveredId())
                 .kind(FeedbackCopyKind.CHAT_TURN)
@@ -3221,7 +3235,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         feedbackCopyRepository.save(FeedbackCopy.builder()
                 .id(copyId)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .workspaceId(workspace.getId())
                 .feedbackId(delivered.getId())
                 .kind(FeedbackCopyKind.CHAT_TURN)

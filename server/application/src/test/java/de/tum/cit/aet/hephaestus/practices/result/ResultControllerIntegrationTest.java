@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -113,7 +114,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .param("ws", ws)
                 .param("feedback", feedback)
                 .param("key", copy.toString())
-                .param("marker", FeedbackIds.writeMarker(copy))
+                .param("marker", FeedbackTestMarkers.copyMarker(copy))
                 .param("at", Timestamp.from(at))
                 .param("url", url)
                 .update();

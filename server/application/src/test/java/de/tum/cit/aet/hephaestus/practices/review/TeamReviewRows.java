@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.util.Objects;
 import java.util.UUID;
@@ -165,7 +165,7 @@ public final class TeamReviewRows {
                 .param("feedback", feedback)
                 .param("at", at)
                 .param("key", id.toString())
-                .param("marker", FeedbackIds.writeMarker(id))
+                .param("marker", FeedbackTestMarkers.copyMarker(id))
                 .param("ref", "comment-" + id)
                 .param("url", "https://example.test/comment/" + id)
                 .update();

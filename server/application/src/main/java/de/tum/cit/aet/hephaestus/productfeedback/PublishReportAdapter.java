@@ -43,17 +43,13 @@ class PublishReportAdapter implements ActionAdapter {
             Instant requestedAt,
             @Nullable Long accountId,
             Instant reportCreatedAt) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.PUBLISH_REPORT,
                 null,
                 FileIssueAdapter.lane(feedbackId),
                 KEY_PREFIX + feedbackId + ":" + requestedAt.toEpochMilli(),
                 mapper.valueToTree(new Payload(feedbackId)),
-                accountId,
-                MAX_ATTEMPTS,
-                null,
-                null,
-                new RestoreScope.SourceTime(reportCreatedAt));
+                new ActionRequest.Options(accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(reportCreatedAt)));
     }
 
     @Override

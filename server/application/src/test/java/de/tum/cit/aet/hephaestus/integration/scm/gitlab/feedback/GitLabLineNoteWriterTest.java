@@ -57,7 +57,6 @@ import reactor.core.publisher.Mono;
 
 class GitLabLineNoteWriterTest extends BaseUnitTest {
 
-    private static final String MARKER = "<!-- hephaestus-review-package:job-1 -->";
     private static final String REVIEWED = "3f2b9c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c";
     private static final String SERVER = "https://gitlab.example.com";
     private static final String BOT = "gid://gitlab/User/1";
@@ -104,13 +103,12 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     @Test
     void shouldVerifyEachCopyUsingItsOwnMarker() {
         when(gitLabProvider.forScope(1L)).thenReturn(client);
-        var a = ScmFeedbackFixtures.line(
+        var a = ScmFeedbackFixtures.workNote(
                 ScmFeedbackFixtures.anchor("src/Foo.java", 10, null),
                 "Quoted <!-- hephaestus-diff-note-ck=wrong -->",
-                "<!-- copy-a -->",
                 "copy-a");
-        var b = ScmFeedbackFixtures.line(
-                ScmFeedbackFixtures.anchor("src/Foo.java", 10, null), "Second note", "<!-- copy-b -->", "copy-b");
+        var b = ScmFeedbackFixtures.workNote(
+                ScmFeedbackFixtures.anchor("src/Foo.java", 10, null), "Second note", "copy-b");
         stubDiscussions(
                 List.of(
                         discussion("gid://Disc/A", List.of(note("gid://gitlab/Note/A", located(a), BOT))),
@@ -148,11 +146,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     @Test
     void shouldReadACopyPostedWithAnEarlierFooterAsPosted() {
         when(gitLabProvider.forScope(1L)).thenReturn(client);
-        LineNote expectedCopy = ScmFeedbackFixtures.line(
-                ScmFeedbackFixtures.anchor("src/Foo.java", 10, null),
-                "fix",
-                "<!-- hephaestus-diff-note -->",
-                "result:a:0");
+        LineNote expectedCopy = item("fix", "result:a:0");
         // As rc.1 posted it: no disclosure marker, and another footer.
         String earlierFooter = posted(expectedCopy)
                 .replace(ScmFeedbackFormatter.DISCLOSURE + "\n", "")
@@ -172,11 +166,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     @Test
     void shouldReadOnlyTheBotAuthoredCopyWithItsExpectedMarkerAndKey() {
         when(gitLabProvider.forScope(1L)).thenReturn(client);
-        LineNote expectedCopy = ScmFeedbackFixtures.line(
-                ScmFeedbackFixtures.anchor("src/Foo.java", 10, null),
-                "fix",
-                "<!-- hephaestus-diff-note -->",
-                "result:a:0");
+        LineNote expectedCopy = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
                         "gid://Disc/1",
@@ -239,7 +229,8 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         assertThat(rest.calls().get(2).json())
                 .containsExactly(Map.entry(
                         "body",
-                        "This feedback was withdrawn.\n" + MARKER + "\n<!-- hephaestus-diff-note-ck=result:a:0 -->"));
+                        "This feedback was withdrawn.\n"
+                                + item("fix", "result:a:0").writeMarker()));
         assertThat(guarded.get()).isEqualTo(2);
         verify(gitLabProvider, times(3)).updateRateLimit(eq(1L), any());
     }
@@ -552,7 +543,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     private static LineNote item(String body, String key) {
-        return ScmFeedbackFixtures.line(ScmFeedbackFixtures.anchor("src/Foo.java", 10, null), body, MARKER, key);
+        return ScmFeedbackFixtures.workNote(ScmFeedbackFixtures.anchor("src/Foo.java", 10, null), body, key);
     }
 
     private static String posted(LineNote item) {
@@ -561,7 +552,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     private static String posted(LineNote item, FeedbackTarget target) {
         return ScmFeedbackFixtures.formatter().footer(target.item()).appendLineNotePrompt(PostedText.of(item.body()))
-                + "\n" + item.writeMarker() + "\n<!-- hephaestus-diff-note-ck=" + item.writeKey() + " -->";
+                + "\n" + item.writeMarker();
     }
 
     private static String located(LineNote item) {

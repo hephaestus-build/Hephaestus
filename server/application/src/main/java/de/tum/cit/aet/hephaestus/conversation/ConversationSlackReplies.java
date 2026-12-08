@@ -152,16 +152,12 @@ public class ConversationSlackReplies {
     }
 
     private ActionRequest request(long workspaceId, long accountId, String key, Payload payload, Instant sourceTime) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_POST,
                 workspaceId,
                 key,
                 key,
                 mapper.valueToTree(payload),
-                accountId,
-                MAX_ATTEMPTS,
-                null,
-                null,
-                new RestoreScope.SourceTime(sourceTime));
+                new ActionRequest.Options(accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(sourceTime)));
     }
 }

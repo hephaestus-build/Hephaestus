@@ -227,16 +227,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         UUID summary = FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0);
         var planned = new ArrayList<FeedbackCopyInput>();
         planned.add(new FeedbackCopyInput(
-                summary,
-                FeedbackCopyKind.SUMMARY,
-                0,
-                null,
-                null,
-                null,
-                null,
-                null,
-                summary.toString(),
-                FeedbackIds.writeMarker(summary)));
+                summary, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, summary.toString()));
         if (note) {
             UUID id = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 1);
             planned.add(new FeedbackCopyInput(
@@ -248,8 +239,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     10,
                     12,
                     CitationSide.OLD,
-                    id.toString(),
-                    FeedbackIds.writeMarker(id)));
+                    id.toString()));
         }
         return new FeedbackDraft(
                 feedbackId,
@@ -328,12 +318,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected void queueSend(UUID id, FeedbackSendAction action) {
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                   subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
                 SELECT uuidv7(), f.workspace_id, ?, 'feedback:' || f.id,
                        'feedback:' || f.id || ':' || (SELECT count(*) + 1 FROM agent_action a
                                                        WHERE a.lane_key = 'feedback:' || f.id) || ':' || ?,
-                       'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
+                       'v0:' || gen_random_uuid(), 'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
                        now() - interval '1 second', now(), now()
                   FROM feedback f WHERE f.id = ?
                 """,

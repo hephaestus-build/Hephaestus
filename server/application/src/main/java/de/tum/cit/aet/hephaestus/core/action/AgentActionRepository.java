@@ -41,6 +41,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     String CLAIMED = """
             SELECT a.id AS "id", a.workspace_id AS "workspaceId", a.kind AS "kind", a.idempotency_key AS "idempotencyKey",
+            a.delivery_key AS "deliveryKey",
             a.payload::text AS "payload", a.native_recipient::text AS "nativeRecipient", a.attempts AS "attempts", a.lease_epoch AS "epoch",
             a.write_started_at IS NOT NULL AS "writeStarted", a.readback_ref AS "readbackRef"
             """;
@@ -71,6 +72,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         String getKind();
 
         String getIdempotencyKey();
+
+        String getDeliveryKey();
 
         String getPayload();
 
@@ -124,10 +127,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Inserts one action under its own workspace; the idempotency key is unique across the instance")
     @Query(value = """
             WITH inserted AS (
-              INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+              INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                 subject_account_id, native_recipient, max_attempts, next_attempt_at, expires_at, created_at, updated_at,
                 restore_barrier_at, restore_outcome, check_after)
-              SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, 'ADMITTED', CAST(:payload AS jsonb),
+              SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, :deliveryKey, 'ADMITTED', CAST(:payload AS jsonb),
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), :maxAttempts, clock_timestamp() + make_interval(secs => :delay),
                 CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(),
                 b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,
@@ -144,6 +147,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("kind") String kind,
             @Param("laneKey") String laneKey,
             @Param("key") String idempotencyKey,
+            @Param("deliveryKey") String deliveryKey,
             @Param("payload") String payload,
             @Param("subject") @Nullable Long subjectAccountId,
             @Param("nativeRecipient") @Nullable String nativeRecipient,
@@ -197,6 +201,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' AND leased_until > clock_timestamp())
             """, nativeQuery = true)
     boolean holds(@Param("id") UUID id, @Param("epoch") long epoch);
+
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_action
+             WHERE id = :id AND workspace_id = :workspaceId AND lease_epoch = :epoch
+               AND write_started_at IS NOT NULL)
+            """, nativeQuery = true)
+    boolean writeStarted(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("epoch") long epoch);
 
     interface LaneRow {
         UUID getId();
@@ -265,10 +276,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(
             value = """
             WITH a AS (
-              INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+              INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                 subject_account_id, native_recipient, attempts, max_attempts, next_attempt_at, expires_at, lease_epoch, leased_until,
                 created_at, updated_at)
-              SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, 'EXECUTING', CAST(:payload AS jsonb),
+              SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, :deliveryKey, 'EXECUTING', CAST(:payload AS jsonb),
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), 1, :maxAttempts, clock_timestamp(), CAST(:expiresAt AS timestamptz), 1,
                 clock_timestamp() + make_interval(secs => :lease), clock_timestamp(), clock_timestamp()
                WHERE\s""" + MaintenanceBarrier.LIFTED + " AND NOT " + START_HELD + """
@@ -282,6 +293,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("kind") String kind,
             @Param("laneKey") String laneKey,
             @Param("key") String idempotencyKey,
+            @Param("deliveryKey") String deliveryKey,
             @Param("payload") String payload,
             @Param("subject") @Nullable Long subjectAccountId,
             @Param("nativeRecipient") @Nullable String nativeRecipient,

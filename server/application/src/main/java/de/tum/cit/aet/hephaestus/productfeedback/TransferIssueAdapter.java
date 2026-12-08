@@ -85,18 +85,14 @@ class TransferIssueAdapter implements ActionAdapter {
 
     /** The move of one issue node; the same issue never moves twice at once. */
     static ActionRequest request(ObjectMapper mapper, Payload payload) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.TRANSFER_ISSUE,
                 null,
                 FileIssueAdapter.lane(payload.feedbackId()),
                 "transfer_issue:" + payload.feedbackId() + ":" + payload.nodeId() + ":"
                         + payload.requestedAt().toEpochMilli(),
                 mapper.valueToTree(payload),
-                payload.accountId(),
-                MAX_ATTEMPTS,
-                null,
-                null,
-                RestoreScope.NotNeeded.INSTANCE);
+                new ActionRequest.Options(payload.accountId(), MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE));
     }
 
     @Override

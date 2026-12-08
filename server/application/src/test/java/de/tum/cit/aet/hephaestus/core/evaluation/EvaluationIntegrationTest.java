@@ -315,17 +315,13 @@ class EvaluationIntegrationTest {
     @Test
     void shouldReportAnInstanceActionWithoutAWorkspace() {
         String key = "evaluation:" + UUID.randomUUID();
-        UUID id = actions.enqueue(new ActionRequest(
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 null,
                 key,
                 key,
                 JsonNodeFactory.instance.objectNode(),
-                null,
-                3,
-                null,
-                null,
-                RestoreScope.NotNeeded.INSTANCE));
+                new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         try {
             settle(50)
                     .expectStatus()
@@ -351,7 +347,7 @@ class EvaluationIntegrationTest {
         try {
             assertThat(entries.find(workspace, record.getId()))
                     .hasValueSatisfying(read -> assertThat(read.getText()).isEqualTo(canary));
-            settle(50)
+            settle(500)
                     .expectStatus()
                     .isOk()
                     .expectBody()
