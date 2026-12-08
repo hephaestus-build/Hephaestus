@@ -77,8 +77,10 @@ public class ReviewSummaryQueryService {
     private final ReviewProgressService progressService;
     private final ReviewReferences pageReferences;
 
+    /** The review, for a shared review read: a team trial reads as unknown to everyone, as one of another workspace. */
     public Review require(long ws, UUID id) {
         return reviews.findByIdAndWorkspaceId(id, ws)
+                .filter(review -> !TeamReaders.isTeamTrial(review))
                 .orElseThrow(() -> new EntityNotFoundException("Review", id.toString()));
     }
 

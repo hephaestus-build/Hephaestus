@@ -32,7 +32,8 @@ class TrialRunReader {
     private final SubmittedVersionLimitations versionLimitations;
 
     /** What the trial's run used; null before it has a job. */
-    @Nullable TrialRunDTO run(long workspaceId, Review review, @Nullable ItemRef item) {
+    @Nullable
+    TrialRunDTO run(long workspaceId, Review review, @Nullable ItemRef item) {
         var facts = runFacts.runFacts(workspaceId, review.getId()).orElse(null);
         if (facts == null) return null;
         return new TrialRunDTO(
@@ -47,13 +48,12 @@ class TrialRunReader {
      * What a finished trial's calls cost, summed from its ledger rows. Unknown while it runs, and when a call has
      * neither a price nor a bound.
      */
-    @Nullable TrialCostDTO cost(long workspaceId, Review review) {
+    @Nullable
+    TrialCostDTO cost(long workspaceId, Review review) {
         if (!review.getStatus().isTerminal()) return null;
         var usage = runtime.usage(workspaceId, review.getId());
         @Nullable BigDecimal amount = usage.costUsd();
-        return usage.priced() && amount != null
-                ? new TrialCostDTO(amount, "USD", usage.includesUpperBound())
-                : null;
+        return usage.priced() && amount != null ? new TrialCostDTO(amount, "USD", usage.includesUpperBound()) : null;
     }
 
     /**

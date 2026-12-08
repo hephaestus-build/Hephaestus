@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.trace;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import java.time.Instant;
 import java.util.Collection;
@@ -25,13 +26,13 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     List<EventRow> events(long ws, Collection<UUID> ids);
 
-    @Query(value = """
+    @Query(
+            value = """
         SELECT q.* FROM review q WHERE q.workspace_id=:ws AND q.id IN (
           SELECT r.id FROM review r WHERE r.workspace_id=:ws AND r.item_id=:item
           UNION SELECT m.review_id FROM review_item m WHERE m.workspace_id=:ws AND m.item_id=:item)
-          AND q.audience IS DISTINCT FROM 'TEAM'
-        ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100
-        """, nativeQuery = true)
+          AND q.audience IS DISTINCT FROM 'TEAM' AND NOT\s""" + TeamReaders.TEAM_TRIAL + " ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100",
+            nativeQuery = true)
     List<Review> reviewsForItem(long ws, long item);
 
     @Query(

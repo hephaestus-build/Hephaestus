@@ -6179,11 +6179,12 @@ export const zTrialCitation = z.object({
 
 /**
  * What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its
- * upper bound.
+ * price bound.
  */
 export const zTrialCost = z.object({
 	amount: z.number(),
 	currency: z.string(),
+	includesUpperBound: z.boolean(),
 });
 
 /**
@@ -6218,10 +6219,10 @@ export const zTrialOutcome = z.object({
  * no work text. The trial itself carries its cost.
  */
 export const zTrialRun = z.object({
-	answeredModels: z.array(z.string()),
 	calls: z.int(),
 	latencyMillis: z.int().optional(),
 	limitations: z.array(zTrialLimitation),
+	recordedModels: z.array(z.string()),
 	requestedModel: z.string().optional(),
 });
 

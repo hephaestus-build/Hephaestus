@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
@@ -31,9 +33,25 @@ public class TeamReaders {
                 .orElse(Set.of());
     }
 
-    /** Whether a reader of {@code teams} reads the review's content: any review but a team's, and one of those teams. */
+    /** {@link #isTeamTrial} in SQL, over a review aliased {@code q}. */
+    public static final String TEAM_TRIAL = "(q.origin='TRIAL' AND q.version_kind='SUBMITTED_VERSION')";
+
+    /**
+     * Whether a reader of {@code teams} reads the review's content: any review but a team's and a team trial, and a
+     * team's review of one of those teams.
+     */
     public static boolean readable(Review review, Set<UUID> teams) {
-        return review.getAudience() != ReviewAudience.TEAM || teams.contains(review.getAudienceTeamId());
+        return !isTeamTrial(review)
+                && (review.getAudience() != ReviewAudience.TEAM || teams.contains(review.getAudienceTeamId()));
+    }
+
+    /**
+     * Whether the review is a trial of a team's submitted version. Only its trial routes read it, for a reader of the
+     * team (ADR 0165, amendments of 2026-12-06). No shared review read lists, counts or shows it, for any reader.
+     */
+    public static boolean isTeamTrial(Review review) {
+        return review.getOrigin() == ReviewOrigin.TRIAL
+                && review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION;
     }
 
     /**

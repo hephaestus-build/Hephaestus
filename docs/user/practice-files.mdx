@@ -44,10 +44,13 @@ Start the trial with `POST /api/workspaces/<slug>/practice-trials`, and name the
 The MCP tools cannot start such a trial.
 
 Only the team reads its work. If you are an admin but not a member of the team, Hephaestus refuses to start or show the trial, also through the MCP tools.
+If you leave the team, you lose access to its trials at once.
 To try a practice anyway, use a synthetic or demo team that you belong to.
 
 - The trial reviews exactly that version. If the version was withdrawn or has expired, Hephaestus refuses the trial with the reason `ITEM_REMOVED`. It never tries the latest version instead.
 - Only workspace admins who are members of the team see the trial. The team's own pages show nothing, and nothing is posted to the team.
+  The **Practice reviews** list and its counts leave the trial out, and `list_reviews` and `get_review` do not return it.
+  The review queue counts its job and names its work only as "Team work".
 - `GET /api/workspaces/<slug>/practice-trials/<id>` gives what the practice found. Each citation names the element of the version that it points to.
   If the practice was refused, the reason says why, as it would in a real review.
   The read also gives the models, the time and the cost of the run, and what the capture of the version could not include.

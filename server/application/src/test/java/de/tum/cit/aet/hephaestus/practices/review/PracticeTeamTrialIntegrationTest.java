@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,9 +13,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialLimitationDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
@@ -50,6 +53,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.practices.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.practices.trace.ItemTraceRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -57,10 +61,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -116,6 +122,12 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
     @Autowired
     PracticeTrialService trials;
 
+    @Autowired
+    ReviewSummaryQueryService summaries;
+
+    @Autowired
+    ItemTraceRepository itemTraces;
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
@@ -133,7 +145,8 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
                 team,
                 workspace);
         // The scenario's admin coaches the team, so it is a member and reads what members read.
-        for (long account : List.of(student, Objects.requireNonNull(scenario.account().getId())))
+        for (long account :
+                List.of(student, Objects.requireNonNull(scenario.account().getId())))
             jdbc.update(
                     "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                             + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
@@ -249,10 +262,8 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
                         + pending.review().getId())
                 .headers(h -> h.setBearerAuth("mock-jwt-member-" + outsider))
                 .exchange());
-        assertThatThrownBy(() -> trials.get(scenario.workspace().getId(), pending.review().getId(), outsider))
-                .isInstanceOfSatisfying(ErrorResponseException.class, refused -> assertThat(
-                                refused.getBody().getType())
-                        .isEqualTo(ProblemType.TEAM_WORK_NOT_READABLE.uri()));
+        assertTeamWorkRefused(
+                () -> trials.get(scenario.workspace().getId(), pending.review().getId(), outsider));
         http.get()
                 .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practice-trials/"
                         + pending.review().getId())
@@ -265,6 +276,121 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
                 .doesNotExist();
         // The admin who is a member reads it.
         assertThat(read(pending.review().getId()).outcome()).isNotNull();
+    }
+
+    /**
+     * An admin who leaves the team loses its trials at once: the read refuses them, on the web route and through the
+     * read that the MCP trial tools make, and no new trial of its work starts.
+     */
+    @Test
+    void shouldRefuseAnAdminWhoLeftTheTeamAtOnce() {
+        long admin = Objects.requireNonNull(scenario.account().getId());
+        var pending = pendingTrial();
+        admit(pending, anchored());
+        assertThat(read(pending.review().getId()).outcome()).isNotNull();
+
+        http.delete()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/team-projects/" + team
+                        + "/members/me")
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + admin))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+
+        assertTeamWorkNotReadable(http.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practice-trials/"
+                        + pending.review().getId())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + admin))
+                .exchange());
+        assertTeamWorkNotReadable(start(trialOfBoard(submitted.versionId().toString()), admin));
+        // get_practice_trial reads through this call with the caller's account, and try_practice reads its trial so.
+        // try_practice starts through the same start as the web route, which refuses before it asks for a version.
+        assertTeamWorkRefused(
+                () -> trials.get(scenario.workspace().getId(), pending.review().getId(), admin));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review WHERE workspace_id = ? AND origin = 'TRIAL'",
+                        Long.class,
+                        scenario.workspace().getId()))
+                .as("only the trial from before the leave")
+                .isOne();
+    }
+
+    /**
+     * The shared review reads leave out every team trial, for every reader: the list, its count, the detail, the
+     * item's trace and the queue's head, on the web routes and as list_reviews and get_review read them. A trial of
+     * GitHub work stays in them.
+     */
+    @Test
+    void shouldLeaveTeamTrialsOutOfTheSharedReviewReads() {
+        var teamTrial = pendingTrial();
+        admit(teamTrial, anchored());
+        var other = data.onOtherWork(scenario, new ItemKind("scm.pull_request"), 4242L);
+        var scmTrial = admissions.pending(
+                other,
+                "head-sha",
+                ReviewOrigin.TRIAL,
+                ReviewVersionKind.ITEM_REVISION,
+                ReviewAudience.OPERATIONAL,
+                null);
+        doAnswer(delegatesTo(new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class))))
+                .when(runtime)
+                .queue(anyLong(), any(), anyInt());
+        long workspace = scenario.workspace().getId();
+        String reviews = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews";
+
+        http.get()
+                .uri(reviews)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[?(@.id == '" + scmTrial.review().getId() + "')]")
+                .exists()
+                .jsonPath("$.content[?(@.id == '" + teamTrial.review().getId() + "')]")
+                .doesNotExist();
+        http.get()
+                .uri(reviews + "/" + teamTrial.review().getId())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        http.get()
+                .uri(reviews + "/queue")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.head[?(@.reviewId == '" + teamTrial.review().getId() + "')].item.label")
+                .isEqualTo(List.of(ReviewContentStates.WITHHELD_LABEL));
+
+        // list_reviews and get_review read through the same service.
+        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        assertThat(summaries
+                        .list(workspace, everything.validated(), PageRequest.of(0, 25))
+                        .getContent())
+                .extracting(ReviewSummaryDTO::id)
+                .contains(scmTrial.review().getId())
+                .doesNotContain(teamTrial.review().getId());
+        long all = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace));
+        assertThat(summaries.count(workspace, everything.validated()))
+                .as("every review but the team trial")
+                .isEqualTo(all - 1);
+        assertThatThrownBy(() -> summaries.detail(workspace, teamTrial.review().getId()))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThat(summaries.detail(workspace, scmTrial.review().getId()).id())
+                .isEqualTo(scmTrial.review().getId());
+        assertThat(itemTraces.reviewsForItem(workspace, board.getId())).isEmpty();
+    }
+
+    private static void assertTeamWorkRefused(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOfSatisfying(
+                        ErrorResponseException.class,
+                        refused -> assertThat(refused.getBody().getType())
+                                .isEqualTo(ProblemType.TEAM_WORK_NOT_READABLE.uri()));
     }
 
     private static void assertTeamWorkNotReadable(WebTestClient.ResponseSpec response) {
@@ -349,7 +475,9 @@ class PracticeTeamTrialIntegrationTest extends AbstractResultAdmissionIntegratio
         var cost = Objects.requireNonNull(finished.cost());
         assertThat(cost.amount()).isEqualByComparingTo(new BigDecimal("0.0425"));
         assertThat(cost.currency()).isEqualTo("USD");
-        assertThat(cost.includesUpperBound()).as("both calls ended with a measured price").isFalse();
+        assertThat(cost.includesUpperBound())
+                .as("both calls ended with a measured price")
+                .isFalse();
         // The recorded model is the one that the ledger charged, not one that the provider reported.
         assertThat(Objects.requireNonNull(finished.run()).recordedModels()).containsExactly("test-model");
     }

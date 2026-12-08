@@ -62,7 +62,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     private static Selection selection(
             long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws");
+        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND NOT " + TeamReaders.TEAM_TRIAL);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());

@@ -8530,7 +8530,7 @@ export type TrialCitation = {
 
 /**
  * What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its
- * upper bound.
+ * price bound.
  */
 export type TrialCost = {
 	amount: number;
@@ -8538,6 +8538,10 @@ export type TrialCost = {
 	 * the ISO 4217 code of <code>amount</code>
 	 */
 	currency: string;
+	/**
+	 * whether <code>amount</code> counts a call at its price bound, so the trial cost at most that
+	 */
+	includesUpperBound: boolean;
 };
 
 /**
@@ -8579,10 +8583,6 @@ export type TrialProblem = {
  */
 export type TrialRun = {
 	/**
-	 * the models that the usage ledger recorded for the trial's calls
-	 */
-	answeredModels: Array<string>;
-	/**
 	 * the number of model calls
 	 */
 	calls: number;
@@ -8594,6 +8594,10 @@ export type TrialRun = {
 	 * what the capture of the reviewed work could not include, by kind
 	 */
 	limitations: Array<TrialLimitation>;
+	/**
+	 * the distinct models of the trial's usage ledger rows, which can open before a provider answers
+	 */
+	recordedModels: Array<string>;
 	/**
 	 * the model that the run's frozen route asked the provider for
 	 */

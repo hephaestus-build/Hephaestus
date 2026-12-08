@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -34,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
@@ -51,13 +51,13 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     private EndedVersionResultSweeper sweeper;
 
     @Autowired
-    private ReviewSummaryQueryService summaries;
-
-    @Autowired
     private MeterRegistry registry;
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private WebTestClient http;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -124,11 +124,22 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();
-        var review = summaries.detail(result.getWorkspaceId(), result.getReviewId());
-        assertThat(review.contentState()).isEqualTo(ReviewContentState.UNAVAILABLE);
-        assertThat(review.results()).isNull();
-        assertThat(review.practices()).isEmpty();
-        assertThat(review.coverage()).isEmpty();
+        // A reader of the team: anyone else reads the review as hidden before unavailable.
+        http.get()
+                .uri("/workspaces/" + scm.workspace().getWorkspaceSlug() + "/practices/reviews/" + result.getReviewId())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.contentState")
+                .isEqualTo(ReviewContentState.UNAVAILABLE.name())
+                .jsonPath("$.results")
+                .isEmpty()
+                .jsonPath("$.practices")
+                .isEmpty()
+                .jsonPath("$.coverage")
+                .isEmpty();
     }
 
     @Test

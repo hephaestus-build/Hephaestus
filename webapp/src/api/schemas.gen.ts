@@ -10874,6 +10874,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
+		"https://docs.hephaestus.build/contributor/api-error-handling#team-work-not-readable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
 		"https://docs.hephaestus.build/contributor/api-error-handling#workspace-budget-exceeded",
 		"https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required",
@@ -18937,7 +18938,7 @@ export const TrialCitationSchema = {
 export const TrialCostSchema = {
 	type: "object",
 	description:
-		"What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its\n upper bound.",
+		"What a finished trial's model calls cost, summed from its usage ledger rows. An open or unmeasured call counts at its\n price bound.",
 	properties: {
 		amount: {
 			type: "number",
@@ -18947,8 +18948,13 @@ export const TrialCostSchema = {
 			type: "string",
 			description: "the ISO 4217 code of <code>amount</code>",
 		},
+		includesUpperBound: {
+			type: "boolean",
+			description:
+				"whether <code>amount</code> counts a call at its price bound, so the trial cost at most that",
+		},
 	},
-	required: ["amount", "currency"],
+	required: ["amount", "currency", "includesUpperBound"],
 } as const;
 
 export const TrialLimitationSchema = {
@@ -19029,13 +19035,6 @@ export const TrialRunSchema = {
 	description:
 		"What a trial's run used, so a benchmark can score it beside its outcome (ADR 0165, amendment of 2026-12-06). It holds\n no work text. The trial itself carries its cost.",
 	properties: {
-		answeredModels: {
-			type: "array",
-			description: "the models that the usage ledger recorded for the trial's calls",
-			items: {
-				type: "string",
-			},
-		},
 		calls: {
 			type: "integer",
 			format: "int64",
@@ -19053,12 +19052,20 @@ export const TrialRunSchema = {
 				$ref: "#/components/schemas/TrialLimitation",
 			},
 		},
+		recordedModels: {
+			type: "array",
+			description:
+				"the distinct models of the trial's usage ledger rows, which can open before a provider answers",
+			items: {
+				type: "string",
+			},
+		},
 		requestedModel: {
 			type: "string",
 			description: "the model that the run's frozen route asked the provider for",
 		},
 	},
-	required: ["answeredModels", "calls", "limitations"],
+	required: ["calls", "limitations", "recordedModels"],
 } as const;
 
 export const TriggerSyncJobRequestSchema = {

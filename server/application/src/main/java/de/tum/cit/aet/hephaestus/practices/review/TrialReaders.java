@@ -41,7 +41,9 @@ class TrialReaders {
      */
     void requireTeamReader(long workspaceId, @Nullable ItemRef item, long accountId) {
         var sourceId = item == null ? null : item.sourceId();
-        var team = sourceId == null ? null : teamItems.teamOf(workspaceId, sourceId).orElse(null);
+        var team = sourceId == null
+                ? null
+                : teamItems.teamOf(workspaceId, sourceId).orElse(null);
         if (team != null
                 && teams.isCurrentMember(workspaceId, team, accountId)
                 && audience.mayReadTeam(workspaceId, team, accountId)) return;
