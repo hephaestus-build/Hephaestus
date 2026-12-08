@@ -2,12 +2,16 @@ package de.tum.cit.aet.hephaestus.integration.slack.channel;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
@@ -15,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -26,6 +31,14 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class SlackJoinAdapter implements ActionAdapter {
     private static final Duration REREAD = Duration.ofMinutes(1);
+
+    /** The restore reason of a join whose workspace has no Slack credential that can read the channel any more. */
+    static final String NO_CONNECTION = "NO_CONNECTION";
+
+    /** Slack's answers, and the lookup's own, when no credential can make the read: no retry changes them. */
+    private static final Set<String> NO_CREDENTIAL =
+            Set.of("no_active_slack_connection", "invalid_auth", "account_inactive", "token_revoked", "not_authed");
+
     private final ObjectProvider<SlackMessageService> clients;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
@@ -47,18 +60,7 @@ class SlackJoinAdapter implements ActionAdapter {
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var join = mapper.treeToValue(attempt.payload(), SlackChannelJoin.class);
         var client = clients.getIfAvailable();
-        Long revision = events.findLatestSetupRevision(workspace, join.channelId());
-        boolean current = channels.findByWorkspaceIdAndSlackChannelId(workspace, join.channelId())
-                        .filter(channel -> channel.getId() == join.channelRowId()
-                                && channel.getConsentState() != ConsentState.REVOKED
-                                && channel.getSlackTeamId().equals(join.teamId()))
-                        .isPresent()
-                && (revision == null ? 0L : revision) == join.setupRevision()
-                && connections
-                        .findSlackConfig(workspace)
-                        .filter(config -> join.teamId().equals(config.teamId()))
-                        .isPresent();
-        if (client == null || !current)
+        if (client == null || !wanted(workspace, join))
             return attempt.writeStarted()
                     ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                     : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -84,5 +86,53 @@ class SlackJoinAdapter implements ActionAdapter {
                     ? new ActionResult.Reread(REREAD)
                     : new ActionResult.Failed(ActionStopReason.REJECTED);
         }
+    }
+
+    /**
+     * Reads the app's membership of the channel for a join that a restore left live. It writes nothing. A join that
+     * nobody wants any more, or that no credential can read, ends here instead of holding the restore barrier.
+     *
+     * <p>A channel that Slack reports gone, archived or private without the app is a complete read without the
+     * membership: the join runs again after the barrier lifts, and that run ends it as unavailable.
+     */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        Long workspace = check.workspaceId();
+        if (workspace == null) return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
+        var join = mapper.treeToValue(check.payload(), SlackChannelJoin.class);
+        if (!wanted(workspace, join)) return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
+        var client = clients.getIfAvailable();
+        if (client == null) return new CheckResult.Unprovable(ActionStopReason.NOT_CONFIGURED.name());
+        SlackMessageService.ConversationLookup lookup;
+        try {
+            lookup = client.lookupConversationDetailed(workspace, join.channelId());
+        } catch (MissingCredentialKeyException | CredentialUnreadableException unreadable) {
+            return new CheckResult.Unprovable(NO_CONNECTION);
+        }
+        return switch (lookup) {
+            case SlackMessageService.ConversationLookup.Found found
+            when found.info().member() -> new CheckResult.Found(join.channelId());
+            case SlackMessageService.ConversationLookup.Found _, SlackMessageService.ConversationLookup.NotFound _ ->
+                new CheckResult.Absent();
+            case SlackMessageService.ConversationLookup.Unavailable unavailable
+            when NO_CREDENTIAL.contains(unavailable.slackError()) -> new CheckResult.Unprovable(NO_CONNECTION);
+            // A rate limit or a transport error proves nothing: the barrier stays, and the check reads again later.
+            case SlackMessageService.ConversationLookup.Unavailable _ -> new CheckResult.Unknown();
+        };
+    }
+
+    /** The join's channel row, consent setup and Slack team are still the ones it was proposed for. */
+    private boolean wanted(long workspace, SlackChannelJoin join) {
+        Long revision = events.findLatestSetupRevision(workspace, join.channelId());
+        return channels.findByWorkspaceIdAndSlackChannelId(workspace, join.channelId())
+                        .filter(channel -> channel.getId() == join.channelRowId()
+                                && channel.getConsentState() != ConsentState.REVOKED
+                                && channel.getSlackTeamId().equals(join.teamId()))
+                        .isPresent()
+                && (revision == null ? 0L : revision) == join.setupRevision()
+                && connections
+                        .findSlackConfig(workspace)
+                        .filter(config -> join.teamId().equals(config.teamId()))
+                        .isPresent();
     }
 }

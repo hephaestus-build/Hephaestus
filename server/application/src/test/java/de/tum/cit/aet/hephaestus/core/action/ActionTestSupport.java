@@ -29,16 +29,33 @@ public final class ActionTestSupport {
 
     /** Uses the real executor and store with one test-owned provider adapter, including its end callback. */
     public static ActionExecutor withAdapter(ApplicationContext context, ActionAdapter replacement) {
-        var adapters = Stream.concat(
+        return new ActionExecutor(
+                context.getBean(ActionStore.class),
+                context.getBean(ObjectMapper.class),
+                adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */
+    public static RestoreChecks restoreChecksWith(ApplicationContext context, ActionAdapter replacement) {
+        return new RestoreChecks(
+                context.getBean(RestoreCheckStore.class),
+                context.getBean(ObjectMapper.class),
+                adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** Raises the restore barrier as a restore does, admitting the actions that the test-owned adapter decodes. */
+    public static Instant raiseBarrier(ApplicationContext context, ActionAdapter replacement) {
+        return context.getBean(RestoreBarrier.class).raise(ActionAdmission.of(adapters(context, replacement)));
+    }
+
+    private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {
+        return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
                                 .filter(adapter -> adapter.kind() != replacement.kind()),
                         Stream.of(replacement))
                 .toList();
-        return new ActionExecutor(
-                context.getBean(ActionStore.class),
-                context.getBean(ObjectMapper.class),
-                adapters,
-                new SimpleMeterRegistry());
     }
 
     /** Applies the real terminal-outcome retention policy. */
