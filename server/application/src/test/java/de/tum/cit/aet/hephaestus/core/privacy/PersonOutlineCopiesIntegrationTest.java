@@ -237,8 +237,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     /**
      * #5668 with #5257: while the erasure runs, a new account export leaves out exactly the answers that its attempt seed
      * then redacts: an answer of an attempt that opened a file with the person's document, and the later answer that read
-     * it. Another team's attempt and the control stay in both. If the two sets differed, the export would show words the
-     * erasure removes, or hide words it keeps.
+     * it. Another team's attempt and the control stay in both. So does an attempt that opened the same file with another
+     * document, for its own owner's export: only the document decides, not the owner or the file. If the two sets
+     * differed, the export would show words the erasure removes, or hide words it keeps.
      */
     @Test
     void shouldLeaveOutOfANewExportExactlyTheAnswersThatTheErasureRedactsForTheAttemptsThatReadTheDocuments() {
@@ -253,10 +254,13 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 "SELECT c.account_id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id WHERE e.id=?",
                 Long.class,
                 fixture.first().answer()));
+        var other = otherDocumentInTheSameTeam(fixture);
         UUID request = admit(fixture, Key.TEAM);
 
         var pending = Objects.requireNonNull(new TransactionTemplate(transactionManager)
                 .execute(status -> pendingAnswers.pendingAmong(colleague, answers)));
+        var otherPending = Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> pendingAnswers.pendingAmong(other.owner(), List.of(other.answer()))));
         service.run(request);
 
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -266,6 +270,41 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 .toList();
         assertThat(redacted).containsExactlyInAnyOrder(fixture.first().answer(), laterAnswer);
         assertThat(pending).containsExactlyInAnyOrderElementsOf(redacted);
+        assertThat(otherPending)
+                .as("an attempt that read another document, for its owner")
+                .isEmpty();
+        assertCopy(fixture.first(), other.answer(), false);
+    }
+
+    private record OwnedAnswer(long owner, UUID answer) {}
+
+    /**
+     * Another member of the first example's workspace asks about a document of the same Outline team that the person
+     * did not write. The attempt binds it to the same archive file and opens it.
+     */
+    private OwnedAnswer otherDocumentInTheSameTeam(Fixture fixture) {
+        var first = fixture.first();
+        long workspaceId = first.document().getWorkspaceId();
+        var workspace = workspaces.findById(workspaceId).orElseThrow();
+        var connection =
+                connections.findById(first.document().getConnectionId()).orElseThrow();
+        long member = reader(workspace, fixture.provider(), Copies.EDGE, 0L);
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspaceId);
+        document.setConnectionId(connection.getId());
+        document.setDocumentId(UUID.randomUUID().toString());
+        document.setCollectionId(UUID.randomUUID().toString());
+        document.setTitle(COPIED_WORDS);
+        document.setBodyMarkdown(COPIED_WORDS);
+        document.setCollaboratorSubjects(List.of());
+        documents.saveAndFlush(document);
+        long itemId = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
+                """, Long.class, workspaceId, document.getId()));
+        return new OwnedAnswer(
+                member,
+                copyInConversation(document, connection, member, itemId, Copies.EDGE)
+                        .answer());
     }
 
     @Test

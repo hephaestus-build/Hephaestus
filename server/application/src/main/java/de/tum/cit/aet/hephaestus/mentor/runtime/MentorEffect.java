@@ -49,8 +49,12 @@ public class MentorEffect {
     @Id
     private UUID id;
 
-    /** The request's account, or the notice's person. Only a team's effect may have none. */
-    private @Nullable Long accountId;
+    /**
+     * The person who asked: the request's account, also of a team's effect, or the notice's person. The database requires
+     * it, and requires the route's linked account to be the same ({@code ck_mentor_effect_route_owner}).
+     */
+    @Column(name = "account_id")
+    private Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
