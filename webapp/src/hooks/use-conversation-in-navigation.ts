@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { type QueryFunctionContext, useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 
 import {
@@ -45,6 +45,15 @@ export function useConversationAnswers(): boolean {
 }
 
 /**
+ * The read that `/ask` makes, under the same key. The header renders on every page, so the conversation
+ * cache loads on demand and stays out of the chunk that every page loads.
+ */
+async function readPersonalConversation(context: QueryFunctionContext) {
+	const { readConversation } = await import("@/hooks/conversation-cache");
+	return readConversation(PERSONAL_PLACE)(context);
+}
+
+/**
  * The person's own place, as the navigation offers it: `offered` when the server takes their questions
  * there or they already have a conversation there to read and delete, and `canAsk` when a question can
  * go there. The account menu, the command palette and a question asked with no workspace all ask here.
@@ -55,12 +64,7 @@ export function usePersonalConversationInNavigation() {
 	const { isAuthenticated, isLoading } = useAuth();
 	const { data } = useQuery({
 		queryKey: getPersonalConversationQueryKey(),
-		// The header renders on every page, and the conversation cache stays out of the chunk that every page
-		// loads. The read is the one `/ask` makes, under the same key.
-		queryFn: async (context) => {
-			const { readConversation } = await import("@/hooks/conversation-cache");
-			return readConversation(PERSONAL_PLACE)(context);
-		},
+		queryFn: readPersonalConversation,
 		enabled: isAuthenticated && !isLoading,
 		select: ({ canAsk, id }) => ({ canAsk, offered: canAsk || id !== undefined }),
 	});
