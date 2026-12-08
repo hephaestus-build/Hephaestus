@@ -20,7 +20,7 @@ const preview: PracticeAdoptionPreview = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"adoption-plan"',
-	initialFeedbackMode: "APPROVE_FIRST",
+	initialFeedbackMode: "ON_REQUEST",
 	offeredDigest: "sha256:describe-what-and-why",
 	group: {
 		slug: "review-ready-work",
@@ -80,7 +80,7 @@ export const Available = meta.story({
 	play: async ({ args }) => {
 		const adopt = await screen.findByRole("button", { name: "Add practice" });
 		await expectSettledVisible(adopt);
-		await expect(screen.getByText("Approve first")).toBeVisible();
+		await expect(screen.getByText("On request")).toBeVisible();
 		await expect(screen.getByText("Create “Review-ready work”")).toBeVisible();
 		await userEvent.click(adopt);
 		await expect(args.onAdopt).toHaveBeenCalledOnce();

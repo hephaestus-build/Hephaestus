@@ -299,7 +299,7 @@ export const EditedInRepositoryNeverMoves = meta.story({
 export const InheritedFeedbackMode = meta.story({
 	args: {
 		state: ready({
-			practice: { ...practice, feedbackMode: inheritedFeedbackMode("APPROVE_FIRST", "GROUP") },
+			practice: { ...practice, feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP") },
 		}),
 	},
 	play: async () => {

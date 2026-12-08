@@ -24,7 +24,7 @@ const small = buildFeedbackModeFixture({
 					whyItMatters:
 						"Your reviewer was not in your head when you wrote the code. A sentence on why you made the change spares them from reverse-engineering your intent from the diff.",
 				},
-				{ name: "Links the issue it closes", override: "APPROVE_FIRST" },
+				{ name: "Links the issue it closes", override: "OFF" },
 			],
 		},
 		{
@@ -42,7 +42,7 @@ const small = buildFeedbackModeFixture({
 });
 
 const chosenByTheWorkspace = buildFeedbackModeFixture({
-	workspaceDefault: "APPROVE_FIRST",
+	workspaceDefault: "OFF",
 	groups: [
 		{
 			slug: "pull-request-hygiene",
@@ -188,7 +188,7 @@ const meta = preview.meta({
 export const WorkspaceDefaultUnset = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
-		await expect(canvas.getByText("Not chosen yet, so Approve first applies.")).toBeVisible();
+		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
 		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
@@ -212,7 +212,7 @@ export const WorkspaceDefaultSet = meta.story({
 		await expect(
 			within(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).getByRole(
 				"radio",
-				{ name: "Approve first" },
+				{ name: "Off" },
 			),
 		).toBeChecked();
 
@@ -393,13 +393,13 @@ export const BulkSet = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: "Change selected practices" }));
 		const menu = within(await screen.findByRole("menu"));
-		await userEvent.click(await menu.findByRole("menuitem", { name: "Approve first" }));
+		await userEvent.click(await menu.findByRole("menuitem", { name: "Off" }));
 		await expect(args.onBulkSetFeedbackMode).toHaveBeenCalledWith(
 			[
 				"pull-request-hygiene-states-the-motivation",
 				"pull-request-hygiene-links-the-issue-it-closes",
 			],
-			"APPROVE_FIRST",
+			"OFF",
 		);
 	},
 });
@@ -525,7 +525,7 @@ export const AtScale = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/^100 practices: 5 set to off, 90 set to approve first and 5 set to automatic\. 2 practices and 2 groups set by hand\.$/u,
+				/^100 practices: 5 set to off and 95 set to automatic\. 2 practices and 2 groups set by hand\.$/u,
 			),
 		).toBeVisible();
 		await expect(
@@ -573,7 +573,7 @@ export const EveryPracticeSetByHand = meta.story({
 		const ladder = canvas.getByRole("radiogroup", {
 			name: "Feedback mode for Packaging work for review",
 		});
-		for (const name of ["Off", "Approve first", "Automatic"]) {
+		for (const name of ["Off", "Automatic"]) {
 			const label = within(ladder).getByText(name);
 			await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
 		}

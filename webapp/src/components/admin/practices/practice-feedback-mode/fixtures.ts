@@ -111,11 +111,11 @@ export function buildFeedbackModeFixture({
 	workspaceDefault,
 	groups,
 }: {
-	/** Absent means this workspace has never chosen, so Approve first applies. */
+	/** Absent means this workspace has never chosen, so Automatic applies. */
 	workspaceDefault?: FeedbackMode;
 	groups: GroupSpec[];
 }): FeedbackModeFixture {
-	const effectiveDefault: FeedbackMode = workspaceDefault ?? "APPROVE_FIRST";
+	const effectiveDefault: FeedbackMode = workspaceDefault ?? "AUTOMATIC";
 	const practices: Practice[] = [];
 	const practiceGroups: PracticeGroup[] = [];
 	const counts: Record<FeedbackMode, number> = {
@@ -236,7 +236,7 @@ const SCALE_PRACTICE_OVERRIDES: Partial<Record<`${number}:${number}`, FeedbackMo
 
 export function scaleFixture(): FeedbackModeFixture {
 	return buildFeedbackModeFixture({
-		workspaceDefault: "APPROVE_FIRST",
+		workspaceDefault: "AUTOMATIC",
 		groups: SCALE_GROUP_NAMES.map((name, index) => ({
 			slug: slugify(name),
 			name,

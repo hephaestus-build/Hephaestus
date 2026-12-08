@@ -13,7 +13,7 @@ import {
 } from "./practice-feedback-mode-model";
 
 const fixture = buildFeedbackModeFixture({
-	workspaceDefault: "APPROVE_FIRST",
+	workspaceDefault: "OFF",
 	groups: [
 		{
 			slug: "hygiene",
@@ -36,7 +36,7 @@ describe("groupPracticesByGroup", () => {
 		const [hygiene, testing] = groups;
 		assert(hygiene);
 		assert(testing);
-		expect(hygiene.counts).toStrictEqual({ OFF: 0, ON_REQUEST: 0, APPROVE_FIRST: 1, AUTOMATIC: 1 });
+		expect(hygiene.counts).toStrictEqual({ OFF: 1, ON_REQUEST: 0, APPROVE_FIRST: 0, AUTOMATIC: 1 });
 		expect(testing.counts).toStrictEqual({ OFF: 1, ON_REQUEST: 0, APPROVE_FIRST: 0, AUTOMATIC: 0 });
 	});
 

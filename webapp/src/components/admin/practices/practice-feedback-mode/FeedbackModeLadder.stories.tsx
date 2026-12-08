@@ -119,19 +119,19 @@ export const Off = meta.story({
 });
 
 export const Compact = meta.story({
-	args: { variant: "compact", value: "APPROVE_FIRST" },
+	args: { variant: "compact", value: "AUTOMATIC" },
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
-		await expect(canvas.getByRole("radio", { name: "Approve first" })).toBeChecked();
+		await expect(canvas.getByRole("radio", { name: "Automatic" })).toBeChecked();
 		await expect(
-			canvas.getByRole("radio", { name: "Approve first" }),
+			canvas.getByRole("radio", { name: "Automatic" }),
 		).not.toHaveAccessibleDescription();
 		await expectRungsConnected(rungsOf(radios));
 	},
 });
 
 export const CompactNarrow = meta.story({
-	args: { variant: "compact", value: "APPROVE_FIRST" },
+	args: { variant: "compact", value: "AUTOMATIC" },
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -143,16 +143,16 @@ export const CompactNarrow = meta.story({
 });
 
 export const Inherited = meta.story({
-	args: { variant: "compact", value: "APPROVE_FIRST", muted: true },
+	args: { variant: "compact", value: "AUTOMATIC", muted: true },
 });
 
 export const Choosing = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: { variant: "full", value: "AUTOMATIC" },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("radio", { name: "Approve first" }));
-		await expect(args.onChange).toHaveBeenCalledWith("APPROVE_FIRST");
-		await expect(canvas.getByRole("radio", { name: "Approve first" })).toBeChecked();
+		await userEvent.click(canvas.getByRole("radio", { name: "Off" }));
+		await expect(args.onChange).toHaveBeenCalledWith("OFF");
+		await expect(canvas.getByRole("radio", { name: "Off" })).toBeChecked();
 		// A change saves at once, so a browser assistant leaves it to the person.
 		await expect(canvas.getByRole("radiogroup")).toHaveAttribute(
 			"data-agent-confirm",
@@ -179,10 +179,10 @@ export const ChoosingByKeyboard = meta.story({
 		await userEvent.tab();
 		await expect(off).toHaveFocus();
 		await userEvent.keyboard("{ArrowDown}");
-		await expect(args.onChange).toHaveBeenCalledWith("APPROVE_FIRST");
-		const approveFirst = canvas.getByRole("radio", { name: "Approve first" });
-		await expect(approveFirst).toHaveFocus();
-		await expect(approveFirst).toBeChecked();
+		await expect(args.onChange).toHaveBeenCalledWith("AUTOMATIC");
+		const automatic = canvas.getByRole("radio", { name: "Automatic" });
+		await expect(automatic).toHaveFocus();
+		await expect(automatic).toBeChecked();
 	},
 });
 
@@ -200,14 +200,14 @@ export const FocusedRadioKeepsItsRing = meta.story({
 
 export const ReSelectingTheRungInForceWritesNothing = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
-	args: { variant: "full", value: "APPROVE_FIRST" },
+	args: { variant: "full", value: "AUTOMATIC" },
 	play: async ({ args, canvas, userEvent }) => {
-		const approveFirst = canvas.getByRole("radio", { name: "Approve first" });
-		await expect(approveFirst).toBeChecked();
-		await userEvent.click(approveFirst);
+		const automatic = canvas.getByRole("radio", { name: "Automatic" });
+		await expect(automatic).toBeChecked();
+		await userEvent.click(automatic);
 		await expect(args.onChange).not.toHaveBeenCalled();
-		await userEvent.click(canvas.getByRole("radio", { name: "Automatic" }));
-		await expect(args.onChange).toHaveBeenCalledWith("AUTOMATIC");
+		await userEvent.click(canvas.getByRole("radio", { name: "Off" }));
+		await expect(args.onChange).toHaveBeenCalledWith("OFF");
 	},
 });
 

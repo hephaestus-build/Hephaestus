@@ -13,11 +13,11 @@ const ready: WorkspaceSetupFacts = {
 	reviewModel: { status: "known", unserved: [], memberTiers: 3 },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 9,
+		approveFirst: 0,
 		onRequest: 0,
-		automatic: 0,
+		automatic: 9,
 		off: 0,
-		defaultMode: "APPROVE_FIRST",
+		defaultMode: "AUTOMATIC",
 	},
 	firstReview: { status: "done" },
 };
@@ -37,7 +37,7 @@ const fresh: WorkspaceSetupFacts = {
 		onRequest: 0,
 		automatic: 0,
 		off: 0,
-		defaultMode: "APPROVE_FIRST",
+		defaultMode: "AUTOMATIC",
 	},
 	firstReview: { status: "none" },
 };
@@ -192,11 +192,11 @@ export const MixedFeedbackModes = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 6,
-					onRequest: 0,
+					approveFirst: 0,
+					onRequest: 6,
 					automatic: 2,
 					off: 1,
-					defaultMode: "APPROVE_FIRST",
+					defaultMode: "AUTOMATIC",
 				},
 			},
 		},
@@ -204,7 +204,7 @@ export const MixedFeedbackModes = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Approve first for 6 practices, automatic for 2 practices and off for 1 practice.",
+				"Automatic for 2 practices, off for 1 practice and on request for 6 practices.",
 			),
 		).toBeVisible();
 	},

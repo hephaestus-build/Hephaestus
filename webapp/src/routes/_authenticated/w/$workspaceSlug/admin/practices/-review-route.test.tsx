@@ -39,7 +39,7 @@ beforeAll(
 );
 
 const fixture = buildFeedbackModeFixture({
-	workspaceDefault: "APPROVE_FIRST",
+	workspaceDefault: "AUTOMATIC",
 	groups: [
 		{
 			slug: "hygiene",
@@ -279,9 +279,7 @@ describe("review route", () => {
 		await screen.findByRole("heading", { name: "Review settings" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
 
-		screen.getByText(
-			"2 practices: 1 set to off and 1 set to approve first. 1 practice set by hand.",
-		);
+		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");
 		expect(screen.queryByText("States the motivation")).toBeNull();
 	});
 
@@ -351,8 +349,8 @@ describe("review route", () => {
 		{ status: 200, mode: "OFF", selected: "Off", notice: "Review settings updated" },
 		{
 			status: 500,
-			mode: "APPROVE_FIRST",
-			selected: "Approve first",
+			mode: "AUTOMATIC",
+			selected: "Automatic",
 			notice: "We could not update review settings",
 		},
 	] as const)(
@@ -390,7 +388,7 @@ describe("review route", () => {
 				await user.click(off);
 				await waitFor(() => expect(writes).toStrictEqual([{ defaultFeedbackMode: "OFF" }]));
 				await vi.advanceTimersByTimeAsync(1000);
-				expect(radios.getByRole("radio", { name: "Approve first", checked: true })).not.toBeNull();
+				expect(radios.getByRole("radio", { name: "Automatic", checked: true })).not.toBeNull();
 				expect(off.getAttribute("aria-disabled")).toBe("true");
 				await user.click(off);
 			} finally {

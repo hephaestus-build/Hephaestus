@@ -21,7 +21,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { toWire } from "@/test/to-wire";
 
 const FOLLOWS_WORKSPACE: FeedbackModeAssignment = {
-	effective: "APPROVE_FIRST",
+	effective: "AUTOMATIC",
 	override: null,
 	source: "WORKSPACE",
 };

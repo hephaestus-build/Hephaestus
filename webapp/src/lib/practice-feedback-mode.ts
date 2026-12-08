@@ -15,12 +15,12 @@ export const FEEDBACK_MODES = [
 	"AUTOMATIC",
 ] as const satisfies readonly FeedbackMode[];
 
-/** The modes the admin consoles offer. On request joins them with its destination settings. */
-export const FEEDBACK_MODE_ORDER = [
-	"OFF",
-	"APPROVE_FIRST",
-	"AUTOMATIC",
-] as const satisfies readonly FeedbackMode[];
+/**
+ * The modes the admin consoles offer. On request joins them with its destination settings.
+ * Approve first ended at the cutover, so no picker offers it. The server still reports it for
+ * history.
+ */
+export const FEEDBACK_MODE_ORDER = ["OFF", "AUTOMATIC"] as const satisfies readonly FeedbackMode[];
 
 export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 	OFF: "Off",
@@ -34,7 +34,7 @@ export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 	ON_REQUEST:
 		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	APPROVE_FIRST:
-		"Feedback on the work waits for an admin to approve it. Feedback on practice pages and in conversations needs no approval.",
+		"Approve first has ended. No new feedback waits for approval, and no draft is posted.",
 	AUTOMATIC: "Feedback is sent without waiting for approval.",
 };
 

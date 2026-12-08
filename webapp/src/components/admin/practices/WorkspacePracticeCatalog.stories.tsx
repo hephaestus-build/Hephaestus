@@ -850,7 +850,7 @@ export const FeedbackModeLevels = meta.story({
 			{
 				...withDefinition(prDescriptionPractice, { name: "Its group decided" }),
 				slug: "from-group",
-				feedbackMode: inheritedFeedbackMode("APPROVE_FIRST", "GROUP"),
+				feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP"),
 			},
 			{
 				...withDefinition(prDescriptionPractice, { name: "Singled out" }),
@@ -864,7 +864,7 @@ export const FeedbackModeLevels = meta.story({
 		// just as well if every row carried the same one, which is the mix-up this story is about.
 		const expected = [
 			["Nobody has touched this one", "Automatic", "Follows the workspace default"],
-			["Its group decided", "Approve first", `Follows ${reviewReadyGroup.name}`],
+			["Its group decided", "On request", `Follows ${reviewReadyGroup.name}`],
 			["Singled out", "Off", "Set for this practice"],
 		] as const;
 
@@ -889,7 +889,7 @@ export const FeedbackModeIsReadOnlyHere = meta.story({
 				...withDefinition(prDescriptionPractice, { name: "Set here" }),
 				slug: "held",
 				groupSlug: reviewReadyGroup.slug,
-				feedbackMode: chosenFeedbackMode("APPROVE_FIRST"),
+				feedbackMode: chosenFeedbackMode("ON_REQUEST"),
 			},
 		],
 	},

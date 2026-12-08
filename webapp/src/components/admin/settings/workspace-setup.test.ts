@@ -20,7 +20,7 @@ const ready: WorkspaceSetupFacts = {
 		onRequest: 0,
 		automatic: 3,
 		off: 0,
-		defaultMode: "APPROVE_FIRST",
+		defaultMode: "AUTOMATIC",
 	},
 	firstReview: { status: "none" },
 };
@@ -103,10 +103,10 @@ describe("workspace setup summary", () => {
 				onRequest: 0,
 				automatic: 0,
 				off: 0,
-				defaultMode: "APPROVE_FIRST",
+				defaultMode: "AUTOMATIC",
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
-		expect(row?.summary).toMatch(/^Approve first\. /u);
+		expect(row?.summary).toMatch(/^Automatic\. /u);
 		expect(row?.status).toBe("done");
 	});
 
