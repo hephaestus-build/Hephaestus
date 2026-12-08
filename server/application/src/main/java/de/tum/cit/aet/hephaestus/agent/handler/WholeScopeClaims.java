@@ -15,12 +15,12 @@ import org.jspecify.annotations.Nullable;
  * not a reading of the prose, as {@link AbsenceClaims} is.
  *
  * <p>A marker is a word between characters that are not letters or digits, so emphasis ("_every_"), inline code
- * ("`all`") and a hyphen ("fully-labelled") do not hide it. Only the compounds "no-op" and "all-in-…", such as "all-in-one", are not
- * markers. A false refusal is the safe side: the correction can bound the claim.
+ * ("`all`") and a hyphen ("fully-labelled") do not hide it. Only the compounds "no-op" and "all-in-…", such as
+ * "all-in-one", are not markers. A false refusal is the safe side: the correction can bound the claim.
  *
- * <p>A statement of what the review did not establish is a limit of the review, not a claim. It skips only its own
- * comma-separated segment of a clause, and only a marker that comes after it there: "the review did not inspect the
- * footer, every other button is labelled" still claims every other button.
+ * <p>A statement of what the review did not establish is a limit of the review, not a claim. It skips only a marker
+ * that comes after it in its own segment, and a segment ends at a comma and before "and", "so", "but", "then", "yet" or
+ * "while": "the review did not inspect the footer and every other button is labelled" still claims every other button.
  *
  * <p>The markers read the words, not the practice's criterion. A Met worded only about the elements it cites is not a
  * claim about the rest, so it stays admissible on a partial capture; the review prompt asks for that wording or for
@@ -45,8 +45,12 @@ final class WholeScopeClaims {
             + "|lacks?|lacking|missing|absent|zero|free" + SPACE + "of|not" + SPACE + "(?:a" + SPACE
             + "single|any|one)");
 
-    /** Where a clause ends, as for absences, and at every comma, so a disclaimer reaches no further than its segment. */
-    private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*");
+    /**
+     * Where a clause ends, as for absences, and at every comma and joining word, so a disclaimer reaches no further than
+     * its own segment.
+     */
+    private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*|"
+            + SPACE + "(?i:and|so|but|then|yet|while)(?=[ \\t\\r\\n\\u00A0])");
 
     /** Typographic apostrophes, read as the plain one: "didn’t" disclaims as "didn't" does. */
     private static final Pattern APOSTROPHES = Pattern.compile("[\\u2018\\u2019\\u02BC]");
@@ -124,7 +128,7 @@ final class WholeScopeClaims {
     }
 
     private static boolean blank(char character) {
-        return Character.isWhitespace(character) || character == ' ';
+        return Character.isWhitespace(character) || character == '\u00A0';
     }
 
     private static List<String> texts(Candidate candidate) {

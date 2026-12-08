@@ -1472,6 +1472,10 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 "The review did not inspect the footer, every other button is labelled | every"
                         + " | every other button is labelled",
                 "Without searching, no element lacks a label | no | no element lacks a label",
+                "The review did not inspect the footer and every other button is labelled | every"
+                        + " | every other button is labelled",
+                "The review did not inspect the footer so every button is fine | every | every button is fine",
+                "The review could not examine hidden layers and each is labelled | each | each is labelled",
                 "The review didn’t establish every file | - | -",
                 "The button is free-standing and labelled | - | -",
                 "The form is completely labelled | completely | The form is completely labelled",
