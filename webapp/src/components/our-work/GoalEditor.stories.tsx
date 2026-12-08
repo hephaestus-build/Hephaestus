@@ -41,7 +41,9 @@ export const Loading = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load your goal")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));

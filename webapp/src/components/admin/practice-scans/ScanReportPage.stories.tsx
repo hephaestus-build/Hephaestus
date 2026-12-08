@@ -526,8 +526,8 @@ export const Expired = meta.story({
 			...COMPLETE_REPORT,
 			availability: { ...COMPLETE_REPORT.availability, expired: true, expiredProofPairs: 4 },
 		}),
-		problems: { status: "error", error: { status: 410 }, onRetry: fn() },
-		files: { status: "error", error: { status: 410 }, onRetry: fn() },
+		problems: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
+		files: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
 	},
 	render: (args) => (
 		<ApplyAlertUpdate>
@@ -596,7 +596,7 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("We could not load this scan")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
@@ -607,7 +607,7 @@ export const Error = meta.story({
 });
 
 export const NotFound = meta.story({
-	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not find this scan")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();

@@ -32,6 +32,7 @@ export interface ChannelHistory {
 	/** The read failed. */
 	error?: unknown;
 	onRetry: () => void;
+	pending: boolean;
 }
 
 export interface ChannelHistorySheetProps {
@@ -43,7 +44,7 @@ export interface ChannelHistorySheetProps {
 export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelHistorySheetProps) {
 	const open = channel != null;
 	const label = channel ? (channel.channelName ?? channel.slackChannelId) : "";
-	const { loading, error, onRetry } = history;
+	const { loading, error, onRetry, pending } = history;
 	const failed = error !== undefined;
 	const events = history.events ?? [];
 
@@ -70,6 +71,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 						<QueryErrorAlert
 							error={error}
 							title="We could not load the consent history"
+							pending={pending}
 							onRetry={onRetry}
 						/>
 					)}

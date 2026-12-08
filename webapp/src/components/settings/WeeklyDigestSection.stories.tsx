@@ -132,7 +132,9 @@ export const Loading = meta.story({
 
 export const ErrorState = meta.story({
 	name: "Error",
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your weekly digest choice")).toBeVisible();
 	},

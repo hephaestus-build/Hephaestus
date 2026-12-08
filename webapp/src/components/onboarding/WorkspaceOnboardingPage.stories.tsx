@@ -889,7 +889,7 @@ export const RefreshFailed = meta.story({
 		state: {
 			...ready,
 			data: { ...welcome, aiChoice: "NO_AI" },
-			refresh: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
+			refresh: { pending: false, status: "error", error: new Error("Unavailable"), onRetry: fn() },
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
@@ -915,7 +915,13 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), onLeave: fn() },
+		state: {
+			pending: false,
+			status: "error",
+			error: new Error("Unavailable"),
+			onRetry: fn(),
+			onLeave: fn(),
+		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("Your setup did not load.")).toBeVisible();

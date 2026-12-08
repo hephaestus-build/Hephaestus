@@ -177,7 +177,7 @@ export const Loading = meta.story({
 
 export const FailedToLoad = meta.story({
 	args: {
-		state: { status: "error", error: new Error("offline"), onRetry: fn() },
+		state: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() },
 	},
 	play: async ({ args }) => {
 		const retry = await screen.findByRole("button", { name: "Retry" });

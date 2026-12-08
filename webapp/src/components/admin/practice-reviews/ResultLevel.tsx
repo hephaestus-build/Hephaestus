@@ -138,6 +138,7 @@ export function ResultLevel({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this observation"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					) : (

@@ -14,7 +14,7 @@ import { TeamProjectCard, type TeamProjectCardProps } from "./TeamProjectCard";
 
 export type TeamProjectsState =
 	| { status: "loading"; rows: number }
-	| { status: "error"; error: unknown; onRetry?: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
 	| {
 			status: "ready";
 			teams: readonly TeamProjectRow[];
@@ -126,6 +126,7 @@ function TeamProjectsBody({
 				<QueryErrorAlert
 					error={state.error}
 					title="Team projects could not load"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			);

@@ -180,7 +180,7 @@ export const Loading = meta.story({
 });
 
 export const MembershipFailed = meta.story({
-	args: { account: { status: "error", error: new Error("Network down"), onRetry } },
+	args: { account: { pending: false, status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));

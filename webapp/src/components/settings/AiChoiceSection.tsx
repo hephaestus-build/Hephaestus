@@ -16,6 +16,7 @@ export interface AiChoiceSectionProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending: boolean;
 }
 
 export function AiChoiceSection({
@@ -26,6 +27,7 @@ export function AiChoiceSection({
 	isError = false,
 	error,
 	onRetry,
+	retryPending,
 }: AiChoiceSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="ai-choice-heading">
@@ -39,7 +41,12 @@ export function AiChoiceSection({
 			</div>
 
 			{isError ? (
-				<QueryErrorAlert title="We could not load your AI choice" error={error} onRetry={onRetry} />
+				<QueryErrorAlert
+					title="We could not load your AI choice"
+					error={error}
+					pending={retryPending}
+					onRetry={onRetry}
+				/>
 			) : (
 				// Keyed on the saved answer: a refetch that changes it remounts the form with a clean draft.
 				<AiChoiceForm

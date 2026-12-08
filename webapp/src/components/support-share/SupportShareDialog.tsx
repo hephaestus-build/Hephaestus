@@ -36,7 +36,7 @@ import { SupportShareContent } from "./SupportShareContent";
 
 export type SupportSharePreviewState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; preview: SupportSharePreview };
 
 export interface SupportShareDialogProps {
@@ -144,6 +144,7 @@ export function SupportShareDialog({
 									<QueryErrorAlert
 										error={preview.error}
 										title="We could not show the preview"
+										pending={preview.pending}
 										onRetry={preview.onRetry}
 									/>
 								)}

@@ -10,7 +10,12 @@ import {
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
-import { combinePanelStates, queryLoadState } from "@/components/common/panel-state";
+import {
+	combinePanelStates,
+	panelState,
+	queryLoadState,
+	readRetry,
+} from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -380,21 +385,11 @@ function selectedObservationState(
 	if (resultId === undefined || practiceSlug === undefined) {
 		return undefined;
 	}
-	if (query.isError) {
-		return {
-			status: "error",
-			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
-		};
-	}
-	if (query.isPending) {
-		return { status: "loading" };
-	}
-	return query.data.id === resultId && query.data.practiceSlug === practiceSlug
-		? { status: "ready", result: listedResultOf(query.data) }
-		: { status: "elsewhere" };
+	return panelState(query, (result): SelectedObservationState =>
+		result.id === resultId && result.practiceSlug === practiceSlug
+			? { status: "ready", result: listedResultOf(result) }
+			: { status: "elsewhere" },
+	);
 }
 
 /** An observation link opens the result and filters the practice level to its work. */
@@ -428,9 +423,7 @@ function OwnObservationDetail({
 			<QueryErrorAlert
 				error={result.error}
 				title="We could not load this observation"
-				onRetry={() => {
-					void result.refetch();
-				}}
+				{...readRetry(result)}
 			/>
 		);
 	}

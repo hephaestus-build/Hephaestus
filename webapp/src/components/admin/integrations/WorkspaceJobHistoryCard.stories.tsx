@@ -28,7 +28,7 @@ const meta = preview.meta({
 	component: WorkspaceJobHistoryCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { jobs: [succeeded] },
+	args: { pending: false, jobs: [succeeded] },
 	argTypes: { jobs: { control: false } },
 });
 

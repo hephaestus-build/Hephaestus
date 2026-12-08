@@ -84,6 +84,7 @@ export const Loading = meta.story({
 export const LoadError = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: {
 				status: 409,
@@ -107,7 +108,7 @@ export const LoadError = meta.story({
 });
 
 export const ServerError = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("We could not complete the request");

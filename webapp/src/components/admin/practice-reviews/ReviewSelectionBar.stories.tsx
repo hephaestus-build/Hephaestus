@@ -88,7 +88,7 @@ export const Loading = meta.story({
 export const NotRead = meta.story({
 	args: {
 		kind: "result",
-		name: { status: "error", error: new Error("Not found"), onRetry: fn() },
+		name: { status: "error", pending: false, error: new Error("Not found"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("an observation");

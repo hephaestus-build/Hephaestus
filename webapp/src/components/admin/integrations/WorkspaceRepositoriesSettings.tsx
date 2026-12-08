@@ -150,6 +150,7 @@ interface WorkspaceRepositoriesSettingsProps {
 	onAddRepository: (nameWithOwner: string) => Promise<boolean>;
 	onRemoveRepository: (nameWithOwner: string) => void;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 export function WorkspaceRepositoriesSettings({
@@ -165,6 +166,7 @@ export function WorkspaceRepositoriesSettings({
 	onAddRepository,
 	onRemoveRepository,
 	onRetry,
+	pending,
 }: WorkspaceRepositoriesSettingsProps) {
 	const [repositoryInput, setRepositoryInput] = useState("");
 	const isValidInput = repositoryInput.includes("/");
@@ -207,6 +209,7 @@ export function WorkspaceRepositoriesSettings({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the monitored repositories"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

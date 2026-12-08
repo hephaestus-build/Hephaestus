@@ -11,10 +11,7 @@ export type ReviewSectionState<T> =
  * How many rows a list holds, read without the rows: `stale` while the previous range's count stands
  * in for the range just chosen.
  */
-export type ReviewCountState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "ready"; total: number; stale: boolean };
+export type ReviewCountState = PanelState<{ total: number; stale: boolean }>;
 
 /** The period of the same length before the range, which a total is set against. */
 interface PreviousReviewPeriod {

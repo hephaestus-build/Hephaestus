@@ -28,6 +28,7 @@ const meta = preview.meta({
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: {
+		workspacesRetryPending: false,
 		open: true,
 		onOpenChange: fn(),
 		model,

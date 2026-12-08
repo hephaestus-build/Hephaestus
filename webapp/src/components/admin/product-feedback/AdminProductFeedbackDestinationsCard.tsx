@@ -46,7 +46,7 @@ export type DraftingModel = Pick<LlmModel, "id" | "displayName" | "connectionDis
 
 export type AdminProductFeedbackDestinationsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			destinations: ProductFeedbackDestinations;
@@ -95,6 +95,7 @@ export function AdminProductFeedbackDestinationsCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the product feedback destinations"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				</CardContent>

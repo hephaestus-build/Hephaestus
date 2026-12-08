@@ -26,7 +26,7 @@ import {
 import { TableCell } from "@/components/ui/table";
 import { formatDayTime } from "@/lib/dates";
 
-import { RecordResults, type RecordResultsWords } from "./RecordResults";
+import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import { developerLabel } from "./review-format";
 import { feedbackLevel } from "./review-levels";
@@ -35,10 +35,7 @@ import { useTracked } from "./use-tracked";
 
 /** A filtered empty state has to carry the way out of itself. */
 export type FeedbackResultsState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "empty"; filtered: false }
-	| { status: "empty"; filtered: true; onClearFilters: () => void }
+	| Exclude<RecordResultsStatus, { status: "ready" }>
 	| { status: "ready"; feedback: ReviewFeedback[] };
 
 export interface FeedbackResultsProps {

@@ -201,7 +201,9 @@ describe("CheckInsSection", () => {
 	it("offers Retry when the check-ins cannot load", async () => {
 		const onRetry = vi.fn();
 		render(
-			<CheckInsSection state={{ status: "error", error: new Error("Network down"), onRetry }} />,
+			<CheckInsSection
+				state={{ pending: false, status: "error", error: new Error("Network down"), onRetry }}
+			/>,
 		);
 
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));

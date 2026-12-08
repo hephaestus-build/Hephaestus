@@ -22,11 +22,7 @@ const meta = preview.meta({
 			description: "Whether the component is in loading state",
 		},
 	},
-	args: {
-		organization: "AET",
-		onToggleResearch: fn(),
-		isLoading: false,
-	},
+	args: { pending: false, organization: "AET", onToggleResearch: fn(), isLoading: false },
 });
 
 export const Enabled = meta.story({

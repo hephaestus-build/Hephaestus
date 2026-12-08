@@ -280,7 +280,8 @@ export interface WorkspaceSyncStatusHeaderProps {
 	 */
 	triggeringType?: SyncTriggerType | null;
 	isCancelling?: boolean;
-	onRetry: () => void;
+	onRetry?: () => void;
+	pending: boolean;
 	onSync: () => void;
 	onBackfill?: () => void;
 	onCancel: () => void;
@@ -310,6 +311,7 @@ export function WorkspaceSyncStatusHeader({
 	triggeringType = null,
 	isCancelling = false,
 	onRetry,
+	pending,
 	onSync,
 	onBackfill,
 	onCancel,
@@ -330,6 +332,7 @@ export function WorkspaceSyncStatusHeader({
 					? `We could not load the ${label} connection`
 					: `We could not load ${label} sync status`
 			}
+			pending={pending}
 			onRetry={onRetry}
 		/>
 	);

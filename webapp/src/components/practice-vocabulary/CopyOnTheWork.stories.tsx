@@ -350,7 +350,7 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
+		state: { status: "error", error: new Error("Network down"), onRetry: fn(), pending: false },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/^We could not load the copy on the work/u)).toBeVisible();

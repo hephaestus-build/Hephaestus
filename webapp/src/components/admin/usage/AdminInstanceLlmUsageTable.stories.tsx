@@ -192,6 +192,8 @@ const meta = preview.meta({
 		</StatefulPatch>
 	),
 	args: {
+		pending: false,
+		detailPending: false,
 		view: { q: "", sort: "sharedSpend", desc: true, page: 0 },
 		onViewChange: fn(),
 		rows,

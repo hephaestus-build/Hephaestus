@@ -40,7 +40,7 @@ import {
 } from "@/components/admin/instance/InstancePublicUsageCard";
 import { SilentModeCard } from "@/components/admin/instance/SilentModeCard";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
-import { queryLoadState } from "@/components/common/panel-state";
+import { queryLoadState, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -203,9 +203,7 @@ function WorkspaceSettingsPage() {
 			toast.error(problemDetailOf(error, "We could not save the statement. Try again."));
 		},
 	});
-	const retryStatement = () => {
-		void statementQuery.refetch();
-	};
+	const retryStatement = readRetry(statementQuery);
 	const statement =
 		statementQuery.isError && !queryErrorIsRetryable(statementQuery.error)
 			? undefined
@@ -219,13 +217,12 @@ function WorkspaceSettingsPage() {
 			refreshFailure: statementQuery.isError
 				? {
 						error: statementQuery.error,
-						pending: statementQuery.isFetching,
-						onRetry: retryStatement,
+						...retryStatement,
 					}
 				: undefined,
 		};
 	} else if (statementQuery.isError) {
-		operatorStatement = { status: "error", error: statementQuery.error, onRetry: retryStatement };
+		operatorStatement = { status: "error", error: statementQuery.error, ...retryStatement };
 	}
 
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
@@ -259,9 +256,7 @@ function WorkspaceSettingsPage() {
 			toast.error(problemDetailOf(error, "We could not change Hephaestus in numbers. Try again."));
 		},
 	});
-	const retryUsagePolicy = () => {
-		void usagePolicyQuery.refetch();
-	};
+	const retryUsagePolicy = readRetry(usagePolicyQuery);
 	const usagePolicy =
 		usagePolicyQuery.isError && !queryErrorIsRetryable(usagePolicyQuery.error)
 			? undefined
@@ -284,13 +279,12 @@ function WorkspaceSettingsPage() {
 			refreshFailure: usagePolicyQuery.isError
 				? {
 						error: usagePolicyQuery.error,
-						pending: usagePolicyQuery.isFetching,
-						onRetry: retryUsagePolicy,
+						...retryUsagePolicy,
 					}
 				: undefined,
 		};
 	} else if (usagePolicyQuery.isError) {
-		publicUsage = { status: "error", error: usagePolicyQuery.error, onRetry: retryUsagePolicy };
+		publicUsage = { status: "error", error: usagePolicyQuery.error, ...retryUsagePolicy };
 	}
 
 	const settings =
@@ -305,9 +299,7 @@ function WorkspaceSettingsPage() {
 					<QueryErrorAlert
 						error={settingsQuery.error}
 						title="We could not verify the current instance settings"
-						onRetry={() => {
-							void settingsQuery.refetch();
-						}}
+						{...readRetry(settingsQuery)}
 					/>
 				) : null}
 				<SilentModeCard
@@ -330,9 +322,7 @@ function WorkspaceSettingsPage() {
 			<QueryErrorAlert
 				error={settingsQuery.error}
 				title="We could not load instance settings"
-				onRetry={() => {
-					void settingsQuery.refetch();
-				}}
+				{...readRetry(settingsQuery)}
 			/>
 		);
 	} else {

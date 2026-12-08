@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	getWorkspaceSupportResourcesOptions,
@@ -39,9 +40,7 @@ export function useWorkspaceSupportResources({ workspaceSlug }: { workspaceSlug:
 		state = {
 			status: "error",
 			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
+			...readRetry(query),
 		};
 	}
 	return {

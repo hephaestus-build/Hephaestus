@@ -94,6 +94,7 @@ export const Loading = meta.story({
 export const FailedToLoad = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: { status: 503, title: "Service Unavailable" },
 			onRetry: fn(),
@@ -302,7 +303,7 @@ export const RepositoriesFailedToLoad = meta.story({
 		state: { status: "empty" },
 		setting: {
 			...setting,
-			repositories: { status: "error", error: { status: 503 }, onRetry: fn() },
+			repositories: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() },
 			request: { action: "set", phase: "confirming" },
 		},
 	},

@@ -68,6 +68,7 @@ export interface PracticeGroupDetailLevelProps {
 	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Each practice's pattern from its open card, keyed by slug, as a label beside its name. */
 	patterns?: Record<string, PracticePattern | undefined>;
 }
@@ -171,6 +172,7 @@ export function PracticeGroupDetailLevel({
 	loading,
 	error,
 	onRetry,
+	pending,
 	patterns = NO_PATTERNS,
 }: PracticeGroupDetailLevelProps) {
 	const practiceCount = practices?.length ?? 0;
@@ -287,6 +289,7 @@ export function PracticeGroupDetailLevel({
 						: "We could not load this practice group"
 				}
 				onRetry={onRetry}
+				pending={pending}
 			/>
 		);
 	} else if (group && practiceCount === 0) {

@@ -295,6 +295,7 @@ export function ActivityPeopleTable({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load people"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

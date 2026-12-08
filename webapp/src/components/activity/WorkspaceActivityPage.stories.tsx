@@ -230,7 +230,7 @@ const retry = fn();
 export const Failed = meta.story({
 	args: {
 		team: "gone",
-		people: { status: "error", error: new Error("Team not found"), onRetry: retry },
+		people: { status: "error", pending: false, error: new Error("Team not found"), onRetry: retry },
 		facets: undefined,
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -286,7 +286,7 @@ export const TimelineFiltersFailed = meta.story({
 		view: "timeline",
 		team: "payments",
 		facets: undefined,
-		facetsError: { error: { status: 500 }, onRetry: fn() },
+		facetsError: { error: { status: 500 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
@@ -318,6 +318,6 @@ export const TimelineEmpty = meta.story({
 export const TimelineFailed = meta.story({
 	args: {
 		view: "timeline",
-		timeline: { status: "error", error: new Error("Network down"), onRetry: retry },
+		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
 	},
 });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { SlackChannelCandidate } from "@/components/admin/integrations/WorkspaceSlackChannelsSettings";
-import { QueryErrorAlert, type QueryErrorAlertProps } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,7 @@ export interface AddChannelDialogProps {
 	/** The channels Slack lists are still loading. */
 	candidatesLoading?: boolean;
 	/** The channels Slack lists could not be read. The picker says why; a pasted reference still works. */
-	candidatesFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
+	candidatesFailure?: ReadRetry & { error: unknown };
 	onSubmit: (input: { slackChannelId: string; channelName?: string }) => Promise<void> | void;
 }
 

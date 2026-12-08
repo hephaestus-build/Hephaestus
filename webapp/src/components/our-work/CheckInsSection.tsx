@@ -83,7 +83,7 @@ export type CheckInProblem =
 
 export type CheckInsSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** Newest first. */
@@ -178,6 +178,7 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 				<QueryErrorAlert
 					title="We could not load your check-ins"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

@@ -12,6 +12,7 @@ export interface ResearchParticipationSectionProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 export function ResearchParticipationSection({
@@ -22,6 +23,7 @@ export function ResearchParticipationSection({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: ResearchParticipationSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="research-heading">
@@ -38,6 +40,7 @@ export function ResearchParticipationSection({
 				<QueryErrorAlert
 					title="We could not load your research choice"
 					error={error}
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			) : (

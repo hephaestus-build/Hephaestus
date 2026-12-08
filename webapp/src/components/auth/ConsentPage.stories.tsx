@@ -179,7 +179,7 @@ export const SubmitFailed = meta.story({
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const FailedToLoad = meta.story({
-	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: new Error("offline"), onRetry: fn() } },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(screen.queryByRole("checkbox")).toBeNull();

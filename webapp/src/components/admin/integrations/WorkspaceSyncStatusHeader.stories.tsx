@@ -49,6 +49,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		label: "GitHub",
 		status: baseStatus,
 		loading: false,

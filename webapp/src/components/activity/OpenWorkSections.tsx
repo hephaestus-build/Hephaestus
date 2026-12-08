@@ -62,6 +62,7 @@ export function OpenWorkSections({ state, providerType, reviewNow }: OpenWorkSec
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load open work"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			</Section>

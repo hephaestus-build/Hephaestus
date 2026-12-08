@@ -29,7 +29,7 @@ describe("Retry in a panel", () => {
 		const onRetry = vi.fn();
 		const error = new Error("The service is starting.");
 		const state = combinePanelStates([
-			{ status: "error", error, onRetry },
+			{ status: "error", pending: false, error, onRetry },
 			{ status: "error", error: new Error("The service is busy."), onRetry, pending: true },
 		]);
 

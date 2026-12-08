@@ -99,6 +99,7 @@ export function PersonActivitySections({
 							<QueryErrorAlert
 								error={repositories.error}
 								title="We could not load repository counts"
+								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
 						)}

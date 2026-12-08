@@ -17,7 +17,7 @@ import { formatNumber } from "@/lib/numbers";
 
 export type PublicUsagePageState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** The operator has not turned the page on, or turned it off. */
 	| { status: "unavailable" }
 	| {
@@ -127,6 +127,7 @@ export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the figures"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

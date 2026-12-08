@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -169,9 +170,7 @@ function AdminProductFeedbackPage() {
 		destinationsState = {
 			status: "error",
 			error: destinationsQuery.error,
-			onRetry: () => {
-				void destinationsQuery.refetch();
-			},
+			...readRetry(destinationsQuery),
 		};
 	} else {
 		const savedModel = destinationsQuery.data.llmModelId;
@@ -225,9 +224,7 @@ function AdminProductFeedbackPage() {
 		needsActionState = {
 			status: "error",
 			error: needsActionQuery.error,
-			onRetry: () => {
-				void needsActionQuery.refetch();
-			},
+			...readRetry(needsActionQuery),
 		};
 	} else {
 		needsActionState = {
@@ -248,9 +245,7 @@ function AdminProductFeedbackPage() {
 		state = {
 			status: "error",
 			error: feedbackQuery.error,
-			onRetry: () => {
-				void feedbackQuery.refetch();
-			},
+			...readRetry(feedbackQuery),
 		};
 	} else {
 		state = {

@@ -343,6 +343,7 @@ export const InstanceCatalogFailed = meta.story({
 			onOpenChange: fn(),
 			state: {
 				status: "error",
+				pending: false,
 				// 5xx is the classifier's retryable branch; a bare Error renders no Retry button.
 				error: { status: 503, detail: "Catalog service unavailable" },
 				onRetry: fn(),

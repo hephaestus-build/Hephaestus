@@ -655,6 +655,7 @@ export interface WorkspaceSyncResourcesTableProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the sync state again failed; the rows last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	/** Controls the search when the caller owns it. Other callers search locally. */
@@ -691,6 +692,7 @@ export function WorkspaceSyncResourcesTable({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	search,
 	resourceNoun,
@@ -711,6 +713,7 @@ export function WorkspaceSyncResourcesTable({
 			<QueryErrorAlert
 				error={error}
 				title={`We could not load the ${resourceNoun} sync state`}
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

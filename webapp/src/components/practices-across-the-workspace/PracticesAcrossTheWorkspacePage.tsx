@@ -91,7 +91,12 @@ export function PracticesAcrossTheWorkspacePage({
 
 			{state.status === "error" ? (
 				// Every region reads the overview, so no control on the page can fix this but Retry.
-				<QueryErrorAlert error={state.error} title={GROUPS_LOAD_ERROR} onRetry={state.onRetry} />
+				<QueryErrorAlert
+					error={state.error}
+					title={GROUPS_LOAD_ERROR}
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
 			) : (
 				<>
 					{earlierReviews && <EarlierReviewsCounted />}
@@ -121,6 +126,7 @@ export function PracticesAcrossTheWorkspacePage({
 							<QueryErrorAlert
 								error={tiles.error}
 								title={FIGURES_LOAD_ERROR}
+								pending={tiles.pending}
 								onRetry={tiles.onRetry}
 							/>
 						) : (

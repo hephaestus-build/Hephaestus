@@ -222,7 +222,7 @@ export const Loading = meta.story({
 const onRetry = fn();
 
 export const LoadError = meta.story({
-	args: { state: { step: "error", error: new Error("Network error"), onRetry } },
+	args: { state: { step: "error", error: new Error("Network error"), pending: false, onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load this request")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /retry|try again/iu }));

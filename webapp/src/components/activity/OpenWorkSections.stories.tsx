@@ -171,7 +171,7 @@ export const Loading = meta.story({
 const onRetry = fn();
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
+	args: { state: { status: "error", pending: false, error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();

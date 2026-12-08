@@ -12,7 +12,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { returnedJobMessage, syncPollInterval } from "@/components/admin/integrations/sync-format";
 import { WorkspaceIntegrationOverviewCard } from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
-import { queryLoadState } from "@/components/common/panel-state";
+import { readRetry, queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -126,9 +126,8 @@ function IntegrationOverviewCardContainer({
 			isStatusLoading={statusQuery.isLoading}
 			isStatusError={statusQuery.isError}
 			statusError={statusQuery.error}
-			onRetryStatus={() => {
-				void statusQuery.refetch();
-			}}
+			onRetryStatus={readRetry(statusQuery).onRetry}
+			statusRetryPending={readRetry(statusQuery).pending}
 			isTriggering={triggerSync.isPending}
 			onSync={() => {
 				if (connectionId == null) {

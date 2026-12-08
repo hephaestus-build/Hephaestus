@@ -132,6 +132,7 @@ const allStatuses: SyncJob[] = [
  */
 const meta = preview.meta({
 	component: WorkspaceSyncJobsTable,
+	args: { pending: false },
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 });

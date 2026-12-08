@@ -201,7 +201,10 @@ export const Empty = meta.story({
 /** A later read failed: the last list that loaded stays, with the failure and Retry above it. */
 export const RefreshFailed = meta.story({
 	args: {
-		state: { ...ready, refreshError: { error: new Error("Network error"), onRetry: fn() } },
+		state: {
+			...ready,
+			refreshError: { error: new Error("Network error"), pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh your sessions")).toBeVisible();
@@ -213,6 +216,7 @@ export const RefreshFailed = meta.story({
 export const ErrorState = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: { detail: "The session store is unavailable." },
 			onRetry: fn(),

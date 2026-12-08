@@ -18,7 +18,7 @@ export type EmailNotificationChoices = UpdateNotificationPreferences;
 
 type EmailPreferencesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			preferences: Omit<NotificationPreferences, "etag">;
@@ -131,6 +131,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 				<QueryErrorAlert
 					title="We could not load your email choices"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

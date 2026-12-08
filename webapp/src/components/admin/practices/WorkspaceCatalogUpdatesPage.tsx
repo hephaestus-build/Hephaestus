@@ -71,6 +71,7 @@ export function WorkspaceCatalogUpdatesPage({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load catalog updates"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

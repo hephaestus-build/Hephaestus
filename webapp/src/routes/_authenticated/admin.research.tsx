@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { FlaskConical } from "lucide-react";
 import { useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -52,7 +53,13 @@ function ResearchRoute() {
 	const consent = useQuery(getConsentStatusOptions({}));
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
 	const check = useMutation(checkResearchRemovalsMutation());
-	const refreshOpenDatasets = () => check.mutate({});
+	const [checkRetryError, setCheckRetryError] = useState<typeof check.error>(null);
+	const refreshOpenDatasets = () => {
+		if (!check.isPending) {
+			setCheckRetryError(check.error);
+			check.mutate({});
+		}
+	};
 	const [outcome, setOutcome] = useState<ResearchReleaseOutcome | undefined>();
 	const [completed, setCompleted] = useState(0);
 
@@ -122,9 +129,7 @@ function ResearchRoute() {
 		program = {
 			status: "error",
 			error: consent.error,
-			onRetry: () => {
-				void consent.refetch();
-			},
+			...readRetry(consent),
 		};
 	} else {
 		program = { status: "loading" };
@@ -146,7 +151,12 @@ function ResearchRoute() {
 		passkey = { status: "loading" };
 	} else {
 		// The status read failed. Export stays offered: the server still checks each request.
-		passkey = { status: "error", error: passkeys.statusError, onRetry: section.onRetry };
+		passkey = {
+			status: "error",
+			error: passkeys.statusError,
+			onRetry: section.onRetry,
+			pending: section.retryPending,
+		};
 	}
 
 	let workspaces: ResearchWorkspacesState;
@@ -164,9 +174,7 @@ function ResearchRoute() {
 		workspaces = {
 			status: "error",
 			error: workspacesQuery.error,
-			onRetry: () => {
-				void workspacesQuery.refetch();
-			},
+			...readRetry(workspacesQuery),
 		};
 	} else {
 		workspaces = { status: "loading" };
@@ -176,10 +184,11 @@ function ResearchRoute() {
 	);
 
 	let openDatasets: InstanceResearchDisclosureListState;
-	if (check.isPending) {
+	const checkError = check.error ?? (check.isPending ? checkRetryError : null);
+	if (checkError !== null) {
+		openDatasets = { status: "error", error: checkError, pending: check.isPending };
+	} else if (check.isPending) {
 		openDatasets = { status: "loading" };
-	} else if (check.isError) {
-		openDatasets = { status: "error", error: check.error };
 	} else if (check.data) {
 		openDatasets = {
 			status: "ready",

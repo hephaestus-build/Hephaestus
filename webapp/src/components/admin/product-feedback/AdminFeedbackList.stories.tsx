@@ -253,7 +253,14 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
+	args: {
+		state: {
+			pending: false,
+			status: "error",
+			error: new TypeError("Failed to fetch"),
+			onRetry: fn(),
+		},
+	},
 });
 
 /** Full report text and the issue copy wrap on a narrow screen. */

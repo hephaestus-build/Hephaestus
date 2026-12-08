@@ -8,7 +8,7 @@ import { hasText } from "@/lib/text";
 
 export type ProductFeedbackSharingSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			sharing: ProductFeedbackSharing;
@@ -50,6 +50,7 @@ export function ProductFeedbackSharingSection({ state }: ProductFeedbackSharingS
 				<QueryErrorAlert
 					title="We could not load your product feedback choices"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

@@ -250,7 +250,7 @@ export const Loading = meta.story({
 
 /** A read that failed says so in the list and offers a retry; the page itself is not affected. */
 export const ReadFailed = meta.story({
-	args: { state: { status: "error", onRetry: fn() } },
+	args: { state: { pending: false, status: "error", onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
 		const opened = await card();
@@ -258,6 +258,18 @@ export const ReadFailed = meta.story({
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+});
+
+export const RetryPending = meta.story({
+	args: { state: { status: "error", onRetry: fn(), pending: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Get started" }));
+		const opened = await card();
+		await expect(opened.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

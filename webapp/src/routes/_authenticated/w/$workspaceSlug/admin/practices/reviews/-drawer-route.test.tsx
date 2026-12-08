@@ -44,6 +44,7 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 import { apiPathOf } from "@/test/api-path";
 import { deferred, pending } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
+import { holdReadRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -428,6 +429,26 @@ describe("practice review levels", () => {
 		);
 		await screen.findByRole("dialog", { name: practice.practiceName }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe(REVIEWS);
+	});
+
+	it("retries the drawer practice list without reading the definition options again", async () => {
+		const [practice] = practiceCounts;
+		assert(practice);
+		const read = holdReadRetry("*/workspaces/acme/practices", () =>
+			HttpResponse.json(workspacePractices),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=practice:${practice.practiceSlug}`);
+		const drawer = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+		const retry = await within(drawer).findByRole("button", { name: "Retry" });
+		await waitFor(() => expect(requestsTo("/practices/definition-options")).toHaveLength(1));
+		try {
+			await userEvent.click(retry);
+			await waitFor(() => expect(read.readCount()).toBe(2));
+		} finally {
+			read.finish();
+		}
+		await within(drawer).findByRole("heading", { name: practice.practiceName });
+		expect(requestsTo("/practices/definition-options")).toHaveLength(1);
 	});
 });
 

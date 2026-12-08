@@ -178,7 +178,12 @@ export const LoadingPasskeyStatus = meta.story({
 /** A failed status read keeps the export: the server still checks the request itself. */
 export const PasskeyStatusFailed = meta.story({
 	args: {
-		passkey: { status: "error", error: { status: 503, title: "Unavailable" }, onRetry: fn() },
+		passkey: {
+			pending: false,
+			status: "error",
+			error: { status: 503, title: "Unavailable" },
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your passkey status")).toBeVisible();

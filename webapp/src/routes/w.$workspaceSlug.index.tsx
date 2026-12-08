@@ -165,7 +165,7 @@ function PublicActivityRoute() {
 	const router = useRouter();
 	const setSearch = useSearchState();
 	const openLogin = useLoginNavigation();
-	// The loader holds the previous period's page until the next one arrives.
+	// Retry runs the loader again, which holds the previous view until the new answer arrives.
 	const updating = useRouterState({ select: (state) => state.isLoading });
 	const { isAuthenticated } = useAuth();
 
@@ -205,13 +205,21 @@ function PublicActivityRoute() {
 		kinds: category === undefined ? undefined : publicCategoryKinds(category),
 	});
 	const retry = () => {
-		void router.invalidate();
+		// A second press can arrive before the router state reaches the button.
+		if (!router.state.isLoading) {
+			void router.invalidate();
+		}
 	};
 	// Without the page no person is read, so the page's failure and its Retry stand in the levels.
-	// While a retry is out, the levels show their loading shape instead of the earlier failure.
 	const detailPerson: PublicPersonActivityState =
-		page === undefined && load.status === "error" && !updating
-			? { status: "error", error: load.error, onRetry: retry, seedAllowed: false }
+		page === undefined && load.status === "error"
+			? {
+					status: "error",
+					error: load.error,
+					onRetry: retry,
+					pending: updating,
+					seedAllowed: false,
+				}
 			: person;
 
 	// Members never reach this page: the guard sends them to their workspace home. A visitor has no
@@ -252,6 +260,7 @@ function PublicActivityRoute() {
 							status: "error",
 							error: load.status === "error" ? load.error : undefined,
 							onRetry: retry,
+							pending: updating,
 						}
 					: { status: "ready", people: publicPeopleRows(page), stale: false }
 			}

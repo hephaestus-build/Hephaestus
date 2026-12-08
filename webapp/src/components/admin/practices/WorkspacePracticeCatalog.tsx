@@ -174,6 +174,7 @@ export function WorkspacePracticeCatalog({
 			<QueryErrorAlert
 				error={library.state.error}
 				title="We could not load the catalog"
+				pending={library.state.pending}
 				onRetry={library.state.onRetry}
 			/>
 		);

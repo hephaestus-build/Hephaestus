@@ -57,6 +57,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		providers,
 		loading: false,
 		isError: false,
@@ -172,6 +173,7 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
 				Login providers
 			</h1>
 			<LoginProvidersTable
+				pending={false}
 				providers={state.providers}
 				loading={false}
 				isError={false}

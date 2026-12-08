@@ -71,6 +71,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 			{repositories.status === "error" && (
 				<QueryErrorAlert
 					error={repositories.error}
+					pending={repositories.pending}
 					onRetry={repositories.onRetry}
 					title="We could not load generated-path settings"
 				/>
@@ -158,6 +159,7 @@ function MoreRepositories({ more }: { more: MorePages }) {
 					error={more.loadMoreError}
 					title="We could not load more repositories"
 					onRetry={more.onLoadMore}
+					pending={more.isLoadingMore}
 				/>
 			)}
 			{more.hasMore && more.loadMoreError === undefined && (

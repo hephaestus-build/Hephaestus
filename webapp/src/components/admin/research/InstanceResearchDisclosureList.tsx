@@ -39,7 +39,7 @@ export type InstanceResearchDisclosureListState =
 	| { status: "unchecked" }
 	| { status: "loading" }
 	/** A failed check shows no earlier answer: the server owns which datasets are open. */
-	| { status: "error"; error: unknown }
+	| { status: "error"; error: unknown; pending: boolean }
 	| {
 			status: "ready";
 			/** Identifies this server answer; a new check gives a new revision. */
@@ -91,7 +91,7 @@ export function InstanceResearchDisclosureList({
 			setDialog({ mode, datasetId, revision: state.revision });
 		}
 	};
-	const checking = state.status === "loading";
+	const checking = state.status === "loading" || (state.status === "error" && state.pending);
 	// The dialog shows the dataset as the current answer has it. While the list loads or fails, or once
 	// a newer answer arrives, there is no dataset to confirm against, so the dialog is not shown.
 	const active =
@@ -145,6 +145,7 @@ export function InstanceResearchDisclosureList({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not check the open datasets"
+						pending={checking}
 						onRetry={onCheck}
 					/>
 				)}

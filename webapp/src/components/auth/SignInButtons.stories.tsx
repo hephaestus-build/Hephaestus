@@ -77,7 +77,7 @@ export const Empty = meta.story({
 });
 
 export const DiscoveryFailed = meta.story({
-	args: { options: { status: "error", onRetry: fn() } },
+	args: { options: { pending: false, status: "error", onRetry: fn() } },
 	play: async ({ args }) => {
 		if (args.options.status !== "error") {
 			throw new Error("story misconfigured");

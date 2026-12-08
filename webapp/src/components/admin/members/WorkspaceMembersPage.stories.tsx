@@ -18,6 +18,8 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: {
+		retryPending: false,
+		teamsRetrying: false,
 		workspaceSlug: "acme",
 		members,
 		rowCount: members.length,

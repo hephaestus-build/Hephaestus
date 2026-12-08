@@ -1,8 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse } from "msw";
+import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -41,6 +43,50 @@ it("keeps Retry focused while feedback awaiting approval loads again", async () 
 		finish();
 	}
 	await within(region).findByText("No feedback awaits your approval.");
+});
+
+function holdDeliveryRetry() {
+	const held = deferred();
+	let delivered = 0;
+	let partlyDelivered = 0;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/feedback/locations", async ({ request }) => {
+			if (new URL(request.url).searchParams.has("partlyDelivered")) {
+				partlyDelivered += 1;
+				return HttpResponse.json([]);
+			}
+			delivered += 1;
+			if (delivered === 1) {
+				return HttpResponse.json({ status: 503 }, { status: 503 });
+			}
+			await held.promise;
+			return HttpResponse.json([]);
+		}),
+	);
+	return {
+		readCount: () => delivered,
+		partlyDeliveredCount: () => partlyDelivered,
+		finish: held.resolve,
+	};
+}
+
+it("keeps delivery Retry focused and reads only the failed breakdown again", async () => {
+	serveAttention();
+	const read = holdDeliveryRetry();
+	renderRouteAtWithRouter(OVERVIEW);
+	const region = await screen.findByRole(
+		"region",
+		{ name: "Delivered and withheld" },
+		ROUTE_RENDER_WAIT,
+	);
+	const retry = await within(region).findByRole("button", { name: "Retry" });
+	try {
+		await expectPendingRetry(retry, read.readCount);
+		expect(read.partlyDeliveredCount()).toBe(1);
+	} finally {
+		read.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
 });
 
 /**

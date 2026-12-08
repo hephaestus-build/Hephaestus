@@ -14,10 +14,7 @@ const meta = preview.meta({
 	component: AiChoiceSection,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	args: {
-		choice: undefined,
-		onSave: fn(),
-	},
+	args: { pending: false, retryPending: false, choice: undefined, onSave: fn() },
 });
 
 export const Unanswered = meta.story({

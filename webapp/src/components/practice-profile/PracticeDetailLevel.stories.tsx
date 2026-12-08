@@ -82,6 +82,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
+		pending: false,
 		path: {
 			behind: [
 				{ label: "Practice profile", depth: 0 },
@@ -346,7 +347,7 @@ export const SelectedObservationWhileHistoryLoads = meta.story({
 export const SelectedObservationWhenHistoryFailed = meta.story({
 	args: {
 		...selectedArgs,
-		feed: { status: "error", error: new Error("offline"), onRetry: fn() },
+		feed: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() },
 		observationFilter: { observationId: detailResult.id },
 	},
 	play: async () => {
@@ -385,7 +386,7 @@ export const SelectedObservationRefused = meta.story({
 		...selectedArgs,
 		feed: { ...readyFeed, reviews: [], hasMore: false },
 		observationFilter: { observationId: detailResult.id },
-		selectedObservation: { status: "error", error: { status: 404 }, onRetry: fn() },
+		selectedObservation: { status: "error", error: { status: 404 }, onRetry: fn(), pending: false },
 	},
 	play: async () => {
 		// The own read answers an observation the reader may not read as not found.
@@ -969,7 +970,7 @@ export const GuidanceOnly = meta.story({
 export const Missing = meta.story({
 	args: {
 		practice: undefined,
-		guidance: { status: "error", error: { status: 404 }, onRetry: fn() },
+		guidance: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() },
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText(/We could not find this practice\./u));
@@ -981,7 +982,7 @@ export const Missing = meta.story({
 export const MissingLoadFailed = meta.story({
 	args: {
 		practice: undefined,
-		guidance: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
+		guidance: { status: "error", pending: false, error: new Error("Unavailable"), onRetry: fn() },
 	},
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("We could not load this practice"));
@@ -1102,6 +1103,7 @@ export const ObservationError = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not load this observation"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

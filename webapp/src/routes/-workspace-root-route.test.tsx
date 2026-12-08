@@ -24,6 +24,7 @@ import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -267,7 +268,7 @@ describe("the address of a workspace", () => {
 		expect(names()).toHaveLength(2);
 	});
 
-	it("offers a retry inside a direct public person drawer when its parent page fails", async () => {
+	it("keeps the public person drawer Retry focused while its parent page loads again", async () => {
 		const user = userEvent.setup();
 		const parentRetry = deferred<Response>();
 		const detailReads: URL[] = [];
@@ -303,12 +304,7 @@ describe("the address of a workspace", () => {
 			expect(within(panel).queryByText("Loading activity…")).toBeNull();
 			const [retry] = within(panel).getAllByRole("button", { name: "Retry" });
 			assert(retry);
-			await user.click(retry);
-			await waitFor(() => expect(parentReads).toBe(2));
-			// While the retry is out, the level shows its loading shape, not the earlier failure.
-			const retrying = screen.getByRole("dialog", { name: "ada" });
-			await within(retrying).findByText("Loading this person’s activity…");
-			expect(within(retrying).queryByText("We could not load this person’s activity")).toBeNull();
+			await expectPendingRetry(retry, () => parentReads, user);
 			expect(detailReads).toHaveLength(0);
 			expect(workReads).toHaveLength(0);
 			parentRetry.resolve(HttpResponse.json(publicActivity()));
@@ -800,6 +796,35 @@ function visit() {
 const NOTICE = { name: "Acme has a public activity page" };
 
 describe("a signed-in person who is not a member", () => {
+	it("keeps Retry focused while public activity reloads and updates the page metadata", async () => {
+		visit();
+		const user = userEvent.setup();
+		const read = holdReadRetry("*/public/workspaces/acme/activity", () =>
+			HttpResponse.json(publicActivity({ allowSearchEngines: true })),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme");
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		const routeLoads = vi.fn();
+		const unsubscribe = router.subscribe("onBeforeLoad", routeLoads);
+		try {
+			expect(document.title).toBe("Public activity · Hephaestus");
+			expect(document.querySelector('meta[name="robots"][content="noindex"]')).not.toBeNull();
+			await expectPendingRetry(retry, read.readCount, user, () => {
+				act(() => {
+					retry.click();
+					retry.click();
+				});
+			});
+			expect(routeLoads).toHaveBeenCalledOnce();
+		} finally {
+			unsubscribe();
+			read.finish();
+		}
+		await screen.findByRole("heading", { name: "Acme activity" });
+		expect(document.title).toBe("Acme activity · Hephaestus");
+		expect(document.querySelector('meta[name="robots"][content="noindex"]')).toBeNull();
+	});
+
 	it("sees the page without the notice, which only a member can answer", async () => {
 		const { asked } = visit();
 		const { router } = renderRouteAtWithRouter("/w/acme");

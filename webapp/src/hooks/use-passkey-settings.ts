@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import { getPasskeyStatusOptions } from "@/api/@tanstack/react-query.gen";
 import {
@@ -164,9 +165,8 @@ export function usePasskeySettings({
 			supported: passkeysSupported(),
 			recoveryCodes,
 			error,
-			onRetry: () => {
-				void status.refetch();
-			},
+			onRetry: readRetry(status).onRetry,
+			retryPending: readRetry(status).pending,
 			onRegister: (label) => {
 				void register(label);
 			},

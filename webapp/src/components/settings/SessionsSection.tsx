@@ -87,7 +87,7 @@ const SESSION_ICONS = {
 
 export type SessionsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			sessions: SessionView[];
@@ -97,7 +97,7 @@ export type SessionsState =
 			onRevoke: (sessionId: string) => void;
 			onRevokeOthers: () => void;
 			/** A later read failed: the list above is the last one that loaded. */
-			refreshError?: { error: unknown; onRetry: () => void };
+			refreshError?: { error: unknown; pending: boolean; onRetry: () => void };
 	  };
 
 const HEADING_ID = "sessions-heading";
@@ -152,6 +152,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your sessions"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -289,6 +290,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 				<QueryErrorAlert
 					error={refreshError.error}
 					title="We could not refresh your sessions"
+					pending={refreshError.pending}
 					onRetry={refreshError.onRetry}
 				/>
 			)}

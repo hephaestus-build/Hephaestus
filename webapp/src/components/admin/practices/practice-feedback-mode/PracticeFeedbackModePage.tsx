@@ -116,7 +116,7 @@ export interface PracticeFeedbackModePendingState {
  */
 export type FeedbackModeTreeState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			rollup: FeedbackModeRollup;
@@ -315,6 +315,7 @@ export function PracticeFeedbackModePage({
 				<QueryErrorAlert
 					error={tree.error}
 					title="We could not load the practices"
+					pending={tree.pending}
 					onRetry={tree.onRetry}
 				/>
 			)}

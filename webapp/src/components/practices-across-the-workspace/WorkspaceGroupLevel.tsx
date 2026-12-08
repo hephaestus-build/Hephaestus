@@ -1,4 +1,5 @@
 import type { WorkspaceGroupSplit } from "@/api/types.gen";
+import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
@@ -16,10 +17,8 @@ import { LevelSplit, SplitLegend } from "./WorkspaceSplitBar";
 
 /** `missing` when the page lists no group by the slug in the address. */
 export type WorkspaceGroupLevelState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "missing" }
-	| { status: "ready"; group: WorkspaceGroupSplit };
+	| PanelState<{ group: WorkspaceGroupSplit }>
+	| { status: "missing" };
 
 export interface WorkspaceGroupLevelProps {
 	nested?: boolean;
@@ -86,7 +85,12 @@ export function WorkspaceGroupLevel({
 				{/* The line under the header, as a practice group's level draws it on the Practice profile. */}
 				<Separator />
 				{state.status === "error" && (
-					<QueryErrorAlert error={state.error} title={GROUPS_LOAD_ERROR} onRetry={state.onRetry} />
+					<QueryErrorAlert
+						error={state.error}
+						title={GROUPS_LOAD_ERROR}
+						onRetry={state.onRetry}
+						pending={state.pending}
+					/>
 				)}
 				{state.status === "missing" && <NoSuchGroup />}
 				{(state.status === "loading" || state.status === "ready") && (

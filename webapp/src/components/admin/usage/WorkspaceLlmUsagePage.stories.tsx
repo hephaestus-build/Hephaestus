@@ -53,6 +53,7 @@ export const RetryableServerError = meta.story({
 	args: {
 		view: {
 			status: "error",
+			pending: false,
 			error: { status: 500, detail: "We could not build the usage report." },
 			onRetry: fn(),
 		},
@@ -68,6 +69,7 @@ export const ForbiddenError = meta.story({
 	args: {
 		view: {
 			status: "error",
+			pending: false,
 			error: { status: 403, detail: "Workspace admin access is required." },
 			onRetry: fn(),
 		},

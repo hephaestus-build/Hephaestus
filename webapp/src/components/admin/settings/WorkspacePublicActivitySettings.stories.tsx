@@ -234,7 +234,7 @@ export const SettingsRefreshFailed = meta.story({
 
 /** Refused settings show no switch and no retry that would be refused again. */
 export const Refused = meta.story({
-	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("You do not have access to the public activity page settings"),
@@ -279,7 +279,7 @@ export const Loading = meta.story({
 
 export const Failed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));

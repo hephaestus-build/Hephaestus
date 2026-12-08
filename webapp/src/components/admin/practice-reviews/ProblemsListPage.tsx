@@ -62,12 +62,7 @@ export function ProblemsListPage({
 				total={problems.status === "ready" ? problems.total : undefined}
 				record={record}
 			/>
-			{problems.status === "error" && (
-				<ProblemRows
-					state={{ status: "error", error: problems.error, onRetry: problems.onRetry }}
-				/>
-			)}
-			{problems.status === "loading" && <ProblemRows state={{ status: "loading" }} />}
+			{problems.status !== "ready" && <ProblemRows state={problems} />}
 			{problems.status === "ready" && (
 				<>
 					<ReviewListRefresh failure={problems.refreshFailure} noun="problems" />

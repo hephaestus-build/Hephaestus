@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { combineReadFailures } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -40,15 +41,12 @@ export function CatalogPracticeCreateLevel({
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const failed = [catalogQuery, definitionOptionsQuery].filter((read) => read.isError);
-	// Denied reads hide cached drafts; transient refresh failures preserve them.
-	const failure = failed.find((read) => !queryErrorIsRetryable(read.error)) ?? failed[0];
+	const failure = combineReadFailures(
+		[catalogQuery, definitionOptionsQuery],
+		(problem) => !queryErrorIsRetryable(problem),
+	);
 	const refused = failure !== undefined && !queryErrorIsRetryable(failure.error);
-	const retryFailed = () => {
-		for (const read of failed) {
-			void read.refetch();
-		}
-	};
+
 	const createPractice = useMutation({
 		...createCatalogPracticeMutation(),
 		onSuccess: () => {
@@ -74,8 +72,8 @@ export function CatalogPracticeCreateLevel({
 						<QueryErrorAlert
 							error={failure.error}
 							title="We could not refresh the practice editor"
-							pending={failed.some((read) => read.isFetching)}
-							onRetry={retryFailed}
+							pending={failure.pending}
+							onRetry={failure.onRetry}
 						/>
 					)
 				}
@@ -96,7 +94,8 @@ export function CatalogPracticeCreateLevel({
 				<QueryErrorAlert
 					error={failure.error}
 					title="We could not load the practice editor"
-					onRetry={retryFailed}
+					pending={failure.pending}
+					onRetry={failure.onRetry}
 				/>
 			</DrawerBody>
 		);

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { Target } from "lucide-react";
 import { useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	forgetPersonalGoalMutation,
@@ -86,9 +87,7 @@ function OurWorkPage() {
 		state = {
 			status: "error",
 			error: goalQuery.error,
-			onRetry: () => {
-				void goalQuery.refetch();
-			},
+			...readRetry(goalQuery),
 		};
 	} else {
 		state = {

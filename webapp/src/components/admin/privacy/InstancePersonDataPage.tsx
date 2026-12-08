@@ -55,7 +55,7 @@ export interface PersonSelectionInput {
 export type InstancePersonDataPageState =
 	| { status: "empty" }
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			request: PersonDataRequest;
@@ -124,6 +124,7 @@ export function InstancePersonDataPage({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not complete the request"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		) : null;

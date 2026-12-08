@@ -25,7 +25,7 @@ export type PublicActivityChange = "enabled" | "search-engines" | "contributors-
 
 export type WorkspacePublicActivityState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			enabled: boolean;
@@ -80,6 +80,7 @@ export function WorkspacePublicActivitySettings({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the public activity page settings"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}

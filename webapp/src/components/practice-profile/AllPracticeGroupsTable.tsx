@@ -203,6 +203,7 @@ export function AllPracticeGroupsTable({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your practice groups"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

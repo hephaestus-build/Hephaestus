@@ -52,14 +52,14 @@ import { hasText } from "@/lib/text";
 /** What the practice repository is, as far as the console knows it. */
 export type PracticeRepositoryCardState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "empty" }
 	| { status: "set"; repository: PracticeRepository };
 
 /** The repositories the workspace monitors, which are the ones it can choose from. */
 export type MonitoredRepositoryOptions =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: { itemId: string; name: string }[] };
 
 export type PracticeRepositoryAction = "set" | "change" | "unset";
@@ -139,6 +139,7 @@ export function WorkspacePracticeRepositoryCard({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the practice repository"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			</section>
@@ -382,6 +383,7 @@ function PracticeRepositoryForm({
 							<QueryErrorAlert
 								error={repositories.error}
 								title="We could not load repositories"
+								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
 						) : (

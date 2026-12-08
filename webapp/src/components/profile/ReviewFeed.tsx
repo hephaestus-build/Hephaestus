@@ -59,6 +59,7 @@ export function ReviewFeed({
 			<QueryErrorAlert
 				error={feed.error}
 				title="We could not load reviews"
+				pending={feed.pending}
 				onRetry={feed.onRetry}
 			/>
 		);

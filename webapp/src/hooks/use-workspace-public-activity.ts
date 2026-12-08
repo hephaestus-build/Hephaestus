@@ -21,7 +21,7 @@ import type {
 	PublicActivityChange,
 	WorkspacePublicActivityState,
 } from "@/components/admin/settings/WorkspacePublicActivitySettings";
-import { panelState } from "@/components/common/panel-state";
+import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -159,15 +159,8 @@ export function useWorkspacePublicActivity({
 					: undefined,
 		};
 	} else if (settings.isError || (live === undefined && policyQuery.isError)) {
-		state = {
-			status: "error",
-			error: settings.error ?? policyQuery.error,
-			onRetry: () => {
-				void settings.refetch();
-				if (live === undefined) {
-					void policyQuery.refetch();
-				}
-			},
+		state = combineReadFailures([settings, live === undefined ? policyQuery : undefined]) ?? {
+			status: "loading",
 		};
 	}
 	return {
@@ -202,10 +195,8 @@ function lastRead<TData, TError>(
 			data: query.data,
 			refreshFailure: {
 				error: query.error,
-				pending: query.isFetching,
-				onRetry: () => {
-					void query.refetch();
-				},
+
+				...readRetry(query),
 			},
 		};
 	}

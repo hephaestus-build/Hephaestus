@@ -38,6 +38,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		connections: mockConnections,
 		modelCounts: { 1: 3, 2: 0 },
 		loading: false,

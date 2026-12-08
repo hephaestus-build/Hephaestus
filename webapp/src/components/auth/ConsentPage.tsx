@@ -48,7 +48,7 @@ export interface ConsentPageProps {
 	onReload: () => void;
 	state:
 		| { status: "loading" }
-		| { status: "error"; error: unknown; onRetry: () => void }
+		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| {
 				status: "ready";
 				notice: ConsentStatus;
@@ -323,6 +323,7 @@ function ConsentBody({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your setup"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

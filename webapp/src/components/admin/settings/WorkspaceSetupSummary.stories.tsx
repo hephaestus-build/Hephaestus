@@ -319,7 +319,7 @@ export const Loading = meta.story({
 /** No fact could be read at all. */
 export const LoadError = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network error"), onRetry: fn() },
+		state: { status: "error", pending: false, error: new Error("Network error"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the setup summary")).toBeVisible();
@@ -327,5 +327,17 @@ export const LoadError = meta.story({
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+});
+
+export const RetryPending = meta.story({
+	args: {
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });

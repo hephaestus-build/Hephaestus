@@ -554,6 +554,7 @@ function HeaderContainer() {
 		isAuthenticated,
 		isLoading,
 		session,
+		sessionRetryPending,
 		retrySession,
 		userProfile,
 		logout,
@@ -596,6 +597,7 @@ function HeaderContainer() {
 			environmentName={environment.deployment.name}
 			isProduction={environment.deployment.isProduction}
 			session={session}
+			sessionRetryPending={sessionRetryPending}
 			name={effectiveName}
 			username={selfLogin}
 			avatarUrl={getUserProfilePictureUrl()}

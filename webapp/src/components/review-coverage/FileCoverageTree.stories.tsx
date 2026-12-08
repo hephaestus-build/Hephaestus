@@ -295,7 +295,7 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the files this review covered")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Try again|Retry/u }));

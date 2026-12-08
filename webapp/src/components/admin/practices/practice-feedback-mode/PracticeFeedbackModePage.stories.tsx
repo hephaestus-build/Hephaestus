@@ -649,7 +649,9 @@ const retryPractices = fn();
 
 /** A failed practice list keeps the workspace settings: pause and resume never wait on it. */
 export const PracticesLoadFailed = meta.story({
-	args: { tree: { status: "error", error: { status: 503 }, onRetry: retryPractices } },
+	args: {
+		tree: { pending: false, status: "error", error: { status: 503 }, onRetry: retryPractices },
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the practices")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));

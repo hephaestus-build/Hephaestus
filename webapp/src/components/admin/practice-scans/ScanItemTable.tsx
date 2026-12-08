@@ -104,6 +104,7 @@ function ScanItemResults({
 				error={state.error}
 				title="We could not load the files"
 				onRetry={state.onRetry}
+				pending={state.pending}
 			/>
 		);
 	}

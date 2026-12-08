@@ -76,7 +76,7 @@ export interface ProviderRepairItem {
 export interface ProviderResourceRepairsProps {
 	state:
 		| { status: "loading" }
-		| { status: "error"; error: unknown; onRetry: () => void }
+		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| { status: "ready"; items: ProviderRepairItem[] };
 	onRelease?: (repair: ProviderResourceRepair) => Promise<void>;
 	isReleasing?: boolean;
@@ -123,6 +123,7 @@ export function ProviderResourceRepairs({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load provider removals"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}

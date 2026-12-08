@@ -69,7 +69,7 @@ import { SCAN_REPORT_TABS, type ScanReportTab } from "./scans-search";
 
 export type ScanReportState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** A team scan that the reader may not read: its metadata only (ADR 0167 decision 3). */
 	| { status: "withheld"; scan: ScanDetail }
 	| { status: "ready"; scan: ScanDetail; report: ScanReport; refreshFailure?: RefreshFailure };
@@ -117,6 +117,7 @@ export function ScanReportPage(props: ScanReportPageProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load this scan"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			</PageLayout>
