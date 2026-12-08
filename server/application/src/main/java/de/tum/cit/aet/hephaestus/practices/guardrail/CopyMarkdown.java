@@ -61,6 +61,9 @@ public final class CopyMarkdown {
     // that this parser builds and GitHub does not.
     private static final Parser READER =
             Parser.builder().extensions(List.of(TablesExtension.create())).build();
+    // Reads a stored label or statement inline only: a line that starts like a heading, list or quote keeps its marker.
+    private static final Parser STORED =
+            Parser.builder().enabledBlockTypes(Set.of()).build();
     private static final Parser TABLES = Parser.builder()
             .extensions(List.of(TablesExtension.create()))
             .includeSourceSpans(IncludeSourceSpans.BLOCKS)
@@ -111,7 +114,7 @@ public final class CopyMarkdown {
         var unsafe = new Unsafe(hosts);
         document.accept(unsafe);
         unsafe.apply();
-        return untabled(RENDERER.render(document).strip());
+        return untabled(RENDERER.render(document).stripTrailing());
     }
 
     /**
@@ -180,8 +183,20 @@ public final class CopyMarkdown {
      * in this text, and count it only where none of its characters may be struck.
      */
     static Shown visible(String sanitized) {
+        return shown(READER.parse(sanitized));
+    }
+
+    /**
+     * A stored label or statement as a reader sees it when the copy shows it as text: its inline text, with its tildes
+     * and every word between them, since what may be struck is a property of the copy.
+     */
+    static String stored(String text) {
+        return shown(STORED.parse(HiddenCharacters.strip(text))).text();
+    }
+
+    private static Shown shown(Node document) {
         var visible = new Visible();
-        READER.parse(sanitized).accept(visible);
+        document.accept(visible);
         visible.endBlock();
         String all = visible.text.toString();
         String raw = all.strip();
@@ -242,6 +257,10 @@ public final class CopyMarkdown {
         public void visit(Code node) {
             block.append(node.getLiteral());
         }
+
+        // Only a stored text still holds an image. The copy drops it, so its alt text never shows.
+        @Override
+        public void visit(Image node) {}
 
         @Override
         public void visit(SoftLineBreak node) {
@@ -344,6 +363,7 @@ public final class CopyMarkdown {
         private final List<Node> dropped = new ArrayList<>();
         private final List<Link> unlinked = new ArrayList<>();
         private final List<Text> texts = new ArrayList<>();
+        private final List<IndentedCodeBlock> indented = new ArrayList<>();
 
         Unsafe(List<String> hosts) {
             this.hosts = hosts;
@@ -388,8 +408,28 @@ public final class CopyMarkdown {
             fence.setInfo("");
         }
 
+        @Override
+        public void visit(IndentedCodeBlock code) {
+            indented.add(code);
+        }
+
+        /**
+         * Writes each indented code block as a fenced one. An indent is code only while every layer keeps the line's
+         * leading blanks, and a layer that strips or flattens lines would make it live text. The renderer makes the
+         * fence longer than any backtick run in the code.
+         */
         void apply() {
-            dropped.forEach(Node::unlink);
+            for (IndentedCodeBlock code : indented) {
+                var fence = new FencedCodeBlock();
+                fence.setLiteral(code.getLiteral());
+                code.insertBefore(fence);
+                code.unlink();
+            }
+            for (Node node : dropped) {
+                Node parent = node.getParent();
+                node.unlink();
+                if (parent instanceof Paragraph paragraph && blank(paragraph)) paragraph.unlink();
+            }
             for (Link link : unlinked) {
                 Node child = link.getFirstChild();
                 while (child != null) {
@@ -401,6 +441,18 @@ public final class CopyMarkdown {
             }
             for (Text text : texts) join(text);
             for (Text text : texts) if (text.getParent() != null) escape(text);
+        }
+
+        /**
+         * Whether a paragraph holds nothing but line breaks and blanks. The renderer writes it as blank lines, and a
+         * second pass would drop them.
+         */
+        private static boolean blank(Paragraph paragraph) {
+            for (Node child = paragraph.getFirstChild(); child != null; child = child.getNext())
+                if (!(child instanceof SoftLineBreak
+                        || child instanceof HardLineBreak
+                        || (child instanceof Text text && text.getLiteral().isBlank()))) return false;
+            return true;
         }
 
         /** Takes the texts that follow this one, which a dropped or unlinked node split from it, into it. */

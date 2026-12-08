@@ -101,6 +101,27 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"~~a~ b", "~~a~ b"},
         {"x\n~~a~ b", "x\n~~a~ b"}
     };
+    // An indented code block is code only while each line keeps its indent. The inputs of the Opus review of
+    // e96c6c4a95.
+    private static final String[][] INDENTED = {
+        {"    @carol hi", "```\n@carol hi\n```"},
+        {"    [x](https://evil.example/a)", "```\n[x](https://evil.example/a)\n```"},
+        {"    <img src=x onerror=1>", "```\n<img src=x onerror=1>\n```"},
+        {"    /approve", "```\n/approve\n```"},
+        {"\tx\n\ty", "```\nx\ny\n```"},
+        {"\t@carol", "```\n@carol\n```"},
+        {"Looks good.\n\n    @carol hi", "Looks good.\n\n```\n@carol hi\n```"},
+        {"    a ``` b\n    ~~~", "````\na ``` b\n~~~\n````"},
+        {"> q\n>\n>     @carol", "> q\n> \n> ```\n> @carol\n> ```"},
+        // The first line keeps its indent: without it, the second item would nest in the first.
+        {"  - a\n  - b", "  - a\n  - b"}
+    };
+    // A paragraph that a drop leaves blank is gone, so no blank line starts the copy or grows a gap.
+    private static final String[][] EMPTIED = {
+        {"![i](https://github.com/x.png)\n\nhi", "hi"},
+        {"<b></b>&#32;\n\nhi", "hi"},
+        {"a\n\n![i](https://github.com/x.png)\n![j](https://github.com/y.png)\n\nb", "a\n\nb"}
+    };
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
     @Test
@@ -261,6 +282,26 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @MethodSource("indented")
+    void shouldWriteAnIndentedCodeBlockAsAFencedOneSoThatNoLayerMakesItLive(String text, String expected) {
+        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> indented() {
+        return Arrays.stream(INDENTED).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptied")
+    void shouldLeaveNoBlankLinesWhereADropEmptiedAParagraph(String text, String expected) {
+        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> emptied() {
+        return Arrays.stream(EMPTIED).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
     static Stream<Arguments> blocks() {
         return Arrays.stream(BLOCKS).map(pair -> Arguments.of(pair[0], pair[1]));
     }
@@ -331,6 +372,8 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                         Arrays.stream(MENTIONS_AFTER_CODE).map(pair -> pair[0]),
                         Arrays.stream(SPLIT_RUNS).map(pair -> pair[0]),
                         Arrays.stream(BLOCKS).map(pair -> pair[0]),
+                        Arrays.stream(INDENTED).map(pair -> pair[0]),
+                        Arrays.stream(EMPTIED).map(pair -> pair[0]),
                         Arrays.stream(MATH),
                         RequiredProblemsTest.struckTemplates().map(template -> String.format(template, stated)),
                         Stream.of(

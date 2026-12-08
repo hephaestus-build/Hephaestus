@@ -38,7 +38,8 @@ public record GuardrailRefusal(Reason reason, String detail) {
                 Check.REQUIRED_PROBLEM, "A Critical or Major problem comes after a problem of lower severity"),
         REQUIRED_PROBLEM_NOT_VERBATIM(
                 Check.REQUIRED_PROBLEM,
-                "A Critical or Major problem lacks its stored label or statement, word for word"),
+                "A Critical or Major problem lacks its stored label or statement, word for word and not struck"
+                        + " (write each tilde of it as code)"),
         EMPTY_AFTER_SANITIZE(Check.MARKDOWN, "A part of the copy is empty once unsafe Markdown is dropped");
 
         private final Check check;

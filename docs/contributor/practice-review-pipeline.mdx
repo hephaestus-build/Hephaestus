@@ -948,9 +948,11 @@ The guardrails are these:
    A table cell after the header row's last column does not count, because GitHub does not show it.
    The copy states each Critical and Major problem of the eligible set.
    The part that first cites the problem shows its stored label and statement word for word.
+   No letter or digit may touch either end, so `15` does not stand for a stored `5`.
+   The check reads the stored text inline only, so a line that starts like a heading keeps its `#`.
    The stored text keeps its tildes and the words between them, so only the copy is struck.
-   Thus a copy that keeps two of their tilde runs in one paragraph is refused.
-   A tilde in code strikes nothing, so the model can write the tilde part as code.
+   Thus a copy that keeps two of their tilde runs in one such block is refused.
+   A tilde in code strikes nothing, so the refusal tells the model to write each tilde as code.
    The label must also show on its own, not only inside the statement.
    In the text, that label comes before every problem of lower severity, whatever the order of the citations.
    A lower problem stands where its label first shows outside the words of the required problems.
@@ -968,6 +970,7 @@ The guardrails are these:
    These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
    A code span also takes the mention run that directly follows it, and code spans that touch become one.
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
+   An indented code block becomes a fenced one, so no layer that strips or flattens lines makes it live.
    A pipe that ends a line loses the spaces and tabs after it, and its line break is soft.
    Then both parsers count the same cells in a row.
    GitHub builds no table whose header row and delimiter row differ in their cell count.

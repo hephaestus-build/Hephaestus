@@ -217,6 +217,94 @@ class RequiredProblemsTest extends BaseUnitTest {
         assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
     }
 
+    /**
+     * A letter or digit that touches the stored text in the copy makes other words, such as 15 for 5. Each row puts the
+     * copy first, because JUnit reads a row that starts with {@code #} as a comment.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "**Secret in the diff** 15 tests fail on main. | 5 tests fail on main.",
+                "**Secret in the diffs** 5 tests fail on main. | 5 tests fail on main.",
+                "**Secret in the diff** 5 tests fail on main.x | 5 tests fail on main.",
+                "**Secret in the diff** None of tests fail on main. | # of tests fail on main.",
+                "**Secret in the diff** 5 tests fail on main. | - 5 tests fail on main."
+            })
+    void shouldRefuseARequiredProblemWhenTheCopyShowsOtherWordsAroundOrInPlaceOfItsStoredText(
+            String copied, String stored) {
+        var counted = statement(critical, stored);
+        var other = part(copied, counted);
+
+        var refusal = refusal(Guardrails.check(facts(counted, minor), copy(other, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /**
+     * Punctuation may touch the stored text. A stored text that starts like a block keeps its marker, which the copy
+     * shows escaped at a line start or as text inside a line.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "**Secret in the diff**: 5 tests fail on main. | 5 tests fail on main.",
+                "**Secret in the diff** (5 tests fail on main.) | 5 tests fail on main.",
+                "**Secret in the diff**\\n\\n\\# of tests fail on main. | # of tests fail on main.",
+                "**Secret in the diff** # of tests fail on main. | # of tests fail on main.",
+                "**Secret in the diff** - 5 tests fail on main. | - 5 tests fail on main."
+            })
+    void shouldPassARequiredProblemWhenOnlyPunctuationTouchesItsStoredText(String copied, String stored) {
+        var counted = statement(critical, stored);
+        var shown = part(copied.replace("\\n", "\n"), counted);
+
+        var verdict = Guardrails.check(facts(counted, minor), copy(shown, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    /** The sanitizer drops an image and a hidden character from the copy, and the stored text is read without them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Rotate the key ![now](https://github.com/x.png) today.", "Rotate the\u200b key today."})
+    void shouldPassARequiredProblemWhenTheCopyKeepsAStoredTextThatTheSanitizerChanges(String stored) {
+        var changed = statement(critical, stored);
+        var kept = part("**" + critical.label() + "** " + stored, changed);
+
+        var verdict = Guardrails.check(facts(changed, minor), copy(kept, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    /** A struck range that reaches only the first or the last character of the stored text still strikes it. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "~5 min to rotate the key. | **Secret in the diff** Note ~x~5 min to rotate the key.",
+                "~5 min to rotate the key. | **Secret in the diff** Note ~ ~5 min to rotate the key.",
+                "Rotate the key within 5 min~ | **Secret in the diff** Rotate the key within 5 min~ ok~ now."
+            })
+    void shouldRefuseARequiredProblemWhenAStruckRangeReachesEitherEndOfIt(String stored, String copied) {
+        var tilded = statement(critical, stored);
+        var touched = part(copied, tilded);
+
+        var refusal = refusal(Guardrails.check(facts(tilded, minor), copy(touched, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /** GitHub may show text that the check takes as struck, so a lower label there still comes first. */
+    @Test
+    void shouldRefuseWhenALowerProblemsLabelShowsOnlyInStruckTextBeforeARequiredProblem() {
+        var struckFirst =
+                part("~~" + minor.label() + "~~\n\n" + stating(critical).text(), critical);
+
+        var refusal = refusal(Guardrails.check(facts(critical, minor), copy(struckFirst, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_FIRST);
+    }
+
     /** A stored text keeps its tildes, so the copy must keep the words between them too. */
     @ParameterizedTest
     @CsvSource(
@@ -235,7 +323,7 @@ class RequiredProblemsTest extends BaseUnitTest {
     }
 
     /**
-     * The copy keeps the stored text, but its two tilde runs share one paragraph, so the check strikes the text between
+     * The copy keeps the stored text, but its two tilde runs share one block, so the check strikes the text between
      * them. GitHub strikes nothing in the first one: the strike is an over-approximation on the copy, by decision.
      */
     @ParameterizedTest
@@ -248,6 +336,7 @@ class RequiredProblemsTest extends BaseUnitTest {
         var refusal = refusal(Guardrails.check(facts(tilded, minor), copy(kept, stating(minor))));
 
         assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+        assertThat(refusal.toModel()).contains("write each tilde of it as code");
     }
 
     /** No struck range covers the stored text: it has one tilde run, or its tilde parts are code. */
