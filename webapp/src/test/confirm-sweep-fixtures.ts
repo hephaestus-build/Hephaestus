@@ -311,8 +311,6 @@ export const accountHandlers = [
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,
-			weeklyDigest: false,
-			weeklyDigestAvailable: true,
 			etag: '"0"',
 		} satisfies NotificationPreferences),
 	),

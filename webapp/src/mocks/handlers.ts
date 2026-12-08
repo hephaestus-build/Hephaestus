@@ -157,8 +157,6 @@ export const handlers = [
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,
-			weeklyDigest: false,
-			weeklyDigestAvailable: false,
 			etag: '"0-0-0"',
 		}),
 	),

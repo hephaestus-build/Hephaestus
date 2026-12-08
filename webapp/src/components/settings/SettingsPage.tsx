@@ -1,5 +1,5 @@
 import { UserRoundCog } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -45,17 +45,11 @@ import {
 	type SlackPreferencesSectionProps,
 } from "./SlackPreferencesSection";
 import { SupportSharesSection, type SupportSharesSectionProps } from "./SupportSharesSection";
-import {
-	hasWeeklyDigest,
-	WeeklyDigestSection,
-	type WeeklyDigestSectionProps,
-} from "./WeeklyDigestSection";
 
 export interface SettingsPageProps {
 	back?: ReactNode;
 	passkeys?: ReactNode;
 	emailPreferencesProps: EmailPreferencesSectionProps;
-	weeklyDigestProps: WeeklyDigestSectionProps;
 	practiceFeedbackProps: PracticeFeedbackSectionProps;
 	researchProps: ResearchParticipationSectionProps;
 	showResearchSection: boolean;
@@ -83,7 +77,6 @@ export function SettingsPage({
 	back,
 	passkeys,
 	emailPreferencesProps,
-	weeklyDigestProps,
 	practiceFeedbackProps,
 	researchProps,
 	showResearchSection,
@@ -112,15 +105,6 @@ export function SettingsPage({
 	const { loading: slackLoading = false, ...slackRest } = slackPreferencesProps;
 
 	const practiceFeedbackPending = loading || practiceFeedbackLoading;
-
-	// Once shown with its switch, the weekly digest stays for this visit: turning it off where none
-	// is written would otherwise remove the switch the reader just used.
-	const digestState = weeklyDigestProps.state;
-	const [keepWeeklyDigest, setKeepWeeklyDigest] = useState(false);
-	if (digestState.status === "ready" && hasWeeklyDigest(digestState) && !keepWeeklyDigest) {
-		setKeepWeeklyDigest(true);
-	}
-	const showWeeklyDigest = keepWeeklyDigest || hasWeeklyDigest(digestState);
 
 	const destinations = [
 		{ id: "connected-accounts", label: "Connected accounts" },
@@ -219,13 +203,6 @@ export function SettingsPage({
 								<ProductFeedbackSharingSection {...productFeedbackSharingProps} />
 							</>
 						)}
-
-					{showWeeklyDigest && (
-						<>
-							<Separator />
-							<WeeklyDigestSection {...weeklyDigestProps} />
-						</>
-					)}
 
 					{hasEmailPreferences(emailPreferencesProps.state) && (
 						<>

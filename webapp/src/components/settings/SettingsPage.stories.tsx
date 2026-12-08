@@ -1,7 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { TIME_ZONES } from "@/lib/dates";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -19,8 +18,6 @@ const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "read
 		workspaceAlerts: false,
 		emailAvailable: true,
 		deliveryConfigured: true,
-		weeklyDigest: false,
-		weeklyDigestAvailable: true,
 	},
 	pending: false,
 	onChange: fn(),
@@ -30,18 +27,6 @@ const meta = preview.meta({
 	component: SettingsPage,
 	args: {
 		emailPreferencesProps: { isAppAdmin: false, state: emailReady },
-		weeklyDigestProps: {
-			state: {
-				status: "ready",
-				enabled: true,
-				available: true,
-				timeZone: "Europe/Berlin",
-				zones: TIME_ZONES,
-				pending: false,
-				onToggle: fn(),
-				onChangeTimeZone: fn(),
-			},
-		},
 		sessionsProps: {
 			state: {
 				status: "ready",

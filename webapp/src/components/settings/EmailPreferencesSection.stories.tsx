@@ -15,8 +15,6 @@ const ready = {
 		workspaceAlerts: false,
 		emailAvailable: true,
 		deliveryConfigured: true,
-		weeklyDigest: false,
-		weeklyDigestAvailable: true,
 	},
 	pending: false,
 	onChange: fn(),
