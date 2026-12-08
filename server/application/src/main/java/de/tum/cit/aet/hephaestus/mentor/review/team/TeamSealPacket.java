@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResul
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -130,7 +131,75 @@ public record TeamSealPacket(
                 usable.stream().filter(decision -> kept.contains(decision.id())).toList());
     }
 
+    /** The most observations that the cause names as left out; it counts the rest. */
+    static final int MAX_NOT_SHOWN = 10;
+
+    /** The most characters of a left-out observation's summary that the cause quotes. */
+    static final int NOT_SHOWN_SUMMARY = 120;
+
+    /** What the budget made of the packet. */
+    public sealed interface Fit permits Fitted, TooLarge {}
+
+    /**
+     * The packet as far as the call reads it, and the assembled payload.
+     *
+     * @param candidates the problems of the observations that the call reads that leave the team a choice; the cause
+     *     names them, so the model can choose only among them
+     */
+    public record Fitted(TeamSealPacket packet, ContextPacket.Ready ready, List<TeamChoices.Candidate> candidates)
+            implements Fit {
+        public Fitted {
+            candidates = List.copyOf(candidates);
+        }
+    }
+
+    /** Not one of the review's own observations fits: there is nothing the post could rest on. */
+    public record TooLarge() implements Fit {}
+
+    /**
+     * Assembles the packet within its budget. The review's own observations go in order while they fit; an earlier
+     * review's after them. The cause then names what the post needs to know of that fit: the observations of the review
+     * that did not fit, so the post can say what it leaves out and rests on them as it rests on what it read, and the
+     * problems that the team may be offered a choice on, among the observations that the call reads.
+     *
+     * @param earlier the choice points that the team's discussions of the item already offered (V50)
+     */
+    public static Fit fit(ObjectMapper mapper, Input input, Collection<TeamChoices.Earlier> earlier) {
+        var first = of(mapper, input);
+        if (!(assemble(mapper, first) instanceof ContextPacket.Ready ready)) return new TooLarge();
+        var kept = kept(ready);
+        var notShown = input.results().stream()
+                .filter(row -> !kept.contains(row.result().id()))
+                .toList();
+        if (notShown.size() == input.results().size()) return new TooLarge();
+        var read = first.read(ready);
+        var candidates = TeamChoices.of(read, earlier);
+        if (notShown.isEmpty() && candidates.isEmpty()) return new Fitted(read, ready, candidates);
+        // The cause is its own section, so naming these changes nothing else that the budget keeps.
+        var named = of(mapper, input, notShown, candidates);
+        if (!(assemble(mapper, named) instanceof ContextPacket.Ready again)) return new TooLarge();
+        var called = named.read(again);
+        return new Fitted(called, again, TeamChoices.of(called, earlier));
+    }
+
+    private static ContextPacket.Result assemble(ObjectMapper mapper, TeamSealPacket packet) {
+        return ContextPacket.assemble(mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens);
+    }
+
+    private static Set<UUID> kept(ContextPacket.Ready ready) {
+        return ready.refs().stream().map(ref -> UUID.fromString(ref.id())).collect(Collectors.toSet());
+    }
+
     public static TeamSealPacket of(ObjectMapper mapper, Input input) {
+        return of(mapper, input, List.of(), List.of());
+    }
+
+    /**
+     * @param notShown the review's own observations that did not fit, which the cause names
+     * @param candidates the problems that the cause offers as the only ones a choice may name
+     */
+    private static TeamSealPacket of(
+            ObjectMapper mapper, Input input, List<SealedTeamResult> notShown, List<TeamChoices.Candidate> candidates) {
         var builder = new Builder(mapper, new SourceScope.Team(input.workspaceId(), input.teamId()));
         var previous = input.previous();
 
@@ -139,8 +208,36 @@ public record TeamSealPacket(
                 .put(
                         "previousReview",
                         previous == null ? null : previous.reviewId().toString());
+        if (!notShown.isEmpty()) {
+            var named = cause.putArray("notShown");
+            for (var row : notShown.subList(0, Math.min(notShown.size(), MAX_NOT_SHOWN))) {
+                var summary = row.result().candidate().summary();
+                named.addObject()
+                        .put("practice", row.result().candidate().practiceId())
+                        .put("outcome", row.result().candidate().outcome().name())
+                        .put(
+                                "summary",
+                                summary.length() <= NOT_SHOWN_SUMMARY
+                                        ? summary
+                                        : summary.substring(0, NOT_SHOWN_SUMMARY));
+            }
+            cause.put("moreNotShown", Math.max(0, notShown.size() - MAX_NOT_SHOWN));
+        }
+        if (!candidates.isEmpty()) {
+            var choosable = cause.putArray("choiceProblems");
+            candidates.forEach(candidate -> choosable.add(candidate.problemId().toString()));
+        }
         builder.add(Section.CAUSE, true, BasisKind.REVIEW, input.reviewId(), input.sealedAt(), cause);
         builder.results(input.results(), false);
+        // The cause quotes what it names, so the post rests on those observations, read with the cause.
+        for (var row : notShown) {
+            var result = row.result();
+            builder.source(BasisKind.RESULT, result.id(), row.recordedAt(), input.reviewId());
+            builder.source(BasisKind.VERSION, row.versionId(), row.recordedAt(), input.reviewId());
+            for (var problem : result.problems()) {
+                builder.source(BasisKind.PROBLEM, problem.id(), row.recordedAt(), input.reviewId());
+            }
+        }
         if (previous != null) {
             // Ending the earlier version then redacts the post, as it ends the guidance that rests on it (0a). The
             // earlier review is read with its results: when the budget drops them, it goes with them and with their
@@ -213,8 +310,8 @@ public record TeamSealPacket(
                             .put("explanation", problem.candidate().explanation())
                             .put("nextStep", problem.candidate().nextStep());
                 }
-                // Only the current review's results are pinned: an earlier review is context the budget may drop.
-                if (add(Section.EVIDENCE, !earlier, BasisKind.RESULT, result.id(), at, text)) {
+                // Nothing is pinned here: the budget keeps the review's own observations, in order, while they fit.
+                if (add(Section.EVIDENCE, false, BasisKind.RESULT, result.id(), at, text)) {
                     results.add(new ReadResult(row, earlier));
                 }
                 for (var problem : result.problems()) {

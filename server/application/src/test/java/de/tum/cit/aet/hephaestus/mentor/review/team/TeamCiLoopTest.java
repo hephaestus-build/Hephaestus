@@ -7,10 +7,9 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.Problem;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
-import de.tum.cit.aet.hephaestus.project.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.project.spi.TeamDecisions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -42,8 +41,15 @@ class TeamCiLoopTest {
     private final UUID configuredV2 = UUID.randomUUID();
     private final UUID observedV2 = UUID.randomUUID();
     private final UUID enforcedV2 = UUID.randomUUID();
-    private final TeamDecisions.Head decision = new TeamDecisions.Head(
-            UUID.randomUUID(), UUID.randomUUID(), ENFORCED, "key:test-required", v1, DecisionState.OPEN, NOTE, START);
+    private final TeamDecisionReads.Head decision = new TeamDecisionReads.Head(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            ENFORCED,
+            "key:test-required",
+            v1,
+            TeamDecisionReads.State.OPEN,
+            NOTE,
+            START);
 
     private List<SealedTeamResult> onV1;
     private List<SealedTeamResult> onV2;
@@ -189,7 +195,12 @@ class TeamCiLoopTest {
         reply.putArray("citations").add(configuredV2.toString());
         reply.putNull("choice");
         reply.putArray("revisits").add(revisit);
-        return TeamSealReply.check(mapper, mapper.writeValueAsString(reply), packet, List.of(), List.of("Alex Morgan"));
+        return TeamSealReply.check(
+                mapper,
+                mapper.writeValueAsString(reply),
+                packet,
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of("Alex Morgan"), Set.of()));
     }
 
     private ObjectNode revisit(String conclusion, String statement, UUID... citations) {
@@ -203,7 +214,7 @@ class TeamCiLoopTest {
         return revisit;
     }
 
-    private TeamSealPacket packet(List<SealedTeamResult> current, List<TeamDecisions.Head> decisions) {
+    private TeamSealPacket packet(List<SealedTeamResult> current, List<TeamDecisionReads.Head> decisions) {
         return TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
@@ -214,6 +225,7 @@ class TeamCiLoopTest {
                         current,
                         null,
                         decisions,
-                        Set.of()));
+                        Set.of(),
+                        List.of()));
     }
 }

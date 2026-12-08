@@ -7,11 +7,10 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.Problem;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
-import de.tum.cit.aet.hephaestus.project.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.project.spi.TeamDecisions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -136,7 +135,12 @@ class TeamChoicesTest {
         reply.putArray("citations").add(met.result().id().toString());
         reply.putNull("choice");
         reply.putArray("revisits");
-        assertThat(TeamSealReply.check(mapper, mapper.writeValueAsString(reply), packet, List.of(), List.of()))
+        assertThat(TeamSealReply.check(
+                        mapper,
+                        mapper.writeValueAsString(reply),
+                        packet,
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
                 .isInstanceOfSatisfying(
                         Accepted.class,
                         accepted -> assertThat(accepted.refusedRevisits())
@@ -151,14 +155,19 @@ class TeamChoicesTest {
                 .put("statement", "The route is still open.")
                 .putArray("citations")
                 .add(met.result().id().toString());
-        assertThat(TeamSealReply.check(mapper, mapper.writeValueAsString(revisitOfEnded), packet, List.of(), List.of()))
+        assertThat(TeamSealReply.check(
+                        mapper,
+                        mapper.writeValueAsString(revisitOfEnded),
+                        packet,
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
                 .as("a revisit of the ended decision is a revisit of nothing due")
                 .isEqualTo(new TeamSealReply.Refused(Reason.UNKNOWN_CITATION));
     }
 
     private TeamSealReply.Checked check(
             TeamSealPacket packet,
-            TeamDecisions.Head decision,
+            TeamDecisionReads.Head decision,
             String first,
             @Nullable String second,
             SealedTeamResult evidence) {
@@ -179,7 +188,12 @@ class TeamChoicesTest {
             parts.addObject()
                     .put("text", second)
                     .put("citation", evidence.result().id().toString());
-        return TeamSealReply.check(mapper, mapper.writeValueAsString(reply), packet, List.of(), List.of());
+        return TeamSealReply.check(
+                mapper,
+                mapper.writeValueAsString(reply),
+                packet,
+                List.of(),
+                new TeamSealReply.MemberNames(Set.of(), Set.of()));
     }
 
     private static Reason refusal(TeamSealReply.Checked checked) {
@@ -187,14 +201,14 @@ class TeamChoicesTest {
         return ((Accepted) checked).refusedRevisits().getFirst().reason();
     }
 
-    private TeamDecisions.Head head(long practiceId, String identity, @Nullable String note) {
-        return new TeamDecisions.Head(
+    private TeamDecisionReads.Head head(long practiceId, String identity, @Nullable String note) {
+        return new TeamDecisionReads.Head(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 practiceId,
                 identity,
                 UUID.randomUUID(),
-                DecisionState.OPEN,
+                TeamDecisionReads.State.OPEN,
                 note,
                 START);
     }
@@ -209,18 +223,28 @@ class TeamChoicesTest {
     }
 
     private TeamSealPacket packet(
-            List<SealedTeamResult> results, @Nullable PreviousTeamReview previous, List<TeamDecisions.Head> decisions) {
+            List<SealedTeamResult> results,
+            @Nullable PreviousTeamReview previous,
+            List<TeamDecisionReads.Head> decisions) {
         return packet(results, previous, decisions, Set.of());
     }
 
     private TeamSealPacket packet(
             List<SealedTeamResult> results,
             @Nullable PreviousTeamReview previous,
-            List<TeamDecisions.Head> decisions,
+            List<TeamDecisionReads.Head> decisions,
             Set<UUID> ended) {
         return TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
-                        41, UUID.randomUUID(), UUID.randomUUID(), SEALED, results, previous, decisions, ended));
+                        41,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        SEALED,
+                        results,
+                        previous,
+                        decisions,
+                        ended,
+                        List.of()));
     }
 }

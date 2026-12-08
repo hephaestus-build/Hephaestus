@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
@@ -29,9 +30,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -56,8 +59,9 @@ class TeamSealHandlerTest {
     private final MentorTeamAttempts attempts = mock(MentorTeamAttempts.class);
     private final TeamSealRead reads = mock(TeamSealRead.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final TeamSealHandler handler =
-            new TeamSealHandler(attempts, reads, calls, mapper, Clock.fixed(SEALED, ZoneOffset.UTC));
+            new TeamSealHandler(attempts, reads, calls, mapper, Clock.fixed(SEALED, ZoneOffset.UTC), meters);
 
     private final TeamAttemptLease lease = new TeamAttemptLease(
             new ReviewScope.Team(41, UUID.randomUUID()),
@@ -265,7 +269,61 @@ class TeamSealHandlerTest {
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
     }
 
+    /**
+     * V53: an accepted reply that leaves a due revisit out gets one more call. When the second leaves it out too, the
+     * first is posted, the revisit stays silent and its reason is counted.
+     */
+    @Test
+    void shouldCallOnceMoreForAMissingRevisitAndCountItWhenItStaysMissing() {
+        prepared();
+        var decision = new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                3,
+                "key:route",
+                UUID.randomUUID(),
+                TeamDecisionReads.State.OPEN,
+                "We will check the route.",
+                SEALED.minusSeconds(3600));
+        packet(List.of(decision));
+        when(calls.ask(any())).thenReturn(valid());
+
+        handler.run(lease);
+
+        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
+                .isEqualTo(1);
+    }
+
+    /** Must include (12-08): a review too large for the budget ends with its own code, and the code is counted. */
+    @Test
+    void shouldCommitAndCountATooLargeReviewWithItsOwnCode() {
+        prepared();
+        when(reads.read(lease)).thenReturn(new TeamSealRead.Silent(ReviewOutcome.TOO_LARGE));
+
+        handler.run(lease);
+
+        verifyNoInteractions(calls);
+        verify(attempts)
+                .commit(
+                        lease,
+                        new Outcome.Reviewed(
+                                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.TOO_LARGE)));
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "TOO_LARGE")
+                        .count())
+                .isEqualTo(1);
+    }
+
     private void packet() {
+        packet(List.of());
+    }
+
+    /** The packet of the review, with these current decisions of the team. */
+    private void packet(List<TeamDecisionReads.Head> decisions) {
         var packet = TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
@@ -275,7 +333,7 @@ class TeamSealHandlerTest {
                         SEALED,
                         List.of(route),
                         null,
-                        List.of(),
+                        decisions,
                         Set.of(),
                         List.of()));
         var assembled = ContextPacket.assemble(
@@ -288,7 +346,7 @@ class TeamSealHandlerTest {
                             packet.read(ready),
                             ready,
                             List.of(),
-                            List.of("Jo")));
+                            new TeamSealReply.MemberNames(Set.of("Jo"), Set.of())));
         }
     }
 }

@@ -9,11 +9,10 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
-import de.tum.cit.aet.hephaestus.project.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.project.spi.TeamDecisions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -99,13 +98,13 @@ class TeamSealPostTest {
                 new TeamChoices.Candidate(problem.id(), route.result().id(), 3, "route-fallback"),
                 List.of(new TeamPost.Option("retry", "Retry once"), new TeamPost.Option("skip", "Skip the step")),
                 List.of(route.result().id()));
-        var decision = new TeamDecisions.Head(
+        var decision = new TeamDecisionReads.Head(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 4,
                 "labels",
                 earlier.versionId(),
-                DecisionState.OPEN,
+                TeamDecisionReads.State.OPEN,
                 null,
                 SEALED.minusSeconds(3600));
         var revisit = new TeamSealLoop.Revisit(

@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResul
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -58,7 +60,7 @@ class TeamSealPacketTest {
     }
 
     @Test
-    void shouldAssembleAsAReviewPacketWithTheSealAsItsPinnedCauseAndTheCurrentResultsPinned() {
+    void shouldAssembleAsAReviewPacketWithTheSealAsItsOnePinnedItem() {
         var notMet = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
         var previous = previous(result(3, ResultOutcome.NOT_MET, "The route is unclear", UUID.randomUUID(), START));
 
@@ -76,7 +78,7 @@ class TeamSealPacketTest {
         assertThat(packet.items())
                 .filteredOn(ContextPacket.Item::pinned)
                 .extracting(item -> item.ref().id())
-                .containsExactly(review.toString(), notMet.result().id().toString());
+                .containsExactly(review.toString());
     }
 
     /** 0a: the earlier version is a source, so ending it redacts the post as it stales the guidance. */
@@ -242,6 +244,81 @@ class TeamSealPacketTest {
         assertThat(packet.citable()).doesNotContain(old.revisionId());
     }
 
+    /**
+     * Must include (12-08): a review too large for the budget posts what fits. The cause names what was left out, and
+     * the post rests on it too, so a redaction of a left-out observation still reaches the post. It is not citable.
+     */
+    @Test
+    void shouldNameTheObservationsThatDoNotFitAndRestOnThem() {
+        var rows = new ArrayList<SealedTeamResult>();
+        for (int practice = 1; practice <= 14; practice++) rows.add(TeamPacketFixtures.wordy(practice, v2, sealed));
+
+        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+
+        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
+            var shown = fitted.packet().citable();
+            assertThat(shown).isNotEmpty().hasSizeLessThan(rows.size());
+            var notShown = rows.stream()
+                    .map(row -> row.result().id())
+                    .filter(id -> !shown.contains(id))
+                    .toList();
+            assertThat(fitted.packet().idsOf(BasisKind.RESULT))
+                    .as("the post rests on every observation of the review, shown or named")
+                    .containsExactlyInAnyOrderElementsOf(
+                            rows.stream().map(row -> row.result().id()).toList());
+            var cause = mapper.readTree(fitted.ready().payload())
+                    .path("CAUSE")
+                    .path(0)
+                    .path("text")
+                    .asString();
+            var named = mapper.readTree(cause);
+            int listed = named.path("notShown").size();
+            assertThat(listed).isPositive().isLessThanOrEqualTo(TeamSealPacket.MAX_NOT_SHOWN);
+            assertThat(listed + named.path("moreNotShown").asInt()).isEqualTo(notShown.size());
+            assertThat(named.path("notShown").path(0).path("summary").asString())
+                    .hasSizeLessThanOrEqualTo(TeamSealPacket.NOT_SHOWN_SUMMARY);
+        });
+    }
+
+    /**
+     * The model can choose only among the problems that the cause names: those that leave a choice and that no earlier
+     * choice point of the item already offered. It cannot see the item's earlier choice points otherwise.
+     */
+    @Test
+    void shouldNameTheChoiceCandidatesInTheCause() {
+        var open = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
+        var prompted = result(4, ResultOutcome.NOT_MET, "The labels are unclear", v2, sealed);
+        var promptedProblem = prompted.result().problems().getFirst().id();
+        var earlier = List.of(new TeamChoices.Earlier(
+                4, Objects.requireNonNull(prompted.problemIdentities().get(promptedProblem))));
+
+        var fit = TeamSealPacket.fit(mapper, input(List.of(open, prompted), null, List.of()), earlier);
+
+        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
+            var openProblem = open.result().problems().getFirst().id();
+            assertThat(fitted.candidates())
+                    .extracting(TeamChoices.Candidate::problemId)
+                    .containsExactly(openProblem);
+            var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
+                    .path("CAUSE")
+                    .path(0)
+                    .path("text")
+                    .asString());
+            assertThat(cause.path("choiceProblems").size()).isEqualTo(1);
+            assertThat(cause.path("choiceProblems").path(0).asString()).isEqualTo(openProblem.toString());
+            assertThat(cause.has("notShown")).isFalse();
+        });
+    }
+
+    /** Must include (12-08): when not one of the review's own observations fits, the post has nothing to rest on. */
+    @Test
+    void shouldBeTooLargeWhenNotOneObservationFits() {
+        var huge = TeamPacketFixtures.wordy(3, v2, sealed, "e".repeat(20_000));
+
+        assertThat(TeamSealPacket.fit(mapper, input(List.of(huge), null, List.of()), List.of()))
+                .isInstanceOf(TeamSealPacket.TooLarge.class);
+    }
+
     /** Opus 1: a review of real size fits its pinned evidence, counted in tokens, not characters. */
     @Test
     void shouldAssembleAReviewOfTwoRealSizedResults() {
@@ -260,8 +337,12 @@ class TeamSealPacketTest {
                                 .extracting(ref -> UUID.fromString(ref.id()))
                                 .contains(first.result().id(), second.result().id()));
         assertThat(ContextPacket.assemble(mapper, packet.items(), ContextPacket.MAX_TOKENS, String::length))
-                .as("the same packet counted in characters is refused, which is what the read did")
-                .isInstanceOf(ContextPacket.TooLarge.class);
+                .as("the same packet counted in characters drops a result, which is the budget the read used to apply")
+                .isInstanceOfSatisfying(
+                        ContextPacket.Ready.class,
+                        ready -> assertThat(ready.refs())
+                                .extracting(ref -> UUID.fromString(ref.id()))
+                                .doesNotContain(second.result().id()));
     }
 
     private static TeamDecisionReads.Head decision(UUID versionId) {

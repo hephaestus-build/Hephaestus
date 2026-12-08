@@ -558,7 +558,8 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                         .map(ContextPacket.Item::ref)
                         .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
                         .toList()));
-        var reply = new TeamSealReply.Accepted("The route still has no fallback.", List.of(result));
+        var reply = new TeamSealReply.Accepted(
+                "The route still has no fallback.", List.of(result), null, List.of(), List.of());
         var post = TeamSealPost.of(team, review, request(), packet, reply);
         return new Outcome.TeamReviewed(
                 new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post);

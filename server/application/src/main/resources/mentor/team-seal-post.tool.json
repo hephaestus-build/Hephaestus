@@ -8,11 +8,116 @@
     "citations": {
       "type": "array",
       "description": "The ids of the observations in EVIDENCE that the message rests on, each once.",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "minItems": 1,
       "maxItems": 8
+    },
+    "choice": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The one choice point, or null. Its problem is one of CAUSE.choiceProblems.",
+      "properties": {
+        "problem": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "problem",
+        "options",
+        "citations"
+      ]
+    },
+    "revisits": {
+      "type": "array",
+      "description": "One revisit for each decision recorded on an earlier version.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "conclusion": {
+            "type": "string",
+            "enum": [
+              "CHANGE_SHOWN",
+              "STILL_UNCERTAIN",
+              "TRADE_OFF",
+              "FULLY_EVIDENCED"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "citation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "citation"
+              ]
+            }
+          }
+        },
+        "required": [
+          "decision",
+          "conclusion",
+          "statement",
+          "citations",
+          "parts"
+        ]
+      }
     }
   },
-  "required": ["body", "citations"],
+  "required": [
+    "body",
+    "citations",
+    "choice",
+    "revisits"
+  ],
   "additionalProperties": false
 }

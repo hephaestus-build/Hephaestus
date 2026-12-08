@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResul
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -78,8 +79,12 @@ final class TeamPacketFixtures {
      * 150-character next step.
      */
     static SealedTeamResult wordy(long practiceId, UUID versionId, Instant recordedAt) {
+        return wordy(practiceId, versionId, recordedAt, "e".repeat(400));
+    }
+
+    /** As above, with this explanation. */
+    static SealedTeamResult wordy(long practiceId, UUID versionId, Instant recordedAt, String explanation) {
         String summary = "s".repeat(120);
-        String explanation = "e".repeat(400);
         var problem = new ProblemCandidate(
                 0,
                 "route-fallback",
@@ -104,7 +109,11 @@ final class TeamPacketFixtures {
                 new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
                 List.of(problem));
         return new SealedTeamResult(
-                new AdmittedResultSnapshot(UUID.randomUUID(), candidate, problems), TEAM_ITEM, versionId, recordedAt);
+                new AdmittedResultSnapshot(UUID.randomUUID(), candidate, problems),
+                TEAM_ITEM,
+                versionId,
+                recordedAt,
+                Map.of(problems.getFirst().id(), "key:route-fallback-" + practiceId));
     }
 
     static ProblemCandidate problem(String summary, @Nullable String nextStep) {

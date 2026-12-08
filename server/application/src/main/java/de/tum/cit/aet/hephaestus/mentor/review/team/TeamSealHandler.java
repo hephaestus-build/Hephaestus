@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReviewWork;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +59,7 @@ public class TeamSealHandler implements TeamReviewWork {
     private final ReviewModelCalls calls;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final MeterRegistry meters;
 
     @Override
     public CommitResult run(TeamAttemptLease lease) {
@@ -75,14 +78,21 @@ public class TeamSealHandler implements TeamReviewWork {
             // The commit checks the authority again and ends the request with the reason it finds then; this refusal
             // stands when the authority came back in between, so the request never ends as a lost lease.
             case TeamSealRead.Refused refused -> attempts.commit(lease, new Outcome.Failed(refusal(refused.reason())));
-            case TeamSealRead.Silent silent -> attempts.commit(lease, new Outcome.Reviewed(decision(silent.post())));
+            case TeamSealRead.Silent silent ->
+                counted(silent.post(), attempts.commit(lease, new Outcome.Reviewed(decision(silent.post()))));
             case TeamSealRead.Packet packet -> post(lease, route, packet);
         };
     }
 
+    /**
+     * Calls the model at most {@link #CALLS} times. A reply that fails its check, or no reply, gets one more call
+     * (V25). So does an accepted reply whose due revisits were missing or failed their own check (V53): the reply with
+     * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason.
+     */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
+        TeamSealReply.@Nullable Accepted best = null;
         for (int call = 0; call < CALLS; call++) {
             var answer = calls.ask(new ReviewModelCalls.Call(
                     lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt));
@@ -101,14 +111,43 @@ public class TeamSealHandler implements TeamReviewWork {
                     if (TeamSealReply.check(
                                     mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
                             instanceof TeamSealReply.Accepted accepted) {
-                        var post = TeamSealPost.of(
-                                lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), accepted);
-                        return attempts.commit(lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post));
+                        if (best == null
+                                || accepted.refusedRevisits().size()
+                                        < best.refusedRevisits().size()) {
+                            best = accepted;
+                        }
                     }
                 }
             }
+            if (best != null && best.refusedRevisits().isEmpty()) break;
         }
-        return attempts.commit(lease, new Outcome.Reviewed(decision(ReviewOutcome.ANSWER_INVALID)));
+        if (best == null) {
+            return counted(
+                    ReviewOutcome.ANSWER_INVALID,
+                    attempts.commit(lease, new Outcome.Reviewed(decision(ReviewOutcome.ANSWER_INVALID))));
+        }
+        var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
+        var committed = counted(
+                ReviewOutcome.WRITTEN,
+                attempts.commit(lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post)));
+        if (committed instanceof CommitResult.Settled) {
+            for (var refused : best.refusedRevisits()) {
+                meters.counter(
+                                MentorMetrics.REVISIT_REFUSED,
+                                "reason",
+                                refused.reason().name())
+                        .increment();
+            }
+        }
+        return committed;
+    }
+
+    /** Counts what became of the post once the commit settled the request; a lost lease counts nothing. */
+    private CommitResult counted(ReviewOutcome outcome, CommitResult committed) {
+        if (committed instanceof CommitResult.Settled) {
+            meters.counter(MentorMetrics.TEAM_POST, "outcome", outcome.name()).increment();
+        }
+        return committed;
     }
 
     /**

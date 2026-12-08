@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -22,7 +23,8 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("unit")
 class TeamSealReplyTest {
     private static final Instant SEALED = Instant.parse("2026-12-03T09:00:00Z");
-    private static final List<String> MEMBERS = List.of("Alex Morgan", "alex-m", "Jo");
+    private static final TeamSealReply.MemberNames MEMBERS =
+            new TeamSealReply.MemberNames(Set.of("Alex Morgan", "Jo"), Set.of("alex-m"));
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final UUID version = UUID.randomUUID();
@@ -152,14 +154,62 @@ class TeamSealReplyTest {
     void shouldAcceptACommonWordThatIsOnlyPartOfAMembersName() {
         var reply = reply("The team will add a fallback route.", observation);
 
-        assertThat(TeamSealReply.check(mapper, reply, packet, List.of("Will Turner", "wturner")))
+        assertThat(TeamSealReply.check(
+                        mapper,
+                        reply,
+                        packet,
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of("Will Turner"), Set.of("wturner"))))
                 .isInstanceOf(Accepted.class);
         assertThat(TeamSealReply.check(
                         mapper,
                         reply("wturner left the route open.", observation),
                         packet,
-                        List.of("Will Turner", "wturner")))
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of("Will Turner"), Set.of("wturner"))))
                 .isEqualTo(new Refused(Reason.MEMBER_NAME));
+    }
+
+    /** A login is matched only whole: the login {@code the-coder} refuses itself, never every "The". */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "The route has no fallback.|true",
+                "The code was left open.|true",
+                "the-coder left the route open.|false",
+                "THE_CODER left the route open.|false"
+            })
+    void shouldMatchALoginOnlyAsAWhole(String body, boolean accepted) {
+        var names = new TeamSealReply.MemberNames(Set.of(), Set.of("the-coder"));
+
+        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, List.of(), names);
+
+        if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
+        else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
+    }
+
+    /**
+     * A display name stored in capitals is a name in any writing of it, and a reply in capitals names a member too.
+     * The same word in lower case stays an ordinary word.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "Alice's section skips the threat model.|false",
+                "ALICE's section skips the threat model.|false",
+                "SMITH reviewed the route.|false",
+                "alice smith reviewed the route.|false",
+                "The smith of the route left no fallback.|true"
+            })
+    void shouldMatchANameStoredOrWrittenInCapitals(String body, boolean accepted) {
+        var names = new TeamSealReply.MemberNames(Set.of("ALICE SMITH"), Set.of());
+
+        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, List.of(), names);
+
+        if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
+        else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
     }
 
     private TeamSealReply.Checked check(String output) {

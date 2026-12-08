@@ -2,9 +2,16 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamChoicePoints;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
@@ -99,29 +106,47 @@ class TeamSealReadTest {
         assertThat(read.practiceIds()).containsExactlyInAnyOrder(SHOWN, OFF, ON_REQUEST, UNKNOWN);
     }
 
-    /** Sonnet 2: a member's provider login is a name too, so a reply that uses it is refused. */
+    /**
+     * Sonnet 2: a member's provider login is a name too, so a reply that uses it is refused. The names come from two
+     * reads, whatever the team's size: the accounts, then every member's links at once.
+     */
     @Test
     void shouldRefuseAReplyThatNamesAMemberByTheirLogin() {
         var accounts = mock(AccountSummaryQuery.class);
+        var identities = mock(AccountIdentityQuery.class);
         var providers = mock(GitProviderRegistry.class);
-        when(accounts.findAllByIds(List.of(7L)))
-                .thenReturn(Map.of(7L, new AccountSummaryQuery.AccountSummary(7, "Alice Smith", null)));
-        when(providers.accountActors(7))
-                .thenReturn(List.of(new GitProviderRegistry.ActorProfile(
-                        1, 2, "GITHUB", "https://github.com", "4242", "asmith42", "Alice Smith", true)));
+        var members = List.of(7L, 8L);
+        when(accounts.findAllByIds(members))
+                .thenReturn(Map.of(
+                        7L, new AccountSummaryQuery.AccountSummary(7, "Alice Smith", null),
+                        8L, new AccountSummaryQuery.AccountSummary(8, "Bo", null)));
+        var alice = new AccountIdentityQuery.IdentityView(70L, 2L, "4242", "");
+        var bo = new AccountIdentityQuery.IdentityView(80L, 2L, "4343", "");
+        when(identities.activeLinksForAccounts(members)).thenReturn(Map.of(7L, List.of(alice), 8L, List.of(bo)));
+        when(providers.profiles(anyCollection()))
+                .thenReturn(Map.of(
+                        new GitProviderRegistry.IdentityKey(2, "4242", ""),
+                        new GitProviderRegistry.IdentityProfile("asmith42", "Alice S.", null, null),
+                        new GitProviderRegistry.IdentityKey(2, "4343", ""),
+                        new GitProviderRegistry.IdentityProfile("bo-dev", null, null, null)));
         var read = new TeamSealRead(
                 mock(MentorTeamAttempts.class),
                 mock(SealedReviewReads.class),
                 mock(TeamDecisionReads.class),
                 mock(TeamGuidanceReads.class),
                 mock(FeedbackModeQuery.class),
+                mock(TeamChoicePoints.class),
                 accounts,
+                identities,
                 providers,
                 new ObjectMapper());
 
-        var names = read.names(List.of(7L));
+        var names = read.names(members);
 
-        assertThat(names).containsExactlyInAnyOrder("Alice Smith", "asmith42");
+        assertThat(names.displayNames()).containsExactlyInAnyOrder("Alice Smith", "Bo", "Alice S.");
+        assertThat(names.logins()).containsExactlyInAnyOrder("asmith42", "bo-dev");
+        verify(providers, times(1)).profiles(anyCollection());
+        verify(providers, never()).accountActors(anyLong());
         var row = result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT);
         var packet = TeamSealPacket.of(
                 new ObjectMapper(),
@@ -136,8 +161,8 @@ class TeamSealReadTest {
                         Set.of(),
                         List.of()));
         var reply = "{\"body\":\"asmith42's section skips the threat model.\",\"citations\":[\""
-                + row.result().id() + "\"]}";
-        assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, names))
+                + row.result().id() + "\"],\"choice\":null,\"revisits\":[]}";
+        assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, List.of(), names))
                 .isEqualTo(new TeamSealReply.Refused(TeamSealReply.Reason.MEMBER_NAME));
     }
 

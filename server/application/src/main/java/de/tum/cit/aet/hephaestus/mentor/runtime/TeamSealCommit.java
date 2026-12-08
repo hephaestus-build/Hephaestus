@@ -58,6 +58,10 @@ class TeamSealCommit {
      * current: a superseded record, or a revision that a newer one replaced or that lost its text, is not. Every
      * practice that the post rests on must still let Hephaestus show its feedback unasked: one turned to
      * {@code ON_REQUEST} or {@code OFF} during the call ends the attempt with a changed basis.
+     *
+     * <p>The mode check takes no lock. A mode change writes only the practice's row and reads no message, so a change
+     * that commits after this check leaves the post as it leaves one written just before the change: a mode applies
+     * to the feedback written after it.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean basisCurrent(MentorAttempt attempt, Outcome.TeamReviewed reviewed) {

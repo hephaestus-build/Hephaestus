@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -44,6 +44,28 @@ public final class TeamSealReply {
     private static final Pattern WORDS = Pattern.compile(SEPARATOR + "+");
 
     private TeamSealReply() {}
+
+    /**
+     * The names that a reply may not hold: each current member's display names (the account's and each provider's) and
+     * provider logins.
+     */
+    public record MemberNames(Set<String> displayNames, Set<String> logins) {
+        public MemberNames {
+            displayNames = Set.copyOf(displayNames);
+            logins = Set.copyOf(logins);
+        }
+
+        Set<String> all() {
+            var all = new LinkedHashSet<String>(displayNames);
+            all.addAll(logins);
+            return all;
+        }
+
+        @Override
+        public String toString() {
+            return "TeamSealReply.MemberNames[displayNames=" + displayNames.size() + ", logins=" + logins.size() + "]";
+        }
+    }
 
     public sealed interface Checked permits Accepted, Refused {}
 
@@ -90,15 +112,14 @@ public final class TeamSealReply {
 
     /**
      * @param candidates the problems that leave the team a choice ({@link TeamChoices#of}); none means no prompt
-     * @param memberNames every name of every current member, display name and login, which the text must not hold as a
-     *     whole word
+     * @param memberNames every current member's display names and provider logins, which the text must not hold
      */
     public static Checked check(
             ObjectMapper mapper,
             String output,
             TeamSealPacket packet,
             List<TeamChoices.Candidate> candidates,
-            Collection<String> memberNames) {
+            MemberNames memberNames) {
         JsonNode reply;
         try {
             reply = mapper.readTree(output);
@@ -163,7 +184,7 @@ public final class TeamSealReply {
     }
 
     /** Why the text may not reach the shared discussion, or null: a member's name, or a grade. */
-    static @Nullable Reason wording(String text, Collection<String> memberNames) {
+    static @Nullable Reason wording(String text, MemberNames memberNames) {
         if (namesAMember(text, memberNames)) return Reason.MEMBER_NAME;
         return GRADE.matcher(text).find() ? Reason.GRADE_WORD : null;
     }
@@ -172,41 +193,54 @@ public final class TeamSealReply {
      * Whether the text names a current member. A missed name reaches the whole team, so the check leans to refusing:
      *
      * <ul>
-     *   <li>each whole name or login, in any case, with any separator or none between its words ("Alice Smith",
-     *       "alice-smith", "AliceSmith");
-     *   <li>each word of a longer name as a name is written, capitalized ("Alice's section", "Smith's map"). The same
-     *       word in lower case is an ordinary word, so a member named "Will Turner" does not refuse every "will".
+     *   <li>each whole display name or login, in any case, with any separator or none between its words ("Alice
+     *       Smith", "alice-smith", "AliceSmith", "ALICE SMITH");
+     *   <li>each word of a longer display name, written as a name is: capitalized or in capitals, whatever case the
+     *       name is stored in ("Alice's section", "SMITH's map"). The same word in lower case is an ordinary word, so
+     *       a member named "Will Turner" does not refuse every "will". A login is never split, so a login such as
+     *       {@code the-coder} does not refuse every "The".
      * </ul>
      *
      * A one-letter name or word would match too much to mean a name.
      */
-    private static boolean namesAMember(String body, Collection<String> memberNames) {
-        for (String name : memberNames) {
-            var words = WORDS.splitAsStream(name.strip())
-                    .filter(word -> !word.isEmpty())
-                    .toList();
-            if (words.isEmpty()
-                    || String.join("", words)
-                                    .codePointCount(0, String.join("", words).length())
-                            < 2) {
-                continue;
-            }
+    private static boolean namesAMember(String body, MemberNames names) {
+        for (String name : names.all()) {
+            var words = words(name);
+            int letters = words.stream()
+                    .mapToInt(word -> word.codePointCount(0, word.length()))
+                    .sum();
+            if (letters < 2) continue;
             var whole = words.stream().map(Pattern::quote).collect(Collectors.joining(SEPARATOR + "*"));
             if (wholeWord(whole, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
                     .matcher(body)
                     .find()) return true;
+        }
+        for (String name : names.displayNames()) {
+            var words = words(name);
             if (words.size() < 2) continue;
             for (String word : words) {
                 if (word.codePointCount(0, word.length()) < 2) continue;
-                int first = word.codePointAt(0);
-                String capitalized = new StringBuilder()
-                        .appendCodePoint(Character.toUpperCase(first))
-                        .append(word.substring(Character.charCount(first)))
-                        .toString();
-                if (wholeWord(Pattern.quote(capitalized), 0).matcher(body).find()) return true;
+                for (String form : List.of(word, capitalized(word), word.toUpperCase(Locale.ROOT))) {
+                    // A form that starts in lower case is an ordinary word: only the whole name refuses it.
+                    if (!Character.isUpperCase(form.codePointAt(0))) continue;
+                    if (wholeWord(Pattern.quote(form), 0).matcher(body).find()) return true;
+                }
             }
         }
         return false;
+    }
+
+    private static List<String> words(String name) {
+        return WORDS.splitAsStream(name.strip()).filter(word -> !word.isEmpty()).toList();
+    }
+
+    /** The word with its first letter in upper case and the rest in lower case, as a name starts a sentence. */
+    private static String capitalized(String word) {
+        int first = word.codePointAt(0);
+        return new StringBuilder()
+                .appendCodePoint(Character.toUpperCase(first))
+                .append(word.substring(Character.charCount(first)).toLowerCase(Locale.ROOT))
+                .toString();
     }
 
     private static Pattern wholeWord(String pattern, int flags) {

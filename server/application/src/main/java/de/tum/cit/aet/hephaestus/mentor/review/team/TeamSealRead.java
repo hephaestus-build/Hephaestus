@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamChoicePoints;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResul
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,6 +50,7 @@ class TeamSealRead {
     private final FeedbackModeQuery feedbackModes;
     private final TeamChoicePoints choices;
     private final AccountSummaryQuery accounts;
+    private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
 
@@ -64,11 +67,10 @@ class TeamSealRead {
             TeamSealPacket packet,
             ContextPacket.Ready ready,
             List<TeamChoices.Candidate> candidates,
-            List<String> memberNames)
+            TeamSealReply.MemberNames memberNames)
             implements Read {
         Packet {
             candidates = List.copyOf(candidates);
-            memberNames = List.copyOf(memberNames);
         }
 
         @Override
@@ -129,7 +131,11 @@ class TeamSealRead {
                 workspace,
                 teamItem,
                 current.stream().map(TeamDecisionReads.Head::versionId).toList());
-        var packet = TeamSealPacket.of(
+        var itemReviews = reads.teamReviewsOf(workspace, team.teamId(), reviewId);
+        var earlier = choices.earlier(workspace, team.teamId(), itemReviews).stream()
+                .map(point -> new TeamChoices.Earlier(point.practiceId(), point.problemIdentity()))
+                .toList();
+        var fit = TeamSealPacket.fit(
                 mapper,
                 new TeamSealPacket.Input(
                         workspace,
@@ -140,18 +146,13 @@ class TeamSealRead {
                         postable.previous(),
                         current,
                         ended,
-                        postable.guidance()));
-        if (!(ContextPacket.assemble(mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens)
-                instanceof ContextPacket.Ready ready)) {
-            return new Silent(ReviewOutcome.NOT_RUN);
+                        postable.guidance()),
+                earlier);
+        if (!(fit instanceof TeamSealPacket.Fitted(var called, var ready, var candidates))) {
+            return new Silent(ReviewOutcome.TOO_LARGE);
         }
-        var called = packet.read(ready);
         if (!attempts.recordBasis(lease, edges(called))) return new Lost();
-        var itemReviews = reads.teamReviewsOf(workspace, team.teamId(), reviewId);
-        var earlier = choices.earlier(workspace, team.teamId(), itemReviews).stream()
-                .map(point -> new TeamChoices.Earlier(point.practiceId(), point.problemIdentity()))
-                .toList();
-        return new Packet(review, called, ready, TeamChoices.of(called, earlier), names(members));
+        return new Packet(review, called, ready, candidates, names(members));
     }
 
     /** What the read found, before the feedback settings choose what a post may show. */
@@ -213,16 +214,28 @@ class TeamSealRead {
                 .toList();
     }
 
-    /** Every name that a current member goes by in the team's work: the display name and each provider's login. */
-    List<String> names(List<Long> members) {
-        var names = new ArrayList<String>();
-        accounts.findAllByIds(members).values().forEach(account -> names.add(account.displayName()));
-        for (long member : members) {
-            for (var actor : providers.accountActors(member)) {
-                names.add(actor.login());
-                names.add(actor.displayName());
+    /**
+     * Every name that a current member goes by in the team's work: the account's display name, and each linked
+     * provider's login and display name. Two reads, whatever the team's size.
+     */
+    TeamSealReply.MemberNames names(List<Long> members) {
+        var displayNames = new LinkedHashSet<String>();
+        var logins = new LinkedHashSet<String>();
+        accounts.findAllByIds(members).values().forEach(account -> displayNames.add(account.displayName()));
+        var keys = identities.activeLinksForAccounts(members).values().stream()
+                .flatMap(List::stream)
+                .map(link ->
+                        new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey()))
+                .distinct()
+                .toList();
+        if (!keys.isEmpty()) {
+            for (var profile : providers.profiles(keys).values()) {
+                if (profile.login() != null) logins.add(profile.login());
+                if (profile.displayName() != null) displayNames.add(profile.displayName());
             }
         }
-        return names.stream().filter(name -> !name.isBlank()).distinct().toList();
+        displayNames.removeIf(String::isBlank);
+        logins.removeIf(String::isBlank);
+        return new TeamSealReply.MemberNames(displayNames, logins);
     }
 }

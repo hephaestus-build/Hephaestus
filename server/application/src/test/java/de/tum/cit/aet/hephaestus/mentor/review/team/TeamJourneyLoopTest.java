@@ -8,11 +8,10 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.Problem;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
-import de.tum.cit.aet.hephaestus.project.spi.DecisionState;
-import de.tum.cit.aet.hephaestus.project.spi.TeamDecisions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -46,8 +45,15 @@ class TeamJourneyLoopTest {
     private final UUID entranceOnV2 = UUID.randomUUID();
     private final UUID v1Result = UUID.randomUUID();
     private final UUID v2Result = UUID.randomUUID();
-    private final TeamDecisions.Head decision = new TeamDecisions.Head(
-            UUID.randomUUID(), UUID.randomUUID(), JOURNEY, "key:return-route", v1, DecisionState.OPEN, NOTE, START);
+    private final TeamDecisionReads.Head decision = new TeamDecisionReads.Head(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            JOURNEY,
+            "key:return-route",
+            v1,
+            TeamDecisionReads.State.OPEN,
+            NOTE,
+            START);
 
     private SealedTeamResult onV1;
     private SealedTeamResult onV2;
@@ -127,7 +133,11 @@ class TeamJourneyLoopTest {
         reply.withObject("choice").put("draftNote", "We will check the route.");
 
         assertThat(TeamSealReply.check(
-                        mapper, mapper.writeValueAsString(reply), packet, TeamChoices.of(packet, List.of()), List.of()))
+                        mapper,
+                        mapper.writeValueAsString(reply),
+                        packet,
+                        TeamChoices.of(packet, List.of()),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())))
                 .isEqualTo(new Refused(Reason.MALFORMED));
     }
 
@@ -216,12 +226,12 @@ class TeamJourneyLoopTest {
                         .toList();
     }
 
-    private TeamSealPacket packet(SealedTeamResult current, List<TeamDecisions.Head> decisions) {
+    private TeamSealPacket packet(SealedTeamResult current, List<TeamDecisionReads.Head> decisions) {
         return packet(current, decisions, null);
     }
 
     private TeamSealPacket packet(
-            SealedTeamResult current, List<TeamDecisions.Head> decisions, @Nullable SealedTeamResult earlier) {
+            SealedTeamResult current, List<TeamDecisionReads.Head> decisions, @Nullable SealedTeamResult earlier) {
         var previous = earlier == null
                 ? null
                 : new PreviousTeamReview(UUID.randomUUID(), earlier.recordedAt(), List.of(earlier));
@@ -235,7 +245,8 @@ class TeamJourneyLoopTest {
                         List.of(current),
                         previous,
                         decisions,
-                        Set.of()));
+                        Set.of(),
+                        List.of()));
     }
 
     private TeamSealReply.Checked check(
@@ -248,7 +259,7 @@ class TeamJourneyLoopTest {
                 mapper.writeValueAsString(reply(packet, choice, revisits)),
                 packet,
                 candidates,
-                List.of("Alex Morgan"));
+                new TeamSealReply.MemberNames(Set.of("Alex Morgan"), Set.of()));
     }
 
     /** A reply whose body cites the current review's result, which every packet here holds. */

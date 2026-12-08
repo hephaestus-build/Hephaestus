@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.project.spi.TeamDecisions;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,7 +60,7 @@ public final class TeamSealLoop {
 
     /** @param citations the new version's results that the conclusion rests on, each once */
     public record Revisit(
-            TeamDecisions.Head decision, TeamPost.Conclusion conclusion, String statement, List<UUID> citations) {
+            TeamDecisionReads.Head decision, TeamPost.Conclusion conclusion, String statement, List<UUID> citations) {
         public Revisit {
             citations = List.copyOf(citations);
         }
@@ -83,7 +82,10 @@ public final class TeamSealLoop {
     record ChoiceRefused(Reason reason) implements ChoiceRead {}
 
     static ChoiceRead choice(
-            JsonNode node, List<TeamChoices.Candidate> candidates, TeamSealPacket packet, Collection<String> names) {
+            JsonNode node,
+            List<TeamChoices.Candidate> candidates,
+            TeamSealPacket packet,
+            TeamSealReply.MemberNames names) {
         if (node.isNull()) return new ChoiceOf(null);
         if (!node.isObject() || !CHOICE_FIELDS.equals(Set.copyOf(node.propertyNames()))) {
             return new ChoiceRefused(Reason.MALFORMED);
@@ -145,7 +147,7 @@ public final class TeamSealLoop {
      * reply, as a citation of a decision that is not current does (V25). A due revisit that is missing or fails its
      * own rules is refused alone, so the post can still go without it.
      */
-    static RevisitRead revisits(JsonNode node, TeamSealPacket packet, Collection<String> names) {
+    static RevisitRead revisits(JsonNode node, TeamSealPacket packet, TeamSealReply.MemberNames names) {
         if (!node.isArray()) return new RevisitsRefused(Reason.MALFORMED);
         Set<UUID> current = new HashSet<>();
         Map<Long, Boolean> metPractices = new HashMap<>();
@@ -162,7 +164,7 @@ public final class TeamSealLoop {
                     Boolean::logicalOr);
             version = read.row().versionId();
         }
-        var due = new LinkedHashMap<UUID, TeamDecisions.Head>();
+        var due = new LinkedHashMap<UUID, TeamDecisionReads.Head>();
         // A decision on a version that ended is not revisited: what it rested on is gone (TEAM-PROOF A4).
         for (var decision : packet.usable()) {
             if (!decision.versionId().equals(version)) due.put(decision.id(), decision);
@@ -201,11 +203,11 @@ public final class TeamSealLoop {
     private static @Nullable Reason check(
             JsonNode entry,
             Set<UUID> citations,
-            TeamDecisions.Head decision,
+            TeamDecisionReads.Head decision,
             Set<UUID> current,
             Map<UUID, ResultOutcome> outcomes,
             Map<Long, Boolean> metPractices,
-            Collection<String> names) {
+            TeamSealReply.MemberNames names) {
         if (!REVISIT_FIELDS.equals(Set.copyOf(entry.propertyNames()))) return Reason.MALFORMED;
         var conclusionName = entry.get("conclusion").asString("");
         var conclusion = Arrays.stream(TeamPost.Conclusion.values())
@@ -239,7 +241,7 @@ public final class TeamSealLoop {
      */
     private static boolean fullyEvidenced(
             JsonNode parts,
-            TeamDecisions.Head decision,
+            TeamDecisionReads.Head decision,
             Map<UUID, ResultOutcome> outcomes,
             Map<Long, Boolean> metPractices) {
         var note = decision.note();
