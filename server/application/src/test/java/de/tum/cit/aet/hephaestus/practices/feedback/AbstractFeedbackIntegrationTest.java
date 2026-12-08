@@ -98,6 +98,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected Workspace workspace;
     protected long developerId, itemId;
     protected UUID reviewId;
+    /** The kind of the reviewed item; a test that reviews another kind sets it before {@link #createReviewOn}. */
+    protected String itemKind = "scm.pull_request";
+
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
     @BeforeEach
@@ -189,7 +192,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(
-                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null)),
+                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null, null)),
                         any(),
                         any());
         var slots = List.of(new BoundModelSlot(

@@ -251,7 +251,15 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Test
     void shouldQueueNoSummaryWriteWhenTheReviewedItemIsAnIssue() {
-        jdbc.update("UPDATE item SET kind = 'scm.issue' WHERE id = ?", itemId);
+        // An item's kind is immutable, so the issue is its own item with its own review.
+        itemKind = "scm.issue";
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT))));
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        supportingResult = negativeResult();
         store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
