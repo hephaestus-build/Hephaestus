@@ -43,10 +43,10 @@ public class FeedbackVisibilityService {
                 .findFirst();
     }
 
-    /** The newest withdrawal of this feedback, also one that a restore has undone since. */
-    public Optional<FeedbackDecision> lastWithdrawal(long workspaceId, UUID feedbackId) {
+    /** The newest decision of this kind on this feedback, also one that a later decision has undone since. */
+    public Optional<FeedbackDecision> last(long workspaceId, UUID feedbackId, FeedbackDecisionAction action) {
         return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
-                .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
+                .filter(decision -> decision.getAction() == action)
                 .findFirst();
     }
 

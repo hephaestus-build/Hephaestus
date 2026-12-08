@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CopyNoteDTO;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
@@ -146,15 +148,27 @@ public class FeedbackCardService {
         }
         if (!posted.isEmpty()) return posted(row, item, posted);
         // A restore of retracted copies: it posts while its send runs; once it ends, the withdrawal it undid stands.
-        // No copy records when a restore wrote, so the card states the time that its send was queued (G11).
+        // A send restores only a copy that rests on no result marked incorrect, the corrector's own rule.
         if (own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED)) {
+            var incorrect = copies.incorrectCopyIds(row.getWorkspaceId(), row.getId());
             var restore = sends.current(row.getWorkspaceId(), row.getId())
-                    .filter(send -> send.getState() != FeedbackSendState.DONE);
-            if (restore.isPresent())
-                return new FeedbackCardDTO.WriteStarted(
-                        "POSTING", item, restore.get().getCreatedAt());
+                    .filter(send -> send.getState() != FeedbackSendState.DONE)
+                    .filter(send -> own.stream()
+                            .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
+                                    && !incorrect.contains(copy.getId())));
+            if (restore.isPresent()) {
+                // No copy records when a restore wrote. A send that was already running takes the restore over, so
+                // the card states the later of its queue time and the restore decision (G11).
+                Instant queued = restore.get().getCreatedAt();
+                Instant restoredAt = visibility
+                        .last(row.getWorkspaceId(), row.getId(), FeedbackDecisionAction.RESTORE)
+                        .map(FeedbackDecision::getDecidedAt)
+                        .filter(queued::isBefore)
+                        .orElse(queued);
+                return new FeedbackCardDTO.WriteStarted("POSTING", item, restoredAt);
+            }
             return visibility
-                    .lastWithdrawal(row.getWorkspaceId(), row.getId())
+                    .last(row.getWorkspaceId(), row.getId(), FeedbackDecisionAction.WITHDRAW)
                     .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
                     .<FeedbackCardDTO>map(decision ->
                             new FeedbackCardDTO.Withdrawn(item, words(row, own), decision.getDecidedAt(), "PERSON"))

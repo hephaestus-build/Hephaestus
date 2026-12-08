@@ -209,7 +209,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertHidden(read(page), "NONE");
     }
 
-    /** A restore of retracted copies posts while its send runs, since the time its send was queued (F2, G11). */
+    /** A restore of retracted copies posts while its send runs, since the later of its queue time and decision (G11). */
     @Test
     void shouldReadPostingWhileARestoreOfRetractedCopiesRuns() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -231,6 +231,64 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("startedAt").asString()))
                 .isEqualTo(queued)
                 .isNotEqualTo(AT);
+    }
+
+    /**
+     * The person withdrew, and an admin restored while the retraction's send still ran. No send is queued for the
+     * restore, so the card states the restore's own time, not the time that the retraction was queued (G11).
+     */
+    @Test
+    void shouldDateARestoreByItsDecisionWhenAnEarlierSendTakesItOver() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        Instant queued = sendQueue
+                .current(workspace.getId(), onWork.getId())
+                .orElseThrow()
+                .getCreatedAt();
+        Instant restoredAt = queued.plusSeconds(60);
+        decide(onWork, FeedbackDecisionAction.RESTORE, restoredAt, secondAccount());
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
+        assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(restoredAt);
+    }
+
+    /** A send that retracts a copy whose result is marked incorrect restores nothing (G11). */
+    @Test
+    void shouldReadNoneWhileASendRetractsACopyWhoseResultIsMarkedIncorrect() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        var result = negativeResult();
+        bind(onWork, result);
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
+                UUID.randomUUID(),
+                workspace.getId(),
+                result.getId(),
+                developerId);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+
+        assertHidden(read(page), "NONE");
+    }
+
+    /** A restore send that ended with the copy still retracted does not post on: the withdrawal stands (F2). */
+    @Test
+    void shouldReadThePersonsWithdrawalAfterARestoreSendEnded() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        decide(onWork, FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), secondAccount());
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.DONE);
+
+        assertThat(read(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
     }
 
     /** After a restore ended with every copy still retracted, the person's withdrawal that it undid stands (F2). */
@@ -460,11 +518,41 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         // The withheld copy keeps generation 1 of its test marker; only a planned copy takes a new marker.
         copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
         generation(copy(replaced, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED), 3);
-        var middle = save(onWorkRow(between, FeedbackState.REPLACED, null));
-        generation(copy(middle, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
+        // A posted copy in between: a walk that started from the lower generation would read it.
+        var middle = save(onWorkRow(between, FeedbackState.DELIVERED, null).deliveredAt(AT));
+        copy(middle, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED, AT, 2);
         // The send that superseded both belongs to a team review, which the person does not read.
         var team = save(onWorkRow(teamReview(), FeedbackState.READY, null));
         generation(copy(team, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 4);
+
+        assertHidden(read(page), "NONE");
+    }
+
+    /** Of two rows above the replaced row's generation, the card reads the one with the highest. */
+    @Test
+    void shouldReadTheHighestGenerationThatSupersededAReplacedCopy() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var replaced = onWork(reviewId, FeedbackState.REPLACED, null, null);
+        copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        var lower = save(onWorkRow(review(), FeedbackState.READY, null).body("The earlier words."));
+        generation(copy(lower, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
+        var higher = save(onWorkRow(review(), FeedbackState.READY, null).body("The newest words."));
+        generation(copy(higher, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 3);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
+        assertThat(card.path("words").path("summary").asString()).isEqualTo("The newest words.");
+    }
+
+    /** An edit whose superseding row is the row it edits leads back; the walk ends without a copy. */
+    @Test
+    void shouldEndTheWalkWhenAnEditLeadsBackToTheRowItEdits() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var edited = onWork(reviewId, FeedbackState.REPLACED, null, null);
+        generation(copy(edited, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 3);
+        var edit = edit(edited, FeedbackState.REPLACED, AT.plus(Duration.ofHours(1)));
+        copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
 
         assertHidden(read(page), "NONE");
     }
@@ -572,16 +660,19 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .build());
     }
 
-    /** Marks a copy as planned by the send of {@code generation} in the test's copy lane. */
+    /** Marks a copy as planned by the send of {@code generation} in the test's copy lane, before it writes. */
     private void generation(FeedbackCopy copy, int generation) {
         jdbc.update(
-                "UPDATE feedback_copy SET write_marker=? WHERE id=?",
-                DeliveryKeys.workMarker(
-                        DeliveryKeys.copyLane(1, "github:123#31", 1, "package"),
-                        generation,
-                        FeedbackTestMarkers.key(copy.getId().toString()),
-                        "summary"),
-                copy.getId());
+                "UPDATE feedback_copy SET write_marker=? WHERE id=?", marker(copy.getId(), generation), copy.getId());
+    }
+
+    /** The marker of a copy that the send of {@code generation} planned; generation 1 is the test markers' own. */
+    private static String marker(UUID copyId, int generation) {
+        return DeliveryKeys.workMarker(
+                DeliveryKeys.copyLane(1, "github:123#31", 1, "package"),
+                generation,
+                FeedbackTestMarkers.key(copyId.toString()),
+                "summary");
     }
 
     private UUID teamReview() {
@@ -769,6 +860,17 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** A copy whose write, if it has one, started at {@code startedAt}: the fence is immutable once written. */
     private FeedbackCopy copy(
             Feedback parent, FeedbackCopyKind kind, int position, FeedbackCopyState state, Instant startedAt) {
+        return copy(parent, kind, position, state, startedAt, 1);
+    }
+
+    /** A written copy keeps its marker, so a copy of a later send is saved with its generation. */
+    private FeedbackCopy copy(
+            Feedback parent,
+            FeedbackCopyKind kind,
+            int position,
+            FeedbackCopyState state,
+            Instant startedAt,
+            int generation) {
         UUID id = FeedbackIds.copy(parent.getId(), kind, position);
         boolean fenced = state != FeedbackCopyState.PLANNED && state != FeedbackCopyState.WITHHELD;
         boolean shown = state == FeedbackCopyState.POSTED || state == FeedbackCopyState.RETRACTED;
@@ -781,7 +883,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .state(state)
                 .stopReason(state == FeedbackCopyState.WITHHELD ? parent.getStopReason() : null)
                 .writeKey(id.toString())
-                .writeMarker(FeedbackTestMarkers.copyMarker(id))
+                .writeMarker(marker(id, generation))
                 .writeStartedAt(fenced ? startedAt : null)
                 .externalRef(shown ? "copy-" + id : null)
                 .postedAt(shown ? AT : null)

@@ -1644,7 +1644,9 @@ So the card compares the highest generation of the replaced copies.
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
 3. Any posted copy is `POSTED`. This includes a partial post.
 4. A restore of retracted copies is `POSTING` while its send runs.
-   Its start time is the time that its send was queued, because no copy records when a restore wrote.
+   The send restores only a copy whose result is not marked incorrect.
+   Its start time is the later of the time that its send was queued and the restore decision.
+   No copy records when a restore wrote.
    After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
 5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 
