@@ -73,7 +73,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         if (people.isEmpty())
             throw new IllegalArgumentException("A review must declare its subjects, including nobody");
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
-                .filter(models::isAvailable)
+                .filter(this::ready)
                 .filter(row -> people.stream()
                         .allMatch(person -> permitsModel(workspaceId, person, models.connectionRef(row))));
         var ordered = candidates

@@ -143,6 +143,55 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRouteReviewToEligibleFallbackWhenPreferredBindingIsOff() {
+        chose(AiChoice.CLOUD);
+        var cloud = ready(ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.CLOUD);
+        cloud.setId(1L);
+        var inHouse = ready(ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.IN_HOUSE);
+        inHouse.setId(2L);
+        var cloudRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
+        var inHouseRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 11L, 1L);
+        when(models.connectionRef(cloud)).thenReturn(cloudRef);
+        when(models.connectionRef(inHouse)).thenReturn(inHouseRef);
+        when(models.dataHandlingTier(cloudRef)).thenReturn(Optional.of(DataHandlingTier.CLOUD));
+        when(models.dataHandlingTier(inHouseRef)).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(cloud, inHouse));
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(cloud);
+
+        cloud.setEnabled(false);
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(inHouse);
+    }
+
+    @Test
+    void shouldUseAnEnabledAssignmentForTheTeamModel() {
+        when(preferences.forDeveloper(1L, null)).thenReturn(new MemberAiPreferences.Decision(false, null));
+        var inHouse = ready(ModelPurpose.CONVERSATION, DataHandlingTier.IN_HOUSE);
+        inHouse.setId(1L);
+        var cloud = ready(ModelPurpose.CONVERSATION, DataHandlingTier.CLOUD);
+        cloud.setId(2L);
+        var inHouseRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
+        var cloudRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 11L, 1L);
+        when(models.connectionRef(inHouse)).thenReturn(inHouseRef);
+        when(models.connectionRef(cloud)).thenReturn(cloudRef);
+        when(models.dataHandlingTier(inHouseRef)).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
+        when(models.dataHandlingTier(cloudRef)).thenReturn(Optional.of(DataHandlingTier.CLOUD));
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
+                .thenReturn(List.of(cloud, inHouse));
+
+        assertThat(routing.isTeamModel(1L, inHouseRef)).isTrue();
+
+        inHouse.setEnabled(false);
+
+        assertThat(routing.isTeamModel(1L, inHouseRef)).isFalse();
+        assertThat(routing.isTeamModel(1L, cloudRef)).isTrue();
+    }
+
+    @Test
     void shouldSkipABindingWhoseModelIsNotAvailable() {
         chose(AiChoice.CLOUD);
         var unavailable = ready(DataHandlingTier.CLOUD);
