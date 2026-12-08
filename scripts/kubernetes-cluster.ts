@@ -2774,9 +2774,11 @@ export function scriptChecks(state: unknown): RollCheck[] {
 	];
 }
 
-/** The team proof's LIVE pass through a real model gateway (TEAM-PROOF.md § Harness, "Live passes"). */
+/** The team proof's LIVE passes through a real model gateway (TEAM-PROOF.md § Harness, "Live passes"). */
 export interface LivePass {
 	journey: string;
+	/** How many times the live journey runs, one after another, on the same release. */
+	passes: number;
 	/** The gateway's OpenAI-compatible base URL, ending in `/v1`. */
 	baseUrl: string;
 	/** A file that holds only the gateway's key; the drill reads it and never prints it. */
@@ -2784,20 +2786,24 @@ export interface LivePass {
 	model: string;
 }
 
-/** The LIVE pass of the team-proof options: all four, or none for a REPLAY-only run. */
+/** The LIVE passes of the team-proof options: all four, or none for a REPLAY-only run; `--live-passes` is optional. */
 export function livePass(values: {
 	"live-journey"?: string | undefined;
 	"live-base-url"?: string | undefined;
 	"live-key-file"?: string | undefined;
 	"live-model"?: string | undefined;
+	"live-passes"?: string | undefined;
 }): LivePass | undefined {
 	const {
 		"live-journey": journey,
 		"live-base-url": baseUrl,
 		"live-key-file": keyFile,
 		"live-model": model,
+		"live-passes": count = "1",
 	} = values;
-	if ([journey, baseUrl, keyFile, model].every((value) => value === undefined)) {
+	if (
+		[journey, baseUrl, keyFile, model, values["live-passes"]].every((value) => value === undefined)
+	) {
 		return undefined;
 	}
 	if (
@@ -2816,35 +2822,59 @@ export function livePass(values: {
 	if (!/^[\w.:/@-]+$/u.test(model)) {
 		throw new Error("--live-model must be the gateway's model id");
 	}
-	return { journey, baseUrl, keyFile: path.resolve(keyFile), model };
+	const passes = Number(count);
+	if (!/^[1-9]\d*$/u.test(count) || passes > 20) {
+		throw new Error("--live-passes must be 1..20");
+	}
+	return { journey, passes, baseUrl, keyFile: path.resolve(keyFile), model };
 }
 
 /** The gateway's key, from a file that only its owner can read. No error names it. */
 export async function readLiveKey(file: string): Promise<string> {
-	if (((await stat(file)).mode & 0o077) !== 0) {
+	const { mode } = await stat(file);
+	// The low six bits of the mode are the group's and the others' permissions.
+	if (mode % 0o100 !== 0) {
 		throw new Error("--live-key-file must be readable by its owner only (mode 0600)");
 	}
-	const key = (await readFile(file, "utf8")).trim();
+	const text = await readFile(file, "utf8");
+	const key = text.trim();
 	if (key === "" || /\s/u.test(key)) {
 		throw new Error("--live-key-file must hold one key on one line");
 	}
 	return key;
 }
 
-/** One pass's journey environment: both passes get the same, apart from the pass and the model route they read. */
+/**
+ * One pass's journey environment: every pass gets the same, apart from the pass, the model route it reads and, for a
+ * LIVE pass, its index from 1.
+ */
 export function journeyEnv(
 	shared: Readonly<Record<string, string>>,
-	pass: "REPLAY" | "LIVE",
 	model: string,
+	liveIndex?: number,
 ): Record<string, string> {
-	return { ...shared, TEAM_PROOF_PASS: pass, TEAM_PROOF_MODEL: model };
+	return {
+		...shared,
+		TEAM_PROOF_MODEL: model,
+		...(liveIndex === undefined
+			? { TEAM_PROOF_PASS: "REPLAY" }
+			: { TEAM_PROOF_PASS: "LIVE", TEAM_PROOF_PASS_INDEX: String(liveIndex) }),
+	};
 }
 
-/** The forwarder's account of the LIVE pass: model calls went through it, and the cutoff refused none. */
-export function liveChecks(records: unknown): RollCheck[] {
+/**
+ * One LIVE pass's checks: its journey passed, model calls went through the forwarder, the forwarder refused none, and
+ * Slack received no write (row 9). The script's checks do not apply.
+ */
+export function liveChecks(
+	journeyFailure: string | undefined,
+	records: unknown,
+	slackAfter: readonly ReceivedCall[],
+): RollCheck[] {
 	const entries = asArray(records, "live requests").map((entry) => asRecord(entry, "live request"));
 	const refused = entries.filter((entry) => entry.refused !== null);
 	return [
+		{ claim: "the live journey passed", failure: journeyFailure },
 		{
 			claim: `${entries.length} model call(s) went through the forwarder`,
 			failure: entries.length > 0 ? undefined : "no model call went through the forwarder",
@@ -2854,9 +2884,20 @@ export function liveChecks(records: unknown): RollCheck[] {
 			failure:
 				refused.length === 0
 					? undefined
-					: `call(s) ${refused.map((entry) => String(entry.call)).join(", ")} came after the live cutoff`,
+					: refused
+							.map((entry) => `call ${String(entry.call)}: ${String(entry.refused)}`)
+							.join(", "),
 		},
+		...slackWriteChecks(slackAfter),
 	];
+}
+
+/** Prints each check of a pass that may fail without stopping the next one, and returns whether all held. */
+function printChecks(checks: readonly RollCheck[], drill: string): boolean {
+	for (const { claim, failure } of checks) {
+		process.stdout.write(`${drill}: ${claim}${failure === undefined ? "" : `: no, ${failure}`}\n`);
+	}
+	return checks.every(({ failure }) => failure === undefined);
 }
 
 /**
@@ -2864,8 +2905,10 @@ export function liveChecks(records: unknown): RollCheck[] {
  * mentor on for lf-proof alone, binds the scripted fake model to both, and runs `journey` with the release's
  * API and the fakes on local ports. Afterwards the script must be used up, and the Slack fake must have received
  * nothing (row 9). The journey itself is the command's: the runner class over `TeamReviewDriver`.
- * With `live`, the LIVE pass follows on the same release: both workspaces' model becomes the gateway's, through the
- * recording forwarder, and `live.journey` runs with the same environment. Row 9 applies to it too; the script does not.
+ * With `live`, `live.passes` LIVE passes follow on the same release: both workspaces' model becomes the gateway's,
+ * through the recording forwarder, and `live.journey` runs once per pass with the same environment. Each pass starts
+ * the forwarder's records afresh and keeps its own evidence. A failed pass does not stop the next; the run fails after
+ * the last. Row 9 applies to every pass; the script does not.
  */
 export async function teamProof(
 	work: string,
@@ -3055,11 +3098,13 @@ export async function teamProof(
 					TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
 				};
 				try {
-					await run("sh", ["-c", journey], { env: journeyEnv(shared, "REPLAY", model) });
+					await run("sh", ["-c", journey], { env: journeyEnv(shared, model) });
 				} finally {
 					await keepEvidence();
 				}
-				report(scriptChecks(parseJson(kept.state)), "team proof");
+				const scripted = asRecord(parseJson(kept.state), "script state");
+				process.stdout.write(`team proof: REPLAY, ${String(scripted.requests)} model call(s)\n`);
+				report(scriptChecks(scripted), "team proof");
 				report(slackWriteChecks(kept.slackAfter), "team proof");
 				if (live === undefined || liveKey === undefined) {
 					return;
@@ -3076,28 +3121,47 @@ export async function teamProof(
 						liveKey,
 					);
 				}
-				const liveCursor = (await slackCalls(0)).length;
-				const keptLive: { requests: string; slackAfter: ReceivedCall[] } = {
-					requests: "",
-					slackAfter: [],
-				};
-				try {
-					await run("sh", ["-c", live.journey], { env: journeyEnv(shared, "LIVE", forwarder) });
-				} finally {
-					const requests = await fetch(`${forwarder}/requests?after=0`);
-					keptLive.requests = await requests.text();
-					keptLive.slackAfter = await slackCalls(liveCursor);
-					await writeFile(path.join(work, "team-proof-live-requests.json"), keptLive.requests, {
+				const failed: number[] = [];
+				for (let index = 1; index <= live.passes; index += 1) {
+					const drill = `team proof LIVE ${index}`;
+					const cleared = await fetch(`${forwarder}/reset`, { method: "POST" });
+					if (cleared.status !== 204) {
+						throw new Error(
+							`${drill}: the forwarder did not reset its records: HTTP ${cleared.status}`,
+						);
+					}
+					const slackBefore = await slackCalls(0);
+					let journeyFailure: string | undefined;
+					try {
+						await run("sh", ["-c", live.journey], { env: journeyEnv(shared, forwarder, index) });
+					} catch (error) {
+						journeyFailure = error instanceof Error ? error.message : String(error);
+					}
+					const listed = await fetch(`${forwarder}/requests?after=0`);
+					const requests = await listed.text();
+					const slackAfter = await slackCalls(slackBefore.length);
+					await writeFile(path.join(work, `team-proof-live-${index}-requests.json`), requests, {
 						mode: 0o600,
 					});
 					await writeFile(
-						path.join(work, "team-proof-live-slack.json"),
-						JSON.stringify(keptLive.slackAfter),
+						path.join(work, `team-proof-live-${index}-slack.json`),
+						JSON.stringify(slackAfter),
 						{ mode: 0o600 },
 					);
+					const records = parseJson(requests);
+					const held = printChecks(liveChecks(journeyFailure, records, slackAfter), drill);
+					process.stdout.write(
+						`team proof: LIVE ${index}, ${asArray(records, "live requests").length} model call(s), ${held ? "passed" : "failed"}\n`,
+					);
+					if (!held) {
+						failed.push(index);
+					}
 				}
-				report(liveChecks(parseJson(keptLive.requests)), "team proof LIVE");
-				report(slackWriteChecks(keptLive.slackAfter), "team proof LIVE");
+				if (failed.length > 0) {
+					throw new Error(
+						`team proof: LIVE pass(es) ${failed.join(", ")} of ${live.passes} failed`,
+					);
+				}
 			} finally {
 				for (const stop of stops) {
 					stop();
@@ -4830,6 +4894,7 @@ if (import.meta.main) {
 			"live-base-url": { type: "string" },
 			"live-key-file": { type: "string" },
 			"live-model": { type: "string" },
+			"live-passes": { type: "string" },
 		},
 	});
 	const [command = ""] = positionals;

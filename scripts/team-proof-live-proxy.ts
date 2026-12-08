@@ -3,7 +3,8 @@
  * model request, then forwards it unchanged to `--upstream` and streams the answer back. `/requests` serves the
  * records in the shape of the replay fake's (scripts/capacity-provider.ts), so the drill and the journey read both
  * alike. It holds no key: the release's server sends its own Authorization header, which this passes through and never
- * records, logs or echoes. A record keeps only the allowlisted headers.
+ * records, logs or echoes. A record keeps only the allowlisted headers. `POST /reset` starts a new pass: an empty
+ * record set and call 1 next.
  */
 import { createHash } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
@@ -71,6 +72,8 @@ if (import.meta.main) {
 		options: {
 			upstream: { type: "string" },
 			"not-after": { type: "string", default: LIVE_NOT_AFTER },
+			// The model calls of one pass; without it, a pass has no limit.
+			"max-calls": { type: "string" },
 			port: { type: "string", default: "8080" },
 		},
 	});
@@ -80,11 +83,16 @@ if (import.meta.main) {
 	if (Number.isNaN(notAfter)) {
 		throw new TypeError("--not-after must be an ISO 8601 time");
 	}
+	const limit = values["max-calls"];
+	if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) {
+		throw new Error("--max-calls must be a positive number");
+	}
+	const maxCalls = limit === undefined ? Infinity : Number(limit);
 	const port = Number(values.port);
 	if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
 		throw new Error("--port must be 1..65535");
 	}
-	// Every model request, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
+	// Every model request of this pass, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
 	const records: {
 		call: number;
 		sha256: string;
@@ -105,26 +113,40 @@ if (import.meta.main) {
 				.end(JSON.stringify(records.filter((entry) => entry.call > after)));
 			return;
 		}
+		if (request.method === "POST" && url.pathname === "/reset") {
+			records.length = 0;
+			response.writeHead(204).end();
+			return;
+		}
 		if (!url.pathname.startsWith("/v1/")) {
 			response.writeHead(404).end();
 			return;
 		}
-		forward().catch(() => {
-			// The caller ended the request before its body arrived.
-			if (!response.headersSent) {
-				response.writeHead(400);
+		void (async () => {
+			try {
+				await forward();
+			} catch {
+				// The caller ended the request before its body arrived.
+				if (!response.headersSent) {
+					response.writeHead(400);
+				}
+				response.end();
 			}
-			response.end();
-		});
+		})();
 		async function forward() {
 			const chunks: Buffer[] = [];
 			for await (const part of request) {
 				chunks.push(Buffer.isBuffer(part) ? part : Buffer.from(String(part)));
 			}
 			const raw = Buffer.concat(chunks);
-			const refused = Date.now() > notAfter ? "after the live cutoff" : null;
 			// A model request is on the record before it can leave; a read such as the connection probe carries no body.
 			const call = request.method === "POST" ? records.length + 1 : null;
+			let refused: string | null = null;
+			if (Date.now() > notAfter) {
+				refused = "after the live cutoff";
+			} else if (call !== null && call > maxCalls) {
+				refused = "over the call limit";
+			}
 			if (call !== null) {
 				records.push({
 					call,
@@ -141,7 +163,7 @@ if (import.meta.main) {
 			if (refused !== null) {
 				response
 					.writeHead(403, { "content-type": "application/json" })
-					.end('{"error":{"type":"live_cutoff"}}');
+					.end(JSON.stringify({ error: { type: "refused", message: refused } }));
 				log(403);
 				return;
 			}

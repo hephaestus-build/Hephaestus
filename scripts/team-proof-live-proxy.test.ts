@@ -45,23 +45,22 @@ async function withUpstream(
 	forwarder: () => string,
 ): Promise<void> {
 	const received: Received[] = [];
-	let release = () => {};
-	const released = new Promise<void>((resolve) => {
-		release = resolve;
-	});
+	const gate = new EventTarget();
+	let released = false;
 	const server = createServer((request, response) => {
 		void (async () => {
 			const chunks: Buffer[] = [];
 			for await (const chunk of request) {
-				chunks.push(Buffer.from(chunk as Uint8Array));
+				chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
 			}
 			const records = await fetch(`${forwarder()}/requests?after=0`);
+			const served: unknown = await records.json();
 			received.push({
 				method: request.method,
 				url: request.url,
 				headers: request.headers,
 				body: Buffer.concat(chunks).toString("utf8"),
-				recorded: asArray(await records.json(), "records").length,
+				recorded: asArray(served, "records").length,
 			});
 			if (request.method === "GET") {
 				response.writeHead(200, { "content-type": "application/json" }).end('{"data":[]}');
@@ -69,7 +68,9 @@ async function withUpstream(
 			}
 			response.writeHead(200, { "content-type": "text/event-stream" });
 			response.write('data: {"part":1}\n\n');
-			await released;
+			if (!released) {
+				await once(gate, "release");
+			}
 			response.end('data: {"part":2}\n\ndata: [DONE]\n\n');
 		})();
 	});
@@ -80,7 +81,10 @@ async function withUpstream(
 		throw new TypeError("no port");
 	}
 	try {
-		await body(`http://127.0.0.1:${address.port}/v1`, received, release);
+		await body(`http://127.0.0.1:${address.port}/v1`, received, () => {
+			released = true;
+			gate.dispatchEvent(new Event("release"));
+		});
 	} finally {
 		server.closeAllConnections();
 		server.close();
@@ -88,7 +92,7 @@ async function withUpstream(
 }
 
 /** Starts the forwarder and returns its base URL and everything it printed so far. */
-async function startForwarder(upstream: string, notAfter: string) {
+async function startForwarder(upstream: string, notAfter: string, extra: readonly string[] = []) {
 	const port = await freePort();
 	const child = spawn(
 		process.execPath,
@@ -100,6 +104,7 @@ async function startForwarder(upstream: string, notAfter: string) {
 			notAfter,
 			"--port",
 			String(port),
+			...extra,
 		],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
@@ -165,8 +170,8 @@ await test("the forwarder records a model request before it leaves, passes the h
 						{ method: "GET", url: "/v1/models", body: "", recorded: 1 },
 					],
 				);
-				assert.equal(received[0]?.headers.authorization, `Bearer ${KEY}`);
-				assert.equal(received[0]?.headers["content-type"], "application/json");
+				assert.equal(received.at(0)?.headers.authorization, `Bearer ${KEY}`);
+				assert.equal(received.at(0)?.headers["content-type"], "application/json");
 
 				const served = await fetch(`${base}/requests?after=0`);
 				const text = await served.text();
@@ -209,8 +214,9 @@ await test("the forwarder refuses every call after its cutoff, records it, and f
 				assert.equal(probe.status, 403);
 				await probe.arrayBuffer();
 				assert.deepEqual(received, []);
-				const records = asArray(await (await fetch(`${base}/requests`)).json(), "records").map(
-					(entry) => asRecord(entry, "record"),
+				const listed = await fetch(`${base}/requests`);
+				const records = asArray(await listed.json(), "records").map((entry) =>
+					asRecord(entry, "record"),
 				);
 				assert.deepEqual(
 					records.map(({ call, refused }) => [call, refused]),
@@ -270,8 +276,8 @@ await test("the forwarder takes calls only from the release and reaches only DNS
 			],
 			{ stdio: "ignore" },
 		);
-		const [code] = await once(fixture, "exit");
-		assert.equal(code, 0);
+		const exit: unknown[] = await once(fixture, "exit");
+		assert.equal(exit[0], 0);
 		const items = asArray(asRecord(JSON.parse(await readFile(out, "utf8")), "list").items, "items")
 			.map((item) => asRecord(item, "item"))
 			.filter((item) => asRecord(item.metadata, "metadata").name === "live");
@@ -330,8 +336,9 @@ await test("no credential reaches a record, /requests, the output or an error an
 				});
 				assert.equal(answer.status, 200);
 				assert.equal(leaks(await answer.text()), false);
-				assert.equal(received[0]?.headers["x-api-key"], other);
-				const served = await (await fetch(`${base}/requests`)).text();
+				assert.equal(received.at(0)?.headers["x-api-key"], other);
+				const listed = await fetch(`${base}/requests`);
+				const served = await listed.text();
 				assert.deepEqual(asRecord(asArray(JSON.parse(served), "records")[0], "record").headers, {
 					"content-type": "application/json",
 					"x-request-id": "req-1",
@@ -357,10 +364,56 @@ await test("no credential reaches a record, /requests, the output or an error an
 			});
 			assert.equal(answer.status, status);
 			const answered = await answer.text();
-			const served = await (await fetch(`${forwarder.base}/requests`)).text();
+			const listed = await fetch(`${forwarder.base}/requests`);
+			const served = await listed.text();
 			assert.equal(leaks(answered + served + forwarder.printed()), false, String(status));
 		} finally {
 			forwarder.stop();
 		}
 	}
+});
+
+await test("a pass's call limit refuses the calls over it, and a reset starts the next pass at call 1", async () => {
+	let base = "";
+	await withUpstream(
+		async (upstream, received, release) => {
+			release();
+			const forwarder = await startForwarder(upstream, "2999-01-01T00:00:00Z", [
+				"--max-calls",
+				"1",
+			]);
+			base = forwarder.base;
+			const ask = async () => {
+				const answer = await fetch(`${base}/v1/chat/completions`, {
+					method: "POST",
+					body: request,
+				});
+				await answer.arrayBuffer();
+				return answer.status;
+			};
+			const listed = async () => {
+				const served = await fetch(`${base}/requests`);
+				return asArray(await served.json(), "records").map((entry) => {
+					const { call, refused } = asRecord(entry, "record");
+					return [call, refused];
+				});
+			};
+			try {
+				assert.deepEqual([await ask(), await ask()], [200, 403]);
+				assert.equal(received.length, 1);
+				assert.deepEqual(await listed(), [
+					[1, null],
+					[2, "over the call limit"],
+				]);
+				const reset = await fetch(`${base}/reset`, { method: "POST" });
+				assert.equal(reset.status, 204);
+				assert.deepEqual(await listed(), []);
+				assert.equal(await ask(), 200);
+				assert.deepEqual(await listed(), [[1, null]]);
+			} finally {
+				forwarder.stop();
+			}
+		},
+		() => base,
+	);
 });

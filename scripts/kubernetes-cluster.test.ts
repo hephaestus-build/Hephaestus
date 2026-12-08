@@ -1440,20 +1440,27 @@ const live = {
 	"live-model": "openai/gpt-oss-120b",
 };
 
-await test("the team proof runs a LIVE pass only with all four live options", () => {
+await test("the team proof runs LIVE passes only with all four live options", () => {
 	assert.equal(livePass({}), undefined);
-	assert.deepEqual(livePass(live), {
+	const expected = {
 		journey: "./run-journey",
+		passes: 1,
 		baseUrl: "https://gateway.example/v1",
 		keyFile: path.resolve("key"),
 		model: "openai/gpt-oss-120b",
-	});
+	};
+	assert.deepEqual(livePass(live), expected);
+	assert.deepEqual(livePass({ ...live, "live-passes": "3" }), { ...expected, passes: 3 });
 	for (const option of Object.keys(live)) {
 		assert.throws(
 			() => livePass({ ...live, [option]: undefined }),
 			/--live-journey, --live-base-url, --live-key-file and --live-model together/u,
 			option,
 		);
+	}
+	assert.throws(() => livePass({ "live-passes": "3" }), /together/u);
+	for (const passes of ["0", "-1", "1.5", "21", "three"]) {
+		assert.throws(() => livePass({ ...live, "live-passes": passes }), /1\.\.20/u, passes);
 	}
 	assert.throws(
 		() => livePass({ ...live, "live-base-url": "http://gateway.example/v1" }),
@@ -1470,7 +1477,7 @@ await test("the team proof reads the live key only from a file that its owner al
 		writeFileSync(file, `${key}\n`, { mode: 0o600 });
 		assert.equal(await readLiveKey(file), key);
 		const shared = path.join(directory, "shared");
-		writeFileSync(shared, key, { mode: 0o644 });
+		writeFileSync(shared, key, { mode: 0o640 });
 		await assert.rejects(readLiveKey(shared), (error: Error) => {
 			assert.match(error.message, /0600/u);
 			assert.doesNotMatch(error.message, new RegExp(key, "u"));
@@ -1488,36 +1495,45 @@ await test("the team proof reads the live key only from a file that its owner al
 	}
 });
 
-await test("both passes of the team proof get the same journey environment, apart from the pass and its model", () => {
+await test("every pass of the team proof gets the same journey environment, apart from the pass and its model", () => {
 	const shared = { TEAM_PROOF_API: "http://127.0.0.1:1/api", TEAM_PROOF_WORKSPACE: "lf-proof" };
-	const replay = journeyEnv(shared, "REPLAY", "http://127.0.0.1:2");
-	const livePassEnv = journeyEnv(shared, "LIVE", "http://127.0.0.1:3");
-	assert.deepEqual(replay, {
+	assert.deepEqual(journeyEnv(shared, "http://127.0.0.1:2"), {
 		...shared,
 		TEAM_PROOF_PASS: "REPLAY",
 		TEAM_PROOF_MODEL: "http://127.0.0.1:2",
 	});
-	assert.deepEqual(livePassEnv, {
+	assert.deepEqual(journeyEnv(shared, "http://127.0.0.1:3", 2), {
 		...shared,
 		TEAM_PROOF_PASS: "LIVE",
+		TEAM_PROOF_PASS_INDEX: "2",
 		TEAM_PROOF_MODEL: "http://127.0.0.1:3",
 	});
 });
 
-await test("the team proof's LIVE pass fails when no model call went through, or the cutoff refused one", () => {
-	const record = (call: number, refused: string | null) => ({
-		call,
-		sha256: "0",
-		body: "{}",
-		refused,
-	});
+const liveRecord = (call: number, refused: string | null) => ({
+	call,
+	sha256: "0",
+	body: "{}",
+	headers: {},
+	refused,
+});
+
+await test("a LIVE pass fails on a failed journey, no model call, a refused call or a Slack write", () => {
+	const calls = [liveRecord(1, null), liveRecord(2, null)];
 	assert.deepEqual(
-		liveChecks([record(1, null), record(2, null)]).map(({ failure }) => failure),
-		[undefined, undefined],
+		liveChecks(undefined, calls, [slackCall("users.info")]).map(({ failure }) => failure),
+		[undefined, undefined, undefined, undefined],
 	);
-	assert.match(liveChecks([])[0]?.failure ?? "", /no model call/u);
-	assert.match(
-		liveChecks([record(1, null), record(2, "after the live cutoff")])[1]?.failure ?? "",
-		/call\(s\) 2 came after the live cutoff/u,
+	const [journey] = liveChecks("exit 1", calls, []);
+	assert.equal(journey?.failure, "exit 1");
+	assert.match(liveChecks(undefined, [], [])[1]?.failure ?? "", /no model call/u);
+	assert.equal(
+		liveChecks(undefined, [liveRecord(1, null), liveRecord(2, "over the call limit")], [])[2]
+			?.failure,
+		"call 2: over the call limit",
+	);
+	assert.equal(
+		liveChecks(undefined, calls, [slackCall("chat.postMessage")])[3]?.failure,
+		"chat.postMessage",
 	);
 });
