@@ -533,6 +533,12 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (url.endsWith("/start-practice")) {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
 		}
+		if (url.endsWith("/check-result")) {
+			// Admission finds nothing that a correction would answer.
+			const results = field(request, "results");
+			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
+			return Response.json({ practiceSlug, correctable: false, refusals: [] });
+		}
 		if (url.endsWith("/stage-result")) {
 			const outcomes: unknown[] = [field(request, "results"), field(request, "nonResults")].flatMap(
 				(list): unknown[] => (Array.isArray(list) ? (list satisfies unknown[]) : []),
@@ -790,6 +796,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	// first call, or for good when null.
 	const startRefusals = parseJson(process.env.PI_HOST_START_REFUSED ?? "{}");
 	const refusedSince = new Map<string, number>();
+	const checkedPractices = new Set<string>();
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		if (url.endsWith("/start-practice")) {
@@ -807,6 +814,25 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 				}
 			}
 			return Response.json({ practiceSlug: request.practiceSlug, current: true });
+		}
+		if (url.endsWith("/check-result")) {
+			// PI_HOST_CHECK_REFUSALS: what admission would refuse of the first checked result; a later check of the same
+			// practice is no longer correctable, as on the server.
+			assert.ok(typeof init?.body === "string");
+			const request = parseJson(init.body);
+			capture("checked", { body: request });
+			assert.ok(isJsonObject(request));
+			const { results } = request;
+			assert.ok(Array.isArray(results) && results.length === 1);
+			const practiceSlug = field(results[0], "practiceSlug");
+			const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
+			const first = !checkedPractices.has(String(practiceSlug));
+			checkedPractices.add(String(practiceSlug));
+			return Response.json({
+				practiceSlug,
+				correctable: first && Array.isArray(refusals) && refusals.length > 0,
+				refusals,
+			});
 		}
 		if (url.endsWith("/stage-result")) {
 			assert.ok(typeof init?.body === "string");
@@ -927,8 +953,12 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 				const candidate: unknown = hasText(process.env.PI_HOST_SESSION_CANDIDATE)
 					? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
 					: SESSION_CANDIDATE;
+				// One correction, or a list of them that the session submits in turn.
 				const correction = process.env.PI_HOST_SESSION_CORRECTION;
-				const candidates = hasText(correction) ? [candidate, parseJson(correction)] : [candidate];
+				const candidates: unknown[] = [
+					candidate,
+					...(hasText(correction) ? [parseJson(correction)].flat() : []),
+				];
 				if (process.env.PI_HOST_PROBLEM_DRAFTS === "true") {
 					assert.ok(typeof candidate === "object" && candidate !== null);
 					const problems = field(candidate, "problems");

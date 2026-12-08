@@ -122,6 +122,11 @@ public class PracticeResultStaging {
         return new StageResponseDTO(slug, digest);
     }
 
+    /** {@link ReviewOutputService#check}: what a correction of the one submitted result can answer. */
+    public List<ReviewOutputService.Refused> check(ReviewJob job, AdmissionRequestDTO request) {
+        return output.check(job, request);
+    }
+
     /** What staging answers for a request that it does not store: the practice and the digest of the request. */
     public StageResponseDTO unstored(AdmissionRequestDTO request) {
         return new StageResponseDTO(slug(request), digest(request));

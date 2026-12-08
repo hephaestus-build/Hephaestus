@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartResponseDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
@@ -90,6 +91,15 @@ public class ResultAdmissionController {
             @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
         return checked(identity, Request.STAGE, () -> admission.stage(identity, request));
+    }
+
+    /** Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. */
+    @PostMapping("/check-result")
+    @ReadsContext
+    public ResultCheckResponseDTO checkResult(
+            @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
+        var identity = attemptOf(authentication);
+        return checked(identity, Request.CHECK, () -> admission.check(identity, request));
     }
 
     private <T> T checked(ResultAdmissionService.AdmissionIdentity identity, Request kind, Supplier<T> operation) {

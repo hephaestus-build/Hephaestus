@@ -116,14 +116,15 @@ The stages do not add up to the attempt.
 An attempt that resumes a composition has a `composition` sample, but no `capture` and no `sandbox` sample.
 The `capture` and `sandbox` stages are also spans, `practice_review.<stage>`, under the attempt's `practice_review.execute` span.
 
-The runner admits results through two server routes.
+The runner checks and admits results through three server routes.
 Their durations are in `http_server_requests_seconds`:
 
 ```promql
-histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/llm/(stage-result|admit-results)"}[1h])))
+histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/llm/(check-result|stage-result|admit-results)"}[1h])))
 ```
 
 `stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
+`check-result` runs at most once for each practice, before it stages.
 
 ## Practice review outcome metrics
 

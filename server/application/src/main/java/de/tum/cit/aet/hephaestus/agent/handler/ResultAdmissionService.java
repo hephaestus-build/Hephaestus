@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateProgressDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
@@ -72,6 +73,9 @@ public class ResultAdmissionService {
     public static final String INADMISSIBLE_REASON_CODE = "inadmissible_results";
     public static final String INTERRUPTED_AFTER_ADMISSION =
             "The review stopped after its observations were admitted. The recorded observations are kept.";
+    /** The capture key of the corrections that checks gave: one entry per practice, with the refusal codes. */
+    public static final String CORRECTIONS = "corrections";
+
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final AdmittedResultQuery proof;
@@ -167,6 +171,51 @@ public class ResultAdmissionService {
             var receipt = staging.stage(job, identity, request, () -> ownedJob(identity));
             jobs.saveAndFlush(job);
             return receipt;
+        }));
+    }
+
+    /**
+     * Checks one submitted result as staging would and stores nothing of it. The first check of a practice that finds
+     * a refusal that a correction can answer records the refusal's codes on the attempt, under {@link #CORRECTIONS}:
+     * the session gets that one correction, and the attempt keeps that it was used. The corrected result is then
+     * staged, and admission admits or withholds it as it does any result.
+     */
+    public ResultCheckResponseDTO check(AdmissionIdentity identity, AdmissionRequestDTO request) {
+        receipts.ensureAttemptFolder(identity);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var open = open(identity, false);
+            var job = open.job();
+            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
+            if (isAdmitted(job) || request.results().size() != 1 || !request.nonResults().isEmpty())
+                throw new AdmissionConflictException();
+            String slug = request.results().getFirst().practiceSlug();
+            // An ended version stores nothing; the seal ends the practice.
+            if (open.ended()) return new ResultCheckResponseDTO(slug, false, List.of());
+            var refusals = staging.check(job, request);
+            if (refusals.isEmpty()) return new ResultCheckResponseDTO(slug, false, List.of());
+            var capture = job.getCapture() == null
+                    ? mapper.createObjectNode()
+                    : (ObjectNode) job.getCapture().deepCopy();
+            var corrections = capture.withArray(CORRECTIONS);
+            boolean first = corrections.valueStream()
+                    .noneMatch(used -> slug.equals(used.path("practiceSlug").asString()));
+            if (first) {
+                var used = corrections.addObject().put("practiceSlug", slug);
+                var reasons = used.putArray("refusals");
+                refusals.stream()
+                        .map(refused -> refused.reason().wireValue())
+                        .distinct()
+                        .forEach(reasons::add);
+                job.setCapture(capture);
+                jobs.saveAndFlush(job);
+            }
+            return new ResultCheckResponseDTO(
+                    slug,
+                    first,
+                    refusals.stream()
+                            .map(refused ->
+                                    new ResultCheckResponseDTO.Refusal(refused.reason().wireValue(), refused.message()))
+                            .toList());
         }));
     }
 

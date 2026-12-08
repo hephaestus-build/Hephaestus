@@ -42,7 +42,9 @@ something, or that the repository lacks it, is an absence claim over `scm.reposi
 `<repositoryRoot>` without a glob and with `ignoreCase`, for a plain word of the claim, alternatives joined
 by `|`. If the search is cut, raise `limit` or use a longer word of the claim. Name the tree in
 `consulted`, and write the searched word in `lookedFor`, or in `prerequisite` for DOES_NOT_APPLY: a search backs only a claim that holds a word it searched for. Otherwise state only what the cited lines show. A MET claim based on absence requires exhaustive evidence coverage; failure to
-find a problem is not proof that the standard is met. The runner measures what your reads reached: a
+find a problem is not proof that the standard is met. A MET that says every, each or all X, the only X, or
+no X, needs every X in the capture. When the capture names what it left out, admission refuses such a
+MET: submit COULD_NOT_DETERMINE and name what the capture left out. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires
 `evidence.openQuestions` (each open question, what would settle it, and the line it arises at when one
 does); a NOT_MET may list open questions beside its problems. DOES_NOT_APPLY uses its own warrant

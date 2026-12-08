@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
@@ -59,6 +61,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -75,6 +78,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -1280,5 +1284,252 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(receipt.withheldItems())
                 .singleElement()
                 .satisfies(item -> assertThat(item.reason()).isEqualTo("ROLE_UNAVAILABLE"));
+    }
+
+    private static final SourceKind TEAM_ELEMENTS = new SourceKind("team.work.elements");
+    private static final SourceKind DOCUMENT = new SourceKind("docs.document.core");
+    /** What the live Design capture of drill-design-labels left out (FIGMA-DESIGN, JAR b517a490e7). */
+    private static final List<String> DESIGN_LIMITS = List.of("HIDDEN", "IMAGE", "PROTOTYPE");
+
+    /** One source captured whole, or with {@code limitations} left out; the verifier passes every citation. */
+    private void captureOf(SourceKind source, List<String> limitations) {
+        var manifest = new JobFolderIndex(
+                new SourceContractVersion("3.1.0"),
+                "a".repeat(64),
+                "docs.document",
+                Instant.EPOCH,
+                List.of(new SourceCapture(
+                        source,
+                        new SourceCaptureState.Available(
+                                SourceContentState.NON_EMPTY,
+                                limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
+                                new SourceCaptureFacts(Instant.EPOCH, null, null, null),
+                                limitations),
+                        EvidenceSnapshotFixtures.citation(source),
+                        List.of())),
+                List.of(),
+                List.of(),
+                List.of());
+        var capture = mapper.createObjectNode();
+        capture.set("manifest", mapper.valueToTree(manifest));
+        job.setCapture(capture);
+        var real = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
+        when(files.registerReadReceipts(eq(job), any(), any(), eq(catalogs)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        when(verifier.verifyCandidate(eq(job), any(), any(), any(), any()))
+                .thenAnswer(invocation -> invocation.getArgument(3));
+    }
+
+    /** A team practice with no special definition: it reads the team's elements, as drill-design-labels does. */
+    private void teamPractice() {
+        var base = RuntimeReviewTestData.assignment(5L, null);
+        var pinned = base.practice();
+        var team = new ReviewAssignmentSnapshot(
+                base.id(),
+                base.item(),
+                base.version(),
+                base.developerId(),
+                base.practiceSlug(),
+                new PinnedPractice(
+                        pinned.practiceId(),
+                        pinned.practiceVersionId(),
+                        DefinitionTestFixtures.teamBoard(),
+                        pinned.reviewDigest(),
+                        pinned.method(),
+                        pinned.level()));
+        when(assignments.admissible(job)).thenReturn(List.of(team));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, team));
+    }
+
+    private AdmissionRequestDTO submitted(JsonNode candidate) {
+        return new AdmissionRequestDTO(
+                3,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of())),
+                List.of());
+    }
+
+    /** A live candidate exactly as the runner submitted it. */
+    private ObjectNode live(String reviewId) {
+        try (var in = Objects.requireNonNull(
+                getClass().getResourceAsStream("/agent/live-met-on-incomplete-capture.json"))) {
+            return (ObjectNode) mapper.readTree(in).path("candidates").path(reviewId).deepCopy();
+        } catch (IOException unreadable) {
+            throw new IllegalStateException(unreadable);
+        }
+    }
+
+    private void assertWithheldAs(CandidateRefusal refusal, String message) {
+        verify(membership)
+                .withhold(eq(1L), eq(RuntimeReviewTestData.assignment(5L, null).id()), eq(refusal), contains(message));
+        assertThat(staged).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "e79c4683-c91d-45d3-8cd6-382e9c4664d6",
+                "0c7c78eb-702f-4709-be22-91fcca7bb32d",
+                "3b98c377-594a-4555-93a8-c19152d91ded",
+                "210843f3-7b53-4fb4-9735-e5426680946c",
+                "74c6214f-2abd-4931-86d2-8fe9dbf95708"
+            })
+    void shouldWithholdALiveUniversalMetWhenItsCaptureLeftPartOfTheDesignOut(String reviewId) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
+        var request = submitted(live(reviewId));
+
+        assertThat(service.check(job, request))
+                .extracting(ReviewOutputService.Refused::reason)
+                .containsExactly(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
+        verifyNoInteractions(membership, results);
+        prepare(job, request).record(job);
+
+        assertWithheldAs(
+                CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN 1, IMAGE 1, PROTOTYPE 1");
+    }
+
+    @Test
+    void shouldAdmitTheCorrectedCouldNotDetermineOnTheSameIncompleteCapture() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
+        var corrected = live("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
+        corrected
+                .put("outcome", "COULD_NOT_DETERMINE")
+                .put("summary", "The capture does not show whether every interactive element has a text label")
+                .put(
+                        "explanation",
+                        "The Button carries the label Borrow, but the capture left hidden layers, images and prototypes out.");
+        corrected.remove("example");
+        corrected
+                .putArray("citations")
+                .addObject()
+                .put("sourceKind", TEAM_ELEMENTS.value())
+                .put("sourcePath", "inputs/context/snapshot/main.txt")
+                .put("path", "context/snapshot/main.txt")
+                .put("startLine", 8)
+                .put("endLine", 8)
+                .put("quote", "Button");
+        ((ObjectNode) corrected.path("evidence"))
+                .putArray("openQuestions")
+                .addObject()
+                .put("openQuestion", "Does a hidden layer, image or prototype hold an unlabelled control?")
+                .put("wouldSettleIt", "A capture of the design with no limitation");
+        var request = submitted(corrected);
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged).singleElement().satisfies(result -> assertThat(result.outcome())
+                .isEqualTo(ResultOutcome.COULD_NOT_DETERMINE));
+    }
+
+    /**
+     * The default holds for a practice with no special definition. The words decide: a universal ("every", "only", "the
+     * one") or an absence ("no", "lacks") speaks for the whole capture; a claim about the cited element does not.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            quoteCharacter = '"',
+            value = {
+                "The Borrow button carries the visible label Borrow | The button on line 1 reads Clear names. | false",
+                "Every interactive element has a visible text label | The button on line 1 reads Clear names. | true",
+                "The design's one interactive element is labelled | The button on line 1 reads Clear names. | true",
+                "The Borrow button is labelled | No interactive element lacks a text label. | true",
+                "The Borrow button shows its label | The label Clear names is present on the button. | false",
+                "The Borrow button is labelled | The review did not examine any hidden layer. | false"
+            })
+    void shouldDecideByItsOwnWordsWhetherAMetSpeaksForTheWholeCapture(
+            String summary, String explanation, boolean wholeScope) {
+        captureOf(DOCUMENT, List.of("HIDDEN"));
+        var request = submission("clear-names", "docs:one");
+        ((ObjectNode) request.results().getFirst().candidate())
+                .put("summary", summary)
+                .put("explanation", explanation);
+
+        prepare(job, request).record(job);
+
+        if (wholeScope) {
+            assertWithheldAs(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "docs.document.core left out HIDDEN 1");
+        } else {
+            verify(membership, never()).withhold(anyLong(), any(), any(), any());
+            assertThat(staged).singleElement().satisfies(result -> assertThat(result.outcome())
+                    .isEqualTo(ResultOutcome.MET));
+        }
+    }
+
+    @Test
+    void shouldAdmitAUniversalMetOnAWholeCapture() {
+        captureOf(DOCUMENT, List.of());
+        var request = submission("clear-names", "docs:one");
+        ((ObjectNode) request.results().getFirst().candidate())
+                .put("summary", "Every interactive element has a visible text label");
+
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged).singleElement().satisfies(result -> assertThat(result.outcome())
+                .isEqualTo(ResultOutcome.MET));
+    }
+
+    @Test
+    void shouldAdmitANotMetThatSpeaksForTheWholeOfAnIncompleteCapture() {
+        captureOf(DOCUMENT, List.of("HIDDEN"));
+        var notMet = mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"Not every interactive element has a text label",
+             "explanation":"No label names the icon on line 1.","citations":[],
+             "problems":[{"severity":"MAJOR","summary":"The icon has no text label",
+               "explanation":"The icon on line 1 carries no visible text.",
+               "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                 "startLine":1,"endLine":1,"quote":"Clear names"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The icon is in the submitted version."},
+               "nextStep":"Add a visible label beside the icon."}],
+             "evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """);
+
+        prepare(job, submitted(notMet)).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged).singleElement().satisfies(result -> assertThat(result.outcome())
+                .isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    @Test
+    void shouldReturnOnlyTheRefusalsThatACorrectionCanAnswerAndWriteNothing() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
+        doThrow(new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+                        "The cited lines context/snapshot/main.txt:1-13 are not within exactly one element: they cross "
+                                + "[12:1] lines 1-1, [12:2] lines 2-2, [12:3] lines 3-3 and 7 more",
+                        null))
+                .when(verifier)
+                .verifyCandidate(eq(job), any(), any(), any(), any());
+        var request = submitted(live("e79c4683-c91d-45d3-8cd6-382e9c4664d6"));
+
+        var refusals = service.check(job, request);
+
+        assertThat(refusals)
+                .extracting(ReviewOutputService.Refused::reason)
+                .containsExactly(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, CandidateRefusal.CITATION_ELEMENT_UNRESOLVED);
+        assertThat(refusals.get(1).message()).contains("[12:1] lines 1-1");
+        verifyNoInteractions(membership, results);
+
+        // A refusal that no correction answers is left to staging.
+        reset(verifier);
+        doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.SOURCE_UNAVAILABLE, "Not captured", null))
+                .when(verifier)
+                .verifyCandidate(eq(job), any(), any(), any(), any());
+        var bounded = live("e79c4683-c91d-45d3-8cd6-382e9c4664d6")
+                .put("summary", "The Button carries the visible text label Borrow")
+                .put("explanation", "The Button on line 8 reads Borrow on line 9.");
+        bounded.remove("example");
+        assertThat(service.check(job, submitted(bounded))).isEmpty();
     }
 }

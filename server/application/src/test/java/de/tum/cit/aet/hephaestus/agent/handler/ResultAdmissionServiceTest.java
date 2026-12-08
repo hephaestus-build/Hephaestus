@@ -33,8 +33,10 @@ import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
@@ -116,6 +119,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
@@ -583,6 +587,60 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     private void submittedVersionEnded() {
         when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
+    }
+
+    private AdmissionRequestDTO checked() {
+        return new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", mapper.createObjectNode(), List.of())),
+                List.of());
+    }
+
+    @Test
+    void shouldGrantOneCorrectionPerPracticeAndKeepItsRefusalCodesOnTheAttempt() {
+        var request = checked();
+        when(output.check(job, request))
+                .thenReturn(List.of(
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN 1"),
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9")));
+
+        var first = service.check(identity(), request);
+        var corrections = Objects.requireNonNull(job.getCapture()).path(ResultAdmissionService.CORRECTIONS);
+        var second = service.check(identity(), request);
+
+        assertThat(first.correctable()).isTrue();
+        assertThat(first.refusals())
+                .extracting(ResultCheckResponseDTO.Refusal::reason)
+                .containsExactly("met_on_incomplete_capture", "citation_element_unresolved");
+        assertThat(second.correctable()).as("a practice gets one correction").isFalse();
+        assertThat(second.refusals()).hasSize(2);
+        assertThat(corrections.size()).isOne();
+        assertThat(corrections.get(0).path("practiceSlug").asString()).isEqualTo("clear-names");
+        assertThat(corrections.get(0).path("refusals").valueStream().map(JsonNode::asString))
+                .containsExactly("met_on_incomplete_capture", "citation_element_unresolved");
+        assertThat(Objects.requireNonNull(job.getCapture()).path(ResultAdmissionService.CORRECTIONS))
+                .isEqualTo(corrections);
+        verifyNoInteractions(stagingStore, members);
+        verify(jobs).saveAndFlush(job);
+    }
+
+    @Test
+    void shouldRecordNoCorrectionWhenTheCheckFindsNothingToCorrect() {
+        var request = checked();
+        when(output.check(job, request)).thenReturn(List.of());
+
+        var check = service.check(identity(), request);
+
+        assertThat(check.correctable()).isFalse();
+        assertThat(check.refusals()).isEmpty();
+        assertThat(Objects.requireNonNull(job.getCapture()).has(ResultAdmissionService.CORRECTIONS))
+                .isFalse();
+        verify(jobs, never()).saveAndFlush(any());
     }
 
     @Test

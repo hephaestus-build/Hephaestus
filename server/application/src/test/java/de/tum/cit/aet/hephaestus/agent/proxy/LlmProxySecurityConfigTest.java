@@ -451,7 +451,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
                 "/internal/llm/v1/messages",
                 "/internal/llm/chat/completions",
                 "/internal/llm/admit-results",
-                "/internal/llm/stage-result")) {
+                "/internal/llm/stage-result",
+                "/internal/llm/check-result")) {
             MockHttpServletRequest request = request("POST", path, GATEWAY_PORT);
             request.setCookies(
                     new Cookie("__Host-HEPHAESTUS_AT", "current-attempt"), new Cookie("JSESSIONID", "current-attempt"));
@@ -505,6 +506,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         "POST,/internal/llm/v1/messages",
         "POST,/internal/llm/admit-results",
         "POST,/internal/llm/stage-result",
+        "POST,/internal/llm/check-result",
         "GET,/internal/llm/runtime/{job}",
         "GET,/internal/llm/runtime/{job}/workspace",
         "POST,/internal/llm/runtime/{job}/result"

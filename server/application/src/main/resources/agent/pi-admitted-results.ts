@@ -209,3 +209,33 @@ export async function startPractice(
 	const receipt = z.object({ practiceSlug: z.literal(practiceSlug), current: z.boolean() });
 	return receipt.parse(await sendRecorded({ practiceSlug }, send, patience)).current;
 }
+
+const resultCheckSchema = z.object({
+	practiceSlug: z.string(),
+	correctable: z.boolean(),
+	refusals: z.array(z.object({ reason: z.string().min(1), message: z.string() })),
+});
+
+/** What admission would refuse of a result that one correction can answer, and whether this check grants it. */
+export type ResultCheck = z.infer<typeof resultCheckSchema>;
+
+/**
+ * Asks admission, read-only, what it would refuse of one result before the runner keeps it. One attempt and no gateway
+ * wait: a check that does not answer leaves the result to staging, which admits or withholds it as before.
+ */
+export async function checkPractice(
+	practiceSlug: string,
+	request: unknown,
+	send: AdmissionFetch,
+	signal: AbortSignal,
+): Promise<ResultCheck> {
+	const response = await send(JSON.stringify(request), signal);
+	if (!response.ok) {
+		throw new Error(`result check answered ${response.status}`);
+	}
+	const check = resultCheckSchema.parse(await response.json());
+	if (check.practiceSlug !== practiceSlug) {
+		throw new Error("result check answered for another practice");
+	}
+	return check;
+}

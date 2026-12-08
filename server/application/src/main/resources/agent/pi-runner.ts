@@ -17,7 +17,9 @@ import { getHeapStatistics } from "node:v8";
 import {
 	admit,
 	AdmissionUnreachableError,
+	checkPractice,
 	isAdmissionServerError,
+	type ResultCheck,
 	stagePractice,
 } from "./pi-admitted-results.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
@@ -360,6 +362,24 @@ class UnreadEvidenceError extends Error {
 		super(message);
 		this.name = "UnreadEvidenceError";
 	}
+}
+
+/** What each admission refusal that a correction can answer asks of the corrected result. */
+const CORRECTION_ASKS: Readonly<Record<string, string>> = {
+	met_on_incomplete_capture:
+		"The capture left part of the work out, so no result can say that every, each, all or only of it holds, or that something is absent. Submit COULD_NOT_DETERMINE: its open question names what the capture left out, and what a complete capture would settle.",
+	citation_element_unresolved:
+		"Cite each element on its own line, within the one element that the claim rests on.",
+	quote_unverified: "Quote the cited lines exactly as they read.",
+	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
+};
+
+function correctionText(refusals: ResultCheck["refusals"]): string {
+	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
+	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
+		.filter((ask) => ask !== undefined)
+		.join(" ");
+	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses it again, the practice is withheld.`;
 }
 
 function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: boolean): string {
@@ -893,6 +913,8 @@ async function runReview(): Promise<void> {
 		 * runner that the watchdog stops still names its stuck calls.
 		 */
 		open?: OpenSession[];
+		/** The practices whose session had its one correction, each with the admission refusal codes it answered. */
+		corrections?: Record<string, string[]>;
 	} = {
 		practiceSources: {},
 		attempts: [],
@@ -1441,7 +1463,11 @@ async function runReview(): Promise<void> {
 		if (citation.sourceKind === TEAM_ELEMENTS_SOURCE && citation.endLine > citation.startLine) {
 			const lines = typeof content === "string" ? content.split("\n") : [];
 			const examples = [];
-			for (let line = citation.startLine; line <= citation.endLine && examples.length < 3; line++) {
+			for (
+				let line = citation.startLine;
+				line <= citation.endLine && examples.length < 3;
+				line += 1
+			) {
 				examples.push({
 					...citation,
 					startLine: line,
@@ -1949,6 +1975,12 @@ async function runReview(): Promise<void> {
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
+		const correction = await correctionFor(slug, candidate);
+		if (correction !== null) {
+			countRefusal(slug);
+			sessionState().refusedItems.set(sent, { reason: correction, resent: 0 });
+			return { kind: "refused", slug, reason: correction };
+		}
 		review.draft = candidate;
 		return {
 			kind: previous === null ? "stored" : "revised",
@@ -1956,6 +1988,68 @@ async function runReview(): Promise<void> {
 			negative: candidate.outcome === "NOT_MET",
 			filled: notes,
 		};
+	}
+
+	/** The practices whose first kept result admission already checked: each gets at most one correction. */
+	const checkedPractices = new Set<string>();
+
+	/**
+	 * Before a practice keeps its first result, admission checks it read-only. When it would refuse the result for a
+	 * reason that a correction can answer, the session gets that one correction, with the codes and the facts the
+	 * refusal names. The corrected result is not checked again: staging admits or withholds it. A check that fails
+	 * leaves the result to staging, as before.
+	 */
+	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
+		const assigned = assignedInputs.get(slug);
+		if (checkedPractices.has(slug) || assigned === undefined) {
+			return null;
+		}
+		checkedPractices.add(slug);
+		let check: ResultCheck;
+		try {
+			check = await checkPractice(
+				slug,
+				{
+					contractVersion: 3,
+					reviewId: taskEnvelope.reviewId,
+					jobId: taskEnvelope.jobId,
+					attempt: taskEnvelope.attempt,
+					results: [
+						{
+							practiceSlug: slug,
+							itemId: assigned.scope.item.id,
+							itemVersion: assigned.scope.version,
+							candidate,
+							readReceipts: candidate.coverage.receipts,
+						},
+					],
+					nonResults: [],
+				},
+				async (body, signal) =>
+					fetch(`${LLM_PROXY_URL}/check-result`, {
+						method: "POST",
+						signal,
+						headers: {
+							authorization: `Bearer ${LLM_PROXY_TOKEN}`,
+							...LLM_PROXY_CLAIM,
+							"content-type": "application/json",
+							...(hasText(process.env.TRACEPARENT) ? { traceparent: process.env.TRACEPARENT } : {}),
+						},
+						body: redactCredentials(body),
+					}),
+				AbortSignal.timeout(SUBMIT_VERIFICATION_MS),
+			);
+		} catch (error) {
+			diagnose("practice.check_failed", { practice: practiceAt(slug), error: errorKind(error) });
+			return null;
+		}
+		if (!check.correctable || check.refusals.length === 0) {
+			return null;
+		}
+		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
+		runnerDebug.corrections = { ...runnerDebug.corrections, [slug]: codes };
+		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
+		return correctionText(check.refusals);
 	}
 
 	function persistRecordedNotes(): void {

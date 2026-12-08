@@ -101,6 +101,20 @@ final class CapturedEvidence {
                                 || !available.limitations().isEmpty()));
     }
 
+    /**
+     * What the capture of {@code kind} names as left out: its limitation codes, or its completeness when it is partial
+     * and names none. Empty for a whole capture, and for a source the capture does not hold.
+     */
+    List<String> limits(SourceKind kind) {
+        for (var source : manifest.sources())
+            if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available) {
+                if (!available.limitations().isEmpty()) return available.limitations();
+                if (available.completeness() != SourceCompleteness.COMPLETE)
+                    return List.of(available.completeness().name());
+            }
+        return List.of();
+    }
+
     private SourceCaptureState.@Nullable Available whole(SourceKind kind) {
         for (var source : manifest.sources())
             if (source.kind().equals(kind)
