@@ -126,7 +126,13 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "Looks good. a~~€%s~~ ok",
                 "Looks good. ~~%s€~~b ok",
                 "Looks good. a~~→%s~~ ok",
-                "Looks good. ~%s a~~b more~ ok");
+                "Looks good. ~%s a~~b more~ ok",
+                "~~a\n| %s~~ |\n|---|---|",
+                "Looks good. ~~Fine\n| %s~~ |\n|---|---|",
+                "| ~~Looks good |\n|---|---|\n| %s~~ |",
+                "Looks good.\n\n| ~Note |\n|---|---|\n| %s~ |",
+                "~a\n| %s~ |\n|---|---|---|",
+                "~~a\n| %s~~ `\\|` |\n|---|---|");
     }
 
     /** Each template strikes the label and statement, which a reader then sees as withdrawn. */
@@ -150,6 +156,8 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "`~~`%s`~~`",
                 "~~%s~ ok",
                 "| ~~%s | ok~~ |\n|---|---|",
+                "| a | b |\n|---|---|\n| ~~%s | ok~~ |",
+                "## ~~Note\n\n%s~~",
                 "%s\n\nA ~~typo~~ fixed, and ~one~ more.",
                 "~~a\n\n%s ~~\n\nok"
             })

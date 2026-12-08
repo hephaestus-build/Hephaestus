@@ -5,14 +5,17 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TableCell;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
+import org.commonmark.node.CustomBlock;
 import org.commonmark.node.CustomNode;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HardLineBreak;
@@ -27,7 +30,9 @@ import org.commonmark.node.ListItem;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
+import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
+import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.NodeRenderer;
 import org.commonmark.renderer.markdown.MarkdownNodeRendererContext;
@@ -50,9 +55,14 @@ import org.commonmark.renderer.markdown.MarkdownRenderer;
  */
 public final class CopyMarkdown {
     private static final Parser PARSER = Parser.builder().build();
-    // Reads a table as GitHub does, which shows no cell past the header row's count.
+    // Reads a table as GitHub does, which shows no cell past the header row's count. The sanitizer leaves no table
+    // that this parser builds and GitHub does not.
     private static final Parser READER =
             Parser.builder().extensions(List.of(TablesExtension.create())).build();
+    private static final Parser TABLES = Parser.builder()
+            .extensions(List.of(TablesExtension.create()))
+            .includeSourceSpans(IncludeSourceSpans.BLOCKS)
+            .build();
     private static final MarkdownRenderer RENDERER =
             MarkdownRenderer.builder().nodeRendererFactory(new Raws()).build();
 
@@ -100,7 +110,60 @@ public final class CopyMarkdown {
         var unsafe = new Unsafe(hosts);
         document.accept(unsafe);
         unsafe.apply();
-        return RENDERER.render(document).strip();
+        return untabled(RENDERER.render(document).strip());
+    }
+
+    /**
+     * The Markdown with no table whose header row and delimiter row differ in their cell count. GitHub builds no such
+     * table and reads its lines as one paragraph. {@link #READER} builds one when the header has fewer cells. An escaped
+     * first pipe of the delimiter row makes both read the paragraph.
+     */
+    private static String untabled(String markdown) {
+        var escapes = new ArrayList<Integer>();
+        TABLES.parse(markdown).accept(new AbstractVisitor() {
+            @Override
+            public void visit(CustomBlock block) {
+                List<SourceSpan> lines = block.getSourceSpans();
+                if (block instanceof TableBlock && lines.size() >= 2) {
+                    String header = source(markdown, lines.get(0));
+                    String delimiter = source(markdown, lines.get(1));
+                    if (cells(header) != cells(delimiter)) {
+                        int pipe = delimiter.indexOf('|');
+                        int first = pipe >= 0
+                                ? pipe
+                                : delimiter.length() - delimiter.stripLeading().length();
+                        escapes.add(lines.get(1).getInputIndex() + first);
+                    }
+                }
+                visitChildren(block);
+            }
+        });
+        var out = new StringBuilder(markdown);
+        escapes.sort(Comparator.reverseOrder());
+        for (int at : escapes) out.insert(at, '\\');
+        return out.toString();
+    }
+
+    private static String source(String markdown, SourceSpan span) {
+        return markdown.substring(span.getInputIndex(), span.getInputIndex() + span.getLength());
+    }
+
+    /** The cells of a table row: its unescaped pipes split it, and a leading or trailing pipe opens no cell. */
+    private static int cells(String row) {
+        String line = row.strip();
+        int pipes = 0;
+        boolean leading = false;
+        boolean trailing = false;
+        for (int at = 0; at < line.length(); at++) {
+            char next = line.charAt(at);
+            if (next == '\\') at++;
+            else if (next == '|') {
+                pipes++;
+                leading |= at == 0;
+                trailing = at == line.length() - 1;
+            }
+        }
+        return pipes + 1 - (leading ? 1 : 0) - (trailing && line.length() > 1 ? 1 : 0);
     }
 
     /**

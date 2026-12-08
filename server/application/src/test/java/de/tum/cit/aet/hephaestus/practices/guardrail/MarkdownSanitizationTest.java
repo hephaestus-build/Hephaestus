@@ -70,6 +70,21 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"@carol$5", "`@carol$`5"},
         {"\\~~~ not a fence", "\\~~~ not a fence"}
     };
+    // Each input, and the text that the sanitizer makes of it. A table whose rows differ in their cell count is one
+    // paragraph on GitHub, so its delimiter row loses the table. Tildes that open no fence stay as they are.
+    private static final String[][] BLOCKS = {
+        {"~~a\n| LS~~ |\n|---|---|", "~~a\n| LS~~ |\n\\|---|---|"},
+        {"| ~~Looks good |\n|---|---|\n| LS~~ |", "| ~~Looks good |\n\\|---|---|\n| LS~~ |"},
+        {"~a\n| LS~ |\n|---|---|---|", "~a\n| LS~ |\n\\|---|---|---|"},
+        {"~~a\n| LS~~ `\\|` |\n|---|---|", "~~a\n| LS~~ `\\|` |\n\\|---|---|"},
+        {"> | a |\n> |---|---|", "> | a |\n> \\|---|---|"},
+        {"| a | b |\n|---|---|\n| ~~x | y~~ |", "| a | b |\n|---|---|\n| ~~x | y~~ |"},
+        {"| a | b |\n:-|-", "| a | b |\n:-|-"},
+        {"| a | b\n|---|---|", "| a | b\n|---|---|"},
+        {"| a |\n:-|-", "| a |\n:-\\|-"},
+        {"~~a~ b", "~~a~ b"},
+        {"x\n~~a~ b", "x\n~~a~ b"}
+    };
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
     @Test
@@ -224,6 +239,16 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @MethodSource("blocks")
+    void shouldWriteATableOnlyWhereGitHubBuildsOneAndNoFenceFromTildes(String text, String expected) {
+        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> blocks() {
+        return Arrays.stream(BLOCKS).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
     static Stream<Arguments> splitRuns() {
         return Arrays.stream(SPLIT_RUNS).map(pair -> Arguments.of(pair[0], pair[1]));
     }
@@ -281,6 +306,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                         RequiredProblemsTest.hidingTemplates().map(template -> String.format(template, stated)),
                         Arrays.stream(MENTIONS_AFTER_CODE).map(pair -> pair[0]),
                         Arrays.stream(SPLIT_RUNS).map(pair -> pair[0]),
+                        Arrays.stream(BLOCKS).map(pair -> pair[0]),
                         Arrays.stream(MATH),
                         RequiredProblemsTest.struckTemplates().map(template -> String.format(template, stated)),
                         Stream.of(
