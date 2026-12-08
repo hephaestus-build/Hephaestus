@@ -100,7 +100,8 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "See [the docs][a].\n\n[a]: https://github.com/o/r \"%s\"",
                 "Rename the helper.\n\n[a]: https://github.com/o/r \"%s\"",
                 "Looks good.\n\n| a |\n|---|\n| x | %s |",
-                "Looks good.\n| Review |\n|---|\n| Ship it | **%s** |");
+                "Looks good.\n| Review |\n|---|\n| Ship it | **%s** |",
+                "Looks good.\n\na | b |  \n|---|---|\n| x | y | %s |");
     }
 
     /**
@@ -138,7 +139,15 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "| ~~a \\\\| b |\n|---|---|\n| %s~~ |",
                 "~~a\n| %s~~ \\\\\\| x |\n|---|---|",
                 "~~a\n| x |\n|---|---|\n|---|---|---|\n| %s~~ |",
-                "| ~~a | b |\n|---|---|---|\n|---|---|---|---|\n| %s~~ |");
+                "| ~~a | b |\n|---|---|---|\n|---|---|---|---|\n| %s~~ |",
+                "~~a\n%s~~ | b |  \n|---|---|---|",
+                "~~a\n%s~~ | b |\\\n|---|---|---|",
+                "~~a\n%s~~ | b |&#9;\n|---|---|---|",
+                "~~a\n%s~~ | b |&#32;\n|---|---|---|",
+                "> ~~a\n> %s~~ | b |  \n> |---|---|---|",
+                "- ~~a\n  %s~~ | b |  \n  |---|---|---|",
+                "~~a\r\n%s~~ | b |  \r\n|---|---|---|",
+                "~~a\n| x |\n|---|---|\n|---|---|---|\n|---|---|---|---|\n| %s~~ |");
     }
 
     /** Each template strikes the label and statement, which a reader then sees as withdrawn. */

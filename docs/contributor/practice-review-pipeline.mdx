@@ -965,6 +965,8 @@ The guardrails are these:
    These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
    A code span also takes the mention run that directly follows it, and code spans that touch become one.
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
+   A pipe that ends a line loses the spaces and tabs after it, and its line break is soft.
+   Then both parsers count the same cells in a row.
    GitHub builds no table whose header row and delimiter row differ in their cell count.
    The sanitizer escapes such a delimiter row, so the check also reads one paragraph.
    It repeats this until no table changes, because an escaped row can start a new table.

@@ -97,6 +97,8 @@ public final class CopyMarkdown {
 
     private static final Pattern DOLLARS = Pattern.compile("\\$+");
 
+    private static final Pattern PIPE_THEN_BLANKS = Pattern.compile("\\|[ \\t]+$");
+
     // Stands for struck text in the visible text. The parser replaces U+0000 in its input, so no literal holds it.
     private static final char STRUCK = '\u0000';
 
@@ -400,7 +402,7 @@ public final class CopyMarkdown {
          * one garbled span.
          */
         private void escape(Text text) {
-            String literal = HiddenCharacters.strip(text.getLiteral());
+            String literal = lineEnd(text, HiddenCharacters.strip(text.getLiteral()));
             var pieces = new ArrayList<Node>();
             int from = 0;
             var task = TASK.matcher(literal);
@@ -441,6 +443,23 @@ public final class CopyMarkdown {
             }
             pieces.forEach(text::insertBefore);
             text.unlink();
+        }
+
+        /**
+         * The text without spaces or tabs after a pipe that ends its line, and that line without a hard break. Both
+         * parsers then read the same table row: commonmark-java counts a blank cell after such a pipe when the row has
+         * no leading pipe, and GitHub does not. GitHub shows a soft break in a comment as a line break too.
+         */
+        private static String lineEnd(Text text, String literal) {
+            Node after = text.getNext();
+            if (after != null && !(after instanceof SoftLineBreak) && !(after instanceof HardLineBreak)) return literal;
+            var trailing = PIPE_THEN_BLANKS.matcher(literal);
+            String ended = trailing.find() ? literal.substring(0, trailing.start() + 1) : literal;
+            if (after instanceof HardLineBreak && ended.endsWith("|")) {
+                after.insertBefore(new SoftLineBreak());
+                after.unlink();
+            }
+            return ended;
         }
 
         /** Adds the text, with each run of `$` as code. */
