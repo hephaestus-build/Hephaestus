@@ -173,6 +173,9 @@ export const TeamReview = meta.story({
 		await expect(panel.getAllByText(finished).length).toBeGreaterThan(0);
 		await expect(panel.queryByText(/from request/u)).toBeNull();
 		await expect(history).not.toHaveTextContent(/in the queue|after it was asked for/u);
+		await expect(panel.getByRole("list", { name: "Timing" })).not.toHaveTextContent(
+			/Wait to start|Running:/u,
+		);
 	},
 });
 

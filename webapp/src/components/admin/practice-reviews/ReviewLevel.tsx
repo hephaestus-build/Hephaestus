@@ -238,7 +238,7 @@ export function ReviewLevel({
 						foldKey={levelFoldKey("review", "technical")}
 					>
 						{review.usage.attempts.length > 1 && <UsageAttempts attempts={review.usage.attempts} />}
-						<ReviewJobs jobs={review.runtime?.jobs} />
+						<ReviewJobs jobs={review.runtime?.jobs} durations={showsTimes(review.contentState)} />
 						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
@@ -752,7 +752,8 @@ function UsageAttempts({ attempts }: { attempts: ReviewUsageAttempt[] }) {
 	);
 }
 
-function ReviewJobs({ jobs }: { jobs: ReviewJob[] | undefined }) {
+// A hidden review's job times are UTC days, so a duration between them would be false (ADR 0125 decision 14).
+function ReviewJobs({ jobs, durations }: { jobs: ReviewJob[] | undefined; durations: boolean }) {
 	return (
 		<Section level={4} size="sm" title="Timing" className="space-y-2">
 			{jobs === undefined || jobs.length === 0 ? (
@@ -764,6 +765,7 @@ function ReviewJobs({ jobs }: { jobs: ReviewJob[] | undefined }) {
 							key={job.id}
 							job={job}
 							position={jobs.length > 1 ? `${index + 1} of ${jobs.length} · ` : ""}
+							durations={durations}
 						/>
 					))}
 				</ol>
@@ -772,7 +774,15 @@ function ReviewJobs({ jobs }: { jobs: ReviewJob[] | undefined }) {
 	);
 }
 
-function ReviewJobEntry({ job, position }: { job: ReviewJob; position: string }) {
+function ReviewJobEntry({
+	job,
+	position,
+	durations,
+}: {
+	job: ReviewJob;
+	position: string;
+	durations: boolean;
+}) {
 	const phases = jobPhases(job);
 	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
 	const active = job.status === "QUEUED" || job.status === "RUNNING";
@@ -788,10 +798,16 @@ function ReviewJobEntry({ job, position }: { job: ReviewJob; position: string })
 					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
 				)}
 			</p>
-			<p className="text-muted-foreground tabular-nums">
-				Wait to start: {phases.wait} · Running: {phases.execution}
-				{job.exitCode !== null && ` · Exit code ${job.exitCode}`}
-			</p>
+			{durations ? (
+				<p className="text-muted-foreground tabular-nums">
+					Wait to start: {phases.wait} · Running: {phases.execution}
+					{job.exitCode !== null && ` · Exit code ${job.exitCode}`}
+				</p>
+			) : (
+				job.exitCode !== null && (
+					<p className="text-muted-foreground tabular-nums">Exit code {job.exitCode}</p>
+				)
+			)}
 			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
 			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}
 			<p className="text-muted-foreground">
