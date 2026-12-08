@@ -301,11 +301,11 @@ class TeamSealHandlerTest {
     }
 
     /**
-     * V53: a second call that fails without ending the attempt (a provider error, a rate limit, a spent budget, an
-     * answer too large) does not discard the accepted first reply. It is posted, and its missing revisit is counted.
+     * V53: a second call that fails without ending the attempt (a provider error, a rate limit, a budget that open calls
+     * hold, an answer too large) does not discard the accepted first reply. It is posted, and its missing revisit is counted.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"STATUS_502", "STATUS_429", "BUDGET", "RESPONSE_TOO_LARGE"})
+    @ValueSource(strings = {"STATUS_502", "STATUS_429", "BUDGET_HELD", "RESPONSE_TOO_LARGE"})
     void shouldPostTheAcceptedReplyWhenTheRevisitCallFails(String reason) {
         prepared();
         packet(List.of(dueDecision()));

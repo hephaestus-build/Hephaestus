@@ -39,9 +39,13 @@ public final class TeamSealLoop {
 
     private static final Pattern OPTION_ID = Pattern.compile("[a-z0-9-]{1,16}");
 
-    /** A claim that the decision's matter is settled, which only a fully evidenced revisit may make (V52). */
+    /**
+     * A claim that the decision's matter is settled, which only a fully evidenced revisit may make (V52). Every form of
+     * the four verbs counts, also "the fix" and "still resolving": a refused revisit is silent and counted, a wrong
+     * settled claim reaches the team.
+     */
     private static final Pattern SETTLED = Pattern.compile(
-            "(?<![\\p{L}\\p{N}])(?:resolv(?:e|ed|es)|solv(?:e|ed|es)|fix(?:ed|es)|settl(?:e|ed|es))(?![\\p{L}\\p{N}])",
+            "(?<![\\p{L}\\p{N}])(?:resolv(?:e|ed|es|ing)|solv(?:e|ed|es|ing)|fix(?:es|ed|ing)?|settl(?:e|ed|es|ing))(?![\\p{L}\\p{N}])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?])\\s+");

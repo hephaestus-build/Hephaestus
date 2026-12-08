@@ -174,7 +174,9 @@ class TeamJourneyLoopTest {
                 "The route question is resolved.",
                 "The new version fixes the route problem.",
                 "This solves the entrance question.",
-                "That settles the route.")) {
+                "That settles the route.",
+                "The new version does fix the route problem.",
+                "The new version ends up resolving the route question.")) {
             assertThat(refusals(packet, revisits(revisit("CHANGE_SHOWN", settled, v2Result))))
                     .as(settled)
                     .containsExactly(Reason.UNEARNED_CONCLUSION);
