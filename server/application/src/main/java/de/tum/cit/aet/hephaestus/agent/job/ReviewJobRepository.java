@@ -839,7 +839,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("diagnosis") String diagnosis);
 
     /**
-     * Appends {@code correction}, a JSON array of one entry, to the {@code corrections} of a running attempt's capture.
+     * Appends {@code correction}, a JSON array of one entry, to the list of corrections in a running attempt's capture.
      * Unrelated capture fields remain unchanged.
      */
     @Modifying(flushAutomatically = true)
