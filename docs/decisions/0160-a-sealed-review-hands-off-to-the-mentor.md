@@ -60,7 +60,7 @@ Option 3.
      - A handoff that expires before the task starts records silence for this outcome.
    - **Advice on the Practice profile.** See § Advice on the Practice profile.
    - **Contact or silence.** The contact policy decides after authorization, and the default is silence. There are no more per-review conversation notes.
-4. **`WORK_PLACE` reviews get only the fix on the work.** They have no advice, no contact and no account-owned rows. So `REVIEW_COMPOSE` can be removed without losing work comments for unlinked authors.
+4. **`WORK_PLACE` reviews get only the fix on the work.** They have no advice, no contact and no account-owned rows. So `REVIEW_COMPOSE` can be removed. The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) states what unlinked authors can lose.
    The mentor decides that fix ([amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 5. **What is retired, kept and reused.**
 
@@ -248,12 +248,13 @@ If the work changes after consideration, keep the intended route and record why 
 **Status of this amendment:** Accepted (coordinator decision of 2026-12-08).
 **Basis:** on 2026-12-08, Felix asked that a practice review never sends learner feedback outside the mentor's decision. He also asked for no permanent parallel path.
 
-Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor decision. After the drain, that would be a permanent second path to the learner. This amendment removes that path. It updates decisions 1 to 5, and items 1 and 2 of the amendment of 2026-12-06.
+Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor decision. After the drain, that would be a permanent second path to the learner. This amendment removes that path. It updates decisions 1 to 6, and items 1 and 2 of the amendment of 2026-12-06.
 
 1. **The work place has an inbox.** For `WORK_PLACE`, the seal still pins the producer and records the reason.
    An eligible reference goes to the mentor's inbox for that work place. The reference names the workspace and the work place. It names no account.
    - This inbox is one more owner of the mentor mailbox of [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) decision 1. Its key is the workspace and the work place.
-   - It holds no personal commitment, so no person's mentor row orders it. The review's write lock orders its decisions, as it orders the producer pin.
+   - It holds no personal commitment, so no person's mentor row orders it. One row for each work place orders its decisions, because a decision can combine or defer references from several reviews of that work place.
+   - That row holds the wake time of a deferred reference.
    - `TEAM` and `OBSERVATIONS` reviews keep their own destinations ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 2. **The mentor decides with no personal context.** It has the outcomes of item 2 of the amendment of 2026-12-06: respond with a fix on the work, combine compatible references, defer until a bounded time, or stay silent. It records the decision and its reason.
    - It reads only the review's scoped handoff. That is the same public input that the work-place composer reads ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md)).
@@ -265,7 +266,8 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
    If the inbox refuses the reference, the review records the stop reason and sends nothing. It never falls back to a direct composition.
 5. **The weekly digest is a legacy route.** It writes a recap outside the mentor's decision. Decision 5 did not name it.
    It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
-   - Before step 5, each person with the digest on gets a notice in the app. The notice names the weekly reflection.
+   - Each person with the digest on gets a notice in each of the last two digests before step 5. The notice uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
+   - Step 5 is not reversed. The digest does not come back.
    - The person can turn the weekly reflection on or off at any time. After step 5, it is the only weekly contact.
    - No digest subscription becomes a reflection without the person's choice.
 
@@ -278,4 +280,4 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
-- Before step 5, a person with the digest on sees the notice. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+- Each of the last two digests before step 5 carries the notice, in the person's digest channel. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
