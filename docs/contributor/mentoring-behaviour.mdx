@@ -13,7 +13,7 @@ The **Decided in** column names the proposed ADR that owns each rule.
 [Mentoring framework](./mentoring-framework.mdx) gives the whole design and the reasons.
 
 :::note
-This page describes an accepted design. The current release has the weekly digest and the conversation, but not the rest.
+This page describes an accepted design. The current release has the conversation, but not the rest.
 :::
 
 ## The constraint
@@ -141,18 +141,11 @@ The pre-check finds one review that waits on Sam, so the check-in goes on.
 A fixed-text notice names that review. When Sam opens it, Hephaestus answers in an interactive turn. It carries **Less often** and **Stop this check-in**.
 In a week where nothing waits on Sam, the pre-check skips the week, and no model runs.
 
-### The weekly reflection and the weekly digest
+### The weekly reflection
 
-The [weekly digest](./practice-feedback-language.mdx#conversation) exists. It links to feedback that already reached the developer.
 The weekly reflection is a check-in that the person agrees to, at a time that they choose.
 It sends only when it has something useful to say.
-
-For a person who turns the reflection on, it replaces the digest and carries the digest's links.
-Until the `LEGACY` producer is retired, everyone else keeps the digest. Until the notices below begin, turning the reflection off restores the digest, if it was on.
-
-The digest is a legacy route, and it ends with the `LEGACY` producer ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
-Before it ends, each person with the digest on gets two notices in their digest channel, at least one week apart. The notice names the weekly reflection.
-After that, the weekly reflection is the only weekly contact, and only the person turns it on.
+Hephaestus retired the weekly digest on 2026-12-09, so the weekly reflection is the only weekly contact, and only the person turns it on.
 
 ## Goals
 

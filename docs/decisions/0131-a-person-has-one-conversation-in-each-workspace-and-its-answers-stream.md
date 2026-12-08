@@ -227,3 +227,7 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
 ## Sources
 
 - PostgreSQL 18, [NOTIFY](https://www.postgresql.org/docs/18/sql-notify.html). A payload "must be shorter than 8000 bytes", and events are "not delivered until and unless the transaction is committed". This keeps the frames and the commit order of decision 14.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer exists. A conversation shows the digests that it already holds as read-only history, and no code writes a new one. The rules of this decision for the conversation and its answers stand.

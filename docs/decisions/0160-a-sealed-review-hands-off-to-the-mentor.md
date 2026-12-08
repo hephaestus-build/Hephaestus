@@ -284,3 +284,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
 - Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer exists. The statements here about the digest as a legacy route and about its end with the `LEGACY` producer are void. The rules of this decision for the hand-off to the mentor stand.

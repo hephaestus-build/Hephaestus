@@ -163,3 +163,7 @@ A local time that occurs twice takes its first occurrence, as before.
 The reason: the end of the gap is the first time after the chosen one that exists. A move by the length of the gap goes further from the person's choice.
 
 The check-in route's contract (#4938) fixes this rule, and the route computes the next occurrence on the server.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer exists, so the weekly reflection is the only weekly contact. It does not replace a digest, and no digest notice precedes it. The rules of this decision for an agreed check-in stand.
