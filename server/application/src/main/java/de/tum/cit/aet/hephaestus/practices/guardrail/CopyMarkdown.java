@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.evidence.HiddenCharacters;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -37,26 +38,31 @@ import org.commonmark.renderer.markdown.MarkdownRenderer;
  * bidirectional and other hidden characters, also in link titles. A link to another host or with another scheme keeps
  * its text and loses its target. Everything else that a provider would make live becomes code, which neither provider
  * links: a mention, an e-mail address, a bare address on another host or with another scheme, a reference to another
- * repository, and a GitLab quick action at the start of a line. Only {@link #addressed} adds a mention.
+ * repository, and a GitLab quick action at the start of a line. A code span takes any mention run that directly follows
+ * it, and touching code spans become one. A fence loses its info string, so no provider draws it as a diagram, math or
+ * a suggestion, and each {@code $} in text is escaped, so none starts math. Only {@link #addressed} adds a mention.
+ * Sanitizing sanitized Markdown gives it back unchanged.
  *
  * <p>Delivery still writes each copy for its provider ({@code PostedText}).
  */
 public final class CopyMarkdown {
     private static final Parser PARSER = Parser.builder().build();
     private static final MarkdownRenderer RENDERER =
-            MarkdownRenderer.builder().nodeRendererFactory(new TaskMarkers()).build();
+            MarkdownRenderer.builder().nodeRendererFactory(new Raws()).build();
 
     private static final String NAME = "[A-Za-z0-9_.](?:[A-Za-z0-9_./-]*[A-Za-z0-9_])?";
 
-    // Each alternative is a run that GitHub or GitLab would turn into a link, a notification or a command. A mention
-    // takes the whole `@a@b` run: a code span that ends before `@b` would leave `@b` live after it.
-    private static final Pattern LIVE = Pattern.compile(String.join(
-            "|",
-            "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+",
-            "(?<![A-Za-z0-9_])@" + NAME + "(?:@" + NAME + ")*",
-            "(?i:(?<![\\p{L}\\p{N}])(?:[a-z][a-z0-9+.-]*://|www\\.)[^\\s<>\"'`]+)",
-            "(?<![A-Za-z0-9_])[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[#!][0-9]+",
-            "(?i:(?<![A-Za-z0-9_])GH-[0-9]+)"));
+    // Each alternative is a run that GitHub or GitLab would turn into a link, a notification or a command. Every run
+    // takes the mention run that directly follows it: a code span that ends before `@b` leaves `@b` live after it.
+    private static final Pattern LIVE = Pattern.compile("(?:"
+            + String.join(
+                    "|",
+                    "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+",
+                    "(?<![A-Za-z0-9_])@" + NAME,
+                    "(?i:(?<![\\p{L}\\p{N}])(?:[a-z][a-z0-9+.-]*://|www\\.)[^\\s<>\"'`]+)",
+                    "(?<![A-Za-z0-9_])[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[#!][0-9]+",
+                    "(?i:(?<![A-Za-z0-9_])GH-[0-9]+)")
+            + ")(?:@" + NAME + ")*");
 
     // A GitLab quick action is a line that starts with `/` and a command name.
     private static final Pattern QUICK_ACTION = Pattern.compile("^/[A-Za-z_]\\S*");
@@ -65,6 +71,12 @@ public final class CopyMarkdown {
     private static final Pattern TASK = Pattern.compile("^\\[([ xX])\\](?=[ \\t]|$)");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+    // A run of one or two tildes opens or closes strikethrough on GitHub; GitLab takes two.
+    private static final Pattern TILDES = Pattern.compile("(?<!~)~{1,2}(?!~)");
+
+    // Stands for struck text in the visible text. The parser replaces U+0000 in its input, so no literal holds it.
+    private static final char STRUCK = '\u0000';
 
     private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}");
 
@@ -83,54 +95,14 @@ public final class CopyMarkdown {
 
     /**
      * What a reader sees of sanitized Markdown: its text and code, without markup, with each run of whitespace as one
-     * space. The guardrails find a stored label or statement in it.
+     * space. Struck text is not seen: a line break stands in its place, so no label spans it. The guardrails find a
+     * stored label or statement in it.
      */
     static String visible(String sanitized) {
-        var text = new StringBuilder();
-        PARSER.parse(sanitized).accept(new AbstractVisitor() {
-            @Override
-            public void visit(Text node) {
-                text.append(node.getLiteral());
-            }
-
-            @Override
-            public void visit(Code node) {
-                text.append(node.getLiteral());
-            }
-
-            @Override
-            public void visit(FencedCodeBlock node) {
-                text.append(' ').append(node.getLiteral()).append(' ');
-            }
-
-            @Override
-            public void visit(IndentedCodeBlock node) {
-                text.append(' ').append(node.getLiteral()).append(' ');
-            }
-
-            @Override
-            public void visit(SoftLineBreak node) {
-                text.append(' ');
-            }
-
-            @Override
-            public void visit(HardLineBreak node) {
-                text.append(' ');
-            }
-
-            @Override
-            public void visit(Paragraph node) {
-                visitChildren(node);
-                text.append(' ');
-            }
-
-            @Override
-            public void visit(Heading node) {
-                visitChildren(node);
-                text.append(' ');
-            }
-        });
-        return WHITESPACE.matcher(text).replaceAll(" ").strip();
+        var visible = new Visible();
+        PARSER.parse(sanitized).accept(visible);
+        visible.endBlock();
+        return WHITESPACE.matcher(visible.text).replaceAll(" ").strip().replace(STRUCK, '\n');
     }
 
     /** A sanitized text that the server addresses to a person by their provider login. */
@@ -139,27 +111,118 @@ public final class CopyMarkdown {
         return "@" + login + " " + sanitized;
     }
 
-    /** The `[ ]` or `[x]` that starts a task list item, written as it is: the renderer would escape it as text. */
-    private static final class TaskMarker extends CustomNode {
-        private final char mark;
+    /** Collects the text of each paragraph or heading, then leaves out what strikethrough strikes. */
+    private static final class Visible extends AbstractVisitor {
+        private final StringBuilder text = new StringBuilder();
+        private final StringBuilder block = new StringBuilder();
+        // The positions in the block that are code or a line break, where a tilde strikes nothing.
+        private final BitSet literal = new BitSet();
 
-        TaskMarker(char mark) {
-            this.mark = mark;
+        @Override
+        public void visit(Text node) {
+            block.append(node.getLiteral());
+        }
+
+        @Override
+        public void visit(Code node) {
+            inert(node.getLiteral());
+        }
+
+        @Override
+        public void visit(SoftLineBreak node) {
+            inert(" ");
+        }
+
+        @Override
+        public void visit(HardLineBreak node) {
+            inert(" ");
+        }
+
+        @Override
+        public void visit(Paragraph node) {
+            visitChildren(node);
+            endBlock();
+        }
+
+        @Override
+        public void visit(Heading node) {
+            visitChildren(node);
+            endBlock();
+        }
+
+        @Override
+        public void visit(FencedCodeBlock node) {
+            text.append(' ').append(node.getLiteral()).append(' ');
+        }
+
+        @Override
+        public void visit(IndentedCodeBlock node) {
+            text.append(' ').append(node.getLiteral()).append(' ');
+        }
+
+        private void inert(String literalText) {
+            literal.set(block.length(), block.length() + literalText.length());
+            block.append(literalText);
+        }
+
+        /**
+         * Pairs each tilde run with the next run of the same length and leaves out both and what they enclose. It may
+         * strike more than a provider does, which only refuses more.
+         */
+        private void endBlock() {
+            var runs = new ArrayList<int[]>();
+            var tildes = TILDES.matcher(block);
+            while (tildes.find())
+                if (literal.nextSetBit(tildes.start()) < 0 || literal.nextSetBit(tildes.start()) >= tildes.end())
+                    runs.add(new int[] {tildes.start(), tildes.end()});
+            int from = 0;
+            int open = 0;
+            while (open < runs.size()) {
+                int[] opening = runs.get(open);
+                int close = open + 1;
+                while (close < runs.size() && length(runs.get(close)) != length(opening)) close++;
+                if (close == runs.size()) {
+                    open++;
+                    continue;
+                }
+                text.append(block, from, opening[0]).append(' ').append(STRUCK).append(' ');
+                from = runs.get(close)[1];
+                open = close + 1;
+            }
+            text.append(block, from, block.length()).append(' ');
+            block.setLength(0);
+            literal.clear();
+        }
+
+        private static int length(int[] run) {
+            return run[1] - run[0];
         }
     }
 
-    private static final class TaskMarkers implements MarkdownNodeRendererFactory {
+    /**
+     * Markdown written as it is, because the renderer would escape it as text: the `[ ]` or `[x]` that starts a task
+     * list item, and the escaped `$` that keeps a provider from starting math.
+     */
+    private static final class Raw extends CustomNode {
+        private final String markdown;
+
+        Raw(String markdown) {
+            this.markdown = markdown;
+        }
+    }
+
+    private static final class Raws implements MarkdownNodeRendererFactory {
         @Override
         public NodeRenderer create(MarkdownNodeRendererContext context) {
             return new NodeRenderer() {
                 @Override
                 public Set<Class<? extends Node>> getNodeTypes() {
-                    return Set.of(TaskMarker.class);
+                    return Set.of(Raw.class);
                 }
 
                 @Override
                 public void render(Node node) {
-                    context.getWriter().raw("[" + ((TaskMarker) node).mark + "]");
+                    context.getWriter().raw(((Raw) node).markdown);
                 }
             };
         }
@@ -215,6 +278,11 @@ public final class CopyMarkdown {
             texts.add(text);
         }
 
+        @Override
+        public void visit(FencedCodeBlock fence) {
+            fence.setInfo("");
+        }
+
         void apply() {
             dropped.forEach(Node::unlink);
             for (Link link : unlinked) {
@@ -229,14 +297,18 @@ public final class CopyMarkdown {
             texts.forEach(this::escape);
         }
 
-        /** Splits a text so that a task marker stays one, and each run that a provider would make live is code. */
+        /**
+         * Splits a text so that a task marker stays one, each `$` is escaped, and each run that a provider would make
+         * live is code. A code span at either end joins the code span next to it: two touching spans would render as
+         * one garbled span.
+         */
         private void escape(Text text) {
             String literal = HiddenCharacters.strip(text.getLiteral());
             var pieces = new ArrayList<Node>();
             int from = 0;
             var task = TASK.matcher(literal);
             if (startsTaskItem(text) && task.find()) {
-                pieces.add(new TaskMarker(task.group(1).charAt(0)));
+                pieces.add(new Raw("[" + task.group(1) + "]"));
                 from = task.end();
             } else if (startsLine(text)) {
                 var action = QUICK_ACTION.matcher(literal);
@@ -249,17 +321,39 @@ public final class CopyMarkdown {
             while (live.find()) {
                 String run = live.group();
                 if (!run.contains("@") && allowed(run)) continue;
-                if (live.start() > from) pieces.add(new Text(literal.substring(from, live.start())));
+                if (live.start() > from) pieces.addAll(dollars(literal.substring(from, live.start())));
                 pieces.add(new Code(run));
                 from = live.end();
             }
-            if (pieces.isEmpty()) {
+            if (from < literal.length()) pieces.addAll(dollars(literal.substring(from)));
+            if (pieces.isEmpty() || (pieces.size() == 1 && pieces.getFirst() instanceof Text)) {
                 text.setLiteral(literal);
                 return;
             }
-            if (from < literal.length()) pieces.add(new Text(literal.substring(from)));
+            if (pieces.getFirst() instanceof Code first && text.getPrevious() instanceof Code before) {
+                before.setLiteral(before.getLiteral() + first.getLiteral());
+                pieces.removeFirst();
+            }
+            Node last = pieces.isEmpty() ? text.getPrevious() : pieces.getLast();
+            if (last instanceof Code code && text.getNext() instanceof Code after) {
+                code.setLiteral(code.getLiteral() + after.getLiteral());
+                after.unlink();
+            }
             pieces.forEach(text::insertBefore);
             text.unlink();
+        }
+
+        /** The text with each `$` written as `\$`, which neither provider reads as the start or end of math. */
+        private static List<Node> dollars(String literal) {
+            var pieces = new ArrayList<Node>();
+            int from = 0;
+            for (int at = literal.indexOf('$'); at >= 0; at = literal.indexOf('$', from)) {
+                if (at > from) pieces.add(new Text(literal.substring(from, at)));
+                pieces.add(new Raw("\\$"));
+                from = at + 1;
+            }
+            if (from < literal.length() || pieces.isEmpty()) pieces.add(new Text(literal.substring(from)));
+            return pieces;
         }
 
         private static boolean startsLine(Text text) {

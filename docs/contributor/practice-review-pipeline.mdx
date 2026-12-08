@@ -942,6 +942,7 @@ The guardrails are these:
    A cited problem that the work's readers cannot read is refused with its own reason. The model reads the same text as for an unknown problem. So a refusal does not show that a private problem exists.
    Each outcome or delivery statement must equal the server's rows. The public history must still hold (`publicationRefusal`).
 3. **Required problems.** This check reads the sanitized copy as a reader sees it: its text and code, without markup.
+   Struck text (`~~…~~`, or `~…~` on GitHub) does not count.
    The copy states each Critical and Major problem of the eligible set.
    The part that first cites the problem shows its stored label and statement word for word.
    The label must also show on its own, not only inside the statement.
@@ -956,7 +957,13 @@ The guardrails are these:
    A link to another host keeps its text and loses its target.
    So does a link with a scheme other than HTTP or HTTPS.
    Each run that a provider would make live becomes code, which neither provider links.
-   Such runs are mentions, e-mail addresses, bare addresses that may not link, references to another repository and GitLab quick actions.
+   Such runs are mentions, e-mail addresses, bare addresses that may not link, `GH-n`, and GitLab quick actions.
+   References to another repository in the form `owner/repo#n` or `owner/repo!n` are such runs too.
+   These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
+   A code span also takes the mention run that directly follows it, and code spans that touch become one.
+   A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
+   Each `$` in text is escaped, so no `$…$` or `` $`…`$ `` becomes math.
+   Sanitizing a sanitized copy gives the same copy.
    Only `CopyMarkdown.addressed` adds a mention.
    A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
 

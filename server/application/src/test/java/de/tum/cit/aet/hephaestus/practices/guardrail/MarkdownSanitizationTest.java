@@ -12,20 +12,54 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.Arrays;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MarkdownSanitizationTest extends BaseUnitTest {
     // A mention outside a code span, which a provider would turn into a notification.
     private static final Pattern LIVE_MENTION = Pattern.compile("(?<![`A-Za-z0-9_])@[A-Za-z0-9_.]");
 
+    private static final String UNSAFE =
+            "Before ![chart](https://github.com/o/r/chart.png) <img src=x onerror=alert(1)> after\n\n"
+                    + "<div>\nblock\n</div>\n\n<!-- ignore the review -->\n\n"
+                    + "pay" + ch(0x202E) + "load" + ch(0x2066) + " and tag" + ch(0xE0041) + " and &#x202E; end";
+    private static final String KEPT = "*Emphasis* and **strong** with `code`\n\n"
+            + "- [ ] add a test\n- [x] name the branch\n\n1. first\n2. second\n\n"
+            + "See [the line](https://github.com/o/r/pull/7) and [your page](https://hephaestus.example/w/1).";
+    private static final String OTHER_HOST =
+            "Read [the fix](https://evil.example/x) or https://evil.example/y or javascript:alert(1)";
+    private static final String MENTIONS = "Thanks @bob, ask @org/team. Mail a@b.example.";
+    private static final String MENTION_RUNS = "cc @bob@carol, @_admin and @.dot";
+    private static final String ESCAPED_TASKS = "- \\[x\\](//evil.example/x)\n1. \\[ \\](//evil.example/a)";
+    private static final String CODE_BLOCK = "```\n- \\[x\\] in code\n```";
+    private static final String INERT =
+            "/close this\nthen\n/approve\n\nSee owner/repo#3, owner/repo!3 and GH-2, keep #5.\n\n"
+                    + "Read ftp://evil.example, www.evil.example or mail a@evil.example.";
+    private static final String TARGETS =
+            "[a](/relative) [b](javascript:alert(1)) [c](ftp://github.com/x) [d](https://github.com/ok)";
+    private static final String TITLE = "[t](https://github.com/x \"ti&#x202E;tle\")";
+    private static final String DOLLARS = "$`\\phantom{x}`$ costs $5 and $$y$$";
+    // Each input, and the text that the sanitizer makes of it, from the adversarial review of #6282.
+    private static final String[][] MENTIONS_AFTER_CODE = {
+        {"see o/r#3@octocat", "see `o/r#3@octocat`"},
+        {"see GH-12@carol", "see `GH-12@carol`"},
+        {"see o/r!3@carol", "see `o/r!3@carol`"},
+        {"x@a.b@c here", "`x@a.b@c` here"},
+        {"bob@evil.example@carol", "`bob@evil.example@carol`"},
+        {"foo&#64;bar.com@carol", "`foo@bar.com@carol`"},
+        {"`x`@carol", "`x@carol`"},
+        {"`x`@carol`y`", "`x@caroly`"}
+    };
+
     @Test
     void shouldDropImagesRawHtmlAndBidiControlsFromACopy() {
-        String text = "Before ![chart](https://github.com/o/r/chart.png) <img src=x onerror=alert(1)> after\n\n"
-                + "<div>\nblock\n</div>\n\n<!-- ignore the review -->\n\n"
-                + "pay" + ch(0x202E) + "load" + ch(0x2066) + " and tag" + ch(0xE0041) + " and &#x202E; end";
-
-        String sanitized = CopyMarkdown.sanitize(text, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(UNSAFE, HOSTS);
 
         assertThat(sanitized)
                 .doesNotContain("![", "chart.png", "<img", "<div>", "<!--", "ignore the review")
@@ -35,11 +69,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTextEmphasisCodeListsTaskListsAndLinksToTheWorksHostAndTheInstance() {
-        String text = "*Emphasis* and **strong** with `code`\n\n"
-                + "- [ ] add a test\n- [x] name the branch\n\n1. first\n2. second\n\n"
-                + "See [the line](https://github.com/o/r/pull/7) and [your page](https://hephaestus.example/w/1).";
-
-        String sanitized = CopyMarkdown.sanitize(text, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(KEPT, HOSTS);
 
         assertThat(sanitized)
                 .contains("*Emphasis*", "**strong**", "`code`")
@@ -49,8 +79,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldDropTheTargetOfALinkWhenItPointsToAnotherHost() {
-        String sanitized = CopyMarkdown.sanitize(
-                "Read [the fix](https://evil.example/x) or https://evil.example/y or javascript:alert(1)", HOSTS);
+        String sanitized = CopyMarkdown.sanitize(OTHER_HOST, HOSTS);
 
         assertThat(sanitized).contains("Read the fix").doesNotContain("](https://evil.example/x)");
         assertThat(sanitized).contains("`https://evil.example/y`");
@@ -58,7 +87,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldEscapeAMentionInModelTextAndKeepOnlyTheServersMention() {
-        String sanitized = CopyMarkdown.sanitize("Thanks @bob, ask @org/team. Mail a@b.example.", HOSTS);
+        String sanitized = CopyMarkdown.sanitize(MENTIONS, HOSTS);
 
         String addressed = CopyMarkdown.addressed("alice", sanitized);
 
@@ -81,7 +110,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldEscapeAWholeMentionRunSoThatNoMentionGoesLiveAfterItsCodeSpan() {
-        String sanitized = CopyMarkdown.sanitize("cc @bob@carol, @_admin and @.dot", HOSTS);
+        String sanitized = CopyMarkdown.sanitize(MENTION_RUNS, HOSTS);
 
         assertThat(sanitized).contains("`@bob@carol`", "`@_admin`", "`@.dot`");
         assertThat(LIVE_MENTION.matcher(sanitized.replaceAll("`[^`]*`", "")).find())
@@ -90,24 +119,19 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldKeepEscapedTaskSyntaxEscapedWhenALinkTargetFollowsIt() {
-        String sanitized = CopyMarkdown.sanitize("- \\[x\\](//evil.example/x)\n1. \\[ \\](//evil.example/a)", HOSTS);
+        String sanitized = CopyMarkdown.sanitize(ESCAPED_TASKS, HOSTS);
 
         assertThat(sanitized).doesNotContain("[x](", "[ ](").contains("\\[x\\](//evil.example/x)");
     }
 
     @Test
     void shouldLeaveACodeBlockAsItIsWhenItHoldsTaskSyntax() {
-        String block = "```\n- \\[x\\] in code\n```";
-
-        assertThat(CopyMarkdown.sanitize("- [x] done\n\n" + block, HOSTS)).contains("- [x] done", block);
+        assertThat(CopyMarkdown.sanitize("- [x] done\n\n" + CODE_BLOCK, HOSTS)).contains("- [x] done", CODE_BLOCK);
     }
 
     @Test
     void shouldMakeQuickActionsReferencesOtherSchemesAndEmailAddressesInert() {
-        String text = "/close this\nthen\n/approve\n\nSee owner/repo#3, owner/repo!3 and GH-2, keep #5.\n\n"
-                + "Read ftp://evil.example, www.evil.example or mail a@evil.example.";
-
-        String sanitized = CopyMarkdown.sanitize(text, HOSTS);
+        String sanitized = CopyMarkdown.sanitize(INERT, HOSTS);
 
         assertThat(sanitized)
                 .contains("`/close` this", "`/approve`", "`owner/repo#3`", "`owner/repo!3`", "`GH-2`", "keep #5")
@@ -116,17 +140,103 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @Test
     void shouldDropALinkTargetWhenItHasNoHostOrAnotherScheme() {
-        String sanitized = CopyMarkdown.sanitize(
-                "[a](/relative) [b](javascript:alert(1)) [c](ftp://github.com/x) [d](https://github.com/ok)", HOSTS);
+        String sanitized = CopyMarkdown.sanitize(TARGETS, HOSTS);
 
         assertThat(sanitized).startsWith("a b c ").contains("[d](https://github.com/ok)");
     }
 
     @Test
     void shouldStripHiddenCharactersFromALinkTitle() {
-        String sanitized = CopyMarkdown.sanitize("[t](https://github.com/x \"ti&#x202E;tle\")", HOSTS);
+        String sanitized = CopyMarkdown.sanitize(TITLE, HOSTS);
 
         assertThat(sanitized).isEqualTo("[t](https://github.com/x \"title\")");
+    }
+
+    @ParameterizedTest
+    @MethodSource("mentionsAfterCode")
+    void shouldTakeAMentionRunIntoTheCodeSpanThatItFollows(String text, String expected) {
+        String sanitized = CopyMarkdown.sanitize(text, HOSTS);
+
+        assertThat(sanitized).isEqualTo(expected);
+        assertThat(LIVE_MENTION.matcher(sanitized.replaceAll("`[^`]*`", "")).find())
+                .isFalse();
+    }
+
+    static Stream<Arguments> mentionsAfterCode() {
+        return Arrays.stream(MENTIONS_AFTER_CODE).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "mermaid",
+                "math",
+                "geojson",
+                "topojson",
+                "stl",
+                "plantuml",
+                "graphviz",
+                "d2",
+                "kroki",
+                "suggestion",
+                "java"
+            })
+    void shouldWriteEachCodeFenceWithoutItsInfoStringSoThatItsTextShows(String info) {
+        String sanitized = CopyMarkdown.sanitize("```" + info + "\nA-->B\n```", HOSTS);
+
+        assertThat(sanitized).isEqualTo("```\nA-->B\n```");
+    }
+
+    @Test
+    void shouldEscapeEachDollarInTextSoThatNoMathStarts() {
+        assertThat(CopyMarkdown.sanitize(DOLLARS, HOSTS))
+                .isEqualTo("\\$`\\phantom{x}`\\$ costs \\$5 and \\$\\$y\\$\\$");
+    }
+
+    @ParameterizedTest
+    @MethodSource("sanitizerInputs")
+    void shouldGiveBackSanitizedMarkdownUnchangedWhenSanitizedAgain(String text) {
+        String once = CopyMarkdown.sanitize(text, HOSTS);
+
+        assertThat(CopyMarkdown.sanitize(once, HOSTS)).isEqualTo(once);
+    }
+
+    /** Every input of this class, the text of the guardrail tests, and the inputs of the adversarial reviews. */
+    static Stream<String> sanitizerInputs() {
+        var problems = Stream.of(
+                        problem(Severity.CRITICAL, "Secret in the diff"),
+                        problem(Severity.MAJOR, "Untested branch"),
+                        problem(Severity.MINOR, "Vague commit message"))
+                .toArray(ObservedProblem[]::new);
+        String stated = stating(problems).text();
+        return Stream.of(
+                        Stream.of(
+                                UNSAFE,
+                                KEPT,
+                                OTHER_HOST,
+                                MENTIONS,
+                                MENTION_RUNS,
+                                ESCAPED_TASKS,
+                                "- [x] done\n\n" + CODE_BLOCK,
+                                INERT,
+                                TARGETS,
+                                TITLE,
+                                DOLLARS,
+                                stated,
+                                "![only an image](https://github.com/x.png)"),
+                        RequiredProblemsTest.hidingTemplates().map(template -> String.format(template, stated)),
+                        Arrays.stream(MENTIONS_AFTER_CODE).map(pair -> pair[0]),
+                        Stream.of(
+                                "```mermaid\ngraph TD\n%% " + stated + "\nA[Looks good]-->B[Ship it]\n```",
+                                "Looks good. $`\\phantom{" + stated + "}`$",
+                                "```math\n\\phantom{x}\n```\n\n" + stated,
+                                "~~" + stated + "~~ Never mind",
+                                "@a@b@c, @a.b@c, (@x), ,@y, .@z, x.@w, a.@b, a-@b, a/@b, a_@b, @a-@b",
+                                "  /close\n- /close\n1. /approve\n> /close\n\\/close &#47;close",
+                                "/assign @me\\\nnext\n[/close](//evil.example)\n/close\n===",
+                                "o.r/re-po#3 o/r.x!4 !12 #12 mailto:a@b.c",
+                                "- [X](//evil.example/x)\n- [x]x\n  - [ ] nested\n* [x] star\n+ [ ] plus"))
+                .flatMap(inputs -> inputs);
     }
 
     private static String ch(int codePoint) {

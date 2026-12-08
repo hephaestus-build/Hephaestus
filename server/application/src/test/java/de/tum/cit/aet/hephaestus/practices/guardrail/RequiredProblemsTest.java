@@ -13,8 +13,10 @@ import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class RequiredProblemsTest extends BaseUnitTest {
@@ -80,13 +82,7 @@ class RequiredProblemsTest extends BaseUnitTest {
 
     /** Each template hides the label and statement where the sanitizer drops them, so no reader of the copy sees them. */
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "Nice work overall.\n\n<!-- %s -->",
-                "![%s](https://github.com/o/r/chart.png) Looks good.",
-                "See [the docs][a].\n\n[a]: https://github.com/o/r \"%s\"",
-                "Rename the helper.\n\n[a]: https://github.com/o/r \"%s\""
-            })
+    @MethodSource("hidingTemplates")
     void shouldRefuseARequiredProblemWhenItShowsOnlyWhereTheSanitizerDropsIt(String template) {
         var hidden = part(String.format(template, critical.label() + " " + critical.statement()), critical);
 
@@ -94,6 +90,47 @@ class RequiredProblemsTest extends BaseUnitTest {
 
         assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
         assertThat(refusal.detail()).isEqualTo(critical.problemId().toString());
+    }
+
+    static Stream<String> hidingTemplates() {
+        return Stream.of(
+                "Nice work overall.\n\n<!-- %s -->",
+                "![%s](https://github.com/o/r/chart.png) Looks good.",
+                "See [the docs][a].\n\n[a]: https://github.com/o/r \"%s\"",
+                "Rename the helper.\n\n[a]: https://github.com/o/r \"%s\"");
+    }
+
+    /** Each template strikes the label and statement, which a reader then sees as withdrawn. */
+    @ParameterizedTest
+    @ValueSource(strings = {"~~%s~~ Never mind.", "Looks good. ~%s~ Fixed already."})
+    void shouldRefuseARequiredProblemWhenOnlyStruckTextStatesIt(String template) {
+        var struck = part(String.format(template, critical.label() + " " + critical.statement()), critical);
+
+        var refusal = refusal(Guardrails.check(facts(critical, minor), copy(struck, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /**
+     * Each template puts the label and statement where a provider would draw a diagram or math. The sanitized copy
+     * shows them as code, so the check finds them where the reader does.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "```mermaid\ngraph TD\n%%%% %s\nA[Looks good]-->B[Ship it]\n```",
+                "```math\n\\phantom{%s}\n```",
+                "Looks good. $`\\phantom{%s}`$"
+            })
+    void shouldShowARequiredProblemAsCodeWhenTheModelWritesItAsADiagramOrMath(String template) {
+        var drawn = part(String.format(template, critical.label() + " " + critical.statement()), critical);
+
+        var verdict = Guardrails.check(facts(critical, minor), copy(drawn, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+        String shown = ((Guardrails.Verdict.Passed) verdict).parts().getFirst();
+        assertThat(shown).doesNotContain("```mermaid", "```math").doesNotContainPattern("(?<!\\\\)\\$");
+        assertThat(CopyMarkdown.visible(shown)).contains(critical.label() + " " + critical.statement());
     }
 
     @Test
