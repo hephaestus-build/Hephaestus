@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
@@ -85,7 +84,6 @@ public class ConversationTurnCompletion {
     }
 
     private final ConversationTurnService turns;
-    private final DigestAdmission digests;
     private final ConversationClaims conversationClaims;
     private final ConversationReceiptAnswers answers;
     private final LlmUsageEventRepository usage;
@@ -136,9 +134,6 @@ public class ConversationTurnCompletion {
      */
     @Transactional
     public ConversationTurn end(long workspaceId, UUID turnId, int epoch, UUID runId, Ending ending) {
-        Ending admitted = digests.refuses(workspaceId, turnId)
-                ? new Ending(ConversationTurn.Status.FAILED, List.of(), null, DigestAdmission.REFUSED, null, null)
-                : ending;
         return finished(
                 turns.end(
                         workspaceId,
@@ -146,9 +141,9 @@ public class ConversationTurnCompletion {
                         epoch,
                         runId,
                         new ConversationTurnService.Ending(
-                                admitted.outcome(), admitted.entries(), admitted.lastPartial(), admitted.error())),
+                                ending.outcome(), ending.entries(), ending.lastPartial(), ending.error())),
                 epoch,
-                admitted);
+                ending);
     }
 
     /**

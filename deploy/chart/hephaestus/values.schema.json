@@ -1651,7 +1651,7 @@
 								"optionalDailyCapacity": {
 									"type": "integer",
 									"minimum": 1,
-									"description": "Most optional emails, such as digests, that this instance sends per day. Must be lower than dailyCapacity."
+									"description": "Most optional emails, such as product feedback notifications, that this instance sends per day. Must be lower than dailyCapacity."
 								}
 							}
 						}

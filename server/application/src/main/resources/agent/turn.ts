@@ -115,7 +115,6 @@ const DOCUMENT_STAGES: Readonly<Record<string, PartialSnapshot["stage"]>> = {
 	practice_profile: PRACTICE_STAGE,
 	practice_catalog: PRACTICE_STAGE,
 	review_attempts: PRACTICE_STAGE,
-	weekly_digest: PRACTICE_STAGE,
 	slack_conversations: "conversation.stage.slack",
 	outline_docs: "conversation.stage.docs",
 };
@@ -999,7 +998,7 @@ function turnTools(
 		name: "search_conversation",
 		label: "Search Conversation",
 		description:
-			"Search the messages of this conversation and its threads: the developer's, yours and weekly digests. " +
+			"Search the messages of this conversation and its threads: the developer's and yours. " +
 			"`branch` is `main` (the main conversation), `this` (where you are) or `all` (the default). Without a " +
 			"query the newest messages come first. Dates are ISO-8601. Cite what you use with its date.",
 		parameters: {

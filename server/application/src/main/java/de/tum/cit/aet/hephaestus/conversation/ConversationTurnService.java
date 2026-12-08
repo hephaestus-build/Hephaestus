@@ -190,43 +190,6 @@ public class ConversationTurnService {
         return new Submission(turn, question, true);
     }
 
-    public record DigestRequest(String requestId, String text, ObjectNode facts, Instant startBy) {}
-
-    /** A digest is a system stimulus on the same conversation ledger, with no invented user question. */
-    @Transactional
-    public boolean submitDigest(long workspaceId, UUID conversationId, DigestRequest request) {
-        ConversationService.holdWrite(
-                writeFence,
-                conversations
-                        .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
-                        .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString())));
-        Conversation conversation = entryService.lock(workspaceId, conversationId);
-        if (turns.findByWorkspaceIdAndRequestId(workspaceId, request.requestId())
-                        .isPresent()
-                || entries.existsByWorkspaceIdAndRequestId(workspaceId, request.requestId())) return false;
-        UUID runId = runs.enqueueDigest(workspaceId, conversationId, request.startBy());
-        ConversationTurn turn = turns.saveAndFlush(new ConversationTurn(
-                conversation,
-                request.requestId(),
-                ConversationTurn.Surface.SYSTEM,
-                null,
-                ConversationAnchors.stored(List.of()),
-                runId,
-                clock.instant()));
-        ConversationEntry stimulus = entryService.insert(
-                conversation,
-                ConversationEntryDraft.digest(
-                        request.text(),
-                        request.facts()
-                                .deepCopy()
-                                .put("startBy", request.startBy().toString()),
-                        request.requestId(),
-                        turn.getId()));
-        entryService.appended(conversation, List.of(stimulus));
-        events.publishEvent(ConversationLedgerEvents.TurnChanged.of(turn));
-        return true;
-    }
-
     /**
      * Starts the turn of a run that the caller's claim just leased under {@code epoch}. Empty when a stop holds the
      * turn: the caller then rolls its claim back, and the stop ends the run.

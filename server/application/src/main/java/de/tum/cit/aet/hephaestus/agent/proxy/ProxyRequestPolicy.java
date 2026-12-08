@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -32,7 +31,6 @@ class ProxyRequestPolicy {
     private final ProductFeedbackDraftCalls drafts;
     private final LlmModelResolver resolver;
     private final EgressPolicy egress;
-    private final DigestAdmission digests;
     private final ReviewJobRepository jobs;
     private final ConversationTurnAccess turns;
     private final ReviewMemberAiPolicy reviews;
@@ -140,8 +138,7 @@ class ProxyRequestPolicy {
             case MENTOR_ATTEMPT -> false;
             case CONVERSATION_TURN ->
                 turns.findAccountId(workspaceId, attempt.sourceId())
-                        .filter(account -> !digests.refuses(workspaceId, attempt.sourceId())
-                                && routing.allows(workspaceId, account, model))
+                        .filter(account -> routing.allows(workspaceId, account, model))
                         .isPresent();
             // Past ledger rows only: no call bills a practice script source.
             case PRACTICE_SCRIPT_DECISION, PRACTICE_SCRIPT_EMBEDDING, PRACTICE_SCRIPT_RERANKING -> false;

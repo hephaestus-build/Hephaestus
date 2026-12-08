@@ -56,12 +56,6 @@ public class TurnRunsAdapter implements TurnRuns {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID enqueueDigest(long workspaceId, UUID conversationId, Instant startBy) {
-        return runs.enqueueDigest(workspaceId, subject(conversationId), startBy).id();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public void requireCurrent(long workspaceId, UUID turnId, UUID runId, int epoch) {
         try {
             runs.requireCurrent(new AgentRunFence(runId, workspaceId, epoch));
@@ -125,7 +119,6 @@ public class TurnRunsAdapter implements TurnRuns {
     @Transactional(propagation = Propagation.MANDATORY)
     public void moveQueued(long workspaceId, UUID fromConversationId, UUID toConversationId) {
         runs.moveQueued(workspaceId, AgentRunKind.TURN, subject(fromConversationId), subject(toConversationId));
-        runs.moveQueued(workspaceId, AgentRunKind.DIGEST, subject(fromConversationId), subject(toConversationId));
     }
 
     @Override

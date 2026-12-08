@@ -17,7 +17,6 @@ class NotificationPreferencesExportAdapter implements NotificationPreferencesExp
         return new Preferences(
                 preferences.productFeedback(),
                 preferences.workspaceAlerts(),
-                preferences.weeklyDigest(),
                 preferences.productFeedbackUpdates());
     }
 }

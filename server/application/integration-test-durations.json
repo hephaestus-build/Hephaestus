@@ -293,7 +293,6 @@
 		"de.tum.cit.aet.hephaestus.integration.slack.item.SlackThreadProjectionIntegrationTest": 9.2,
 		"de.tum.cit.aet.hephaestus.integration.slack.item.ThreadItemSourceIntegrationTest": 11.3,
 		"de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationProjectorIntegrationTest": 33.5,
-		"de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackWeeklyDigestPointerIntegrationTest": 1.5,
 		"de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionErasureIntegrationTest": 0.5,
 		"de.tum.cit.aet.hephaestus.integration.slack.SlackConsentLifecycleE2EIntegrationTest": 12,
 		"de.tum.cit.aet.hephaestus.integration.slack.sync.SlackHistoryReconcilerIntegrationTest": 0.9,

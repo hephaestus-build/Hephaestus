@@ -52,18 +52,6 @@ public record ConversationEntryDraft(
         return new ConversationEntryDraft(kind, surface, text, searchText, payload, turnId, requestId, slackTs, basis);
     }
 
-    /** The system's weekly digest stimulus, owned by the same turn that writes its model answer. */
-    static ConversationEntryDraft digest(String text, JsonNode payload, String requestId, UUID turnId) {
-        return new ConversationEntryDraft(
-                ConversationEntry.Kind.DIGEST,
-                ConversationEntry.Surface.SYSTEM,
-                text,
-                payload,
-                turnId,
-                requestId,
-                null);
-    }
-
     static ConversationEntryDraft question(
             ConversationEntry.Surface surface, String text, UUID turnId, String requestId, @Nullable String slackTs) {
         return new ConversationEntryDraft(ConversationEntry.Kind.USER, surface, text, null, turnId, requestId, slackTs);

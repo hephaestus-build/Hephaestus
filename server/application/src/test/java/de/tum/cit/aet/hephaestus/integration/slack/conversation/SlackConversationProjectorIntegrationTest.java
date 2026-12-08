@@ -206,7 +206,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         var adapter = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
-                beans.getBeanProvider(SlackWeeklyDigestPointer.class),
                 replies,
                 messages,
                 completion,

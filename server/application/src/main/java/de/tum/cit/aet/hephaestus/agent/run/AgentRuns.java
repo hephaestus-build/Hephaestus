@@ -158,29 +158,6 @@ public class AgentRuns {
                 null);
     }
 
-    /** Records the relative window that a server rolled back to the old reader still needs. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef enqueueDigest(long workspaceId, String subject, Instant startBy) {
-        var stamp = generations.stamp(workspaceId);
-        Instant databaseNow = runs.databaseClock();
-        Instant contactNow = Objects.requireNonNullElse(timing.replayNow(), databaseNow);
-        Duration startWithin = Duration.ofSeconds(
-                Math.max(1, Duration.between(contactNow, startBy).toSeconds()));
-        return saveQueued(new AgentRun(
-                UUID.randomUUID(),
-                workspaceId,
-                AgentRunKind.DIGEST,
-                AgentRunBand.BACKGROUND,
-                subject,
-                stamp,
-                0,
-                0,
-                databaseNow,
-                startWithin,
-                Duration.ZERO,
-                null));
-    }
-
     /**
      * Queues the run that continues work whose earlier run ended. Its epochs go on from {@code lastEpoch}, so the
      * claims of a piece of work keep distinct numbers across its runs. A charged continuation spends one attempt more

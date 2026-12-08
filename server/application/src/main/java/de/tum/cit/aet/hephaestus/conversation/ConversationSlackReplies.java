@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** One completed Slack reply or digest note, keyed by its ledger entry and owned by the outbox. */
+/** One completed Slack reply, keyed by its ledger entry and owned by the outbox. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -44,7 +44,7 @@ public class ConversationSlackReplies {
     /**
      * What an action posts.
      *
-     * @param turnId the turn whose reply it is; {@code null} for a weekly digest's note
+     * @param turnId the turn whose reply it is; {@code null} on a note of the retired weekly digest
      */
     public record Payload(UUID entryId, @Nullable UUID turnId) {}
 
@@ -83,14 +83,6 @@ public class ConversationSlackReplies {
     @Transactional(readOnly = true)
     public ConversationEntry.@Nullable SlackDelivery delivery(long workspaceId, String key) {
         return delivery(actions.byKeys(workspaceId, List.of(key)).get(key));
-    }
-
-    /** Creates one digest note; the executor can carry it out immediately. */
-    @Transactional
-    public Optional<UUID> digest(long workspaceId, long accountId, UUID digestId, Instant windowStart) {
-        return actions.enqueueNew(
-                request(workspaceId, accountId, digestKey(digestId), new Payload(digestId, null), windowStart),
-                Duration.ZERO);
     }
 
     /** The action of a Slack turn's question, including an action another replica already claimed. */

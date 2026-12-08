@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRepository;
@@ -30,18 +29,11 @@ public final class ConversationTurnStarts {
 
     /** A starter that admits every turn on the test model. */
     public static ConversationTurnStarter admitting(ApplicationContext beans, MeterRegistry metrics) {
-        return admitting(beans, metrics, beans.getBean(DigestAdmission.class));
-    }
-
-    /** A starter with a local digest policy, without another Spring application context. */
-    public static ConversationTurnStarter admitting(
-            ApplicationContext beans, MeterRegistry metrics, DigestAdmission digests) {
         ConversationAdmission admission = mock(ConversationAdmission.class);
         when(admission.admit(anyLong(), anyLong())).thenReturn(LlmCatalogTestFixtures.admittedConversationConfig());
         return new ConversationTurnStarter(
                 beans.getBean(ConversationTurnService.class),
                 admission,
-                digests,
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(PersonDataWriteFence.class),
                 metrics,
@@ -53,7 +45,6 @@ public final class ConversationTurnStarts {
         return new ConversationTurnStarter(
                 beans.getBean(ConversationTurnService.class),
                 beans.getBean(ConversationAdmission.class),
-                beans.getBean(DigestAdmission.class),
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(PersonDataWriteFence.class),
                 metrics,

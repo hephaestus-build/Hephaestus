@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.notification.preferences;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestAvailability;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountContactQuery;
@@ -29,7 +28,6 @@ public class NotificationSubscriptionService {
     private final NotificationSubscriptionRepository subscriptions;
     private final AccountContactQuery contacts;
     private final Emails emails;
-    private final WeeklyDigestAvailability weeklyDigests;
     private final Clock clock;
 
     public boolean isEnabled(long accountId, NotificationSubscriptionKind kind) {
@@ -88,9 +86,7 @@ public class NotificationSubscriptionService {
             EntityTagPrecondition precondition,
             boolean admin) {
         List<NotificationSubscription> rows = new ArrayList<>(subscriptions.findForUpdate(accountId));
-        // The weekly digest is not an email kind (NotificationSubscriptionKind.WEEKLY_DIGEST).
         boolean enablingEmail = Arrays.stream(NotificationSubscriptionKind.values())
-                .filter(kind -> kind != NotificationSubscriptionKind.WEEKLY_DIGEST)
                 .anyMatch(kind -> requested(update, rows, kind) && !enabled(rows, kind));
         if (enablingEmail && contacts.activeVerifiedPrimaryEmail(accountId).isEmpty()) {
             throw new ResponseStatusException(
@@ -125,8 +121,6 @@ public class NotificationSubscriptionService {
                 contacts.activeVerifiedPrimaryEmail(accountId).isPresent(),
                 emails.configured(),
                 enabled(rows, NotificationSubscriptionKind.WORKSPACE_ALERTS),
-                enabled(rows, NotificationSubscriptionKind.WEEKLY_DIGEST),
-                weeklyDigests.availableFor(accountId),
                 EntityTagPrecondition.format(version(rows)),
                 enabled(rows, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES));
     }
@@ -141,10 +135,6 @@ public class NotificationSubscriptionService {
             case PRODUCT_FEEDBACK_UPDATES -> {
                 Boolean updates = update.productFeedbackUpdates();
                 yield updates == null ? enabled(rows, kind) : updates;
-            }
-            case WEEKLY_DIGEST -> {
-                Boolean weeklyDigest = update.weeklyDigest();
-                yield weeklyDigest == null ? enabled(rows, kind) : weeklyDigest;
             }
         };
     }

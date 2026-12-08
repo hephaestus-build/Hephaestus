@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 
-import static com.slack.api.model.block.Blocks.section;
-import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
-
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestSubscriptions;
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -12,7 +8,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationPosts;
-import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackWeeklyDigestPointer;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
@@ -23,7 +18,6 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackAppHomeService;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -67,7 +61,6 @@ public class SlackInteractivityHandler {
     private final ApplicationEventPublisher events;
     private final SlackInteractiveReplyAdapter messageService;
     private final SlackConversationService conversationService;
-    private final WeeklyDigestSubscriptions weeklyDigests;
 
     @Autowired
     public SlackInteractivityHandler(
@@ -79,8 +72,7 @@ public class SlackInteractivityHandler {
             PersonDataCopyFence copyFence,
             ApplicationEventPublisher events,
             SlackInteractiveReplyAdapter messageService,
-            SlackConversationService conversationService,
-            WeeklyDigestSubscriptions weeklyDigests) {
+            SlackConversationService conversationService) {
         this(
                 workspaceResolver,
                 identityResolver,
@@ -91,7 +83,6 @@ public class SlackInteractivityHandler {
                 events,
                 messageService,
                 conversationService,
-                weeklyDigests,
                 Executors.newVirtualThreadPerTaskExecutor());
     }
 
@@ -105,7 +96,6 @@ public class SlackInteractivityHandler {
             ApplicationEventPublisher events,
             SlackInteractiveReplyAdapter messageService,
             SlackConversationService conversationService,
-            WeeklyDigestSubscriptions weeklyDigests,
             ExecutorService followUpExecutor) {
         this.workspaceResolver = workspaceResolver;
         this.identityResolver = identityResolver;
@@ -116,7 +106,6 @@ public class SlackInteractivityHandler {
         this.events = events;
         this.messageService = messageService;
         this.conversationService = conversationService;
-        this.weeklyDigests = weeklyDigests;
         this.followUpExecutor = followUpExecutor;
     }
 
@@ -157,8 +146,6 @@ public class SlackInteractivityHandler {
                 case SlackConversationPosts.FEEDBACK_ACTION ->
                     conversationService.handleFeedback(
                             teamId, channelId, slackUserId, action.path("value").asString(""));
-                case SlackWeeklyDigestPointer.TURN_OFF_ACTION ->
-                    turnOffWeeklyDigest(workspaceId, teamId, slackUserId, channelId);
                 default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
             }
         }
@@ -237,33 +224,6 @@ public class SlackInteractivityHandler {
                 log.debug("Slack opt-out App Home refresh was unavailable: {}", failure.slackError());
             }
         }
-    }
-
-    /**
-     * Turns the weekly digest off for the account of the Slack user who pressed the button, before the ack, then
-     * tells only them.
-     */
-    private void turnOffWeeklyDigest(long workspaceId, String teamId, String slackUserId, String channelId) {
-        Optional<Long> accountId = identityResolver.resolveLinkedAccountId(teamId, slackUserId);
-        if (accountId.isEmpty()) {
-            return;
-        }
-        weeklyDigests.turnOff(accountId.get());
-        if (channelId.isBlank()) {
-            return;
-        }
-        followUpExecutor.execute(() -> {
-            try {
-                messageService.sendEphemeralForWorkspace(
-                        workspaceId,
-                        channelId,
-                        slackUserId,
-                        List.of(section(s -> s.text(markdownText(SlackWeeklyDigestPointer.TURNED_OFF)))),
-                        SlackWeeklyDigestPointer.TURNED_OFF);
-            } catch (SlackSendException e) {
-                log.debug("slack.interactivity: weekly digest turn-off confirmation failed: {}", e.slackError());
-            }
-        });
     }
 
     private void handleChannelMessageOptIn(long workspaceId, String teamId, String slackUserId, Instant decidedAt) {

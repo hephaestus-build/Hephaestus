@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -481,7 +480,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "",
                                 new LlmProperties.Egress(true, List.of(), false),
                                 new LlmProperties.Fx(LlmProperties.ECB_DAILY_URL))),
-                mock(DigestAdmission.class),
                 jobRepository,
                 turnAccess,
                 reviewAi,

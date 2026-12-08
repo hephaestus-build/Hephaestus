@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
@@ -56,9 +55,6 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private ProductFeedbackDraftCalls drafts;
 
     @Mock
-    private DigestAdmission digests;
-
-    @Mock
     private TeamAiReviewCheck teamAi;
 
     @Mock
@@ -78,7 +74,6 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 drafts,
                 mock(LlmModelResolver.class),
                 egress,
-                digests,
                 jobs,
                 turns,
                 reviews,
@@ -281,16 +276,6 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         when(drafts.waiting(id, 3)).thenReturn(Optional.empty());
         assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(jobs, turns, routing, reviews);
-    }
-
-    @Test
-    void shouldRefuseTheNextConversationCallWhenItsCapturedDigestFactsLoseEligibility() {
-        when(turns.findAccountId(1L, id)).thenReturn(Optional.of(21L));
-        when(routing.allows(1L, 21L, model)).thenReturn(true);
-        when(digests.refuses(1L, id)).thenReturn(false, true);
-        var request = request(UsageSourceType.CONVERSATION_TURN);
-        assertThat(policy.refusal(request)).isNull();
-        assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
     }
 
     @Test

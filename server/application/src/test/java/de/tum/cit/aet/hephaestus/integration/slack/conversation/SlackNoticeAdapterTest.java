@@ -61,7 +61,6 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var posts = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
-                beans.getBeanProvider(SlackWeeklyDigestPointer.class),
                 mock(ConversationSlackReplies.class),
                 mock(ConversationSlackMessages.class),
                 mock(ConversationTurnCompletion.class),

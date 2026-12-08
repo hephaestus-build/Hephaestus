@@ -6,9 +6,6 @@
             // The Slack surface asks the conversation admission (ConversationAdmission) before it writes a question,
             // and its projector reports what reached the developer (ConversationTurnCompletion).
             "agent::conversation-turn",
-            // The weekly digest's Slack note: the event it answers, the digest it names and the account's choice,
-            // which its Turn off button changes.
-            "agent::weekly-digest",
             // Shared core infra: @WorkspaceAgnostic on the inbound Slack-events controller (this path resolves the
             // workspace from the payload's team_id, not the URL).
             "core",

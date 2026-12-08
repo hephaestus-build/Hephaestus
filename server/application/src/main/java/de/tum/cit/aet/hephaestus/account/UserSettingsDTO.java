@@ -22,6 +22,6 @@ public record UserSettingsDTO(
         @Size(max = 64)
         @IanaTimeZone
         @Schema(
-                description = "The account's IANA time zone, such as Europe/Berlin. The weekly digest follows the"
-                        + " developer's week in it. Absent means UTC.")
+                description = "The account's IANA time zone, such as Europe/Berlin. Hephaestus reads the dates in"
+                        + " your conversation in it. Absent means UTC.")
         String timeZone) {}
