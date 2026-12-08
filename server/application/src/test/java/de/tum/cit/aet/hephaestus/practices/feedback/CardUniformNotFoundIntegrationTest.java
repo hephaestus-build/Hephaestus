@@ -56,7 +56,21 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         var onWork = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         save(onWork, workspace.getId(), developerId, itemId, reviewId, FeedbackDestination.ON_WORK);
 
-        var bodies = List.of(UUID.randomUUID(), anotherPersons, anotherWorkspaces, slack, outline, onWork).stream()
+        // The person's own practice feedback of a team review, and in a state that the practice page does not show
+        // (F7).
+        var team = page(workspace.getId(), developerId, teamReview());
+        var replaced = save(
+                UUID.randomUUID(),
+                workspace.getId(),
+                developerId,
+                null,
+                reviewId,
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.REPLACED);
+
+        var bodies = List.of(
+                        UUID.randomUUID(), anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced)
+                .stream()
                 .map(this::notFound)
                 .toList();
         assertThat(bodies).allSatisfy(body -> assertThat(body).isEqualTo(bodies.getFirst()));
@@ -116,6 +130,26 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         return id;
     }
 
+    private UUID teamReview() {
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id,workspace_id,name,created_at) VALUES (?,?,'Cups',now())",
+                team,
+                workspace.getId());
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
+                        + "version_kind,audience,audience_team_id)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'SUBMITTED_VERSION','TEAM',?)",
+                id,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT),
+                Timestamp.from(AT),
+                team);
+        return id;
+    }
+
     /** A practice-page feedback, which names no item in production: its review does. */
     private UUID page(long workspaceId, long developer, UUID review) {
         return save(UUID.randomUUID(), workspaceId, developer, null, review, FeedbackDestination.PRACTICE_PAGE);
@@ -128,6 +162,17 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
             @Nullable Long item,
             UUID review,
             FeedbackDestination destination) {
+        return save(id, workspaceId, developer, item, review, destination, FeedbackState.DELIVERED);
+    }
+
+    private UUID save(
+            UUID id,
+            long workspaceId,
+            long developer,
+            @Nullable Long item,
+            UUID review,
+            FeedbackDestination destination,
+            FeedbackState state) {
         feedback.saveAndFlush(Feedback.builder()
                 .id(id)
                 .workspaceId(workspaceId)
@@ -135,10 +180,10 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
                 .itemId(item)
                 .developerId(developer)
                 .destination(destination)
-                .state(FeedbackState.DELIVERED)
+                .state(state)
                 .body("Add a focused regression test.")
                 .createdAt(AT)
-                .deliveredAt(AT)
+                .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
         return id;
     }
