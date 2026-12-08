@@ -110,6 +110,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -980,8 +981,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .map(Result::getId)
                 .collect(Collectors.toSet());
         assertThat(delivered).containsExactlyInAnyOrder(afterAnswer.getId(), newest.getId());
-        assertThat(readReplacement(oldCard, next, new PageAnswerWindow(cutoff, delivered), beforeAnswer, true))
-                .isEqualTo(first);
+        assertThat(leaves(readReplacement(oldCard, next, new PageAnswerWindow(cutoff, delivered), beforeAnswer, true)))
+                .containsExactlyInAnyOrderEntriesOf(leaves(first));
         var answeredAt = Objects.requireNonNull(originalAnswer.createdAt());
         configureCardReads(answeredAt.plus(1, ChronoUnit.MICROS), all);
         store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(cutoff, delivered));
@@ -1005,7 +1006,22 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 });
     }
 
-    private byte[] readReplacement(
+    /** Each value of a staff read by its JSON pointer, so that a difference names its field. */
+    private static Map<String, String> leaves(JsonNode read) {
+        var leaves = new TreeMap<String, String>();
+        leaves(read, "", leaves);
+        return leaves;
+    }
+
+    private static void leaves(JsonNode node, String pointer, Map<String, String> leaves) {
+        if (node.isObject() && !node.isEmpty())
+            node.properties().forEach(field -> leaves(field.getValue(), pointer + "/" + field.getKey(), leaves));
+        else if (node.isArray() && !node.isEmpty())
+            for (int index = 0; index < node.size(); index++) leaves(node.get(index), pointer + "/" + index, leaves);
+        else leaves.put(pointer, node.toString());
+    }
+
+    private JsonNode readReplacement(
             FeedbackDraft oldCard,
             FeedbackDraft next,
             PageAnswerWindow window,
@@ -1043,7 +1059,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             var output = completeStaffRead(next, earlierEvidence, problem);
             output.set("priorCard", mapper.valueToTree(staffReads.detail(ws, oldCard.id())));
             tx.setRollbackOnly();
-            return mapper.writeValueAsBytes(output);
+            return output;
         }));
     }
 
