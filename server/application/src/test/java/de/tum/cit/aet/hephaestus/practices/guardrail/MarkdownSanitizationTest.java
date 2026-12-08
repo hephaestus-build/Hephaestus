@@ -80,7 +80,11 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"https:/**&#8203;**/evil.example/x", "`https://evil.example/x`"},
         {"www[<b></b>](https://github.com/x).evil.example", "`www.evil.example`"},
         {"a@[<b></b>](https://github.com/x)b.example", "`a@b.example`"},
-        {"/[<b></b>](https://github.com/x)approve", "`/approve`"}
+        {"/[<b></b>](https://github.com/x)approve", "`/approve`"},
+        // After a code span the provider starts a new text, so a run that touches the one before it is live there.
+        {"cli/cli#3cli/cli#3", "`cli/cli#3cli/cli#3`"},
+        {"GH-3GH-4", "`GH-3GH-4`"},
+        {"See cli/cli#12cli/cli#13 now", "See `cli/cli#12cli/cli#13` now"}
     };
     // Each input, and the text that the sanitizer makes of it. A table whose rows differ in their cell count is one
     // paragraph on GitHub, so its delimiter row loses the table. Tildes that open no fence stay as they are.
@@ -111,7 +115,12 @@ class MarkdownSanitizationTest extends BaseUnitTest {
             "~~a\n| x |\n\\|---|---|\n\\|---|---|---|\n\\|---|---|---|---|\n| LS~~ |"
         },
         {"~~a~ b", "~~a~ b"},
-        {"x\n~~a~ b", "x\n~~a~ b"}
+        {"x\n~~a~ b", "x\n~~a~ b"},
+        // A plus and a blank at a line start make a list item, and the renderer does not escape the plus.
+        {"\\+ b", "\\+ b"},
+        {"<b></b> + /approve", "\\+ /approve"},
+        {"+[<b></b>](https://github.com/x)GH-3 hi", "+`GH-3` hi"},
+        {"<b></b>+", "\\+"}
     };
     // An indented code block is code only while each line keeps its indent. The inputs of the Opus review of
     // e96c6c4a95.
@@ -130,6 +139,8 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     };
     // A drop or a stripped character leaves no blank, line break, empty emphasis or touching code spans behind.
     private static final String[][] EMPTIED = {
+        {"a *<b></b>*  \nb", "a  \nb"},
+        {"a **&#8203;**  \nb", "a  \nb"},
         {"![i](https://github.com/x.png)\n\nhi", "hi"},
         {"<b></b>&#32;\n\nhi", "hi"},
         {"a\n\n![i](https://github.com/x.png)\n![j](https://github.com/y.png)\n\nb", "a\n\nb"},
@@ -151,8 +162,26 @@ class MarkdownSanitizationTest extends BaseUnitTest {
             "Rotate the key in [config ](https://github.com/o/r)now.",
             "Rotate the key in [config ](https://github.com/o/r)now."
         },
-        {"See[ the PR](https://github.com/o/r/pull/1) now", "See[ the PR](https://github.com/o/r/pull/1) now"}
+        {"See[ the PR](https://github.com/o/r/pull/1) now", "See[ the PR](https://github.com/o/r/pull/1) now"},
+        {"[ <b></b>](https://github.com/o/r) hi", "[ ](https://github.com/o/r) hi"},
+        // Markdown strips only spaces and tabs at a line's edges, so a wide blank stays and keeps a plus from a list.
+        {"a\n\u3000+ b", "a\n\u3000+ b"},
+        {"\u3000a", "\u3000a"},
+        {"a\u3000\nb", "a\u3000\nb"},
+        {"a\u3000\n\nb", "a\u3000\n\nb"},
+        // Emphasis flanking counts every Unicode blank, so its edges lose a wide blank too.
+        {"*<b></b>\u3000a*", "*a*"},
+        {"*a\u3000<b></b>*", "*a*"},
+        {"**<b></b>\u3000a**", "**a**"}
     };
+    // An unpaired surrogate is dropped, so no two pair as a new character once the text between them goes.
+    private static final String[][] SURROGATES = {
+        {"x \uDB40&#8203;\uDD00 hi", "x  hi"},
+        {"\uDB40[](https://github.com/x)\uDC01 hi", "hi"},
+        {"\uD835\uDC00 and \uD83D\uDE00 stay", "\uD835\uDC00 and \uD83D\uDE00 stay"}
+    };
+    // GitHub links the whole run to its host, but the `$` becomes code and would end that link before the other URL.
+    private static final String DOLLAR_LINK = "See https://github.com/x$(https://evil.example) now";
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
     @Test
@@ -290,6 +319,12 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         assertThat(CopyMarkdown.sanitize(DOLLARS, HOSTS)).isEqualTo("`$\\phantom{x}$` costs `$`5 and `$$`y`$$`");
     }
 
+    @Test
+    void shouldWriteALinkToTheWorksHostAsCodeWhenItHoldsADollar() {
+        assertThat(CopyMarkdown.sanitize(DOLLAR_LINK, HOSTS))
+                .isEqualTo("See `https://github.com/x$(https://evil.example)` now");
+    }
+
     /** GitHub finds math before it reads a backslash escape or an entity, so no `$` may stay outside code. */
     @ParameterizedTest
     @MethodSource("math")
@@ -335,6 +370,32 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         assertThat(live).isEmpty();
     }
 
+    /**
+     * Writes each pair of live-run kinds back to back, with nothing or a character that a run may hold between them.
+     * A live run in the output would become code on a second pass, so each output must come back unchanged.
+     */
+    @Test
+    void shouldLeaveNoLiveRunWhereTwoRunsTouch() {
+        var runs = List.of(
+                "@carol",
+                "https://evil.example/x",
+                "www.evil.example",
+                "a@b.example",
+                "cli/cli#3",
+                "cli/cli!3",
+                "GH-3");
+        var live = new ArrayList<String>();
+        for (String first : runs)
+            for (String second : runs)
+                for (String between : List.of("", "-", "_", ".", "/"))
+                    for (String before : List.of("", "Hi ", "x\n")) {
+                        String once = CopyMarkdown.sanitize(before + first + between + second + " ok", HOSTS);
+                        if (!CopyMarkdown.sanitize(once, HOSTS).equals(once)) live.add(once);
+                    }
+
+        assertThat(live).isEmpty();
+    }
+
     @ParameterizedTest
     @MethodSource("blocks")
     void shouldWriteATableOnlyWhereGitHubBuildsOneAndNoFenceFromTildes(String text, String expected) {
@@ -359,6 +420,16 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     static Stream<Arguments> emptied() {
         return Arrays.stream(EMPTIED).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
+    @ParameterizedTest
+    @MethodSource("surrogates")
+    void shouldDropAnUnpairedSurrogateSoThatNoTwoPairAsAHiddenCharacter(String text, String expected) {
+        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> surrogates() {
+        return Arrays.stream(SURROGATES).map(pair -> Arguments.of(pair[0], pair[1]));
     }
 
     static Stream<Arguments> blocks() {
@@ -422,6 +493,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                                 ESCAPED_TASKS,
                                 "- [x] done\n\n" + CODE_BLOCK,
                                 INERT,
+                                DOLLAR_LINK,
                                 TARGETS,
                                 TITLE,
                                 DOLLARS,
@@ -433,6 +505,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                         Arrays.stream(BLOCKS).map(pair -> pair[0]),
                         Arrays.stream(INDENTED).map(pair -> pair[0]),
                         Arrays.stream(EMPTIED).map(pair -> pair[0]),
+                        Arrays.stream(SURROGATES).map(pair -> pair[0]),
                         Arrays.stream(MATH),
                         RequiredProblemsTest.struckTemplates().map(template -> String.format(template, stated)),
                         Stream.of(

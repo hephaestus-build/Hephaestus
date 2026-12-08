@@ -54,7 +54,7 @@ import org.jspecify.annotations.Nullable;
  * it, and touching code spans become one. A fence loses its info string, so no provider draws it as a diagram, math or
  * a suggestion, and an indented code block is written fenced, so no layer that strips or flattens lines makes it text.
  * A drop leaves no blank line, line break or empty emphasis behind. Each run of {@code $} in text is code, so none starts math: GitHub finds math before it reads a
- * backslash escape. Text that a dropped or unlinked node split is joined first, so the escaping sees the run that the
+ * backslash escape. Text that a dropped, unlinked or emptied node split is joined first, so the escaping sees the run that the
  * reader will. Only {@link #addressed} adds a mention. Sanitizing sanitized Markdown gives it back unchanged.
  *
  * <p>Delivery still writes each copy for its provider ({@code PostedText}).
@@ -101,6 +101,14 @@ public final class CopyMarkdown {
 
     // A line that starts with three tildes opens a code fence, and the renderer does not escape it.
     private static final Pattern FENCE = Pattern.compile("^~{3}");
+
+    // A line that starts with a plus and a blank is a list item, and the renderer does not escape the plus. A plus
+    // right before a code span starts none.
+    private static final Pattern PLUS = Pattern.compile("^\\+(?=[ \\t]|$)");
+
+    // Markdown strips only spaces and tabs at a line's edges. A wide blank such as U+3000 is text.
+    private static final Pattern LEADING_BLANKS = Pattern.compile("^[ \\t]+");
+    private static final Pattern TRAILING_BLANKS = Pattern.compile("[ \\t]+$");
 
     private static final Pattern DOLLARS = Pattern.compile("\\$+");
 
@@ -466,15 +474,12 @@ public final class CopyMarkdown {
                 }
                 link.unlink();
             }
-            for (Text text : texts) join(text);
             for (Text text : texts) text.setLiteral(HiddenCharacters.strip(text.getLiteral()));
             for (Node container : containers) {
                 if (container.getParent() == null) continue;
                 trim(container);
                 if (container.getFirstChild() == null && !(container instanceof Heading)) container.unlink();
             }
-            // A removed container leaves the texts around it as neighbours, which the reader sees as one run.
-            for (Text text : texts) join(text);
             for (Text text : texts) if (text.getParent() != null) escape(text);
         }
 
@@ -485,15 +490,31 @@ public final class CopyMarkdown {
          * differently a second time.
          */
         private static void trim(Node container) {
-            // A link has no flanking rule, so a blank at its edge may be all that keeps two words apart.
+            // A link has no flanking rule, so a blank at its edge may be all that keeps two words apart. Emphasis
+            // flanking counts every Unicode blank.
             boolean edges = !(container instanceof Link);
+            boolean emphasis = container instanceof Emphasis || container instanceof StrongEmphasis;
+            // A removed node leaves the texts around it as neighbours, which the reader sees as one run. Every parent
+            // of
+            // a text is a container, trimmed after its children.
+            for (Node child = container.getFirstChild(); child != null; child = child.getNext())
+                if (child instanceof Text text) join(text);
             for (Node child = container.getFirstChild(); child != null; ) {
                 Node next = child.getNext();
                 if (child instanceof Text text) {
                     String literal = text.getLiteral();
-                    if ((edges && child.getPrevious() == null) || lineBreak(child.getPrevious()))
-                        literal = literal.stripLeading();
-                    if ((edges && next == null) || lineBreak(next)) literal = literal.stripTrailing();
+                    if (lineBreak(child.getPrevious()))
+                        literal = LEADING_BLANKS.matcher(literal).replaceFirst("");
+                    else if (edges && child.getPrevious() == null)
+                        literal = emphasis
+                                ? literal.stripLeading()
+                                : LEADING_BLANKS.matcher(literal).replaceFirst("");
+                    if (lineBreak(next))
+                        literal = TRAILING_BLANKS.matcher(literal).replaceFirst("");
+                    else if (edges && next == null)
+                        literal = emphasis
+                                ? literal.stripTrailing()
+                                : TRAILING_BLANKS.matcher(literal).replaceFirst("");
                     if (literal.isEmpty()) text.unlink();
                     else text.setLiteral(literal);
                 }
@@ -547,15 +568,22 @@ public final class CopyMarkdown {
                 } else if (FENCE.matcher(literal).find()) {
                     pieces.add(new Raw("\\~"));
                     from = 1;
+                } else if (PLUS.matcher(literal).find()
+                        && (literal.length() > 1 || !(text.getNext() instanceof Code))) {
+                    pieces.add(new Raw("\\+"));
+                    from = 1;
                 }
             }
             var live = LIVE.matcher(literal).region(from, literal.length());
             while (live.find()) {
                 String run = live.group();
-                if (!run.contains("@") && allowed(run)) continue;
+                // A `$` becomes code and ends the link there, so the text after it would read as a new run.
+                if (!run.contains("@") && !run.contains("$") && allowed(run)) continue;
                 if (live.start() > from) text(pieces, literal.substring(from, live.start()));
                 code(pieces, run);
                 from = live.end();
+                // The provider reads the text after a code span as a new text, so a run may start right after it.
+                live.region(from, literal.length());
             }
             if (from < literal.length()) text(pieces, literal.substring(from));
             if (pieces.isEmpty() || (pieces.size() == 1 && pieces.getFirst() instanceof Text)) {

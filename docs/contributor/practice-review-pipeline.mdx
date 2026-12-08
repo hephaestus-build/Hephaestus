@@ -964,17 +964,23 @@ The guardrails are these:
 4. **Markdown sanitization.** `CopyMarkdown` keeps text, emphasis, code, lists, task lists, and links to the work's host and to the instance.
    It drops images, raw HTML, HTML comments and link definitions.
    It strips tag characters and bidirectional and other hidden characters from the text and from link titles.
+   It also drops an unpaired surrogate, so two halves never pair into a hidden character.
    A link to another host keeps its text and loses its target.
    So does a link with a scheme other than HTTP or HTTPS.
    Each run that a provider would make live becomes code, which neither provider links.
    Such runs are mentions, e-mail addresses, bare addresses that may not link, `GH-n`, and GitLab quick actions.
    References to another repository in the form `owner/repo#n` or `owner/repo!n` are such runs too.
+   A run can start right after a code span, so two runs that touch both become code.
    These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
+   A link to the work's host that holds a `$` becomes code. A `$` in code would end the link.
    A code span also takes the mention run that directly follows it, and code spans that touch become one.
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
    An indented code block becomes a fenced one, so no layer that strips or flattens lines makes it live.
    A drop or stripped character leaves no edge blank or line break, and no empty emphasis or link.
    A link keeps a blank at its own edge, because it may be all that separates two words.
+   At a paragraph edge or a line break, only spaces and tabs are blanks. A wide blank such as U+3000 is text.
+   An emphasis edge loses every Unicode blank, because its flanking rule counts them all.
+   A `+` that starts a line before a blank or the line end is escaped, so it starts no list.
    A pipe that ends a line loses the spaces and tabs after it, and its line break is soft.
    Then both parsers count the same cells in a row.
    GitHub builds no table whose header row and delimiter row differ in their cell count.

@@ -349,6 +349,19 @@ class RequiredProblemsTest extends BaseUnitTest {
         assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
     }
 
+    /** A wide blank after a line break is text, as a Japanese paragraph indent is, so the copy keeps it. */
+    @Test
+    void shouldPassARequiredProblemWhenItsStatementKeepsAWideBlankAfterALineBreak() {
+        var indented = statement(
+                critical,
+                "\u9375\u304c\u6f0f\u308c\u305f\u3002\n\u3000\u3059\u3050\u306b\u9375\u3092\u66ff\u3048\u308b\u3002");
+        var kept = part("**" + critical.label() + "** " + indented.statement(), indented);
+
+        var verdict = Guardrails.check(facts(indented, minor), copy(kept, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
     /** A struck range that reaches only the first or the last character of the stored text still strikes it. */
     @ParameterizedTest
     @CsvSource(

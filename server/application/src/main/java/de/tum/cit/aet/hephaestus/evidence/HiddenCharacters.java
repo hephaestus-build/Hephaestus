@@ -10,8 +10,8 @@ import java.util.Locale;
  * Makes characters that a person cannot see visible before provider text reaches a model (OWASP LLM01). Tag
  * characters, bidirectional controls, zero-width characters and other default-ignorable or control characters can
  * hide an instruction in a pull request, a Slack message or a document that a reviewer never sees. Each one becomes
- * {@code ⟦U+XXXX⟧}, so the model and anyone who reads its quote see that it is there. Tab, line feed and carriage
- * return stay. A single zero-width joiner or non-joiner between two visible non-ASCII characters stays too: emoji
+ * {@code ⟦U+XXXX⟧}, so the model and anyone who reads its quote see that it is there. So does an unpaired surrogate.
+ * Tab, line feed and carriage return stay. A single zero-width joiner or non-joiner between two visible non-ASCII characters stays too: emoji
  * sequences, Persian and Indic words need it (RFC 5892 CONTEXTJ). Next to ASCII it is marked, so a JSON record, whose
  * escapes and quotes are ASCII, and the string extracted from it decide the same way.
  *
@@ -119,7 +119,8 @@ public final class HiddenCharacters {
                 || (codePoint >= 0xFFF0 && codePoint <= 0xFFF8)
                 || (codePoint >= 0xE0000 && codePoint <= 0xE0FFF)) return true;
         return switch (Character.getType(codePoint)) {
-            case Character.FORMAT -> true;
+            // Only an unpaired surrogate has that type. Two pair as a new character once the text between goes.
+            case Character.FORMAT, Character.SURROGATE -> true;
             case Character.CONTROL -> codePoint != '\n' && codePoint != '\r' && codePoint != '\t';
             case Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true;
             default -> false;
