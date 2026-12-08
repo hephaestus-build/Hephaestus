@@ -99,6 +99,8 @@ if (import.meta.main) {
 		body: string;
 		headers: Record<string, string>;
 		refused: string | null;
+		// The answer's HTTP status, so a pass whose calls failed upstream cannot read as a pass; null until it arrives.
+		status: number | null;
 	}[] = [];
 	const server = createServer((request, response) => {
 		const url = new URL(request.url ?? "/", "http://forwarder");
@@ -142,14 +144,19 @@ if (import.meta.main) {
 			} else if (call !== null && call > maxCalls) {
 				refused = "over the call limit";
 			}
-			if (call !== null) {
-				records.push({
-					call,
-					sha256: createHash("sha256").update(raw).digest("hex"),
-					body: raw.toString("utf8"),
-					headers: recordedHeaders(request.headers),
-					refused,
-				});
+			const record =
+				call === null
+					? undefined
+					: {
+							call,
+							sha256: createHash("sha256").update(raw).digest("hex"),
+							body: raw.toString("utf8"),
+							headers: recordedHeaders(request.headers),
+							refused,
+							status: refused === null ? null : 403,
+						};
+			if (record !== undefined) {
+				records.push(record);
 			}
 			const log = (status: number | string) =>
 				process.stdout.write(
@@ -168,6 +175,9 @@ if (import.meta.main) {
 				headers: { ...forwardable(request.headers), "content-length": raw.length },
 			});
 			outgoing.once("response", (answer) => {
+				if (record !== undefined) {
+					record.status = answer.statusCode ?? 502;
+				}
 				response.writeHead(answer.statusCode ?? 502, forwardable(answer.headers));
 				answer.pipe(response);
 				answer.once("end", () => {
@@ -175,6 +185,9 @@ if (import.meta.main) {
 				});
 			});
 			outgoing.once("error", (error: NodeJS.ErrnoException) => {
+				if (record !== undefined && record.status === null) {
+					record.status = 502;
+				}
 				if (!response.headersSent) {
 					response.writeHead(502, { "content-type": "application/json" });
 				}

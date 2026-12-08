@@ -182,6 +182,7 @@ await test("the forwarder records a model request before it leaves, passes the h
 						body: request,
 						headers: { "content-type": "application/json" },
 						refused: null,
+						status: 200,
 					},
 				]);
 				const after = await fetch(`${base}/requests?after=1`);

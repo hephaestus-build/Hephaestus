@@ -20,8 +20,9 @@
  *            next model request holds none of a removed thread anchor's text
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
  *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
- *            With --live-journey, --live-base-url, --live-key-file and --live-model, a LIVE pass follows on the same
- *            release: the workspaces' model becomes that gateway's, through a forwarder that records each request.
+ *            With --live-journey, --live-base-url, --live-key-file and --live-model, --live-passes LIVE passes follow,
+ *            each on a fresh release of the same images: the workspaces' model becomes that gateway's, through a
+ *            forwarder that records each request.
  *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
  *   sandbox-icmp  the host firewall's sandbox ICMP table, loaded into each node of the k3d cluster
  *   render   the manifests of those values for synthetic images, with backups on and with an external
@@ -2929,12 +2930,17 @@ export function journeyEnv(
 }
 
 /**
- * One LIVE pass's checks after its journey: model calls went through the forwarder, the forwarder refused none, and
- * Slack received no write (row 9). The script's checks do not apply.
+ * One LIVE pass's checks after its journey: model calls went through the forwarder, the forwarder refused none, the
+ * gateway answered each with 2xx, and Slack received no write (row 9). The script's checks do not apply.
  */
 export function liveChecks(records: unknown, slackAfter: readonly ReceivedCall[]): RollCheck[] {
 	const entries = asArray(records, "live requests").map((entry) => asRecord(entry, "live request"));
 	const refused = entries.filter((entry) => entry.refused !== null);
+	// A refused call already fails the check above; a missing status means the answer never arrived.
+	const unanswered = entries
+		.filter((entry) => entry.refused === null)
+		.filter((entry) => typeof entry.status !== "number" || entry.status < 200 || entry.status > 299)
+		.map((entry) => `call ${String(entry.call)}: ${String(entry.status ?? "no answer")}`);
 	return [
 		{
 			claim: `${entries.length} model call(s) went through the forwarder`,
@@ -2948,6 +2954,10 @@ export function liveChecks(records: unknown, slackAfter: readonly ReceivedCall[]
 					: refused
 							.map((entry) => `call ${String(entry.call)}: ${String(entry.refused)}`)
 							.join(", "),
+		},
+		{
+			claim: "the gateway answered every model call with 2xx",
+			failure: unanswered.length === 0 ? undefined : unanswered.join(", "),
 		},
 		...slackWriteChecks(slackAfter),
 	];
@@ -3014,7 +3024,8 @@ export async function teamProof(
 			index: offset + 1,
 		})),
 	];
-	let firstImages: string[] | undefined;
+	// Set by the first pass that lists its images, also when that pass fails later.
+	const reference: { images?: string[] } = {};
 	const failed: string[] = [];
 	for (const pass of passes) {
 		let held = false;
@@ -3025,9 +3036,8 @@ export async function teamProof(
 				pass.index === undefined || live === undefined || liveKey === undefined
 					? undefined
 					: { ...live, key: liveKey },
-				firstImages,
+				reference,
 			);
-			firstImages ??= result.images;
 			({ held } = result);
 			process.stdout.write(
 				`team proof: ${pass.name}, ${result.calls} model call(s), ${held ? "passed" : "failed"}\n`,
@@ -3061,7 +3071,7 @@ async function teamProofPass(
 	},
 	pass: { name: string; prefix: string; index: number | undefined },
 	passLive: (LivePass & { key: string }) | undefined,
-	firstImages: readonly string[] | undefined,
+	reference: { images?: string[] },
 ): Promise<{ held: boolean; calls: number; images: string[] }> {
 	const { work, podCidr, extra, profiles, script, journey } = setup;
 	const drill = `team proof ${pass.name}`;
@@ -3149,7 +3159,8 @@ async function teamProofPass(
 			await writeFile(evidenceFile("images.tsv"), images, { mode: 0o600 });
 			process.stdout.write(`${drill}: images\n${images}`);
 			result.images = imageIds(images);
-			report(sameImageChecks(firstImages ?? result.images, result.images), drill);
+			reference.images ??= result.images;
+			report(sameImageChecks(reference.images, result.images), drill);
 			const stops: (() => void)[] = [];
 			try {
 				const store = evidenceFile("logs");
