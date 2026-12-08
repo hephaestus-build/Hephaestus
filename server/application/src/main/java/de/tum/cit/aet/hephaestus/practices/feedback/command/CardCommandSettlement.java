@@ -11,16 +11,15 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,21 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class CardCommandSettlement {
 
-    /** The stop reasons that say that the work merged, closed or moved to a new version (§ 6 {@code work-moved-on}). */
-    private static final Set<FeedbackStopReason> WORK_MOVED_ON = EnumSet.of(
-            FeedbackStopReason.ITEM_GONE,
-            FeedbackStopReason.ITEM_CLOSED,
-            FeedbackStopReason.ITEM_MERGED,
-            FeedbackStopReason.ITEM_STATE_INELIGIBLE,
-            FeedbackStopReason.ISSUE_SNAPSHOT_CHANGED,
-            FeedbackStopReason.REVIEWED_VERSION_CHANGED,
-            FeedbackStopReason.SOURCE_BRANCH_MISSING);
-
     /** The outcome of a withdrawal that a restore undid: the person's own choice, not a failure to alert on. */
     private static final String RESTORED = "restored";
-
-    private static final Set<FeedbackCopyState> NOT_ON_WORK =
-            EnumSet.of(FeedbackCopyState.PLANNED, FeedbackCopyState.FAILED, FeedbackCopyState.WRITE_STARTED);
 
     private final CardCommandRepository commands;
     private final FeedbackRepository feedback;
@@ -89,14 +75,15 @@ public class CardCommandSettlement {
                 .isPresent()) return;
         var command = open.get();
         var own = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, copyFeedbackId);
+        boolean restore = restore(command);
         boolean done = command.getCommand() == CardCommandKind.WITHDRAW
                 // Done once every copy is confirmed off the work. A copy whose write is unknown may be on it (G3).
                 ? own.stream()
                         .noneMatch(copy -> copy.getState() == FeedbackCopyState.POSTED
                                 || copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                : posted(workspaceId, copyFeedbackId, own);
+                : posted(workspaceId, copyFeedbackId, own, restore);
         var state = done ? CardCommandState.DONE : CardCommandState.REFUSED;
-        @Nullable CardCommandRefusal refusal = done ? null : refusal(command, reason);
+        @Nullable CardCommandRefusal refusal = done ? null : refusal(command, reason, restore);
         int settled = commands.settle(
                 workspaceId,
                 command.getOperationId(),
@@ -110,46 +97,63 @@ public class CardCommandSettlement {
     }
 
     /**
-     * {@code POST_EXACT} is done once each copy that may be on the work is on it. A copy on a result marked incorrect
-     * stays off it, and a copy that is planned, failed or written with an unknown result is not on it (G3).
+     * Whether a {@code POST_EXACT} restores the person's withdrawal: its {@code RESTORE} decision came with the
+     * confirmation. From {@code DEADLINE_PASSED} it records no decision.
      */
-    private boolean posted(long workspaceId, UUID copyFeedbackId, List<FeedbackCopy> own) {
+    private boolean restore(CardCommand command) {
+        return command.getCommand() == CardCommandKind.POST_EXACT
+                && visibility
+                        .last(command.getWorkspaceId(), command.getCopyFeedbackId(), FeedbackDecisionAction.RESTORE)
+                        .filter(decision -> !decision.getDecidedAt().isBefore(command.getConfirmedAt()))
+                        .isPresent();
+    }
+
+    /**
+     * {@code POST_EXACT} is done once each copy that it acts on is on the work (G26). A copy on a result marked
+     * incorrect stays off it, and a copy written with an unknown result is not on it (G3). A restore acts only on the
+     * retracted copies, so a copy that never reached the work does not count. A post acts on the planned copies.
+     */
+    private boolean posted(long workspaceId, UUID copyFeedbackId, List<FeedbackCopy> own, boolean restore) {
         var incorrect = copies.incorrectCopyIds(workspaceId, copyFeedbackId);
         return own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED)
                 && own.stream()
-                        .noneMatch(copy -> NOT_ON_WORK.contains(copy.getState())
-                                || (copy.getState() == FeedbackCopyState.RETRACTED
-                                        && !incorrect.contains(copy.getId())));
+                        .noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED
+                                || (copy.getState() == FeedbackCopyState.RETRACTED && !incorrect.contains(copy.getId()))
+                                || (!restore
+                                        && (copy.getState() == FeedbackCopyState.PLANNED
+                                                || copy.getState() == FeedbackCopyState.FAILED)));
     }
 
     /** Why the command did not take effect (G24 and G26). */
-    private CardCommandRefusal refusal(CardCommand command, ActionStopReason reason) {
+    private CardCommandRefusal refusal(CardCommand command, ActionStopReason reason, boolean restore) {
         long workspaceId = command.getWorkspaceId();
         UUID copyFeedbackId = command.getCopyFeedbackId();
         // The card shows the restore of a withdrawn copy, so the withdrawal's reason may name it.
         if (command.getCommand() == CardCommandKind.WITHDRAW && !visibility.withdrawn(workspaceId, copyFeedbackId))
             return CardCommandRefusal.RESTORED;
         if (reason == ActionStopReason.EXPIRED) return CardCommandRefusal.DEADLINE;
-        if (command.getCommand() == CardCommandKind.POST_EXACT && movedOn(command))
+        if (command.getCommand() == CardCommandKind.POST_EXACT && movedOn(command, restore))
             return CardCommandRefusal.WORK_MOVED_ON;
         return CardCommandRefusal.ATTEMPT_LIMIT;
     }
 
     /**
      * Whether the work moved on after the confirmation. A first write that the policy refuses withholds the feedback
-     * with its reason. A restore that the policy refuses records only the check, and the copies stay retracted.
+     * with its reason. The post set the feedback {@code READY} at the confirmation, so that withholding came after
+     * it. A restore that the policy refuses records only the check, and the copies stay retracted.
      */
-    private boolean movedOn(CardCommand command) {
+    private boolean movedOn(CardCommand command, boolean restore) {
         var row = feedback.lockByIdAndWorkspaceId(command.getCopyFeedbackId(), command.getWorkspaceId());
         if (row.isEmpty()) return false;
-        if (row.get().getState() == FeedbackState.WITHHELD
-                && WORK_MOVED_ON.contains(row.get().getStopReason())) return true;
+        if (!restore
+                && row.get().getState() == FeedbackState.WITHHELD
+                && FeedbackStopReason.WORK_MOVED_ON.contains(row.get().getStopReason())) return true;
         var egress = row.get().getChecks().get(FeedbackCheckStage.EGRESS);
         return egress != null
                 && egress.checks().stream()
                         .anyMatch(check -> !check.allowed()
                                 && !check.checkedAt().isBefore(command.getConfirmedAt())
-                                && WORK_MOVED_ON.contains(check.reason()));
+                                && FeedbackStopReason.WORK_MOVED_ON.contains(check.reason()));
     }
 
     private Counter counter(CardCommandKind command, String outcome) {

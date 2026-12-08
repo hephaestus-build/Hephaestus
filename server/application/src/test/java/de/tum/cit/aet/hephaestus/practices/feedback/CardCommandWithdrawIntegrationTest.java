@@ -4,13 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -18,7 +15,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** {@code WITHDRAW} on the card (CARD-COMMANDS § 4.3, § 12). */
 class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationTest {
@@ -28,9 +24,6 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
 
     @Autowired
     MeterRegistry meters;
-
-    @Autowired
-    CardCommandSettlement settlement;
 
     @Test
     void shouldRetractEveryPostedCopyAndSettleDone() {
@@ -202,7 +195,7 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
         var page = posted();
         UUID operationId = UUID.randomUUID();
         accepted(send(page, operationId, card(page).path("revision").asString(), "WITHDRAW"));
-        sendQueue.queue(current(), FeedbackSendAction.RETRACT, FeedbackSendState.DONE);
+        cancelSend();
         var left = children();
         jdbc.update(
                 "UPDATE feedback_copy SET state='RETRACTED' WHERE id=?",
@@ -236,7 +229,7 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
         var page = posted();
         UUID operationId = UUID.randomUUID();
         accepted(send(page, operationId, card(page).path("revision").asString(), "WITHDRAW"));
-        sendQueue.queue(current(), FeedbackSendAction.RETRACT, FeedbackSendState.DONE);
+        cancelSend();
         double refused = settled("refused");
 
         end(ActionStopReason.EXPIRED, false);
@@ -251,14 +244,6 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
         assertThat(command.path("state").asString()).isEqualTo("REFUSED");
         assertThat(command.path("reason").asString()).isEqualTo("deadline");
         assertThat(settled("refused")).isEqualTo(refused + 1);
-    }
-
-    /** Ends the copy's send as its action store would, in the transaction that ends it. */
-    private void end(ActionStopReason reason, boolean commit) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            settlement.ended(workspace.getId(), feedbackId, reason);
-            if (!commit) status.setRollbackOnly();
-        });
     }
 
     private double settled(String outcome) {

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CopyWord
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
@@ -148,21 +149,40 @@ public class FeedbackCardService {
                         ? List.of(CardCommandKind.WITHDRAW)
                         : List.of();
             // ADR 0122 decision 9: the exact words post on their own only in Automatic mode.
+            // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
+            // older words would supersede it (G26).
             case FeedbackCardDTO.DeadlinePassed _ ->
-                gate.requiresApproval(row) ? List.of() : List.of(CardCommandKind.POST_EXACT);
-            // The person undoes only their own withdrawal, never an admin's later one (G25). Main's restore sends only
-            // for a retracted copy, and a command whose effect sends nothing would never settle.
-            case FeedbackCardDTO.Withdrawn _ ->
-                visibility
-                                        .withdrawal(workspaceId, row.getId())
-                                        .filter(decision -> !Objects.equals(decision.getActorAccountId(), developerId))
+                !gate.requiresApproval(row)
+                                && feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId())
                                         .isEmpty()
-                                && ownCopies(row).stream()
-                                        .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED)
+                        ? List.of(CardCommandKind.POST_EXACT)
+                        : List.of();
+            // The person undoes only their own withdrawals, never an admin's, before or after theirs (G25).
+            case FeedbackCardDTO.Withdrawn _ ->
+                visibility.onlyOwnWithdrawals(workspaceId, row.getId(), developerId) && restorable(row)
                         ? List.of(CardCommandKind.POST_EXACT)
                         : List.of();
             default -> List.of();
         };
+    }
+
+    /**
+     * Whether main's restore can put a retracted copy back, G22's rule for a restore. It restores a copy on no result
+     * marked incorrect, and sends only for one. A copy whose restore failed for good, such as one that the provider no
+     * longer has, stays retracted, and so does every copy once the policy found that the work moved on.
+     */
+    private boolean restorable(Feedback row) {
+        var egress = row.getChecks().get(FeedbackCheckStage.EGRESS);
+        if (egress != null
+                && egress.checks().stream()
+                        .anyMatch(
+                                check -> !check.allowed() && FeedbackStopReason.WORK_MOVED_ON.contains(check.reason())))
+            return false;
+        var incorrect = copies.incorrectCopyIds(row.getWorkspaceId(), row.getId());
+        return ownCopies(row).stream()
+                .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
+                        && !incorrect.contains(copy.getId())
+                        && (copy.getLastError() == null || copy.getReadback() == FeedbackCopyReadback.TRANSIENT));
     }
 
     private static String revision(String facts) {
@@ -266,7 +286,8 @@ public class FeedbackCardService {
                 return new FeedbackCardDTO.WriteStarted("POSTING", item, restoredAt);
             }
             return visibility
-                    .lastBy(row.getWorkspaceId(), row.getId(), developerId, Set.of(FeedbackDecisionAction.WITHDRAW))
+                    .last(row.getWorkspaceId(), row.getId(), FeedbackDecisionAction.WITHDRAW)
+                    .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
                     .map(decision -> withdrawn(row, item, own, decision))
                     .orElseGet(() -> hidden(row, item));
         }
@@ -279,7 +300,7 @@ public class FeedbackCardService {
             case WITHHELD -> {
                 if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason)) yield hidden(row, item);
                 yield reason == FeedbackStopReason.DEADLINE_PASSED
-                        ? new FeedbackCardDTO.DeadlinePassed(item, words(row, own))
+                        ? new FeedbackCardDTO.DeadlinePassed(item, missedWords(row, own))
                         : new FeedbackCardDTO.Withheld(item, reason.name());
             }
             // An on-work send that fails sets no stop reason: readback proved the copy absent.
@@ -346,10 +367,31 @@ public class FeedbackCardService {
         var reached = own.stream()
                 .filter(copy -> REACHED_WORK.contains(copy.getState()))
                 .toList();
-        var words = words(row, reached);
-        boolean summary = reached.stream().anyMatch(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY);
-        return new FeedbackCardDTO.Withdrawn(
-                item, summary ? words : new CopyWordsDTO(null, words.notes()), decision.getDecidedAt(), "PERSON");
+        return new FeedbackCardDTO.Withdrawn(item, ownWords(row, reached), decision.getDecidedAt(), "PERSON");
+    }
+
+    /**
+     * The words that {@code POST_EXACT} posts: the copies that missed the deadline before their first write, on no
+     * result marked incorrect ({@link FeedbackCopyRepository#planMissed}).
+     */
+    private CopyWordsDTO missedWords(Feedback row, List<FeedbackCopy> own) {
+        var incorrect = copies.incorrectCopyIds(row.getWorkspaceId(), row.getId());
+        return ownWords(
+                row,
+                own.stream()
+                        .filter(copy -> copy.getState() == FeedbackCopyState.WITHHELD
+                                && copy.getStopReason() == FeedbackStopReason.DEADLINE_PASSED
+                                && copy.getWriteStartedAt() == null
+                                && !incorrect.contains(copy.getId()))
+                        .toList());
+    }
+
+    /** The words of these copies; the summary only while its own copy is among them. */
+    private static CopyWordsDTO ownWords(Feedback row, List<FeedbackCopy> chosen) {
+        var words = words(row, chosen);
+        return chosen.stream().anyMatch(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY)
+                ? words
+                : new CopyWordsDTO(null, words.notes());
     }
 
     private static CopyWordsDTO words(Feedback row, List<FeedbackCopy> own) {

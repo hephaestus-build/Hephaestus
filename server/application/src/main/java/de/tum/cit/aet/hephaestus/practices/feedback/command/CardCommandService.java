@@ -106,8 +106,11 @@ public class CardCommandService {
             case FeedbackCardDTO.Posted _ -> decide(copy, read.developerId(), FeedbackDecisionAction.WITHDRAW);
             // The person's own withdrawal takes main's restore path, with no deadline (G15).
             case FeedbackCardDTO.Withdrawn _ -> decide(copy, read.developerId(), FeedbackDecisionAction.RESTORE);
-            case FeedbackCardDTO.DeadlinePassed _ ->
-                store.postExact(copy, confirmedAt.plus(OnWorkCopyDeadline.AFTER_SEAL));
+            case FeedbackCardDTO.DeadlinePassed _ -> {
+                // A refused post records only its check, and the rollback of the rejection undoes it.
+                if (!store.postExact(copy, confirmedAt.plus(OnWorkCopyDeadline.AFTER_SEAL)))
+                    throw new CardCommandRejectedException(NOT_ALLOWED_NOW);
+            }
             default ->
                 throw new IllegalStateException("No command from " + read.card().copyState());
         }

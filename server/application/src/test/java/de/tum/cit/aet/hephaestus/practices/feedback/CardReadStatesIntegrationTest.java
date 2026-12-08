@@ -352,6 +352,95 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertHidden(read(page), "NONE");
     }
 
+    /** An admin's withdrawal before the person's stands under it, so a restore would undo the admin's too (G25). */
+    @Test
+    void shouldOfferNoPostExactWhenAnAdminWithdrewBeforeThePerson() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), secondAccount());
+        withdraw(onWork, AT.plusSeconds(120), developerId);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
+        assertThat(card.path("withdrawnBy").asString()).isEqualTo("PERSON");
+        assertThat(allowed(card)).isEmpty();
+    }
+
+    /** A restore puts back only a retracted copy. A copy whose write is unknown is in the words, not restorable. */
+    @Test
+    void shouldOfferNoPostExactWithoutARetractedCopy() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card)).isEmpty();
+    }
+
+    /** A copy whose write is unknown may be on the work, so the withdrawn words keep it (F8). */
+    @Test
+    void shouldKeepACopyWhoseWriteIsUnknownInTheWithdrawnWords() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+
+        var notes = read(page).path("words").path("notes");
+
+        assertThat(notes.size()).isEqualTo(1);
+        assertThat(notes.get(0).path("kind").asString()).isEqualTo("LINE_NOTE");
+    }
+
+    /** A restore that failed for good, such as one of a copy that the provider no longer has, is not offered (G22). */
+    @Test
+    void shouldOfferNoPostExactWhenTheRestoreCannotSucceed() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        removal(summary, null, "The provider copy no longer exists, so it stays retracted.");
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card)).isEmpty();
+    }
+
+    /** A restore that failed for now may still succeed, so it is offered again (G22). */
+    @Test
+    void shouldOfferPostExactAgainWhenTheRestoreMayStillSucceed() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        removal(summary, "TRANSIENT", "Provider correction is not confirmed.");
+
+        assertThat(allowed(read(page))).containsExactly("POST_EXACT");
+    }
+
+    /** A posted copy without a receipt has nothing that a retraction can find, so it is not offered again (G22). */
+    @Test
+    void shouldOfferNoWithdrawalAgainForAPostedCopyWithoutAReceipt() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WRITE_STARTED);
+        jdbc.update(
+                "UPDATE feedback_copy SET state='POSTED', posted_at=? WHERE id=?", Timestamp.from(AT), summary.getId());
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        removal(summary, "TRANSIENT", "Provider correction is not confirmed.");
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(allowed(card)).isEmpty();
+    }
+
     /** The card that confirmed a command reads it after an edit replaced the copy it acted on (OPUS-V6288 N5). */
     @Test
     void shouldReadACommandFromItsCardAfterAnEditReplacedItsCopy() {
@@ -487,31 +576,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED);
         var incorrect = negativeResult();
         var correct = negativeResult();
-        jdbc.update(
-                "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb)"
-                        + " || jsonb_build_object('feedbackComposition', jsonb_build_object(?::text, ?::jsonb))"
-                        + " WHERE id=?",
-                onWork.getId().toString(),
-                mapper.writeValueAsString(Map.of(
-                        "copies",
-                        List.of(
-                                Map.of(
-                                        "kind",
-                                        "SUMMARY",
-                                        "position",
-                                        0,
-                                        "basedOn",
-                                        List.of(Map.of(
-                                                "resultId", incorrect.getId().toString()))),
-                                Map.of(
-                                        "kind",
-                                        "LINE_NOTE",
-                                        "position",
-                                        1,
-                                        "basedOn",
-                                        List.of(Map.of(
-                                                "resultId", correct.getId().toString())))))),
-                reviewId);
+        trace(onWork, Map.of("SUMMARY:0", incorrect.getId(), "LINE_NOTE:1", correct.getId()));
         markIncorrect(incorrect.getId());
         sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
 
@@ -578,6 +643,24 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
         assertWords(card.path("words"));
         assertThat(allowed(card)).containsExactly("POST_EXACT");
+    }
+
+    /** The words show only the copies that {@code POST_EXACT} posts, so a note on an incorrect result is left out. */
+    @Test
+    void shouldLeaveOutOfTheDeadlinePassedWordsANoteOnAResultMarkedIncorrect() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.WITHHELD, FeedbackStopReason.DEADLINE_PASSED, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WITHHELD);
+        var correct = negativeResult();
+        var incorrect = negativeResult();
+        trace(onWork, Map.of("SUMMARY:0", correct.getId(), "LINE_NOTE:1", incorrect.getId()));
+        markIncorrect(incorrect.getId());
+
+        var words = read(page).path("words");
+
+        assertThat(words.path("summary").asString()).isEqualTo(WORDS);
+        assertThat(words.path("notes").size()).isZero();
     }
 
     /** ADR 0122 decision 9: the exact words post on the person's confirmation only in Automatic mode. */
@@ -961,16 +1044,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 Timestamp.from(AT),
                 team);
         return id;
-    }
-
-    private void markIncorrect(UUID resultId) {
-        jdbc.update(
-                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
-                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
-                UUID.randomUUID(),
-                workspace.getId(),
-                resultId,
-                developerId);
     }
 
     /** A command that the person confirmed on the card and that has not settled. */

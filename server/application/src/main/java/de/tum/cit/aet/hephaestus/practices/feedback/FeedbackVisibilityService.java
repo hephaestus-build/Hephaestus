@@ -77,6 +77,20 @@ public class FeedbackVisibilityService {
                 .findFirst();
     }
 
+    /**
+     * Whether every withdrawal since the newest restore, by anyone, is this account's own. A restore by this account
+     * then undoes no one else's withdrawal (CARD-COMMANDS § 11 G25).
+     */
+    public boolean onlyOwnWithdrawals(long workspaceId, UUID feedbackId, long accountId) {
+        for (var decision :
+                decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId)) {
+            if (decision.getAction() == FeedbackDecisionAction.RESTORE) return true;
+            if (decision.getAction() == FeedbackDecisionAction.WITHDRAW
+                    && !Objects.equals(decision.getActorAccountId(), accountId)) return false;
+        }
+        return true;
+    }
+
     public Map<UUID, Instant> withdrawnAt(long workspaceId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) {
             return Map.of();

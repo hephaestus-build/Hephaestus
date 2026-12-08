@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
@@ -19,6 +21,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** A person's practice feedback whose copy is on the work, and the card's command endpoints. */
@@ -27,6 +30,9 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
 
     @Autowired
     WebTestClient client;
+
+    @Autowired
+    CardCommandSettlement settlement;
 
     /** The practice-page feedback of the review whose copy {@link #prepare} composed; the card takes the work from it. */
     UUID page() {
@@ -94,8 +100,31 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 "feedback:" + feedbackId));
     }
 
+    /** Cancels the copy's send that has not started, as the outbox does, and leaves its command open. */
+    void cancelSend() {
+        jdbc.update(
+                "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
+                        + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
+                        + " WHERE lane_key = ? AND state IN ('PROPOSED', 'ADMITTED')",
+                "feedback:" + feedbackId);
+    }
+
+    /** Ends the copy's send as its action store would, in the transaction that ends it. */
+    void end(ActionStopReason reason, boolean commit) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            settlement.ended(workspace.getId(), feedbackId, reason);
+            if (!commit) status.setRollbackOnly();
+        });
+    }
+
     /** The practice-page feedback of another review of the same work and person, whose copy is posted. */
     UUID postedOnAnotherReview() {
+        var onWork = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.POSTED);
+        return page(onWork.getReviewId());
+    }
+
+    /** The on-work feedback of another review of the same work and person, with a summary copy. */
+    Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
@@ -113,13 +142,13 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.DELIVERED)
+                .state(state)
                 .body("Name the failure case.")
                 .createdAt(AT)
-                .deliveredAt(AT)
+                .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
-        summary(onWork, FeedbackCopyState.POSTED);
-        return page(review);
+        summary(onWork, copyState);
+        return onWork;
     }
 
     JsonNode card(UUID page) {

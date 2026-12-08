@@ -135,12 +135,17 @@ public class FeedbackStoreService implements FeedbackStore {
     /**
      * Posts the composed words of a copy that missed its deadline, unchanged, on its person's confirmation (ADR 0122
      * decision 9). The confirmation takes the place of the seal: the first write starts by {@code deadline}, or the
-     * send's end withholds the copy again. The first write checks the delivery policy, as for any send.
+     * send's end withholds the copy again. The delivery policy refuses it before anything is queued, and the first
+     * write checks it again, as for any send.
+     *
+     * @return whether the policy allowed it; on a refusal nothing is queued
      */
-    public void postExact(Feedback row, Instant deadline) {
+    public boolean postExact(Feedback row, Instant deadline) {
+        if (!check(row, true).allowed()) return false;
         copies.planMissed(row.getWorkspaceId(), row.getId());
         outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
         sendQueue.queueBySeal(row, deadline);
+        return true;
     }
 
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {
