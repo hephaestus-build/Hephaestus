@@ -521,20 +521,19 @@ public class ConversationTurnService {
         return turns.databaseNow();
     }
 
-    /** Whether the turn exists and the transaction's owner may read it. */
-    @Transactional(readOnly = true)
-    public boolean readable(long workspaceId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId).isPresent();
-    }
-
     /** The real question or proactive stimulus that started the turn. */
     @Transactional(readOnly = true)
     public ConversationEntry question(long workspaceId, UUID turnId) {
         return entries.findStimulus(workspaceId, turnId);
     }
 
+    /** The turn, or empty when it is gone, for example after the person's erasure. */
+    public Optional<ConversationTurn> find(long workspaceId, UUID turnId) {
+        return turns.findByIdAndWorkspaceId(turnId, workspaceId);
+    }
+
     public ConversationTurn require(long workspaceId, UUID turnId) {
-        return turns.findByIdAndWorkspaceId(turnId, workspaceId)
+        return find(workspaceId, turnId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
     }
 
@@ -544,7 +543,17 @@ public class ConversationTurnService {
      */
     @Transactional(readOnly = true)
     public Answer answer(long workspaceId, UUID turnId) {
-        ConversationTurn turn = require(workspaceId, turnId);
+        return findAnswer(workspaceId, turnId)
+                .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
+    }
+
+    /** {@link #answer}, or empty when the turn is gone. */
+    @Transactional(readOnly = true)
+    public Optional<Answer> findAnswer(long workspaceId, UUID turnId) {
+        return find(workspaceId, turnId).map(turn -> answerOf(turn, workspaceId, turnId));
+    }
+
+    private Answer answerOf(ConversationTurn turn, long workspaceId, UUID turnId) {
         List<ConversationEntry> messages = entries
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(workspaceId, turnId, ConversationEntry.Kind.ANSWER)
                 .stream()

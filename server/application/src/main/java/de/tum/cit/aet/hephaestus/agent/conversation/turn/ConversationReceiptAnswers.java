@@ -26,7 +26,7 @@ public class ConversationReceiptAnswers {
     @Transactional(readOnly = true)
     public Optional<Map<UUID, UUID>> shownIn(long workspaceId, long personAccountId, UUID turnId) {
         owners.ofJob(personAccountId);
-        if (!turns.readable(workspaceId, turnId)) return Optional.empty();
-        return Optional.of(turns.answer(workspaceId, turnId).shownIn());
+        // One read: a turn that an erasure removes between two reads must not fail the settlement.
+        return turns.findAnswer(workspaceId, turnId).map(ConversationTurnService.Answer::shownIn);
     }
 }
