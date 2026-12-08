@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,10 +27,14 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
 
     /** The practice-page feedback of the review whose copy {@link #prepare} composed; the card takes the work from it. */
     UUID page() {
+        return page(reviewId);
+    }
+
+    UUID page(UUID review) {
         var page = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
-                .reviewId(reviewId)
+                .reviewId(review)
                 .developerId(developerId)
                 .destination(FeedbackDestination.PRACTICE_PAGE)
                 .state(FeedbackState.DELIVERED)
@@ -47,6 +53,34 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
         return page();
     }
 
+    /** The practice-page feedback of another review of the same work and person, whose copy is posted. */
+    UUID postedOnAnotherReview() {
+        UUID review = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                review,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        var onWork = feedback.saveAndFlush(Feedback.builder()
+                .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
+                .workspaceId(workspace.getId())
+                .reviewId(review)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.DELIVERED)
+                .body("Name the failure case.")
+                .createdAt(AT)
+                .deliveredAt(AT)
+                .build());
+        summary(onWork, FeedbackCopyState.POSTED);
+        return page(review);
+    }
+
     JsonNode card(UUID page) {
         return json(client.get()
                 .uri(path(page) + "/card")
@@ -57,12 +91,14 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
     }
 
     JsonNode command(UUID page, UUID operationId) {
-        return json(client.get()
+        return json(commandOf(page, operationId).expectStatus().isOk());
+    }
+
+    WebTestClient.ResponseSpec commandOf(UUID page, UUID operationId) {
+        return client.get()
                 .uri(path(page) + "/card/commands/" + operationId)
                 .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk());
+                .exchange();
     }
 
     WebTestClient.ResponseSpec send(UUID page, UUID operationId, String revision, String command) {

@@ -61,19 +61,22 @@ class CardCommandRejectionsIntegrationTest extends AbstractCardCommandIntegratio
         assertThat(writes()).isEqualTo(writes);
     }
 
+    /** The ID of a command on another copy, as another review's card of the same work: a repeat on this copy reuses it. */
     @Test
-    void shouldRejectAnOperationIdThatAnotherCommandOrFeedbackHas() {
+    void shouldRejectAnOperationIdThatAnotherCommandOrCopyHas() {
         var page = posted();
         String revision = card(page).path("revision").asString();
         UUID operationId = UUID.randomUUID();
         accepted(send(page, operationId, revision, "WITHDRAW"));
-        var otherPage = page();
+        var elsewhere = postedOnAnotherReview();
+        String elsewhereRevision = card(elsewhere).path("revision").asString();
         long writes = writes();
 
         assertThat(rejected(send(page, operationId, revision, "POST_EXACT")))
                 .isEqualTo("card-command.rejected.operation-id-reused");
-        assertThat(rejected(send(otherPage, operationId, revision, "WITHDRAW")))
+        assertThat(rejected(send(elsewhere, operationId, elsewhereRevision, "WITHDRAW")))
                 .isEqualTo("card-command.rejected.operation-id-reused");
+        commandOf(elsewhere, operationId).expectStatus().isNotFound().expectBody(Void.class);
         assertThat(writes()).isEqualTo(writes);
     }
 

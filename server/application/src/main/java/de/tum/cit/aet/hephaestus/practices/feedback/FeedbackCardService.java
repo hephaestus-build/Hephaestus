@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommand;
 import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
@@ -101,32 +102,29 @@ public class FeedbackCardService {
 
     /**
      * The card's revision and what the person can command now (CARD-COMMANDS § 11 G16). Nothing is allowed while a send
-     * of the copy is pending or running, or a command is open; {@code POSTED} allows {@code WITHDRAW} unless the
-     * feedback is withdrawn already or replaced.
+     * of the copy is pending or running, or a command is open. {@code POSTED} allows {@code WITHDRAW} unless the row is
+     * replaced, also after a withdrawal whose retraction left a copy on the work (G22).
      */
     private FeedbackCardDTO withCommands(FeedbackCardDTO card, @Nullable Feedback row) {
-        if (row == null) return card.withCommands(revision(card.toString()), List.of(), null);
-        var pending = commands.findPending(row.getWorkspaceId(), row.getId());
-        var send = sends.current(row.getWorkspaceId(), row.getId());
-        boolean withdrawn = visibility.withdrawn(row.getWorkspaceId(), row.getId());
-        boolean idle = pending.isEmpty()
-                && send.filter(current -> current.getState() != FeedbackSendState.DONE)
+        var pending =
+                row == null ? Optional.<CardCommand>empty() : commands.findPending(row.getWorkspaceId(), row.getId());
+        boolean idle = row != null
+                && pending.isEmpty()
+                && sends.current(row.getWorkspaceId(), row.getId())
+                        .filter(send -> send.getState() != FeedbackSendState.DONE)
                         .isEmpty();
         // A replaced row's posted copy belongs to the revision that replaced it, which takes its decisions.
-        var allowed =
-                idle && !withdrawn && row.getState() != FeedbackState.REPLACED && card instanceof FeedbackCardDTO.Posted
-                        ? List.of(CardCommandKind.WITHDRAW)
-                        : List.<CardCommandKind>of();
-        // The card's words and states, and the rows that decide a command but that the card does not show.
+        var allowed = row != null
+                        && idle
+                        && row.getState() != FeedbackState.REPLACED
+                        && card instanceof FeedbackCardDTO.Posted
+                ? List.of(CardCommandKind.WITHDRAW)
+                : List.<CardCommandKind>of();
+        // Only what the card shows, so the revision of a hidden card keeps an admin's decision from the person (G21).
         String revision = revision(String.join(
                 "|",
                 card.toString(),
-                row.getId().toString(),
-                String.valueOf(row.getState()),
-                String.valueOf(row.getStopReason()),
-                String.valueOf(withdrawn),
-                send.map(current -> current.getAction() + ":" + current.getState() + ":" + current.getCreatedAt())
-                        .orElse(""),
+                allowed.toString(),
                 pending.map(command -> command.getOperationId().toString()).orElse("")));
         return card.withCommands(
                 revision, allowed, pending.map(CardCommandDTO::of).orElse(null));
@@ -194,7 +192,8 @@ public class FeedbackCardService {
         if (withdrawal.isPresent() && posted.isEmpty()) {
             var decision = withdrawal.get();
             return Objects.equals(decision.getActorAccountId(), developerId)
-                    ? new FeedbackCardDTO.Withdrawn(item, words(row, own), decision.getDecidedAt(), "PERSON")
+                    ? new FeedbackCardDTO.Withdrawn(
+                            item, words(row, withdrawable(own)), decision.getDecidedAt(), "PERSON")
                     : hidden(row, item);
         }
         Optional<Instant> started = own.stream()
@@ -233,8 +232,8 @@ public class FeedbackCardService {
             return visibility
                     .last(row.getWorkspaceId(), row.getId(), FeedbackDecisionAction.WITHDRAW)
                     .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
-                    .<FeedbackCardDTO>map(decision ->
-                            new FeedbackCardDTO.Withdrawn(item, words(row, own), decision.getDecidedAt(), "PERSON"))
+                    .<FeedbackCardDTO>map(decision -> new FeedbackCardDTO.Withdrawn(
+                            item, words(row, withdrawable(own)), decision.getDecidedAt(), "PERSON"))
                     .orElseGet(() -> hidden(row, item));
         }
         FeedbackStopReason reason = row.getStopReason();
@@ -302,6 +301,14 @@ public class FeedbackCardService {
                 .filter(send -> send.getState() != FeedbackSendState.DONE)
                 .map(FeedbackSend::getExpiresAt)
                 .orElse(null);
+    }
+
+    /** The copies that a withdrawal took back: a copy that was held back or failed never reached the work (F8). */
+    private static List<FeedbackCopy> withdrawable(List<FeedbackCopy> own) {
+        return own.stream()
+                .filter(copy ->
+                        copy.getState() != FeedbackCopyState.WITHHELD && copy.getState() != FeedbackCopyState.FAILED)
+                .toList();
     }
 
     private static CopyWordsDTO words(Feedback row, List<FeedbackCopy> own) {

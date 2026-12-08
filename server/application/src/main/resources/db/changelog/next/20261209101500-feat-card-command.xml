@@ -20,7 +20,7 @@ CREATE TABLE card_command (
     CONSTRAINT sfk_card_command_copy_feedback FOREIGN KEY (copy_feedback_id) REFERENCES feedback(id) ON DELETE CASCADE,
     CONSTRAINT ck_card_command_command CHECK (command IN ('WITHDRAW','POST_EXACT','REQUEST_NEW_COPY','EXCLUDE_PROBLEM','INCLUDE_PROBLEM')),
     CONSTRAINT ck_card_command_state CHECK (state IN ('PENDING','DONE','REFUSED')),
-    CONSTRAINT ck_card_command_reason CHECK (reason IS NULL OR reason IN ('ATTEMPT_LIMIT','DEADLINE','WORK_MOVED_ON')),
+    CONSTRAINT ck_card_command_reason CHECK (reason IS NULL OR reason IN ('ATTEMPT_LIMIT','DEADLINE','WORK_MOVED_ON','RESTORED')),
     CONSTRAINT ck_card_command_settled CHECK ((state = 'PENDING') = (settled_at IS NULL) AND (state = 'REFUSED') = (reason IS NOT NULL))
 );
 CREATE INDEX idx_card_command_workspace ON card_command (workspace_id);

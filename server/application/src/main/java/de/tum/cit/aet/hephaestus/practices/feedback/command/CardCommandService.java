@@ -17,12 +17,15 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +51,9 @@ public class CardCommandService {
     private final PersonDataWriteFence privacy;
     private final Clock clock;
 
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
     @Transactional
     public CardCommandDTO send(long workspaceId, UUID feedbackId, CardCommandRequest request) {
         if (request.command().namesProblem() != (request.problemId() != null))
@@ -63,12 +69,18 @@ public class CardCommandService {
             throw unknown(feedbackId);
         // The feedback lock orders this command after any other command, decision or send that ends on the copy.
         var row = first.row();
-        if (row != null) feedback.lockByIdAndWorkspaceId(row.getId(), workspaceId);
+        if (row != null) {
+            feedback.lockByIdAndWorkspaceId(row.getId(), workspaceId);
+            // The lock does not reload what the first read loaded; the read after the lock reads the rows afresh.
+            Objects.requireNonNull(entityManager).clear();
+        }
         var stored = commands.findById(request.operationId());
         if (stored.isPresent()) {
+            // Every card of the copy shows its open command, so a repeat from any of them returns it.
             var command = stored.get();
-            if (command.getWorkspaceId() == workspaceId
-                    && command.getFeedbackId().equals(feedbackId)
+            if (row != null
+                    && command.getWorkspaceId() == workspaceId
+                    && command.getCopyFeedbackId().equals(row.getId())
                     && command.getCommand() == request.command()) return CardCommandDTO.of(command);
             throw new CardCommandRejectedException(OPERATION_ID_REUSED);
         }
@@ -85,7 +97,7 @@ public class CardCommandService {
                 copy.getId(),
                 read.developerId(),
                 new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, WITHDRAW_NOTE, null));
-        return CardCommandDTO.of(commands.save(CardCommand.builder()
+        var command = CardCommand.builder()
                 .operationId(request.operationId())
                 .workspaceId(workspaceId)
                 .feedbackId(feedbackId)
@@ -94,14 +106,25 @@ public class CardCommandService {
                 .state(CardCommandState.PENDING)
                 // The column keeps microseconds, so the first answer equals every later read.
                 .confirmedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
-                .build()));
+                .build();
+        // Nothing stored: the ID came first from a request on another copy, and the rollback undoes the decision.
+        if (commands.insertPending(
+                        command.getOperationId(),
+                        workspaceId,
+                        feedbackId,
+                        copy.getId(),
+                        command.getCommand().name(),
+                        command.getConfirmedAt())
+                == 0) throw new CardCommandRejectedException(OPERATION_ID_REUSED);
+        return CardCommandDTO.of(command);
     }
 
-    /** A command confirmed on this card, with the card's uniform not-found answer. */
+    /** A command confirmed on the copy that this card reads, with the card's uniform not-found answer. */
     @Transactional(readOnly = true)
     public CardCommandDTO command(long workspaceId, UUID feedbackId, UUID operationId) {
-        cards.read(workspaceId, feedbackId);
-        return commands.findByOperationIdAndWorkspaceIdAndFeedbackId(operationId, workspaceId, feedbackId)
+        var row = cards.read(workspaceId, feedbackId).row();
+        if (row == null) throw unknown(feedbackId);
+        return commands.findByOperationIdAndWorkspaceIdAndCopyFeedbackId(operationId, workspaceId, row.getId())
                 .map(CardCommandDTO::of)
                 .orElseThrow(() -> unknown(feedbackId));
     }

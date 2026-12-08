@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
@@ -29,6 +30,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -149,7 +151,90 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
         assertPosted(card, AT, summary);
-        assertThat(allowed(card)).isEmpty();
+        // The retraction left the copy, so the person can withdraw it; whose withdrawal it was stays hidden (G22).
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
+    }
+
+    /** A hidden card's revision does not change when an admin decides (G7, G21). */
+    @Test
+    void shouldKeepTheRevisionOfAnApprovalRequiredCardWhenAnAdminRejects() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
+        approveFirst(onWork);
+        var before = read(page);
+
+        // The card reads the rejection from the row's state.
+        jdbc.update("UPDATE feedback SET state='REJECTED' WHERE id=?", onWork.getId());
+
+        var after = read(page);
+        assertHidden(after, "APPROVAL_REQUIRED");
+        assertThat(after.path("revision")).isEqualTo(before.path("revision"));
+    }
+
+    @Test
+    void shouldKeepTheRevisionOfAHiddenCardWhenAnAdminWithdraws() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        var before = read(page);
+
+        withdraw(onWork, AT.plusSeconds(60), secondAccount());
+
+        var after = read(page);
+        assertHidden(after, "NONE");
+        assertThat(after.path("revision")).isEqualTo(before.path("revision"));
+    }
+
+    /** A send of the copy shows only in what the card allows, and that alone changes the revision (G16, G21). */
+    @Test
+    void shouldAllowNothingAndChangeTheRevisionWhileASendOfThePostedCopyWaits() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var before = read(page);
+
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+
+        var after = read(page);
+        assertPosted(after, AT, summary);
+        assertThat(allowed(after)).isEmpty();
+        assertThat(after.path("revision")).isNotEqualTo(before.path("revision"));
+    }
+
+    /** The card's body alone changes the revision (G21). */
+    @Test
+    void shouldChangeTheRevisionWhenOnlyWhatTheCardShowsChanges() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        var note = copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.POSTED);
+        var before = read(page);
+
+        jdbc.update("UPDATE feedback_copy SET state='RETRACTED' WHERE id=?", note.getId());
+
+        var after = read(page);
+        assertPosted(after, AT, summary);
+        assertThat(allowed(after)).isEqualTo(allowed(before)).containsExactly("WITHDRAW");
+        assertThat(after.path("revision")).isNotEqualTo(before.path("revision"));
+    }
+
+    /** The open command alone changes the revision (G21). */
+    @Test
+    void shouldChangeTheRevisionWithTheOpenCommand() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        UUID first = openCommand(page, onWork);
+        var before = read(page);
+
+        jdbc.update("UPDATE card_command SET state='DONE', settled_at=now() WHERE operation_id=?", first);
+        UUID second = openCommand(page, onWork);
+
+        var after = read(page);
+        assertThat(allowed(after)).isEmpty();
+        assertThat(after.path("pendingCommand").path("operationId").asString()).isEqualTo(second.toString());
+        assertThat(after.path("revision")).isNotEqualTo(before.path("revision"));
     }
 
     @Test
@@ -187,6 +272,22 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var edited = copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
 
         assertPosted(read(page), editedAt, edited);
+    }
+
+    /** A note that was held back never reached the work, so the withdrawn words leave it out (F8). */
+    @Test
+    void shouldLeaveOutOfTheWithdrawnWordsANoteThatWasHeldBack() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WITHHELD);
+        copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+
+        var notes = read(page).path("words").path("notes");
+
+        assertThat(notes.size()).isEqualTo(1);
+        assertThat(notes.get(0).path("kind").asString()).isEqualTo("FILE_NOTE");
     }
 
     @Test
@@ -278,13 +379,50 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         var result = negativeResult();
         bind(onWork, result);
+        markIncorrect(result.getId());
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+
+        assertHidden(read(page), "NONE");
+    }
+
+    /**
+     * A send retracts a summary whose result is marked incorrect. A line note of another result never posted, so the
+     * send restores nothing (G11).
+     */
+    @Test
+    void shouldReadNoneWhenOnlyACopyThatNeverPostedRestsOnACorrectResult() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.FAILED);
+        var incorrect = negativeResult();
+        var correct = negativeResult();
         jdbc.update(
-                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
-                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
-                UUID.randomUUID(),
-                workspace.getId(),
-                result.getId(),
-                developerId);
+                "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb)"
+                        + " || jsonb_build_object('feedbackComposition', jsonb_build_object(?::text, ?::jsonb))"
+                        + " WHERE id=?",
+                onWork.getId().toString(),
+                mapper.writeValueAsString(Map.of(
+                        "copies",
+                        List.of(
+                                Map.of(
+                                        "kind",
+                                        "SUMMARY",
+                                        "position",
+                                        0,
+                                        "basedOn",
+                                        List.of(Map.of(
+                                                "resultId", incorrect.getId().toString()))),
+                                Map.of(
+                                        "kind",
+                                        "LINE_NOTE",
+                                        "position",
+                                        1,
+                                        "basedOn",
+                                        List.of(Map.of(
+                                                "resultId", correct.getId().toString())))))),
+                reviewId);
+        markIncorrect(incorrect.getId());
         sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
 
         assertHidden(read(page), "NONE");
@@ -568,8 +706,15 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         generation(copy(edited, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 3);
         var edit = edit(edited, FeedbackState.REPLACED, AT.plus(Duration.ofHours(1)));
         copy(edit, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        // A walk that never ends never answers: the bound fails the test instead. Its thread takes the user along.
+        var user = SecurityContextHolder.getContext();
 
-        assertHidden(read(page), "NONE");
+        var card = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+            SecurityContextHolder.setContext(user);
+            return read(page);
+        });
+
+        assertHidden(card, "NONE");
     }
 
     /** A replaced row without an edit that still has a posted copy is the card's row (F7). */
@@ -710,6 +855,29 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 Timestamp.from(AT),
                 team);
         return id;
+    }
+
+    private void markIncorrect(UUID resultId) {
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
+                UUID.randomUUID(),
+                workspace.getId(),
+                resultId,
+                developerId);
+    }
+
+    /** A command that the person confirmed on the card and that has not settled. */
+    private UUID openCommand(Feedback page, Feedback onWork) {
+        UUID operationId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,confirmed_at)"
+                        + " VALUES (?,?,?,?,'WITHDRAW','PENDING',now())",
+                operationId,
+                workspace.getId(),
+                page.getId(),
+                onWork.getId());
+        return operationId;
     }
 
     private long secondAccount() {

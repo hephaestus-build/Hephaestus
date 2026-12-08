@@ -19,9 +19,27 @@ public interface CardCommandRepository extends JpaRepository<CardCommand, UUID> 
     Optional<CardCommand> findPending(
             @Param("workspaceId") long workspaceId, @Param("copyFeedbackId") UUID copyFeedbackId);
 
-    /** The command that a person confirmed on one practice-page feedback. */
-    Optional<CardCommand> findByOperationIdAndWorkspaceIdAndFeedbackId(
-            UUID operationId, long workspaceId, UUID feedbackId);
+    /** The command that a person confirmed on a copy; every card of the copy reads it. */
+    Optional<CardCommand> findByOperationIdAndWorkspaceIdAndCopyFeedbackId(
+            UUID operationId, long workspaceId, UUID copyFeedbackId);
+
+    /**
+     * Stores an open command, unless its {@code operationId} is stored already. A request on another copy takes another
+     * feedback lock, so it can store the same ID first: this insert then waits for it and stores nothing.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+        INSERT INTO card_command (operation_id, workspace_id, feedback_id, copy_feedback_id, command, state, confirmed_at)
+        VALUES (:operationId, :workspaceId, :feedbackId, :copyFeedbackId, :command, 'PENDING', :confirmedAt)
+        ON CONFLICT (operation_id) DO NOTHING
+        """, nativeQuery = true)
+    int insertPending(
+            @Param("operationId") UUID operationId,
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyFeedbackId") UUID copyFeedbackId,
+            @Param("command") String command,
+            @Param("confirmedAt") Instant confirmedAt);
 
     /** Settles an open command; a command settles once. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
