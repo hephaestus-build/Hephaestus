@@ -1,9 +1,10 @@
 # ADR 0178: AI processing is authorized for each purpose under the tightest rule
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-05
 **Authors:** Felix T.J. Dietrich
-**Supersedes, if accepted:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
+**Accepted by:** a coordinator decision of 2026-12-08, within Felix's decisions of 2026-12-07 § 4. The amendment of 2026-12-06 stays proposed. The caps, the funding model, payer transfer, the personal allowance and the retention duration stay open, Felix (R6, R8).
+**Supersedes:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
 
 **Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06.
 
@@ -193,7 +194,7 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 
 ## Amendment of 2026-12-07: one Mentor, two processing scopes
 
-**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice).
 
 1. **One Mentor.** Individual and team mentoring are one Mentor, not two products.
    A Practice Review can run on its own. The Mentor can then use its result to give feedback in the places that the review's audience allows.

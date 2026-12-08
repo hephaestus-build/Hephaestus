@@ -120,7 +120,7 @@ The person chooses that payer for the purpose when they send the request.
 Workspace membership alone grants no sponsorship.
 The receipt shows which payer covered the run.
 
-The payer and processing authorization are separate facts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision), proposed, R6).
+The payer and processing authorization are separate facts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision), R6).
 Hephaestus checks each before the call.
 If the chosen payer cannot fund the run, Hephaestus stops and gives the reason.
 A new attempt with a different payer needs the person's explicit choice and the authorization and binding that R6 requires.

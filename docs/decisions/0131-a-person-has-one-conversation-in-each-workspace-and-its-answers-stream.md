@@ -8,7 +8,7 @@
 
 **Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals. The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-person-can-ask-with-no-workspace) (accepted, Felix 12-05 call) adds a personal conversation with no workspace.
 
-**Amended by (proposed):** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) applies R1–R4 to the member's AI choice in decision 6.
+**Amended by:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) applies R1–R4 to the member's AI choice in decision 6.
 
 **Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-one-mentoring-history-and-each-turn-has-one-work-context) (accepted, Felix 12-05 call) keeps one mentoring history and gives each turn one work context. It uses relevant sources automatically and states what deleting removes.
 
