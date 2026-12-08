@@ -244,6 +244,19 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
     int restoreUnsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
+    /**
+     * Plans again the copies that missed their deadline before their first write, for the person's confirmation to post
+     * them (ADR 0122 decision 9). A copy that rests on a result marked incorrect stays withheld.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+          UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
+            AND c.stop_reason='DEADLINE_PASSED' AND c.write_started_at IS NULL
+            AND c.posted_at IS NULL AND c.external_ref IS NULL AND NOT\
+          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
+    int planMissed(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId

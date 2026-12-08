@@ -167,11 +167,16 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
         assertThat(writes()).isEqualTo(writes);
     }
 
-    /** A restore came while the person's retraction waited: the copy stays, for a reason the card shows (G24). */
+    /**
+     * A restore came while the person's retraction waited: the copy stays, for a reason the card shows (G24). It counts
+     * as its own outcome, outside the alert on refusals.
+     */
     @Test
     void shouldSettleRefusedRestoredWhenARestoreUndidTheWithdrawalFirst() {
         var page = posted();
         UUID operationId = UUID.randomUUID();
+        double refused = settled("refused");
+        double restored = settled("restored");
         accepted(send(page, operationId, card(page).path("revision").asString(), "WITHDRAW"));
         // The settlement reads that a restore undid the withdrawal, not who restored.
         store.decide(
@@ -187,6 +192,8 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
         assertThat(command.path("state").asString()).isEqualTo("REFUSED");
         assertThat(command.path("reason").asString()).isEqualTo("restored");
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        assertThat(settled("restored")).isEqualTo(restored + 1);
+        assertThat(settled("refused")).isEqualTo(refused);
     }
 
     /** A copy whose write is unknown may still be on the work, so the command is not done (G3, G24). */

@@ -105,7 +105,7 @@ const REFUSAL_TEXT = new Map([
 	["deadline", "Could not post in time."],
 	["publish-refused", "The new copy did not pass its checks twice, so it was not posted."],
 	["work-moved-on", "The work was merged, closed or updated first, so nothing was posted."],
-	["restored", "The copy is back on the work, because the withdrawal was undone."],
+	["restored", "The withdrawal was undone, so the copy stays on the work."],
 ]);
 
 /** Whether a chosen command is still one the card offers: nothing is while another runs. */

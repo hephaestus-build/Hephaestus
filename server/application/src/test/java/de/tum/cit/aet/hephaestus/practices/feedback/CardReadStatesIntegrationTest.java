@@ -148,11 +148,26 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
         withdraw(onWork, AT.plusSeconds(60), secondAccount());
+        removal(summary, "TRANSIENT", " Provider correction is not confirmed.");
 
         var card = read(page);
         assertPosted(card, AT, summary);
         // The retraction left the copy, so the person can withdraw it; whose withdrawal it was stays hidden (G22).
         assertThat(allowed(card)).containsExactly("WITHDRAW");
+    }
+
+    /** A removal that no retry can make, such as one that the provider cannot make, is not offered again (G22). */
+    @Test
+    void shouldOfferNoWithdrawalAgainWhenTheRemovalCannotSucceed() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        removal(summary, null, "This provider cannot correct the posted copy.");
+
+        var card = read(page);
+        assertPosted(card, AT, summary);
+        assertThat(allowed(card)).isEmpty();
     }
 
     /** A hidden card's revision does not change when an admin decides (G7, G21). */
@@ -274,14 +289,16 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertPosted(read(page), editedAt, edited);
     }
 
-    /** A note that was held back never reached the work, so the withdrawn words leave it out (F8). */
+    /** A note that was held back, failed or never sent did not reach the work, so the withdrawn words leave it out (F8). */
     @Test
-    void shouldLeaveOutOfTheWithdrawnWordsANoteThatWasHeldBack() {
+    void shouldLeaveOutOfTheWithdrawnWordsEveryNoteThatNeverReachedTheWork() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WITHHELD);
         copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.RETRACTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 3, FeedbackCopyState.FAILED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 4, FeedbackCopyState.PLANNED);
         withdraw(onWork, AT.plusSeconds(60), developerId);
 
         var notes = read(page).path("words").path("notes");
@@ -290,13 +307,85 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(notes.get(0).path("kind").asString()).isEqualTo("FILE_NOTE");
     }
 
+    /** The summary is in the withdrawn words only while its own copy reached the work (F8). */
+    @Test
+    void shouldLeaveOutOfTheWithdrawnWordsASummaryThatNeverReachedTheWork() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        copy(onWork, FeedbackCopyKind.FILE_NOTE, 1, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+
+        assertNotesOnly(read(page).path("words"));
+    }
+
+    /** The person's withdrawal stays as the person saw it after an admin's later one, with nothing to undo (G25). */
+    @Test
+    void shouldKeepThePersonsWithdrawalWhenAnAdminWithdrawsLater() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        Instant withdrawnAt = AT.plusSeconds(60);
+        withdraw(onWork, withdrawnAt, developerId);
+        var before = read(page);
+        assertThat(allowed(before)).containsExactly("POST_EXACT");
+
+        withdraw(onWork, AT.plusSeconds(120), secondAccount());
+
+        var after = read(page);
+        assertThat(after.path("copyState").asString()).isEqualTo("WITHDRAWN");
+        assertThat(after.path("withdrawnBy").asString()).isEqualTo("PERSON");
+        assertThat(Instant.parse(after.path("withdrawnAt").asString())).isEqualTo(withdrawnAt);
+        assertThat(allowed(after)).isEmpty();
+    }
+
+    /** Once the person posted the copy again, an admin's later withdrawal is the admin's alone (G25). */
+    @Test
+    void shouldReadNoneWhenAnAdminWithdrawsAfterThePersonPostedAgain() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        decide(onWork, FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), developerId);
+        withdraw(onWork, AT.plusSeconds(180), secondAccount());
+
+        assertHidden(read(page), "NONE");
+    }
+
+    /** The card that confirmed a command reads it after an edit replaced the copy it acted on (OPUS-V6288 N5). */
+    @Test
+    void shouldReadACommandFromItsCardAfterAnEditReplacedItsCopy() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        UUID operationId = openCommand(page, onWork);
+        jdbc.update("UPDATE feedback SET state='REPLACED' WHERE id=?", onWork.getId());
+        edit(onWork, FeedbackState.DELIVERED, AT.plusSeconds(60));
+
+        String body = client.get()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + page.getId()
+                        + "/card/commands/" + operationId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(mapper.readTree(Objects.requireNonNull(body))
+                        .path("operationId")
+                        .asString())
+                .isEqualTo(operationId.toString());
+    }
+
     @Test
     void shouldReadWithdrawnByThePersonWithTheWithdrawnWords() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.READY, null, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
-        copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.PLANNED);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.RETRACTED);
+        copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.RETRACTED);
         Instant withdrawnAt = AT.plusSeconds(60);
         withdraw(onWork, withdrawnAt, developerId);
 
@@ -309,6 +398,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("withdrawnAt").asString())).isEqualTo(withdrawnAt);
         assertThat(card.path("withdrawnBy").asString()).isEqualTo("PERSON");
         assertWords(card.path("words"));
+        assertThat(allowed(card)).containsExactly("POST_EXACT");
     }
 
     /** An admin is a real account other than the person (F1); the card shows neither the decision nor the words. */
@@ -487,6 +577,21 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "words");
         assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
         assertWords(card.path("words"));
+        assertThat(allowed(card)).containsExactly("POST_EXACT");
+    }
+
+    /** ADR 0122 decision 9: the exact words post on the person's confirmation only in Automatic mode. */
+    @Test
+    void shouldOfferNoPostExactForAMissedCopyThatAnAdminApprovesFirst() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.WITHHELD, FeedbackStopReason.DEADLINE_PASSED, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        approveFirst(onWork);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
+        assertThat(allowed(card)).isEmpty();
     }
 
     @Test
@@ -504,8 +609,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldLeaveOutTheSummaryOfWithdrawnWordsWithoutOne() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = save(onWorkRow(reviewId, FeedbackState.READY, null).body(null));
-        copy(onWork, FeedbackCopyKind.LINE_NOTE, 0, FeedbackCopyState.PLANNED);
+        var onWork = save(
+                onWorkRow(reviewId, FeedbackState.DELIVERED, null).body(null).deliveredAt(AT));
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 0, FeedbackCopyState.RETRACTED);
         withdraw(onWork, AT.plusSeconds(60), developerId);
 
         var card = read(page);
@@ -971,8 +1077,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var card = mapper.readTree(Objects.requireNonNull(body));
         assertNoNull(card);
         assertThat(card.path("revision").asString()).matches("[0-9a-f]{64}");
-        // Only a posted copy allows a command before the person's POST_EXACT.
-        if (!card.path("copyState").asString().equals("POSTED"))
+        // Only a posted copy, the person's withdrawal and a missed deadline allow a command (§ 4.3).
+        if (!Set.of("POSTED", "WITHDRAWN", "DEADLINE_PASSED")
+                .contains(card.path("copyState").asString()))
             assertThat(allowed(card)).isEmpty();
         return card;
     }
@@ -1097,6 +1204,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
             case SUMMARY, CHAT_TURN -> {}
         }
         return copies.saveAndFlush(copy.build());
+    }
+
+    /** Records the error of a retraction on a posted copy, as a correction does. */
+    private void removal(FeedbackCopy copy, @Nullable String readback, String error) {
+        jdbc.update("UPDATE feedback_copy SET readback=?, last_error=? WHERE id=?", readback, error, copy.getId());
     }
 
     private void withdraw(Feedback row, Instant decidedAt, long actor) {

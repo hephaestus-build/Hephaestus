@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
@@ -51,6 +54,44 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
         sender.send(workspace.getId(), feedbackId);
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
         return page();
+    }
+
+    /**
+     * A copy with a summary and a line note that the review's seal sent on its own, and whose first write had not started
+     * by its deadline (ADR 0122).
+     */
+    UUID missed() {
+        jdbc.update(
+                "UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ? AND sealed_at IS NULL",
+                reviewId);
+        prepare(true);
+        ActionTestSupport.endStale(context, newestSend());
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+        return page();
+    }
+
+    /** A posted copy that its person withdrew from the card. The provider keeps each copy, so a restore can edit it. */
+    UUID withdrawn() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var page = posted();
+        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "WITHDRAW"));
+        run();
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
+        return page;
+    }
+
+    /** Runs the copy's due send. */
+    void run() {
+        due();
+        sender.send(workspace.getId(), feedbackId);
+    }
+
+    /** The newest send of the copy. */
+    UUID newestSend() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE lane_key = ? ORDER BY id DESC LIMIT 1",
+                UUID.class,
+                "feedback:" + feedbackId));
     }
 
     /** The practice-page feedback of another review of the same work and person, whose copy is posted. */

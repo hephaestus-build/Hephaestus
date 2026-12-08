@@ -3182,12 +3182,14 @@ tests:
               summary: A due copy on the work waits for proof of a write that ended more than six hours ago
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: three refused card commands in one hour fire for their command, done commands do not
+  - name: three refused card commands in one hour fire for their command, done and restored commands do not
     interval: 1m
     input_series:
       - series: 'practice_card_commands_total{job="hephaestus",instance="server:9090",command="withdraw",outcome="refused"}'
         values: "0 0 1 2 3x30"
       - series: 'practice_card_commands_total{job="hephaestus",instance="server:9090",command="withdraw",outcome="done"}'
+        values: "0+5x34"
+      - series: 'practice_card_commands_total{job="hephaestus",instance="server:9090",command="withdraw",outcome="restored"}'
         values: "0+5x34"
     alert_rule_test:
       - eval_time: 3m

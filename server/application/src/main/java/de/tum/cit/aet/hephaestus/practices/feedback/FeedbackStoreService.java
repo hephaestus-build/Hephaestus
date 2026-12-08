@@ -132,6 +132,17 @@ public class FeedbackStoreService implements FeedbackStore {
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
     }
 
+    /**
+     * Posts the composed words of a copy that missed its deadline, unchanged, on its person's confirmation (ADR 0122
+     * decision 9). The confirmation takes the place of the seal: the first write starts by {@code deadline}, or the
+     * send's end withholds the copy again. The first write checks the delivery policy, as for any send.
+     */
+    public void postExact(Feedback row, Instant deadline) {
+        copies.planMissed(row.getWorkspaceId(), row.getId());
+        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
+        sendQueue.queueBySeal(row, deadline);
+    }
+
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {
         if (actorId <= 0) throw new IllegalArgumentException("A recheck requires an authenticated account.");
         sendQueue.recheck(lock(workspaceId, feedbackId));
