@@ -1,0 +1,52 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 412120,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "@ui-sdk/react/dist/agent.js",
+			"gzipBytes": 21432,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "src/components/support-share/SupportShareDialog.tsx",
+			"gzipBytes": 31076,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.login-providers.tsx?tsr-split=component",
+			"gzipBytes": 49377,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
+			"gzipBytes": 63476,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
+			"gzipBytes": 72813,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"gzipBytes": 297362,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		},
+		{
+			"load": "src/routes/usage.tsx?tsr-split=component",
+			"gzipBytes": 28925,
+			"acceptedBy": "branch chore/ui-sdk-beta-24",
+			"reason": "UI SDK beta.24 brings Apple-order key caps, page tools that read open drawers, and fixes for dialogs that block presses while they close and for scroll areas that are a Tab stop; its focus modality and roving focus now load with the entry."
+		}
+	]
+}
