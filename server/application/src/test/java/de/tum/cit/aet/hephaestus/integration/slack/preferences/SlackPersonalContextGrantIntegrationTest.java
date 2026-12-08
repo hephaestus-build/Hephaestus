@@ -510,6 +510,62 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(preferencesOfTeam()).isEmpty();
     }
 
+    /**
+     * Another member holds a grant in a workspace whose Slack is paused. The caller, linked to Slack there with no grant,
+     * neither sees that workspace nor reaches the other grant: their turn-off is the no-op of a person without a grant.
+     */
+    @Test
+    @WithMentorUser
+    void shouldNeitherListNorChangeAnotherMembersGrantWhenSlackIsPausedAndTheCallerHoldsNone() {
+        User other = persistUser("grant-paused-other-" + System.nanoTime());
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, other);
+        ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
+        long otherAccount = accountId(other);
+        link("UOTHERMEMBER", otherAccount);
+        personalContext.grant(workspace.getId(), otherAccount, 1);
+        var before = jdbc.queryForMap(
+                "SELECT generation, granted_at, revoked_at FROM slack_personal_context_grant"
+                        + " WHERE account_id = ? AND workspace_id = ?",
+                otherAccount,
+                workspace.getId());
+        var suspended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
+        connections.saveAndFlush(suspended);
+
+        assertThat(preferencesOfTeam()).isEmpty();
+        delete().expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(rows()).isZero();
+        assertThat(jdbc.queryForMap(
+                        "SELECT generation, granted_at, revoked_at FROM slack_personal_context_grant"
+                                + " WHERE account_id = ? AND workspace_id = ?",
+                        otherAccount,
+                        workspace.getId()))
+                .isEqualTo(before);
+        assertThat(before.get("revoked_at")).isNull();
+        var theirs = inTransaction(
+                () -> grants.holdActive(otherAccount, workspace.getId(), connection, team, "UOTHERMEMBER"));
+        assertThat(theirs)
+                .isEqualTo(new Hold.Held<>(((Number) Objects.requireNonNull(before.get("generation"))).longValue()));
+        var listed = Objects.requireNonNull(http.get()
+                        .uri("/user/slack/preferences")
+                        .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + otherAccount))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(SlackUserPreferencesDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .workspaces()
+                .stream()
+                .filter(entry -> entry.slackTeamId().equals(team))
+                .toList();
+        assertThat(listed).singleElement().satisfies(entry -> {
+            assertThat(entry.paused()).isTrue();
+            assertThat(entry.personalContext().granted()).isTrue();
+        });
+    }
+
     @Test
     @WithMentorUser
     void shouldNotListAPausedWorkspaceWhereThePersonNeverGranted() {
