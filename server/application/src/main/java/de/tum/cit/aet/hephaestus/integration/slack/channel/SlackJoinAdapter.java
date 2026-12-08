@@ -39,6 +39,16 @@ class SlackJoinAdapter implements ActionAdapter {
     private static final Set<String> NO_CREDENTIAL =
             Set.of("no_active_slack_connection", "invalid_auth", "account_inactive", "token_revoked", "not_authed");
 
+    /** The restore reason of a join whose Slack app may no longer read the channel until someone reconnects Slack. */
+    static final String NO_PERMISSION = "NO_PERMISSION";
+
+    /**
+     * Slack's answers when the installed app lacks a scope or the right to read the workspace. Only a person who
+     * reconnects Slack changes them, so the restore barrier does not wait for one: it would hold every workspace's outbox.
+     */
+    private static final Set<String> NO_PERMISSION_ERRORS =
+            Set.of("missing_scope", "team_access_not_granted", "not_allowed_token_type", "ekm_access_denied");
+
     private final ObjectProvider<SlackMessageService> clients;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
@@ -116,6 +126,8 @@ class SlackJoinAdapter implements ActionAdapter {
                 new CheckResult.Absent();
             case SlackMessageService.ConversationLookup.Unavailable unavailable
             when NO_CREDENTIAL.contains(unavailable.slackError()) -> new CheckResult.Unprovable(NO_CONNECTION);
+            case SlackMessageService.ConversationLookup.Unavailable unavailable
+            when NO_PERMISSION_ERRORS.contains(unavailable.slackError()) -> new CheckResult.Unprovable(NO_PERMISSION);
             // A rate limit or a transport error proves nothing: the barrier stays, and the check reads again later.
             case SlackMessageService.ConversationLookup.Unavailable _ -> new CheckResult.Unknown();
         };

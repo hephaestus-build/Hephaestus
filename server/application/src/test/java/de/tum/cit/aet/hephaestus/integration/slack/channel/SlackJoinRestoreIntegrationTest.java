@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
@@ -173,9 +175,10 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row()).containsEntry("state", "DONE");
     }
 
-    @Test
-    void shouldEndAJoinUnprovenAndLiftTheBarrierWhenItsTokenIsRevoked() {
-        lookup(new SlackMessageService.ConversationLookup.Unavailable("token_revoked"));
+    @ParameterizedTest
+    @CsvSource({"token_revoked, " + SlackJoinAdapter.NO_CONNECTION, "missing_scope, " + SlackJoinAdapter.NO_PERMISSION})
+    void shouldEndAJoinUnprovenAndLiftTheBarrierWhenOnlyAReconnectCanLetSlackBeRead(String error, String reason) {
+        lookup(new SlackMessageService.ConversationLookup.Unavailable(error));
 
         restoreChecks().runDue();
         restoreChecks().runDue();
@@ -183,7 +186,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row())
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("restore_outcome", "UNPROVEN")
-                .containsEntry("restore_reason", SlackJoinAdapter.NO_CONNECTION);
+                .containsEntry("restore_reason", reason);
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }

@@ -114,6 +114,13 @@ public class RestoreChecks {
                     followUp = () -> ((RestoreFollowUp) adapter).apply(check, checked.data());
                 }
             }
+            // A provider that could not answer holds the barrier as a failure does, so the operator sees each one.
+            if (decision instanceof CheckResult.Unknown)
+                log.atWarn()
+                        .addKeyValue("event.name", "restore.check.unknown")
+                        .addKeyValue("action.id", claim.id())
+                        .addKeyValue("action.kind", claim.kind().name())
+                        .log("Restore check proved nothing");
         } catch (RuntimeException failed) {
             // The class only: a provider's message can quote what it read. Only a complete read proves absence.
             log.atWarn()
