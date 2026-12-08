@@ -34103,12 +34103,18 @@ components:
       - workspaces
     SlackUserWorkspacePreferences:
       type: object
+      description: One workspace's Slack preferences of the signed-in person.
       properties:
         activeMonitoredChannelCount:
           type: integer
           format: int64
         channelMessagesAllowed:
           type: boolean
+        paused:
+          type: boolean
+          description: |-
+            whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the
+                 person holds a personal context grant there, so the screen can turn it off
         personalContext:
           $ref: "#/components/schemas/SlackPersonalContext"
         slackTeamId:
@@ -34120,6 +34126,7 @@ components:
         workspaceSlug:
           type: string
       required:
+      - paused
       - personalContext
       - slackTeamId
       - workspaceName

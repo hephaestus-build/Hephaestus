@@ -150,6 +150,7 @@ const defaultSlackPreferencesProps = {
 			channelMessagesAllowed: true,
 			activeMonitoredChannelCount: 2,
 			personalContext: { granted: false, termsVersion: 1 },
+			paused: false,
 		},
 	],
 	isSlackLinked: true,

@@ -17630,6 +17630,7 @@ export const SlackUserPreferencesSchema = {
 
 export const SlackUserWorkspacePreferencesSchema = {
 	type: "object",
+	description: "One workspace's Slack preferences of the signed-in person.",
 	properties: {
 		activeMonitoredChannelCount: {
 			type: "integer",
@@ -17637,6 +17638,11 @@ export const SlackUserWorkspacePreferencesSchema = {
 		},
 		channelMessagesAllowed: {
 			type: "boolean",
+		},
+		paused: {
+			type: "boolean",
+			description:
+				"whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the\n     person holds a personal context grant there, so the screen can turn it off",
 		},
 		personalContext: {
 			$ref: "#/components/schemas/SlackPersonalContext",
@@ -17654,7 +17660,7 @@ export const SlackUserWorkspacePreferencesSchema = {
 			type: "string",
 		},
 	},
-	required: ["personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
+	required: ["paused", "personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
 } as const;
 
 export const StandingSchema = {

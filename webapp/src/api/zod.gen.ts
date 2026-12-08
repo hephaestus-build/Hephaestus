@@ -5482,9 +5482,13 @@ export const zSlackScopes = z.object({
 	missingScopes: z.array(z.string()),
 });
 
+/**
+ * One workspace's Slack preferences of the signed-in person.
+ */
 export const zSlackUserWorkspacePreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
+	paused: z.boolean(),
 	personalContext: zSlackPersonalContext,
 	slackTeamId: z.string(),
 	slackTeamName: z.string().optional(),

@@ -7789,9 +7789,17 @@ export type SlackUserPreferences = {
 	workspaces: Array<SlackUserWorkspacePreferences>;
 };
 
+/**
+ * One workspace's Slack preferences of the signed-in person.
+ */
 export type SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount?: number;
 	channelMessagesAllowed?: boolean;
+	/**
+	 * whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the
+	 * person holds a personal context grant there, so the screen can turn it off
+	 */
+	paused: boolean;
 	personalContext: SlackPersonalContext;
 	slackTeamId: string;
 	slackTeamName?: string;
