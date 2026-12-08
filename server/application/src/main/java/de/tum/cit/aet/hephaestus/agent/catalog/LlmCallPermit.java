@@ -55,6 +55,10 @@ public class LlmCallPermit {
     @Column(name = "workspace_id")
     private @Nullable Long workspaceId;
 
+    /**
+     * The call's source: a review job, a conversation turn, a draft, a probe or a personal attempt. Never an account id:
+     * the personal data map does not list this table, so an erasure would not find one here.
+     */
     @Column(name = "source_id", nullable = false)
     private UUID sourceId;
 

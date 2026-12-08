@@ -312,8 +312,12 @@ groups:
         annotations:
           summary: Personal AI calls kept being refused because the server sent no valid cost bound
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # Every server reports the same count. The gauge keeps its last value while its sampler fails, so the refusals
+      # that the block causes also fire the alert.
       - alert: HephaestusPersonalSpendUnknown
-        expr: sum(increase(llm_personal_grants_total{job="hephaestus",result="unknown_spend"}[10m])) > 0
+        expr: >-
+          max(llm_usage_unknown_cost_calls{job="hephaestus",source="personal_conversation"}) > 0
+          or sum(increase(llm_personal_grants_total{job="hephaestus",result="unknown_spend"}[10m])) > 0
         labels:
           severity: warning
         annotations:

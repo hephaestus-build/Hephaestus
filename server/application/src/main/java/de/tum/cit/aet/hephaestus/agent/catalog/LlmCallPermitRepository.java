@@ -134,7 +134,9 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
      * review a later session's call that aged can go before an earlier session's fresh call, for at most one {@code
      * :agingSeconds}: then both share a band, and the session order decides again. Batch calls never rise, so a pull
      * request's review keeps its session order. Product feedback is a background call and ages like the others, so
-     * review calls that keep arriving cannot starve a draft. A draft beyond the product feedback room is no candidate,
+     * review calls that keep arriving cannot starve a draft. Calls without a workspace count as two workspaces: the
+     * instance calls, and the personal AI calls, which are the interactive ones. So personal calls in flight never
+     * move a waiting draft back. A draft beyond the product feedback room is no candidate,
      * so it never holds back the calls behind it. A round can grant several calls, so each call counts the calls ahead
      * of it in its own workspace and source as granted: apart from ties, the order is the one that one grant at a time
      * would give. A tie goes to the workspace whose last grant in the call's band was the oldest before the round, and
@@ -148,10 +150,11 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
     @Modifying
     @Query(value = """
             WITH granted AS (
-              SELECT workspace_id,source_id,band,state,granted_at FROM llm_call_permit
-              WHERE pool_id=:poolId AND granted_at IS NOT NULL
+              SELECT workspace_id,workspace_id IS NULL AND band='INTERACTIVE' AS personal,source_id,band,state,granted_at
+              FROM llm_call_permit WHERE pool_id=:poolId AND granted_at IS NOT NULL
             ), workspaces AS (
-              SELECT workspace_id,count(*) FILTER (WHERE state='ACTIVE') AS active FROM granted GROUP BY workspace_id
+              SELECT workspace_id,personal,count(*) FILTER (WHERE state='ACTIVE') AS active
+              FROM granted GROUP BY workspace_id,personal
             ), recent AS (
               SELECT workspace_id,band,max(granted_at) AS last FROM granted GROUP BY workspace_id,band
             ), sources AS (
@@ -159,6 +162,7 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
               FROM granted GROUP BY source_id
             ), waiting AS (
               SELECT id,workspace_id,source_id,band,session_rank,acquired_at,workspace_id IS NULL AND band <> 'INTERACTIVE' AS feedback,
+                workspace_id IS NULL AND band='INTERACTIVE' AS personal,
                 CASE WHEN band='INTERACTIVE' THEN 0
                      ELSE GREATEST(1,(CASE band WHEN 'BATCH' THEN 1 ELSE 2 END)
                           - FLOOR(EXTRACT(EPOCH FROM (clock_timestamp()-acquired_at)) / :agingSeconds))
@@ -169,11 +173,11 @@ public interface LlmCallPermitRepository extends JpaRepository<LlmCallPermit, UU
                   ORDER BY w.effective_band,w.session_rank NULLS LAST,w.acquired_at,w.id) AS source_turn
               FROM waiting w LEFT JOIN sources s ON s.source_id=w.source_id
             ), turns AS (
-              SELECT b.*,r.last AS workspace_last,COALESCE(ws.active,0) + row_number() OVER (PARTITION BY b.workspace_id
-                  ORDER BY b.effective_band,b.source_turn,b.source_last NULLS FIRST,b.acquired_at,b.id)
+              SELECT b.*,r.last AS workspace_last,COALESCE(ws.active,0) + row_number() OVER (PARTITION BY b.workspace_id,
+                  b.personal ORDER BY b.effective_band,b.source_turn,b.source_last NULLS FIRST,b.acquired_at,b.id)
                   AS workspace_turn
               FROM by_source b
-              LEFT JOIN workspaces ws ON ws.workspace_id IS NOT DISTINCT FROM b.workspace_id
+              LEFT JOIN workspaces ws ON ws.workspace_id IS NOT DISTINCT FROM b.workspace_id AND ws.personal=b.personal
               LEFT JOIN recent r ON r.workspace_id IS NOT DISTINCT FROM b.workspace_id AND r.band=b.band
             ), capped AS (
               SELECT * FROM (SELECT t.*,row_number() OVER (PARTITION BY feedback ORDER BY effective_band,workspace_turn,

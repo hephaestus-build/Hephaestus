@@ -116,8 +116,10 @@ de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.insertPersonalOpen
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.raisePersonalBound(java.util.UUID, java.math.BigDecimal)
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.settleAbandonedInstanceCalls()
+de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.unknownCostCallsThisMonth()
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRepricingSweeper
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRetentionSweeper
+de.tum.cit.aet.hephaestus.agent.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateRepository
 de.tum.cit.aet.hephaestus.contributors.ContributorController

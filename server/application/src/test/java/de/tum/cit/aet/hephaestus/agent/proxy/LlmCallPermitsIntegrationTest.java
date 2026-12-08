@@ -853,6 +853,65 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** The wait spans more than one recovery poll, so the waiter asks whether an instance call is in flight. */
+    @Test
+    void shouldKeepAPersonalCallWaitingInAFullPoolWhileADraftRuns() throws Exception {
+        long pool = pool(1);
+        var draft = admit(
+                workerA,
+                pool,
+                AgentRunBand.BACKGROUND,
+                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null));
+        try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
+            var personal = calls.submit(() -> workerB.acquire(
+                    pool,
+                    AgentRunBand.INTERACTIVE,
+                    new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null),
+                    () -> false,
+                    laterThanAnyTest()));
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> assertThat(waiting(pool)).isEqualTo(1));
+            await().during(Duration.ofSeconds(3))
+                    .atMost(Duration.ofSeconds(4))
+                    .until(() -> !personal.isDone() && waiting(pool) == 1);
+
+            draft.close();
+
+            try (var granted = Objects.requireNonNull(personal.get(5, TimeUnit.SECONDS))) {
+                assertThat(granted.isRevoked()).isFalse();
+                assertThat(rows.countActive(pool)).isEqualTo(1);
+            }
+        }
+    }
+
+    /**
+     * Personal calls have no workspace, but they are not the instance's calls. With their own group, a personal call in
+     * flight does not count against a waiting draft, so the older draft goes before a newer call of another workspace.
+     */
+    @Test
+    void shouldGrantAnOlderDraftBeforeAnotherWorkspaceWhileAPersonalCallRuns() {
+        long pool = pool(2);
+        var personal = admit(
+                workerA,
+                pool,
+                AgentRunBand.INTERACTIVE,
+                new LlmCallPermits.Caller(null, UUID.randomUUID(), 1, null, null));
+        var occupied = admit(workerA, pool, AgentRunBand.BATCH, 1);
+        UUID draft = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> rows.enqueue(new LlmCallPermitRepository.Request(
+                draft, pool, "remote-" + draft, AgentRunBand.BACKGROUND, null, UUID.randomUUID(), 0, null)));
+        jdbc.update(
+                "UPDATE llm_call_permit SET acquired_at=clock_timestamp()-make_interval(secs => 5) WHERE id=?", draft);
+        UUID review = waitingCall(pool, AgentRunBand.BACKGROUND, 2, UUID.randomUUID(), Duration.ZERO);
+
+        // The pool's interactive reserve leaves one slot for calls that are not interactive: one of the two gets it.
+        occupied.close();
+
+        assertThat(state(draft)).isEqualTo("ACTIVE");
+        assertThat(state(review)).isEqualTo("WAITING");
+        personal.close();
+    }
+
     @Test
     void shouldGrantTheCallsBehindADraftThatWaitsForTheOneDraftInFlight() {
         long pool = pool(3);
