@@ -1,0 +1,313 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/** The checks and writes of a team seal post's commit (RV3 V24, V40, § 4 the team commit; #5617 note 3). */
+@Tag("unit")
+class TeamSealCommitTest {
+    private static final long WORKSPACE = 41;
+    private static final long PRACTICE = 3;
+    private static final Instant SEALED = Instant.parse("2026-12-03T09:00:00Z");
+
+    private final SealedReviewReads reads = mock(SealedReviewReads.class);
+    private final TeamFeedbackPort feedback = mock(TeamFeedbackPort.class);
+    private final TeamPlacePosts posts = mock(TeamPlacePosts.class);
+    private final TeamDecisionReads decisions = mock(TeamDecisionReads.class);
+    private final TeamGuidanceReads guidance = mock(TeamGuidanceReads.class);
+    private final FeedbackModeQuery feedbackModes = mock(FeedbackModeQuery.class);
+    private final TeamSealCommit commit =
+            new TeamSealCommit(reads, decisions, guidance, feedbackModes, feedback, posts);
+
+    private final UUID team = UUID.randomUUID();
+    private final UUID review = UUID.randomUUID();
+    private final UUID previous = UUID.randomUUID();
+    private final UUID current = UUID.randomUUID();
+    private final UUID earlier = UUID.randomUUID();
+    private final UUID requestId = UUID.randomUUID();
+    private final MentorRequest request = mock(MentorRequest.class);
+    private final MentorAttempt attempt = mock(MentorAttempt.class);
+
+    TeamSealCommitTest() {
+        when(feedbackModes.effectiveModes(anyLong(), any())).thenAnswer(call -> {
+            Collection<Long> practices = call.getArgument(1);
+            return practices.stream()
+                    .collect(Collectors.toMap(practice -> practice, practice -> FeedbackMode.AUTOMATIC));
+        });
+        when(request.getId()).thenReturn(requestId);
+        when(request.getReviewId()).thenReturn(review);
+    }
+
+    @Test
+    void shouldRecordTheFeedbackThenThePostLast() {
+        var reviewed = reviewed(requestId);
+        when(posts.post(reviewed.post()))
+                .thenReturn(new TeamPostResult.Written(UUID.randomUUID(), UUID.randomUUID(), 4));
+
+        commit.committed(request, attempt, reviewed);
+
+        var order = inOrder(feedback, posts);
+        order.verify(feedback).delivered(WORKSPACE, review);
+        order.verify(posts).post(reviewed.post());
+    }
+
+    /** A post that the discussion already holds is the same post: the commit stands. */
+    @Test
+    void shouldAcceptThePostThatTheDiscussionAlreadyHolds() {
+        var reviewed = reviewed(requestId);
+        when(posts.post(reviewed.post()))
+                .thenReturn(new TeamPostResult.AlreadyPosted(UUID.randomUUID(), UUID.randomUUID(), 4));
+
+        commit.committed(request, attempt, reviewed);
+    }
+
+    @Test
+    void shouldTreatOtherFeedbackInTheDiscussionAsADefect() {
+        var reviewed = reviewed(requestId);
+        when(posts.post(reviewed.post())).thenReturn(new TeamPostResult.Conflict());
+
+        assertThatThrownBy(() -> commit.committed(request, attempt, reviewed))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRefuseAPostOfAnotherRequestBeforeItWritesAnything() {
+        var reviewed = reviewed(UUID.randomUUID());
+
+        assertThatThrownBy(() -> commit.committed(request, attempt, reviewed))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(feedback, posts);
+    }
+
+    /** The commit holds the reviews behind the post at its position 4: the current one and the earlier one. */
+    @Test
+    void shouldNameTheReviewsThatThePostRestsOn() {
+        assertThat(commit.reviews(reviewed(requestId))).containsExactly(review, previous);
+    }
+
+    @Test
+    void shouldHoldWhileEveryResultIsReadAsTheCallReadIt() {
+        var currentRows = List.of(row(current));
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(currentRows);
+        var earlierRead = new PreviousTeamReview(previous, SEALED.minusSeconds(60), List.of(row(earlier)));
+        when(reads.previousForTeam(WORKSPACE, team, review)).thenReturn(Optional.of(earlierRead));
+
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId))).isTrue();
+    }
+
+    /** V40: an erasure froze a result, or a version ended, so the review reads nothing. */
+    @Test
+    void shouldNotHoldWhenTheReviewNoLongerReads() {
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(List.of());
+
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId))).isFalse();
+    }
+
+    /** #5617 note 3: a result that is missing from the reread counts like a frozen one. */
+    @Test
+    void shouldNotHoldWhenAResultIsMissingFromTheReread() {
+        var replaced = List.of(row(UUID.randomUUID()));
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(replaced);
+        var earlierRead = new PreviousTeamReview(previous, SEALED.minusSeconds(60), List.of(row(earlier)));
+        when(reads.previousForTeam(WORKSPACE, team, review)).thenReturn(Optional.of(earlierRead));
+
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId))).isFalse();
+    }
+
+    @Test
+    void shouldNotHoldWhenThePreviousReviewIsNoLongerTheOneTheCallRead() {
+        var currentRows = List.of(row(current));
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(currentRows);
+        when(reads.previousForTeam(WORKSPACE, team, review)).thenReturn(Optional.empty());
+
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId))).isFalse();
+    }
+
+    /** V35: a decision or guidance revision that the call read must still be current when the post commits. */
+    @Test
+    void shouldHoldOnlyWhileTheDecisionAndTheGuidanceThatTheCallReadAreCurrent() {
+        UUID decision = UUID.randomUUID();
+        UUID revision = UUID.randomUUID();
+        var currentRows = List.of(row(current));
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(currentRows);
+        var earlierRead = new PreviousTeamReview(previous, SEALED.minusSeconds(60), List.of(row(earlier)));
+        when(reads.previousForTeam(WORKSPACE, team, review)).thenReturn(Optional.of(earlierRead));
+        var reviewed = reviewed(
+                requestId,
+                source(4, TeamMessageSourceKind.DECISION, decision, false),
+                source(5, TeamMessageSourceKind.ADVICE, revision, false));
+
+        when(decisions.current(WORKSPACE, team, 70)).thenReturn(List.of(head(decision)));
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(revision)));
+        assertThat(commit.basisCurrent(attempt, reviewed)).as("both current").isTrue();
+
+        when(decisions.current(WORKSPACE, team, 70)).thenReturn(List.of(head(UUID.randomUUID())));
+        assertThat(commit.basisCurrent(attempt, reviewed))
+                .as("the decision was superseded")
+                .isFalse();
+
+        when(decisions.current(WORKSPACE, team, 70)).thenReturn(List.of(head(decision)));
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(UUID.randomUUID())));
+        assertThat(commit.basisCurrent(attempt, reviewed))
+                .as("a newer revision replaced it, or it lost its text")
+                .isFalse();
+    }
+
+    /**
+     * Sonnet 3: a practice that the post cites, turned to ON_REQUEST or OFF during the call, ends the attempt with a
+     * changed basis, so the post never shows what a message of Hephaestus may not.
+     */
+    @Test
+    void shouldNotHoldWhenACitedPracticeNoLongerShowsItsFeedbackUnasked() {
+        var currentRows = List.of(row(current));
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(currentRows);
+        var earlierRead = new PreviousTeamReview(previous, SEALED.minusSeconds(60), List.of(row(earlier)));
+        when(reads.previousForTeam(WORKSPACE, team, review)).thenReturn(Optional.of(earlierRead));
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId)))
+                .as("still shown")
+                .isTrue();
+
+        doReturn(Map.of(PRACTICE, FeedbackMode.ON_REQUEST)).when(feedbackModes).effectiveModes(anyLong(), any());
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId)))
+                .as("on request")
+                .isFalse();
+
+        doReturn(Map.of(PRACTICE, FeedbackMode.OFF)).when(feedbackModes).effectiveModes(anyLong(), any());
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId))).as("off").isFalse();
+    }
+
+    /**
+     * Sonnet 3, through a decision and through guidance: a practice that the post rests on only by a decision or a
+     * guidance revision, turned to ON_REQUEST during the call, ends the attempt with a changed basis too.
+     */
+    @Test
+    void shouldNotHoldWhenADecisionsOrAGuidancePracticeNoLongerShowsItsFeedbackUnasked() {
+        long decided = 5;
+        long advised = 6;
+        UUID decision = UUID.randomUUID();
+        UUID revision = UUID.randomUUID();
+        var currentRows = List.of(row(current));
+        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(currentRows);
+        var earlierRead = new PreviousTeamReview(previous, SEALED.minusSeconds(60), List.of(row(earlier)));
+        when(reads.previousForTeam(WORKSPACE, team, review)).thenReturn(Optional.of(earlierRead));
+        var heads = List.of(head(decision, decided));
+        when(decisions.current(WORKSPACE, team, 70)).thenReturn(heads);
+        var revisions = List.of(guidance(revision, advised));
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(revisions);
+        var reviewed = reviewed(
+                requestId,
+                source(4, TeamMessageSourceKind.DECISION, decision, false),
+                source(5, TeamMessageSourceKind.ADVICE, revision, false));
+        assertThat(commit.basisCurrent(attempt, reviewed))
+                .as("every practice shown")
+                .isTrue();
+
+        doReturn(Map.of(
+                        PRACTICE,
+                        FeedbackMode.AUTOMATIC,
+                        decided,
+                        FeedbackMode.ON_REQUEST,
+                        advised,
+                        FeedbackMode.AUTOMATIC))
+                .when(feedbackModes)
+                .effectiveModes(anyLong(), any());
+        assertThat(commit.basisCurrent(attempt, reviewed))
+                .as("the decision's practice on request")
+                .isFalse();
+
+        doReturn(Map.of(
+                        PRACTICE,
+                        FeedbackMode.AUTOMATIC,
+                        decided,
+                        FeedbackMode.AUTOMATIC,
+                        advised,
+                        FeedbackMode.ON_REQUEST))
+                .when(feedbackModes)
+                .effectiveModes(anyLong(), any());
+        assertThat(commit.basisCurrent(attempt, reviewed))
+                .as("the guidance's practice on request")
+                .isFalse();
+    }
+
+    private static TeamDecisionReads.Head head(UUID id) {
+        return head(id, PRACTICE);
+    }
+
+    private static TeamDecisionReads.Head head(UUID id, long practice) {
+        return new TeamDecisionReads.Head(
+                id, id, practice, "key:route", UUID.randomUUID(), TeamDecisionReads.State.OPEN, "Try a route.", SEALED);
+    }
+
+    private static TeamGuidanceReads.TeamGuidanceSince guidance(UUID revision) {
+        return guidance(revision, PRACTICE);
+    }
+
+    private static TeamGuidanceReads.TeamGuidanceSince guidance(UUID revision, long practice) {
+        return new TeamGuidanceReads.TeamGuidanceSince(
+                UUID.randomUUID(), revision, practice, "Plan routes.", SEALED, SEALED);
+    }
+
+    private Outcome.TeamReviewed reviewed(UUID requestId, TeamPost.Source... more) {
+        var sources = new ArrayList<>(List.of(
+                source(0, TeamMessageSourceKind.REVIEW, review, false),
+                source(1, TeamMessageSourceKind.RESULT, current, true),
+                source(2, TeamMessageSourceKind.REVIEW, previous, false),
+                source(3, TeamMessageSourceKind.RESULT, earlier, false)));
+        sources.addAll(List.of(more));
+        var post = new TeamPost(
+                WORKSPACE,
+                team,
+                review,
+                requestId,
+                TeamMessageKind.REVIEW_FEEDBACK,
+                new TeamPost.Composed("The route has no fallback.", null, List.of()),
+                sources);
+        return new Outcome.TeamReviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY), post);
+    }
+
+    private static TeamPost.Source source(int ordinal, TeamMessageSourceKind kind, UUID id, boolean cited) {
+        return new TeamPost.Source(ordinal, kind, id, "1", SEALED, cited, null);
+    }
+
+    private static SealedTeamResult row(UUID result) {
+        var snapshot = mock(AdmittedResultSnapshot.class);
+        when(snapshot.id()).thenReturn(result);
+        var candidate = mock(ResultCandidate.class);
+        when(candidate.practiceId()).thenReturn(PRACTICE);
+        when(snapshot.candidate()).thenReturn(candidate);
+        return new SealedTeamResult(snapshot, 70, UUID.randomUUID(), SEALED);
+    }
+}

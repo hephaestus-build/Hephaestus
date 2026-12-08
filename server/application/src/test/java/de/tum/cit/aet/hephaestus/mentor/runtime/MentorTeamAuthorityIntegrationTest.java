@@ -52,6 +52,12 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
             new Outcome.Reviewed(new ReviewDecision(null, null, null, ReviewOutcome.NOT_ENABLED));
 
     @Autowired
+    private TeamSealCommit sealCommit;
+
+    @Autowired
+    private MentorAttemptBasisRecorder basisRecorder;
+
+    @Autowired
     private MentorTeamAttemptRepository attemptRows;
 
     @Autowired
@@ -148,9 +154,20 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
             }
         };
         var rules = new ReviewKindRules(
-                reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi);
+                reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
         attempts = new MentorTeamAttempts(
-                attemptRows, workspaceLocks, copies, owners, endings, reviewKeys, teamAi, teams, fence, List.of(rules));
+                attemptRows,
+                workspaceLocks,
+                copies,
+                owners,
+                endings,
+                reviewKeys,
+                teamAi,
+                teams,
+                fence,
+                List.of(rules),
+                basisRecorder,
+                reviewRows);
         sealTeamReview("COMPLETE");
     }
 

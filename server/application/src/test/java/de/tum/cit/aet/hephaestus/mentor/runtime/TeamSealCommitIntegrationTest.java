@@ -1,0 +1,474 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import static org.mockito.Mockito.mock;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPost;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The commit of a team seal post over a sealed team review with one result (RV3 V24, V40, V45, § 4 the team commit).
+ * A post that answered records the team feedback as delivered, the request's codes and the post, never the withheld
+ * ending and its fixed line. An attempt whose basis changed ends withheld, with the fixed line and no post. The team
+ * review is written with SQL as a copy of a personal one, as in {@code SealedReviewReadsIntegrationTest}.
+ */
+class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
+    private static final Duration LEASE = Duration.ofMinutes(2);
+
+    @Autowired
+    private MentorTeamAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorReviewRepository reviewRows;
+
+    @Autowired
+    private TeamSealCommit sealCommit;
+
+    @Autowired
+    private MentorAttemptBasisRecorder basisRecorder;
+
+    @Autowired
+    private ReviewAuthority authority;
+
+    @Autowired
+    private TeamReviewEndings endings;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private PersonDataWriteFence fence;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private ReviewKeyLock reviewKeys;
+
+    @Autowired
+    private TeamAiReviewCheck teamAi;
+
+    @Autowired
+    private ProjectTeams teams;
+
+    @Autowired
+    private OnWorkFeedback onWork;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private SealedReviewReads reads;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    /** The table owner, which row-level security does not limit. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private ReviewIntegrationData.Scenario scenario;
+    private long student;
+    private long teamItem;
+    private Result base;
+    private long workspace;
+    private ReviewScope.Team team;
+    private UUID version;
+    private long item;
+    private UUID review;
+    private UUID result;
+    private UUID request;
+    private MentorTeamAttempts attempts;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario();
+        workspace = Objects.requireNonNull(scenario.workspace().getId());
+        // The commit holds each member's write fence, which admits only an account with a linked identity.
+        student = MentorReviewFixture.linkedAccount(accounts, identities, providers);
+        owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", student);
+        memberships.createMembership(scenario.workspace(), student, WorkspaceRole.MEMBER);
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
+        UUID teamId = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                teamId,
+                workspace);
+        owner.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", workspace, teamId);
+        owner.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace,
+                teamId,
+                student);
+        team = new ReviewScope.Team(workspace, teamId);
+        teamItem = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
+                        + " RETURNING id",
+                Long.class,
+                workspace,
+                teamId));
+        version = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                version,
+                workspace,
+                teamItem,
+                student);
+        item = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                Long.class,
+                workspace,
+                teamItem));
+        Instant sealedAt = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, version.toString());
+        review = teamReview(base, sealedAt);
+        result = resultWithProblem(base, review);
+        owner.update(
+                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)",
+                result,
+                teamId,
+                workspace);
+        request = openRequest(student);
+        FrozenRoute route = FrozenRoute.workspace(workspace, 11L, 12L);
+        ReviewRouteAdmission routes = new ReviewRouteAdmission() {
+            @Override
+            public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef sealed) {
+                return new RouteAdmission.Admitted(route);
+            }
+
+            @Override
+            public boolean routes(ReviewScope scope, SealedReviewRef sealed, FrozenRoute frozen) {
+                return true;
+            }
+        };
+        var rules = new ReviewKindRules(reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
+        attempts = new MentorTeamAttempts(
+                attemptRows,
+                workspaceLocks,
+                copies,
+                owners,
+                endings,
+                reviewKeys,
+                teamAi,
+                teams,
+                fence,
+                List.of(rules),
+                basisRecorder,
+                reviewRows);
+    }
+
+    /** V24, V45: the post answered, so the team feedback is delivered with its codes and no fixed line is written. */
+    @Test
+    void shouldDeliverTheSealPostWithItsCodesAndNoFixedLine() {
+        TeamAttemptLease lease = prepared();
+
+        assertThat(commit(lease, sealPost()))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(row("mentor_request", request))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("post_outcome", "WRITTEN");
+        assertThat(feedback()).containsExactly("DELIVERED:null");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+    }
+
+    /** V40, V45: the version expired before the commit, so the attempt ends withheld and the team gets the line. */
+    @Test
+    void shouldWithholdWithTheFixedLineWhenTheBasisChangedBeforeTheCommit() {
+        TeamAttemptLease lease = prepared();
+        var post = sealPost();
+        owner.update(
+                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
+                version,
+                workspace);
+
+        assertThat(commit(lease, post))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
+
+        assertThat(row("mentor_request", request))
+                .containsEntry("end_reason", "BASIS_CHANGED")
+                .containsEntry("post_outcome", "NOT_RUN");
+        assertThat(feedback()).containsExactly("WITHHELD:BASIS_CHANGED");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
+    }
+
+    /**
+     * Opus 2: when the budget drops the earlier review's result, the earlier review goes with it and its version. The
+     * store requires the version of every review that a post rests on, so the post commits.
+     */
+    @Test
+    void shouldCommitAPostWhoseEarlierReviewTheBudgetDropped() {
+        UUID earlierResult = earlierReview();
+        TeamAttemptLease lease = prepared();
+
+        var post = sealPost(Set.of(earlierResult));
+
+        assertThat(post.post().sources())
+                .noneMatch(source -> source.id().equals(earlierResult)
+                        || (source.kind() == TeamMessageSourceKind.REVIEW
+                                && !source.id().equals(review)));
+        assertThat(commit(lease, post))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+    }
+
+    /** 0a: a post that rests on the earlier review holds its version beside it, and commits. */
+    @Test
+    void shouldCommitAPostThatRestsOnTheEarlierReview() {
+        UUID earlierResult = earlierReview();
+        TeamAttemptLease lease = prepared();
+
+        var post = sealPost(Set.of());
+
+        assertThat(post.post().sources()).anyMatch(source -> source.id().equals(earlierResult));
+        assertThat(commit(lease, post))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+    }
+
+    /** An earlier team review of the same item, on its own version and sealed before the current one. */
+    private UUID earlierReview() {
+        UUID earlierVersion = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 2, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return, first try')",
+                earlierVersion,
+                workspace,
+                teamItem,
+                student);
+        owner.update(
+                "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?"
+                        + " AND ended_at IS NULL",
+                base.getId(),
+                workspace);
+        Instant sealedAt = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        Result earlierBase =
+                data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, earlierVersion.toString());
+        UUID earlier = teamReview(earlierBase, sealedAt);
+        UUID earlierResult = resultWithProblem(earlierBase, earlier);
+        owner.update(
+                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)",
+                earlierResult,
+                team.teamId(),
+                workspace);
+        assertThat(reads.previousForTeam(workspace, team.teamId(), review))
+                .map(SealedReviewReads.PreviousTeamReview::reviewId)
+                .hasValue(earlier);
+        return earlierResult;
+    }
+
+    /** The seal post as the handler commits it: the packet over the review's rows, citing its result. */
+    private Outcome.TeamReviewed sealPost() {
+        return sealPost(Set.of());
+    }
+
+    /** As above, as far as the call read it: the budget dropped the items of {@code dropped}. */
+    private Outcome.TeamReviewed sealPost(Set<UUID> dropped) {
+        var rows = reads.forTeam(workspace, team.teamId(), review);
+        assertThat(rows).extracting(row -> row.result().id()).containsExactly(result);
+        Instant sealedAt = reads.sealedAt(workspace, team.teamId(), review).orElseThrow();
+        var previous = reads.previousForTeam(workspace, team.teamId(), review).orElse(null);
+        var built = TeamSealPacket.of(
+                mapper,
+                new TeamSealPacket.Input(
+                        workspace, team.teamId(), review, sealedAt, rows, previous, List.of(), Set.of(), List.of()));
+        var packet = built.read(new ContextPacket.Ready(
+                "{}",
+                built.items().stream()
+                        .map(ContextPacket.Item::ref)
+                        .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
+                        .toList()));
+        var reply = new TeamSealReply.Accepted("The route still has no fallback.", List.of(result));
+        var post = TeamSealPost.of(team, review, request, packet, reply);
+        return new Outcome.TeamReviewed(
+                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post);
+    }
+
+    private TeamAttemptLease prepared() {
+        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)));
+        assertThat(leases).hasSize(1);
+        var lease = leases.getFirst();
+        assertThat(prepare(lease)).isInstanceOf(PrepareResult.Prepared.class);
+        return lease;
+    }
+
+    private PrepareResult prepare(TeamAttemptLease lease) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> attempts.prepare(lease)));
+    }
+
+    private CommitResult commit(TeamAttemptLease lease, Outcome outcome) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> attempts.commit(lease, outcome)));
+    }
+
+    /** A team review of the version, copied from the scenario's personal review and sealed for the team mentor. */
+    private UUID teamReview(Result base, Instant sealedAt) {
+        UUID id = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
+                  'audience', 'TEAM', 'audience_team_id', ?::text, 'version_kind', 'SUBMITTED_VERSION',
+                  'feedback_producer', 'TEAM', 'sealed_at', ?::timestamptz))).*
+                FROM review v WHERE v.id = ? AND v.workspace_id = ?
+                """,
+                id.toString(),
+                item,
+                team.teamId().toString(),
+                Timestamp.from(sealedAt),
+                base.getReviewId(),
+                workspace);
+        owner.update("""
+                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+                  || jsonb_build_object('review_id', ?::text))).*
+                FROM review_practice p WHERE p.review_id = ? AND p.workspace_id = ?
+                """, id.toString(), base.getReviewId(), workspace);
+        owner.update("""
+                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
+                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
+                FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
+                """, id.toString(), item, base.getReviewId(), workspace);
+        // The personal original ends, so the team's copy is the only current result of its practice and item.
+        owner.update(
+                "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?",
+                base.getId(),
+                workspace);
+        return id;
+    }
+
+    /**
+     * The team review's result: a copy of the base result on the team item, {@code NOT_MET} with one problem, in one
+     * statement because the database checks the problem count at the end of the statement.
+     */
+    private UUID resultWithProblem(Result base, UUID reviewId) {
+        UUID id = UUID.randomUUID();
+        owner.update("""
+                WITH copied AS (INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                  || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint,
+                    'person_account_id', NULL, 'outcome', 'NOT_MET', 'ended_at', r.recorded_at,
+                    'end_reason', 'REPLACED', 'evidence', r.evidence - 'inapplicability'))).*
+                  FROM result r WHERE r.id = ? AND r.workspace_id = ? RETURNING id, workspace_id)
+                INSERT INTO problem(id, workspace_id, result_id, position, severity, summary, explanation, citations,
+                  basis, identity)
+                SELECT gen_random_uuid(), workspace_id, id, 0, 'MINOR', 'The route has no fallback',
+                  'The route has no fallback', '[{"path":"context/board.json","startLine":1,"endLine":1}]'::jsonb,
+                  '{"type":"duty","criterionQuote":"Plan a fallback","event":0,"explanation":"The route has no fallback"}'::jsonb,
+                  'key:route-fallback' FROM copied
+                """, id.toString(), reviewId.toString(), item, base.getId(), workspace);
+        return id;
+    }
+
+    /** The team's review request and its queued attempt, opened from the review's sealed event. */
+    private UUID openRequest(long student) {
+        UUID job = new MentorReviewFixture(owner, student, workspace).job(review, MentorReviewFixture.DIGEST);
+        UUID event = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
+                    admission_digest, occurred_at, received_at, owner_kind, team_id)
+                VALUES (?, NULL, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), 'TEAM', ?)
+                """, event, workspace, review, job, MentorReviewFixture.DIGEST, team.teamId());
+        UUID id = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
+                    opened_at, deadline, owner_kind, team_id)
+                VALUES (?, NULL, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'TEAM', ?)
+                """, id, event, review, workspace, team.teamId());
+        owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", id, event);
+        owner.update("""
+                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
+                    lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
+                VALUES (?, NULL, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now() - interval '1 minute',
+                    now() + interval '1 hour', now(), 'TEAM', ?, ?)
+                """, UUID.randomUUID(), id, team.teamId(), workspace);
+        return id;
+    }
+
+    private Map<String, @Nullable Object> row(String table, UUID id) {
+        return owner.queryForMap("SELECT * FROM " + table + " WHERE id = ?", id);
+    }
+
+    private List<@Nullable String> feedback() {
+        return owner.queryForList(
+                "SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = ?",
+                String.class,
+                review);
+    }
+
+    private List<@Nullable String> messages() {
+        return owner.queryForList(
+                "SELECT m.kind || ':' || coalesce(m.status, 'null') FROM team_message m"
+                        + " JOIN team_thread t ON t.id = m.thread_id WHERE t.review_id = ?",
+                String.class,
+                review);
+    }
+}

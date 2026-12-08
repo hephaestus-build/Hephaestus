@@ -52,7 +52,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -86,7 +85,6 @@ class MentorReviewRunnerTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
     private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
-    private final StaticListableBeanFactory beans = new StaticListableBeanFactory();
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
@@ -98,7 +96,7 @@ class MentorReviewRunnerTest {
             new MentorReviewProperties(true),
             meters,
             teamAttempts,
-            beans.getBeanProvider(TeamReviewWork.class));
+            teamWork);
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -478,7 +476,6 @@ class MentorReviewRunnerTest {
         if (accountsFail)
             when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
         else when(places.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
-        beans.addBean("teamWork", teamWork);
         var team = new ReviewScope.Team(1L, UUID.randomUUID());
         when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
         var claimed = teamLease(team);
@@ -511,25 +508,16 @@ class MentorReviewRunnerTest {
                 new MentorReviewProperties(false),
                 new SimpleMeterRegistry(),
                 teamAttempts,
-                beans.getBeanProvider(TeamReviewWork.class));
+                teamWork);
 
         off.tick();
 
         verifyNoInteractions(intake, places);
     }
 
-    /** While no team work is wired, the tick claims no team's review. */
-    @Test
-    void shouldClaimNoTeamReviewWhileNoWorkRunsIt() {
-        runner.tick();
-
-        verifyNoInteractions(teamAttempts);
-    }
-
     /** Each listed team gets at most one claimed attempt, on its own thread; one team's failure does not stop the next. */
     @Test
     void shouldRunOneClaimedReviewPerTeamAndGoOnWhenOneTeamsWorkFails() {
-        beans.addBean("teamWork", teamWork);
         var first = new ReviewScope.Team(1L, UUID.randomUUID());
         var second = new ReviewScope.Team(1L, UUID.randomUUID());
         when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(first, second));
@@ -581,7 +569,6 @@ class MentorReviewRunnerTest {
     /** A failed team attempt logs its failure's class and stack; a model reply quoted in its message stays out. */
     @Test
     void shouldLogAFailedTeamAttemptWithoutItsMessage() {
-        beans.addBean("teamWork", teamWork);
         var team = new ReviewScope.Team(1L, UUID.randomUUID());
         when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
         var lease = teamLease(team);

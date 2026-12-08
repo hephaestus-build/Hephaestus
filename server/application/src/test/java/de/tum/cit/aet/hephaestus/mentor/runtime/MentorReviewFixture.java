@@ -144,7 +144,8 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         return new ReviewScope.WorkPlace(workspace, item);
     }
 
-    private static long linkedAccount(
+    /** An account with a linked GitHub identity, which the person-data write fence admits. */
+    static long linkedAccount(
             AccountRepository accounts, IdentityRepository identities, IdentityProviderRepository providers) {
         Account saved = accounts.saveAndFlush(new Account("Mentor review author"));
         IdentityProvider github = providers

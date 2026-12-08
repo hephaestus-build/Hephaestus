@@ -56,7 +56,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -248,7 +247,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                new StaticListableBeanFactory().getBeanProvider(TeamReviewWork.class));
+                mock(TeamReviewWork.class));
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");

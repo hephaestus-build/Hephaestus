@@ -1,0 +1,293 @@
+package de.tum.cit.aet.hephaestus.mentor.review.team;
+
+import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket.Input;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket.Source;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+/** The seal post's packet and its basis (RV3 V24, V35, V70; 0a). */
+@Tag("unit")
+class TeamSealPacketTest {
+    private static final long WORKSPACE = 41;
+    private static final UUID TEAM = UUID.fromString("3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01");
+    private static final Instant START = Instant.parse("2026-12-01T09:00:00Z");
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final UUID review = UUID.randomUUID();
+    private final UUID v2 = UUID.randomUUID();
+    private final Instant sealed = START.plus(Duration.ofDays(2));
+
+    @Test
+    void shouldReadTheCurrentReviewAndLetThePostCiteOnlyItsResults() {
+        var notMet = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
+        var met = result(4, ResultOutcome.MET, "The labels are clear", v2, sealed.plusSeconds(5));
+
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null, List.of()));
+
+        assertThat(packet.sources())
+                .extracting(Source::kind)
+                .containsExactly(
+                        BasisKind.REVIEW, BasisKind.VERSION, BasisKind.RESULT, BasisKind.PROBLEM, BasisKind.RESULT);
+        assertThat(packet.sources()).extracting(Source::ordinal).containsExactly(0, 1, 2, 3, 4);
+        assertThat(packet.idsOf(BasisKind.VERSION)).containsExactly(v2);
+        assertThat(packet.citable())
+                .containsExactlyInAnyOrder(notMet.result().id(), met.result().id());
+        assertThat(packet.sources())
+                .filteredOn(source -> source.id().equals(met.result().id()))
+                .singleElement()
+                .extracting(Source::at)
+                .isEqualTo(met.recordedAt());
+    }
+
+    @Test
+    void shouldAssembleAsAReviewPacketWithTheSealAsItsPinnedCauseAndTheCurrentResultsPinned() {
+        var notMet = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
+        var previous = previous(result(3, ResultOutcome.NOT_MET, "The route is unclear", UUID.randomUUID(), START));
+
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet), previous, List.of()));
+        var assembled = ContextPacket.assemble(mapper, packet.items(), 16_000, String::length);
+
+        assertThat(assembled).isInstanceOfSatisfying(ContextPacket.Ready.class, ready -> {
+            var json = mapper.readTree(ready.payload());
+            assertThat(json.path("CAUSE").size()).isEqualTo(1);
+            assertThat(json.path("INPUT").size()).isZero();
+            assertThat(json.path("EVIDENCE").size()).isEqualTo(2);
+            assertThat(json.path("CAUSE").path(0).path("source").path("scope").asString())
+                    .isEqualTo("team:" + WORKSPACE + ":" + TEAM);
+        });
+        assertThat(packet.items())
+                .filteredOn(ContextPacket.Item::pinned)
+                .extracting(item -> item.ref().id())
+                .containsExactly(review.toString(), notMet.result().id().toString());
+    }
+
+    /** 0a: the earlier version is a source, so ending it redacts the post as it stales the guidance. */
+    @Test
+    void shouldRestOnThePreviousReviewItsVersionAndItsRows() {
+        UUID v1 = UUID.randomUUID();
+        var earlier = result(3, ResultOutcome.NOT_MET, "The route is unclear", v1, START.plusSeconds(30));
+        var previous = new PreviousTeamReview(UUID.randomUUID(), START.plusSeconds(10), List.of(earlier));
+
+        var now = current();
+        var packet = TeamSealPacket.of(mapper, input(List.of(now), previous, List.of()));
+
+        assertThat(packet.idsOf(BasisKind.REVIEW)).containsExactly(review, previous.reviewId());
+        assertThat(packet.idsOf(BasisKind.VERSION)).containsExactly(v2, v1);
+        assertThat(packet.idsOf(BasisKind.RESULT))
+                .containsExactly(now.result().id(), earlier.result().id());
+        assertThat(packet.idsOf(BasisKind.PROBLEM))
+                .containsExactly(
+                        now.result().problems().getFirst().id(),
+                        earlier.result().problems().getFirst().id());
+        assertThat(packet.citable()).contains(earlier.result().id());
+        assertThat(packet.results())
+                .extracting(TeamSealPacket.ReadResult::id, TeamSealPacket.ReadResult::earlier)
+                .containsExactly(
+                        tuple(now.result().id(), false), tuple(earlier.result().id(), true));
+    }
+
+    /** The basis and the post rest only on what reached the call: an item the budget dropped is not read. */
+    @Test
+    void shouldReadOnlyWhatTheAssemblyKept() {
+        UUID v1 = UUID.randomUUID();
+        var earlier = result(3, ResultOutcome.NOT_MET, "The route is unclear", v1, START.plusSeconds(30));
+        var previous = new PreviousTeamReview(UUID.randomUUID(), START.plusSeconds(10), List.of(earlier));
+        var decision = decision(UUID.randomUUID());
+        var now = current();
+        var packet = TeamSealPacket.of(mapper, input(List.of(now), previous, List.of(decision)));
+        var dropped = Set.of(earlier.result().id().toString(), decision.id().toString());
+        var ready = new ContextPacket.Ready(
+                "{}",
+                packet.items().stream()
+                        .map(ContextPacket.Item::ref)
+                        .filter(ref -> !dropped.contains(ref.id()))
+                        .toList());
+
+        var read = packet.read(ready);
+
+        // Opus 2: the earlier review goes with its results and their version, which the store requires beside it.
+        assertThat(read.idsOf(BasisKind.REVIEW)).containsExactly(review);
+        assertThat(read.idsOf(BasisKind.RESULT)).containsExactly(now.result().id());
+        assertThat(read.idsOf(BasisKind.VERSION)).containsExactly(v2);
+        assertThat(read.idsOf(BasisKind.PROBLEM))
+                .containsExactly(now.result().problems().getFirst().id());
+        assertThat(read.idsOf(BasisKind.DECISION)).isEmpty();
+        assertThat(read.citable()).containsExactly(now.result().id());
+        assertThat(read.usable()).isEmpty();
+        assertThat(read.decisions()).containsExactly(decision);
+    }
+
+    /** A later review can reuse an earlier result: the one source stays the current review's. */
+    @Test
+    void shouldReadAResultThatBothReviewsHoldOnceAsTheCurrentReviews() {
+        var shared = result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
+        var previous = new PreviousTeamReview(UUID.randomUUID(), START, List.of(shared));
+
+        var packet = TeamSealPacket.of(mapper, input(List.of(shared), previous, List.of()));
+
+        assertThat(packet.sources())
+                .filteredOn(source -> source.id().equals(shared.result().id()))
+                .hasSize(1);
+        assertThat(packet.items())
+                .filteredOn(item -> item.ref().id().equals(shared.result().id().toString()))
+                .hasSize(1);
+        assertThat(packet.results())
+                .singleElement()
+                .satisfies(read -> assertThat(read.earlier()).isFalse());
+    }
+
+    /** RV3-N1: a decision enters with its practice, problem, state and note, and never with who decided. */
+    @Test
+    void shouldReadCurrentDecisionsAsCommitments() {
+        var decision = new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                3,
+                "route-fallback",
+                UUID.randomUUID(),
+                TeamDecisionReads.State.OPEN,
+                "We will check the route first.",
+                START.minus(Duration.ofDays(30)));
+
+        var packet = TeamSealPacket.of(mapper, input(List.of(current()), null, List.of(decision)));
+
+        assertThat(packet.sources())
+                .filteredOn(source -> source.kind() == BasisKind.DECISION)
+                .singleElement()
+                .extracting(Source::id)
+                .isEqualTo(decision.id());
+        assertThat(packet.items())
+                .filteredOn(item -> item.section() == ContextPacket.Section.COMMITMENTS)
+                .singleElement()
+                .satisfies(item -> assertThat(mapper.readTree(item.text()).propertyNames())
+                        .containsExactlyInAnyOrder("decision", "practice", "problem", "state", "note"));
+    }
+
+    /** TEAM-PROOF A4: a decision on a version that ended stands, but is neither read nor a source. */
+    @Test
+    void shouldKeepADecisionOnAnEndedVersionButNeitherReadNorRestOnIt() {
+        UUID ended = UUID.randomUUID();
+        var onEnded = decision(ended);
+        var standing = decision(UUID.randomUUID());
+
+        var packet = TeamSealPacket.of(
+                mapper,
+                new Input(
+                        WORKSPACE,
+                        TEAM,
+                        review,
+                        sealed,
+                        List.of(current()),
+                        null,
+                        List.of(onEnded, standing),
+                        Set.of(ended),
+                        List.of()));
+
+        assertThat(packet.decisions()).containsExactly(onEnded, standing);
+        assertThat(packet.usable()).containsExactly(standing);
+        assertThat(packet.idsOf(BasisKind.DECISION)).containsExactly(standing.id());
+        assertThat(packet.items())
+                .noneMatch(item -> item.ref().id().equals(onEnded.id().toString()));
+    }
+
+    /**
+     * V35 (Felix 12-07, no join cutoff): current guidance enters whatever its age, and the post rests on each revision
+     * as an ADVICE source, so a revision that goes or loses its text redacts the post. The read already left out a
+     * revision whose cited version ended.
+     */
+    @Test
+    void shouldReadTheTeamsCurrentGuidanceWhateverItsAgeAsAdviceSources() {
+        var old = new TeamGuidanceReads.TeamGuidanceSince(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                3,
+                "Plan each route twice.",
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2025-01-01T00:00:00Z"));
+
+        var packet = TeamSealPacket.of(
+                mapper,
+                new Input(
+                        WORKSPACE, TEAM, review, sealed, List.of(current()), null, List.of(), Set.of(), List.of(old)));
+
+        assertThat(packet.sources())
+                .filteredOn(source -> source.kind() == BasisKind.ADVICE)
+                .extracting(Source::id)
+                .containsExactly(old.revisionId());
+        assertThat(packet.items())
+                .filteredOn(item -> item.ref().id().equals(old.revisionId().toString()))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.section()).isEqualTo(ContextPacket.Section.COMMITMENTS);
+                    assertThat(item.text()).contains("Plan each route twice.");
+                });
+        assertThat(packet.citable()).doesNotContain(old.revisionId());
+    }
+
+    /** Opus 1: a review of real size fits its pinned evidence, counted in tokens, not characters. */
+    @Test
+    void shouldAssembleAReviewOfTwoRealSizedResults() {
+        var first = TeamPacketFixtures.wordy(3, v2, sealed);
+        var second = TeamPacketFixtures.wordy(4, v2, sealed);
+        var packet = TeamSealPacket.of(
+                mapper,
+                new Input(
+                        WORKSPACE, TEAM, review, sealed, List.of(first, second), null, List.of(), Set.of(), List.of()));
+
+        assertThat(ContextPacket.assemble(
+                        mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens))
+                .isInstanceOfSatisfying(
+                        ContextPacket.Ready.class,
+                        ready -> assertThat(ready.refs())
+                                .extracting(ref -> UUID.fromString(ref.id()))
+                                .contains(first.result().id(), second.result().id()));
+        assertThat(ContextPacket.assemble(mapper, packet.items(), ContextPacket.MAX_TOKENS, String::length))
+                .as("the same packet counted in characters is refused, which is what the read did")
+                .isInstanceOf(ContextPacket.TooLarge.class);
+    }
+
+    private static TeamDecisionReads.Head decision(UUID versionId) {
+        return new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                3,
+                "route-fallback",
+                versionId,
+                TeamDecisionReads.State.OPEN,
+                "We will check the route first.",
+                START);
+    }
+
+    private SealedTeamResult current() {
+        return result(3, ResultOutcome.NOT_MET, "The route has no fallback", v2, sealed);
+    }
+
+    private static PreviousTeamReview previous(SealedTeamResult row) {
+        return new PreviousTeamReview(UUID.randomUUID(), row.recordedAt(), List.of(row));
+    }
+
+    private Input input(
+            List<SealedTeamResult> results,
+            @Nullable PreviousTeamReview previous,
+            List<TeamDecisionReads.Head> decisions) {
+        return new Input(WORKSPACE, TEAM, review, sealed, results, previous, decisions, Set.of(), List.of());
+    }
+}

@@ -1,0 +1,266 @@
+package de.tum.cit.aet.hephaestus.mentor.review.team;
+
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Item;
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Role;
+import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Section;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.SourceRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.SourceScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * What the team call of a sealed team review reads, and every row it rests on (RV3 § 3 C, § 5.2). The items go to
+ * {@link ContextPacket#assemble}. The sources become the attempt's basis edges and the post's sources, in one order:
+ * the post rests on everything that the call read, cited or not, so a redaction of any of it reaches the post.
+ *
+ * <p>Every current member reads the team's whole history, so no read stops at a member's join.
+ *
+ * @param results each result that the call read once, the current review's first
+ * @param decisions every current decision of the item: chain heads with the team's note, which name no one (RV3-N1)
+ * @param usable the decisions whose version is still available, which the call read and which a revisit may revisit
+ */
+public record TeamSealPacket(
+        List<Item> items,
+        List<Source> sources,
+        List<ReadResult> results,
+        List<TeamDecisionReads.Head> decisions,
+        List<TeamDecisionReads.Head> usable) {
+
+    /**
+     * Rows of immutable records name a constant revision. Such a row changes only by a delete or a redaction, which
+     * the store's triggers see.
+     */
+    static final String REVISION = "1";
+
+    public TeamSealPacket {
+        items = List.copyOf(items);
+        sources = List.copyOf(sources);
+        results = List.copyOf(results);
+        decisions = List.copyOf(decisions);
+        usable = List.copyOf(usable);
+    }
+
+    /** @param earlier whether the result is the previous review's */
+    public record ReadResult(SealedTeamResult row, boolean earlier) {
+        public UUID id() {
+            return row.result().id();
+        }
+    }
+
+    /** The results that the post may cite, by id. */
+    public Set<UUID> citable() {
+        return results.stream().map(ReadResult::id).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * @param results the current review's rows, as {@code SealedReviewReads.forTeam} reads them
+     * @param previous the latest earlier team review of the item
+     * @param endedVersions the versions of {@code decisions} that {@code SubmittedVersions.states} reads as not
+     *     available
+     * @param guidance the team's current guidance, whatever its age: every current member reads it (V35)
+     */
+    public record Input(
+            long workspaceId,
+            UUID teamId,
+            UUID reviewId,
+            Instant sealedAt,
+            List<SealedTeamResult> results,
+            @Nullable PreviousTeamReview previous,
+            List<TeamDecisionReads.Head> decisions,
+            Set<UUID> endedVersions,
+            List<TeamGuidanceSince> guidance) {
+        public Input {
+            results = List.copyOf(results);
+            decisions = List.copyOf(decisions);
+            endedVersions = Set.copyOf(endedVersions);
+            guidance = List.copyOf(guidance);
+        }
+    }
+
+    /**
+     * One row that the call read, with the time it was recorded, written or sealed.
+     *
+     * @param readWith the items whose text read the row; the row is read only while one of them reaches the call
+     */
+    public record Source(int ordinal, BasisKind kind, UUID id, Instant at, Set<UUID> readWith) {
+        public Source {
+            readWith = Set.copyOf(readWith);
+        }
+
+        public String revision() {
+            return REVISION;
+        }
+    }
+
+    /**
+     * The packet as far as the call read it: an item that the budget dropped is not read, and neither is a row that
+     * only such items read. The basis and the post rest on this.
+     */
+    public TeamSealPacket read(ContextPacket.Ready ready) {
+        Set<UUID> kept =
+                ready.refs().stream().map(ref -> UUID.fromString(ref.id())).collect(Collectors.toSet());
+        return new TeamSealPacket(
+                items.stream()
+                        .filter(item -> kept.contains(UUID.fromString(item.ref().id())))
+                        .toList(),
+                sources.stream()
+                        .filter(source -> !Collections.disjoint(source.readWith(), kept))
+                        .toList(),
+                results.stream().filter(result -> kept.contains(result.id())).toList(),
+                decisions,
+                usable.stream().filter(decision -> kept.contains(decision.id())).toList());
+    }
+
+    public static TeamSealPacket of(ObjectMapper mapper, Input input) {
+        var builder = new Builder(mapper, new SourceScope.Team(input.workspaceId(), input.teamId()));
+        var previous = input.previous();
+
+        var cause = mapper.createObjectNode()
+                .put("review", input.reviewId().toString())
+                .put(
+                        "previousReview",
+                        previous == null ? null : previous.reviewId().toString());
+        builder.add(Section.CAUSE, true, BasisKind.REVIEW, input.reviewId(), input.sealedAt(), cause);
+        builder.results(input.results(), false);
+        if (previous != null) {
+            // Ending the earlier version then redacts the post, as it ends the guidance that rests on it (0a). The
+            // earlier review is read with its results: when the budget drops them, it goes with them and with their
+            // version, since the store requires the version of every review that a post rests on.
+            for (var row : previous.results()) {
+                builder.source(
+                        BasisKind.REVIEW,
+                        previous.reviewId(),
+                        previous.sealedAt(),
+                        row.result().id());
+            }
+            builder.results(previous.results(), true);
+        }
+        // A decision stands after the version it was recorded on ends (TEAM-PROOF A4), but its observations went with
+        // the version: it is not read, quoted or revisited. It still names its problem, so no second prompt follows.
+        var usable = input.decisions().stream()
+                .filter(decision -> !input.endedVersions().contains(decision.versionId()))
+                .toList();
+        for (var decision : usable) {
+            var text = mapper.createObjectNode()
+                    .put("decision", decision.id().toString())
+                    .put("practice", decision.practiceId())
+                    .put("problem", decision.problemIdentity())
+                    .put("state", decision.state().name())
+                    .put("note", decision.note());
+            builder.add(Section.COMMITMENTS, false, BasisKind.DECISION, decision.id(), decision.decidedAt(), text);
+        }
+        // The post rests on each revision it read, so a revision that goes or loses its text redacts the post.
+        for (var revision : input.guidance()) {
+            var text = mapper.createObjectNode()
+                    .put("guidance", revision.revisionId().toString())
+                    .put("practice", revision.practiceId())
+                    .put("text", revision.text());
+            builder.add(
+                    Section.COMMITMENTS, false, BasisKind.ADVICE, revision.revisionId(), revision.writtenAt(), text);
+        }
+        return new TeamSealPacket(builder.items, builder.sources(), builder.results, input.decisions(), usable);
+    }
+
+    private static final class Builder {
+        private final ObjectMapper mapper;
+        private final SourceScope scope;
+        private final List<Item> items = new ArrayList<>();
+        private final Map<String, Pending> pending = new LinkedHashMap<>();
+        private final List<ReadResult> results = new ArrayList<>();
+
+        Builder(ObjectMapper mapper, SourceScope scope) {
+            this.mapper = mapper;
+            this.scope = scope;
+        }
+
+        /** The rows of one review, at the time the review recorded each result. */
+        void results(List<SealedTeamResult> rows, boolean earlier) {
+            for (var row : rows) {
+                var result = row.result();
+                Instant at = row.recordedAt();
+                source(BasisKind.VERSION, row.versionId(), at, result.id());
+                var text = mapper.createObjectNode()
+                        .put("observation", result.id().toString())
+                        .put("practice", result.candidate().practiceId())
+                        .put("earlierVersion", earlier)
+                        .put("outcome", result.candidate().outcome().name())
+                        .put("summary", result.candidate().summary())
+                        .put("explanation", result.candidate().explanation());
+                var problems = text.putArray("problems");
+                for (AdmittedProblemSnapshot problem : result.problems()) {
+                    problems.addObject()
+                            .put("problem", problem.id().toString())
+                            .put("summary", problem.candidate().summary())
+                            .put("explanation", problem.candidate().explanation())
+                            .put("nextStep", problem.candidate().nextStep());
+                }
+                // Only the current review's results are pinned: an earlier review is context the budget may drop.
+                if (add(Section.EVIDENCE, !earlier, BasisKind.RESULT, result.id(), at, text)) {
+                    results.add(new ReadResult(row, earlier));
+                }
+                for (var problem : result.problems()) {
+                    source(BasisKind.PROBLEM, problem.id(), at, result.id());
+                }
+            }
+        }
+
+        /** Whether the row is new to the packet. */
+        boolean add(Section section, boolean pinned, BasisKind kind, UUID id, Instant at, ObjectNode text) {
+            if (!source(kind, id, at, id)) return false;
+            var ref = new SourceRef(kind.name().toLowerCase(Locale.ROOT), id.toString(), REVISION, scope);
+            items.add(new Item(section, Role.SOURCE, ref, pinned, mapper.writeValueAsString(text)));
+            return true;
+        }
+
+        /**
+         * A row read twice, such as a result that a later review reuses or the version of several results, is one
+         * source: the first read keeps it, so the current review's reading wins over an earlier review's.
+         */
+        boolean source(BasisKind kind, UUID id, Instant at, UUID readWith) {
+            var known = pending.get(kind + ":" + id);
+            if (known != null) {
+                known.readWith().add(readWith);
+                return false;
+            }
+            var with = new HashSet<UUID>();
+            with.add(readWith);
+            pending.put(kind + ":" + id, new Pending(pending.size(), kind, id, at, with));
+            return true;
+        }
+
+        List<Source> sources() {
+            return pending.values().stream()
+                    .map(each -> new Source(each.ordinal(), each.kind(), each.id(), each.at(), each.readWith()))
+                    .toList();
+        }
+
+        private record Pending(int ordinal, BasisKind kind, UUID id, Instant at, Set<UUID> readWith) {}
+    }
+
+    /** The ids of the sources of one kind, in source order. */
+    public List<UUID> idsOf(BasisKind kind) {
+        return sources.stream()
+                .filter(source -> source.kind() == kind)
+                .map(Source::id)
+                .toList();
+    }
+}

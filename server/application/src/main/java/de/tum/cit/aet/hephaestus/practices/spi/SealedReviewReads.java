@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** The sealed rows of a review, for the mentor's review handler. */
@@ -10,8 +14,37 @@ public interface SealedReviewReads {
     /**
      * The admitted results and their problems that a team review recorded for {@code teamId}, or none. Only a review
      * that the team mentor produces counts: never a scan, a trial or a person's review. Every result is linked to the
-     * team, names no person, and reads a version that is still available on an item that is not removed. A review that has a result an active
-     * person erasure froze for deletion returns none.
+     * team, names no person, and reads a version that is still available on an item that is not removed. A review that
+     * has a result an active person erasure froze for deletion returns none. A team result names no person, so the
+     * database keeps one result of a practice per review.
      */
-    List<AdmittedResultSnapshot> forTeam(long workspaceId, UUID teamId, UUID reviewId);
+    List<SealedTeamResult> forTeam(long workspaceId, UUID teamId, UUID reviewId);
+
+    /**
+     * The latest team review of the same item that sealed before {@code reviewId}, with its rows as {@link #forTeam}
+     * reads them. Empty when {@link #forTeam} returns none for it: an older review is never read in its place.
+     */
+    Optional<PreviousTeamReview> previousForTeam(long workspaceId, UUID teamId, UUID reviewId);
+
+    /** When the team mentor's review {@code reviewId} of {@code teamId} sealed; empty for any other review. */
+    Optional<Instant> sealedAt(long workspaceId, UUID teamId, UUID reviewId);
+
+    /**
+     * Those of {@code versionIds}, versions of the team item {@code teamItemId}, that are no longer available: ended, or
+     * not a version of that item.
+     */
+    Set<UUID> endedVersions(long workspaceId, long teamItemId, Collection<UUID> versionIds);
+
+    /**
+     * @param teamItemId the team item whose version the result read
+     * @param versionId the submitted version that the result read
+     * @param recordedAt when the review recorded the result
+     */
+    record SealedTeamResult(AdmittedResultSnapshot result, long teamItemId, UUID versionId, Instant recordedAt) {}
+
+    record PreviousTeamReview(UUID reviewId, Instant sealedAt, List<SealedTeamResult> results) {
+        public PreviousTeamReview {
+            results = List.copyOf(results);
+        }
+    }
 }

@@ -83,6 +83,12 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     private PersonDataWriteFence writeFence;
 
     @Autowired
+    private MentorAttemptBasisRecorder basisRecorder;
+
+    @Autowired
+    private MentorReviewRepository reviewRows;
+
+    @Autowired
     private TeamReviewEndings endings;
 
     @Autowired
@@ -249,7 +255,9 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     teamAi,
                     projectTeams,
                     writeFence,
-                    List.of());
+                    List.of(),
+                    basisRecorder,
+                    reviewRows);
             return Objects.requireNonNull(new TransactionTemplate(transactions)
                     .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
         });

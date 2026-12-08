@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
@@ -19,6 +20,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +57,8 @@ public class MentorTeamAttempts {
     private final ProjectTeams teams;
     private final PersonDataWriteFence fence;
     private final List<MentorRequestKindRules> kinds;
+    private final MentorAttemptBasisRecorder basis;
+    private final MentorReviewRepository sealed;
 
     /**
      * The project teams after {@code after}, by workspace and then team, with a sealed review that waits for intake or
@@ -343,11 +347,15 @@ public class MentorTeamAttempts {
         var state = MentorRequest.State.valueOf(held.getRequestState());
         MentorRequest.@Nullable State settled = end.request();
         if (settled != null) {
+            boolean answered = end.attempt() == MentorAttempt.EndReason.ANSWERED;
             @Nullable
-            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d, var ignored)
-                            && end.attempt() == MentorAttempt.EndReason.ANSWERED
-                    ? d
-                    : null;
+            ReviewDecision decision = !answered
+                    ? null
+                    : switch (outcome) {
+                        case Outcome.Reviewed(ReviewDecision d, var ignored) -> d;
+                        case Outcome.TeamReviewed(ReviewDecision d, var ignored) -> d;
+                        default -> null;
+                    };
             MentorRequest.@Nullable EndReason reason = end.reason();
             if (attempts.settleDecided(
                             workspace,
@@ -361,7 +369,10 @@ public class MentorTeamAttempts {
             }
             state = settled;
             @Nullable Enum<?> code = decision != null && decision.post() != null ? decision.post() : reason;
-            ending(team, request, code != null ? code : end.attempt());
+            // A seal post that answered records its team feedback as delivered and writes itself, in the kind's hook.
+            if (!(answered && outcome instanceof Outcome.TeamReviewed)) {
+                ending(team, request, code != null ? code : end.attempt());
+            }
         }
         if (rules != null) rules.committed(request, attempt, outcome, state);
         return new CommitResult.Settled(end.attempt(), state);
@@ -422,6 +433,36 @@ public class MentorTeamAttempts {
                 .sorted()
                 .toList();
         return new HashSet<>(fenced).containsAll(members) ? members : null;
+    }
+
+    /**
+     * The sealed review that the leased request answers: its event's own job and admission. The seal post reads it
+     * before {@link #holdForRead}, which locks the review, and its call names it. It binds the team, which row-level
+     * security needs, and takes no lock.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<SealedReviewRef> sealedOf(TeamAttemptLease lease) {
+        var team = lease.team();
+        owners.ofTeamJob(team.workspaceId(), team.teamId());
+        return sealed.sealedOfTeam(team.workspaceId(), team.teamId(), lease.requestId())
+                .flatMap(ReviewKindRules::ref);
+    }
+
+    /**
+     * Records what a team call read as its attempt's basis, in the read transaction after {@link #holdForRead} and the
+     * reads, so the edges name what was read. Nothing is recorded for a lease that no longer holds its attempt.
+     *
+     * @return whether the lease still held the attempt and the basis was recorded
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean recordBasis(TeamAttemptLease lease, List<BasisEdge> edges) {
+        var team = lease.team();
+        if (!holds(lease)) return false;
+        var attempt = attempts.attemptOf(team.workspaceId(), team.teamId(), lease.attemptId())
+                .orElse(null);
+        if (attempt == null) return false;
+        basis.record(attempt, edges);
+        return true;
     }
 
     /** Whether the lease still holds its attempt of a live, current request; the caller holds both rows. */

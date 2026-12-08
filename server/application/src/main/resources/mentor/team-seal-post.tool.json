@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string",
+      "description": "The message for the team, in Markdown, at most 4000 characters."
+    },
+    "citations": {
+      "type": "array",
+      "description": "The ids of the observations in EVIDENCE that the message rests on, each once.",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "maxItems": 8
+    }
+  },
+  "required": ["body", "citations"],
+  "additionalProperties": false
+}

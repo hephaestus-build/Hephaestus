@@ -12,7 +12,16 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** Shapes already admitted items. The caller selects the route, checks each item and binds the returned refs. */
 public final class ContextPacket {
-    static final int MAX_TOKENS = 16_384;
+    /** The most tokens a packet holds, whatever the model's own input window. */
+    public static final int MAX_TOKENS = 16_384;
+
+    /**
+     * The tokens of {@code text} as the packet estimates them: four characters per token, rounded up. The packet has
+     * no model's own counter, and its section caps and window are in tokens.
+     */
+    public static int estimatedTokens(String text) {
+        return (text.length() + 3) / 4;
+    }
 
     private ContextPacket() {}
 
@@ -61,15 +70,18 @@ public final class ContextPacket {
 
     /**
      * Takes admitted items in priority order within each section. The window excludes the system, tool and output
-     * reservations. Counts serialized provenance and escaping using the admitted model's input counter.
+     * reservations. Counts serialized provenance and escaping using the admitted model's input counter. A packet for a
+     * message holds one pinned input. A packet for a sealed review holds no input: its one pinned cause is the seal.
      */
     public static Result assemble(
             ObjectMapper mapper, List<Item> admitted, int inputWindow, ToIntFunction<String> tokens) {
-        List<Item> inputs = admitted.stream()
-                .filter(item -> item.section() == Section.INPUT)
-                .toList();
-        if (inputs.size() != 1 || !inputs.getFirst().pinned()) {
-            throw new IllegalArgumentException("A packet requires one pinned input");
+        boolean review = admitted.stream().noneMatch(item -> item.section() == Section.INPUT);
+        Section anchor = review ? Section.CAUSE : Section.INPUT;
+        List<Item> anchors =
+                admitted.stream().filter(item -> item.section() == anchor).toList();
+        if (anchors.size() != 1 || !anchors.getFirst().pinned()) {
+            throw new IllegalArgumentException(
+                    review ? "A review packet requires one pinned cause" : "A packet requires one pinned input");
         }
 
         var root = mapper.createObjectNode();

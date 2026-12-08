@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.util.List;
@@ -38,4 +39,7 @@ public sealed interface Outcome {
             this(decision, List.of());
         }
     }
+
+    /** A team review's seal post, written in the commit's transaction with the decision. */
+    record TeamReviewed(ReviewDecision decision, TeamPost post) implements Outcome {}
 }

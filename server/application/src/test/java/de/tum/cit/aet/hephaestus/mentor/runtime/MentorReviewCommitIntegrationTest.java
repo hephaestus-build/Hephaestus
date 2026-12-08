@@ -208,7 +208,13 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
             }
         };
         return new ReviewKindRules(
-                reviewRows, placeRows, authority, routes, feedback, (workspace, review) -> teamAiPermits);
+                reviewRows,
+                placeRows,
+                authority,
+                routes,
+                feedback,
+                (workspace, review) -> teamAiPermits,
+                mock(TeamSealCommit.class));
     }
 
     private MentorAttempts runtime(ReviewKindRules rules) {

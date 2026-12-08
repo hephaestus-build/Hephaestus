@@ -39,7 +39,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -93,7 +92,7 @@ class MentorReviewRunner {
      */
     static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
 
-    /** The refusals that {@link #refusal} gives, each a value of the refusal counter's tag. */
+    /** The refusals that {@link Refusal#ofCall} gives, each a value of the refusal counter's tag. */
     static final List<Refusal> REFUSALS = List.of(
             Refusal.CONSENT_CHANGED,
             Refusal.AUTHORIZATION_CHANGED,
@@ -112,7 +111,7 @@ class MentorReviewRunner {
     private final MentorReviewProperties properties;
     private final MeterRegistry meters;
     private final MentorTeamAttempts teamAttempts;
-    private final ObjectProvider<TeamReviewWork> teamWork;
+    private final TeamReviewWork teamWork;
     private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -130,7 +129,7 @@ class MentorReviewRunner {
             MentorReviewProperties properties,
             MeterRegistry meters,
             MentorTeamAttempts teamAttempts,
-            ObjectProvider<TeamReviewWork> teamWork) {
+            TeamReviewWork teamWork) {
         this.attempts = attempts;
         this.places = places;
         this.intake = intake;
@@ -187,12 +186,9 @@ class MentorReviewRunner {
 
     /**
      * Starts the next project teams' review attempts in the slots that the accounts left free: for each team with
-     * mentor work, at most one attempt, claimed and run on its own thread through {@link TeamReviewWork}. While no bean
-     * implements it, nothing is claimed, and the review pass ends each team review at its deadline.
+     * mentor work, at most one attempt, claimed and run on its own thread through {@link TeamReviewWork}.
      */
     private void teams() {
-        @Nullable TeamReviewWork work = teamWork.getIfAvailable();
-        if (work == null) return;
         ReviewScope.@Nullable Team after = null;
         List<ReviewScope.Team> page;
         do {
@@ -209,7 +205,7 @@ class MentorReviewRunner {
                 threads.execute(() -> {
                     try {
                         for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
-                            var _ = work.run(lease);
+                            var _ = teamWork.run(lease);
                         }
                     } catch (TeamReviewEndings.Busy _) {
                         log.debug("A team's refused review found its rows held; the next tick tries it again");
@@ -395,23 +391,7 @@ class MentorReviewRunner {
     static Refusal refusal(ReviewScope scope, String reason) {
         return scope instanceof ReviewScope.WorkPlace && "AI_CHOICE".equals(reason)
                 ? Refusal.NOT_ADMITTED
-                : refusal(reason);
-    }
-
-    /**
-     * What a final refusal of the gateway ends the attempt with. A spent budget or epoch is a limit, and a review that
-     * the guard no longer admits is a changed authorization, as the request's own authority check records it. An
-     * attempt whose lease or work time already ended can commit nothing. Any other final refusal is the provider's.
-     */
-    static Refusal refusal(String reason) {
-        return switch (reason) {
-            case "AI_CHOICE" -> Refusal.CONSENT_CHANGED;
-            case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", GUARD_REFUSAL -> Refusal.AUTHORIZATION_CHANGED;
-            case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> Refusal.NOT_ADMITTED;
-            case "BUDGET", "WORK_SPENT" -> Refusal.LIMITS_CHANGED;
-            case "ATTEMPT_ENDED", "WORK_TIME" -> Refusal.STALE_ATTEMPT;
-            default -> Refusal.PROVIDER_UNAVAILABLE;
-        };
+                : Refusal.ofCall(reason);
     }
 
     private CommitResult decide(Work lease, ReviewOutcome work) {

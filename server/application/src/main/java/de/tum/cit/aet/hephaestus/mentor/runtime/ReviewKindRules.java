@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     private final ReviewRouteAdmission routes;
     private final OnWorkFeedback onWork;
     private final TeamAiReviewCheck teamAi;
+    private final TeamSealCommit seal;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -105,7 +107,15 @@ class ReviewKindRules implements MentorRequestKindRules {
      */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
+        if (request.owner() instanceof ReviewScope.Team && !teamShaped(outcome)) {
+            // A team review writes no work comment, advice or contact, so a personal decision here is a defect: its
+            // drafts would reach the work, and an answer without a post code would hide why nothing was posted.
+            throw new IllegalArgumentException("A team review ends with its post code only, not " + outcome);
+        }
         if (outcome instanceof Outcome.Reviewed) return true;
+        if (outcome instanceof Outcome.TeamReviewed reviewed && request.owner() instanceof ReviewScope.Team) {
+            return seal.basisCurrent(attempt, reviewed);
+        }
         throw new IllegalArgumentException("A review request ends with a review decision, not " + outcome);
     }
 
@@ -116,6 +126,13 @@ class ReviewKindRules implements MentorRequestKindRules {
      */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+        if (outcome instanceof Outcome.TeamReviewed reviewed) {
+            // The post goes with the answer: a fenced or already answered request writes none.
+            if (state == MentorRequest.State.ANSWERED && request.getState() != MentorRequest.State.ANSWERED) {
+                seal.committed(request, attempt, reviewed);
+            }
+            return;
+        }
         if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, List<FeedbackDraft> work))
                 || work.isEmpty()
                 || !Outcome.Reviewed.submits(decision)
@@ -127,6 +144,17 @@ class ReviewKindRules implements MentorRequestKindRules {
         var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
     }
 
+    /** A team decision names only what became of the post, and carries no work. */
+    static boolean teamShaped(Outcome outcome) {
+        @Nullable
+        ReviewDecision decision = switch (outcome) {
+            case Outcome.Reviewed(ReviewDecision d, List<FeedbackDraft> work) -> work.isEmpty() ? d : null;
+            case Outcome.TeamReviewed(ReviewDecision d, var ignored) -> d;
+            default -> null;
+        };
+        return decision != null && decision.work() == null && decision.contact() == null && decision.post() != null;
+    }
+
     /** A review that settled with no outcome records it as not run, which the settlement writes. */
     @Override
     public void settled(MentorRequest request, MentorRequest.State state) {}
@@ -136,7 +164,11 @@ class ReviewKindRules implements MentorRequestKindRules {
      * earlier reviews adds them.
      */
     List<UUID> teamReviews(@Nullable UUID review, Outcome outcome) {
-        return review == null ? List.of() : List.of(review);
+        var own = review == null ? List.<UUID>of() : List.of(review);
+        if (!(outcome instanceof Outcome.TeamReviewed reviewed)) return own;
+        return Stream.concat(own.stream(), seal.reviews(reviewed).stream())
+                .distinct()
+                .toList();
     }
 
     /** The sealed review that the request answers, read under the binding of the request's owner. */
