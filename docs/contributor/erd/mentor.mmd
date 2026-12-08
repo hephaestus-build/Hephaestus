@@ -9,6 +9,14 @@ erDiagram
 
     direction LR
 
+    MentorAnswerVote {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID answer_id FK,UK "NOT NULL"
+        VARCHAR(16) vote "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     MentorAttempt {
         UUID id PK,UK
         BIGINT account_id FK,UK
@@ -253,6 +261,7 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
+    MentorMessage ||--|| MentorAnswerVote : references
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
     Review ||--|| MentorEvent : has
