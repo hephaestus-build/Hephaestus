@@ -115,6 +115,11 @@ public class AdmittedResultProjectionService {
                 .toList();
     }
 
+    /** See {@link PublicReviewEligibility#unlinkedAuthorResultIds}. */
+    public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return publicEligibility.unlinkedAuthorResultIds(job, admitted);
+    }
+
     public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {
         var anchors = new LinkedHashMap<ComposedFeedback.Anchor, FeedbackAnchor>();
         var placement = inlineAnchors.placement(job);

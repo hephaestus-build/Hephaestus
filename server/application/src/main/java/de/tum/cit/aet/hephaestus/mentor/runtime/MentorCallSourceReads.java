@@ -30,8 +30,10 @@ class MentorCallSourceReads implements MentorCallSources {
             case PERSONAL ->
                 fence.holdForAccountWrite(
                         Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"));
-            // No team attempt's call is admitted, and no work place's yet.
-            case TEAM, WORK_PLACE -> false;
+            // A work place's attempt reads no person's row: the copy fence is all its call holds.
+            case WORK_PLACE -> true;
+            // No team attempt's call is admitted.
+            case TEAM -> false;
         };
     }
 

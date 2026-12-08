@@ -117,6 +117,12 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorCallSourceRepository callSourceRows;
 
     @Autowired
+    private MentorWorkPlaceRepository placeRows;
+
+    @Autowired
+    private MentorWorkPlaceAttempts places;
+
+    @Autowired
     private ReviewAuthority authority;
 
     @Autowired
@@ -179,6 +185,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         attempts = transactional(new ReviewKindRules(
                 reviewRows,
+                placeRows,
                 authority,
                 new ReviewRouteAdmission() {
                     @Override
@@ -215,6 +222,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewDispatch(
                         callSourceRows,
                         attempts,
+                        places,
                         reviewRows,
                         workPlaces,
                         onWork,
@@ -225,6 +233,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         callEnded = gateway.callEnded();
         runner = new MentorReviewRunner(
                 attempts,
+                places,
                 reviewRows,
                 intake,
                 owners,

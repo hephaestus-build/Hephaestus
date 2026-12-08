@@ -56,6 +56,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     private MentorTeamAttempts teamAttempts;
 
     @Autowired
+    private MentorWorkPlaceAttempts placeAttempts;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -351,12 +354,22 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         UUID event = seeds.event(review, "now() - interval '3 hours'");
 
         new MentorReviewPass(
-                        new MentorReviewProperties(false), intake, attempts, teamAttempts, new SimpleMeterRegistry())
+                        new MentorReviewProperties(false),
+                        intake,
+                        attempts,
+                        teamAttempts,
+                        placeAttempts,
+                        new SimpleMeterRegistry())
                 .run();
         assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
 
         new MentorReviewPass(
-                        new MentorReviewProperties(true), intake, attempts, teamAttempts, new SimpleMeterRegistry())
+                        new MentorReviewProperties(true),
+                        intake,
+                        attempts,
+                        teamAttempts,
+                        placeAttempts,
+                        new SimpleMeterRegistry())
                 .run();
         assertThat(row("mentor_event", event))
                 .containsEntry("disposition", "RECORDED")

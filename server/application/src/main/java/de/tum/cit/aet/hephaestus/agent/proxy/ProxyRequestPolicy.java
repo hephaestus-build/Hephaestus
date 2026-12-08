@@ -77,8 +77,9 @@ class ProxyRequestPolicy {
     /**
      * A mentor attempt's call, while its lease holds at the call's epoch. Team work that no team AI rule permits is
      * refused as a review's is, whatever else holds. A person's review call is sent on the workspace that the review
-     * belongs to, on a model that the person's own AI choice permits there, as their review job's is. A team's call has
-     * no runner yet and is refused. The attempt's dispatch fence decides again around the send.
+     * belongs to, on a model that the person's own AI choice permits there, as their review job's is. A work place's
+     * call is sent on the review's workspace, on a model with a declared data-handling tier and no member's choice. A
+     * team's call has no runner yet and is refused. The attempt's dispatch fence decides again around the send.
      */
     private @Nullable ProxyRefusal mentorRefusal(ProxyRouting request) {
         var attempt = request.attempt();
@@ -90,8 +91,12 @@ class ProxyRequestPolicy {
                 Objects.equals(workspaceId, team.workspaceId()) && !teamAi.permits(team.workspaceId(), team.reviewId())
                         ? ProxyRefusal.TEAM_AI_NOT_PERMITTED
                         : ProxyRefusal.AI_CHOICE;
-            // A work place's call has no runner yet and is refused.
-            case MentorCallSources.Source.WorkPlace ignored -> ProxyRefusal.AI_CHOICE;
+            // A work place has no member to ask: only the workspace's own review models serve it.
+            case MentorCallSources.Source.WorkPlace place -> {
+                if (workspaceId == null || !workspaceId.equals(place.workspaceId())) yield ProxyRefusal.AI_CHOICE;
+                if (!teamAi.permits(workspaceId, place.reviewId())) yield ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+                yield routing.allows(workspaceId, null, model(request)) ? null : ProxyRefusal.AI_CHOICE;
+            }
             case MentorCallSources.Source.Personal personal -> {
                 UUID review = personal.reviewId();
                 if (workspaceId == null || review == null || !workspaceId.equals(personal.workspaceId()))

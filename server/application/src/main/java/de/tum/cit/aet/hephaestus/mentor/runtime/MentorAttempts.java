@@ -246,6 +246,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         End refused =
                 rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request, attempt);
         if (refused != null) return refuse(lease, refused, request, rules);
+        if (!Objects.requireNonNull(rules).ready(request)) return new PrepareResult.Lost();
         @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
             switch (Objects.requireNonNull(rules).admit(request, attempt)) {
@@ -397,7 +398,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still ahead, so
      * a held attempt's request has not expired. The control pass expires it once the lease is gone.
      */
-    private static @Nullable End precedence(MentorAttemptRepository.Held held) {
+    static @Nullable End precedence(MentorAttemptRepository.Held held) {
         if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
         return null;
@@ -428,7 +429,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
-    private record End(
+    record End(
             MentorAttempt.EndReason attempt,
             MentorRequest.@Nullable State request,
             MentorRequest.@Nullable EndReason reason) {

@@ -454,6 +454,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(children()).hasSize(1);
     }
 
+    /** The mentor also decides a work place's review, so its seal takes the same package (ADR 0160). */
+    @Test
+    void shouldPrepareThePackageWhenTheSealPinnedTheWorkPlace() {
+        sealForMentor("WORK_PLACE");
+
+        var prepared = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(prepared.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(feedback.findById(feedbackId)).isPresent();
+    }
+
     /** A review still running, or one whose seal chose another producer, takes no mentor package. */
     @Test
     void shouldRefuseTheMentorsPackageForAReviewThatItsSealDidNotCloseForTheMentor() {

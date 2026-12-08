@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 interface MentorCallSourceRepository extends Repository<MentorAttempt, UUID> {
     @Query(value = """
             SELECT owner_kind AS "ownerKind", account_id AS "accountId", team_id AS "teamId",
-                workspace_id AS "workspaceId", review_id AS "reviewId"
+                workspace_id AS "workspaceId", review_id AS "reviewId", work_place_id AS "workPlaceId"
             FROM public.mentor_call_source(:attempt, :epoch)
             """, nativeQuery = true)
     Optional<Row> source(@Param("attempt") UUID attempt, @Param("epoch") long epoch);
@@ -32,5 +32,8 @@ interface MentorCallSourceRepository extends Repository<MentorAttempt, UUID> {
 
         @Nullable
         UUID getReviewId();
+
+        @Nullable
+        Long getWorkPlaceId();
     }
 }

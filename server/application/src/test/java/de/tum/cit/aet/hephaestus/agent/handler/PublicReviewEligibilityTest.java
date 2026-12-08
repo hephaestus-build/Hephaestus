@@ -69,6 +69,33 @@ class PublicReviewEligibilityTest {
                 .isEmpty();
     }
 
+    /**
+     * A result that every other rule lets reach the work, but that names no linked author, is the one the work place
+     * withholds for its missing author. A result that another rule keeps private, such as an Off practice or a work
+     * copy turned off, is not.
+     */
+    @Test
+    void shouldNameTheResultsThatOnlyTheirMissingLinkedAuthorKeepsPrivate() {
+        review(pinned(10, 4, AboutRole.AUTHOR), pinned(11, 5, AboutRole.AUTHOR), pinned(12, 6, AboutRole.AUTHOR));
+        when(modes.effectivePlaces(anyLong(), any()))
+                .thenReturn(Map.of(
+                        10L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
+                        11L,
+                        FeedbackPlaces.of(FeedbackMode.OFF),
+                        12L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC, false)));
+        var linked = admitted(10, 4, 2, 6L);
+        var unlinked = admitted(10, 4, 2, null);
+        var unlinkedOff = admitted(11, 5, 2, null);
+        var unlinkedWorkCopyOff = admitted(12, 6, 2, null);
+        var unlinkedOtherItem = admitted(10, 4, 99, null);
+
+        var results = List.of(linked, unlinked, unlinkedOff, unlinkedWorkCopyOff, unlinkedOtherItem);
+        assertThat(eligibility.unlinkedAuthorResultIds(job(), results)).containsExactly(unlinked.id());
+        assertThat(eligibility.publicResultIds(job(), results)).containsExactly(linked.id());
+    }
+
     // OFF stops public feedback only; the result itself stays admitted for private destinations.
     @Test
     void shouldKeepResultsOfAnOffPracticeOutOfPublicFeedback() {

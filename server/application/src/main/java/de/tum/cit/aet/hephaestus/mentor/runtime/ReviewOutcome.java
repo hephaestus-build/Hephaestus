@@ -8,6 +8,10 @@ public enum ReviewOutcome {
     WRITTEN,
     SUBMITTED,
     NOTHING_TO_SAY,
+    /** A Not met result stays private only because it names no linked author: withheld feedback, not a pass. */
+    NO_LINKED_AUTHOR,
+    /** The review ended partial with nothing public to say: a capture or evidence failure is no pass. */
+    REVIEW_PARTIAL,
     SUPERSEDED,
     NOT_ENABLED,
     OWNER_UNAVAILABLE,

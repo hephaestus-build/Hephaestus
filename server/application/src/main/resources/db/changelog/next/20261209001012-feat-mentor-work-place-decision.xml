@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796775012345-1" author="hephaestus">
+        <comment>The mentor decides a work place's sealed review (ADR 0160, amendment of 2026-12-08). Its passes list the work places with intake or live work, and the work places with an attempt to claim now, the one whose request ends first leading. A work place whose attempt holds a live lease is left out. Row-level security shows the rows only to their work place, so only definer functions can list them. They return keys only and change no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)
+    RETURNS TABLE(workspace bigint, work_place bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT o.workspace_id, o.work_place_id FROM (
+            SELECT workspace_id, work_place_id FROM public.mentor_event
+                WHERE owner_kind = 'WORK_PLACE' AND kind = 'REVIEW_SEALED' AND disposition = 'PENDING'
+            UNION
+            SELECT workspace_id, work_place_id FROM public.mentor_request
+                WHERE owner_kind = 'WORK_PLACE' AND state IN ('OPEN', 'RUNNING')
+        ) o
+        WHERE (o.workspace_id, o.work_place_id) > ($1, $2)
+        ORDER BY 1, 2
+        LIMIT $3
+    $$;
+ALTER FUNCTION public.mentor_review_work_places(bigint, bigint, integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_work_places(bigint, bigint, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_work_places(bigint, bigint, integer) TO hephaestus_app;
+
+CREATE FUNCTION public.mentor_review_work_places_due(lim integer, max_claims integer)
+    RETURNS TABLE(workspace bigint, work_place bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.workspace_id, r.work_place_id FROM public.mentor_request r
+        JOIN public.mentor_attempt a ON a.work_place_id = r.work_place_id AND a.request_id = r.id
+            AND a.owner_kind = 'WORK_PLACE'
+        WHERE r.owner_kind = 'WORK_PLACE' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > statement_timestamp()
+            AND a.deadline > statement_timestamp()
+            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
+                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+            AND NOT EXISTS (
+                SELECT 1 FROM public.mentor_attempt b
+                WHERE b.workspace_id = r.workspace_id AND b.work_place_id = r.work_place_id
+                    AND b.owner_kind = 'WORK_PLACE' AND b.state = 'LEASED'
+                    AND b.leased_until > statement_timestamp())
+        GROUP BY r.workspace_id, r.work_place_id
+        ORDER BY min(r.deadline), r.workspace_id, r.work_place_id
+        LIMIT $1
+    $$;
+ALTER FUNCTION public.mentor_review_work_places_due(integer, integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_work_places_due(integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_work_places_due(integer, integer) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>
+DROP FUNCTION public.mentor_review_work_places_due(integer, integer);
+DROP FUNCTION public.mentor_review_work_places(bigint, bigint, integer);
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-2" author="hephaestus">
+        <comment>A model call's source names the work place of a work place's attempt, so its dispatch fence can bind that work place before it reads the attempt. A work place's request records only its work outcome: it has no advice, contact or post.</comment>
+        <sql splitStatements="false"><![CDATA[
+DROP FUNCTION public.mentor_call_source(uuid, bigint);
+CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid,
+        work_place_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id, a.work_place_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+    $$;
+ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
+
+ALTER TABLE public.mentor_request ADD CONSTRAINT ck_mentor_request_work_place_outcomes CHECK (
+    owner_kind <> 'WORK_PLACE'
+    OR (advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL));
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_work_place_outcomes;
+DROP FUNCTION public.mentor_call_source(uuid, bigint);
+CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+    $$;
+ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-3" author="hephaestus">
+        <comment>A review that has no work-place handoff records why. A Not met result that stays private only because it names no linked author is withheld feedback, NO_LINKED_AUTHOR. A partial review with nothing public is REVIEW_PARTIAL, because a capture or evidence failure is no pass.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_work_outcome,
+    ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_advice_outcome,
+    ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_contact_outcome,
+    ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_post_outcome,
+    ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN'));
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+UPDATE public.mentor_request SET work_outcome = 'NOTHING_TO_SAY'
+    WHERE work_outcome IN ('NO_LINKED_AUTHOR', 'REVIEW_PARTIAL');
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_work_outcome,
+    ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_advice_outcome,
+    ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_contact_outcome,
+    ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_post_outcome,
+    ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -217,6 +217,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorReviewRepository reviewRows;
 
     @Autowired
+    private MentorWorkPlaceRepository placeRows;
+
+    @Autowired
+    private MentorWorkPlaceAttempts places;
+
+    @Autowired
     private ReviewAuthority authority;
 
     @Autowired
@@ -283,7 +289,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, teamAi);
+        var rules = new ReviewKindRules(reviewRows, placeRows, authority, routes, onWork, teamAi);
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -303,6 +309,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         };
         runner = new MentorReviewRunner(
                 (MentorAttempts) proxy.getProxy(),
+                places,
                 reviewRows,
                 intake,
                 owners,
@@ -323,8 +330,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Case 1: a review that finds nothing to improve sends the author nothing. The Mentor makes no model call and
-     * records its work outcome. That outcome is HANDOFF_EXPIRED, because the seal writes no work-place handoff
-     * without a NOT_MET result. The runner does not yet tell this apart from a handoff that expired.
+     * records its work outcome. The seal writes no work-place handoff without a NOT_MET result, so the outcome is
+     * NOTHING_TO_SAY, never HANDOFF_EXPIRED: no handoff existed to expire.
      */
     @Test
     void shouldSendNothingForAnObviousPassAndRecordTheMentorsOutcome() {
@@ -340,7 +347,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             runner.run(review.developerId());
 
             assertThat(asked).isEmpty();
-            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED HANDOFF_EXPIRED");
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED NOTHING_TO_SAY");
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
@@ -349,7 +356,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Case 2: a practice whose run could not complete makes no result and no claim about the work. Its reason stays on
-     * the review item, apart from a pass, and the Mentor never records a finding or a pass for it.
+     * the review item, apart from a pass, and the Mentor never records a finding or a pass for it. The completion pass
+     * closes such a review as partial, so the Mentor records REVIEW_PARTIAL.
      */
     @Test
     void shouldKeepACheckThatCouldNotRunApartFromAPassAndSendNothing() {
@@ -365,7 +373,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             List.of(new RuntimeNonResultDTO(
                                     review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
             sealForTheMentor(review);
-            close(review);
+            close(review, "PARTIAL");
 
             assertThat(reviewItems(review)).containsExactly("WITHHELD EXECUTION_FAILED");
             assertThat(resultOutcomes(review)).isEmpty();
@@ -376,6 +384,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(requests(review))
                     .noneMatch(request ->
                             request != null && (request.endsWith(" SUBMITTED") || request.endsWith(" NOTHING_TO_SAY")));
+            assertThat(requests(review))
+                    .allSatisfy(request -> assertThat(request).isEqualTo("ANSWERED REVIEWED REVIEW_PARTIAL"));
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
@@ -1073,13 +1083,18 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      * only for a closed review.
      */
     private void close(ClaimedReview review) {
+        close(review, "COMPLETE");
+    }
+
+    private void close(ClaimedReview review, String status) {
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status = 'COMPLETED', completed_at = now() WHERE workspace_id = ? AND id = ?",
                 review.workspaceId(),
                 review.identity().jobId());
         jdbc.update(
-                "UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE workspace_id = ? AND id = ?",
+                "UPDATE review SET status = ?, completed_at = now() WHERE workspace_id = ? AND id = ?",
+                status,
                 review.workspaceId(),
                 review.reviewId());
     }

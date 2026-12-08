@@ -49,6 +49,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_review_due(lim integer, max_claims integer)",
             "public.mentor_review_owners(after bigint, lim integer)",
             "public.mentor_review_teams(after_workspace bigint, after_team uuid, lim integer)",
+            "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",
+            "public.mentor_review_work_places_due(lim integer, max_claims integer)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 

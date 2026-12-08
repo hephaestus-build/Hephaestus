@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -205,6 +206,29 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
                 .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
         verifyNoInteractions(routing);
+    }
+
+    /**
+     * A work place's call has no member to ask: it is sent on its review's workspace while the team AI rules permit the
+     * work and the workspace's own routing allows the model, and refused otherwise.
+     */
+    @Test
+    void shouldSendAWorkPlacesCallOnlyOnItsWorkspaceWhileTheWorkspacePermitsItsModel() {
+        UUID review = UUID.randomUUID();
+        when(mentorCalls.source(id, 0))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(2L, review)));
+        when(teamAi.permits(1L, review)).thenReturn(true, true, false);
+        when(routing.allows(1L, null, model)).thenReturn(true, false);
+
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
+                .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
+        verify(routing, times(2)).allows(1L, null, model);
     }
 
     /**

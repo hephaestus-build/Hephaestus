@@ -76,6 +76,20 @@ public final class WorkPlaceScope {
             Instant sealedAt,
             @Nullable Instant occasionExpiresAt) {}
 
+    /**
+     * Whether the work place has nothing to say about these admitted results: no public result is Not met. The seal
+     * then writes no handoff, and the mentor's decision on the review is that there is nothing to say.
+     */
+    public static boolean saysNothing(List<JsonNode> results) {
+        return publicResults(results).stream().noneMatch(result -> "NOT_MET".equals(Js.string(result.path("outcome"))));
+    }
+
+    private static List<JsonNode> publicResults(List<JsonNode> results) {
+        var selected = new ArrayList<JsonNode>();
+        for (JsonNode result : results) if (ReviewOnWork.isTrue(result.path("publicEligible"))) selected.add(result);
+        return selected;
+    }
+
     /** The kept copy: the payload a handoff row stores, its digest and the time it may no longer be used. */
     public record Scoped(ObjectNode payload, String digest, Instant expiresAt) {}
 
@@ -84,11 +98,8 @@ public final class WorkPlaceScope {
      * Not met, or the inputs hold no capture manifest.
      */
     public static Optional<Scoped> of(Sealed sealed) {
-        var selected = new ArrayList<JsonNode>();
-        for (JsonNode result : sealed.results())
-            if (ReviewOnWork.isTrue(result.path("publicEligible"))) selected.add(result);
-        if (selected.stream().noneMatch(result -> "NOT_MET".equals(Js.string(result.path("outcome")))))
-            return Optional.empty();
+        var selected = publicResults(sealed.results());
+        if (saysNothing(selected)) return Optional.empty();
         byte[] indexBytes = sealed.basis().get(SandboxLayout.MANIFEST_PATH);
         if (indexBytes == null) return Optional.empty();
         JsonNode sealedIndex = MAPPER.readTree(indexBytes);
