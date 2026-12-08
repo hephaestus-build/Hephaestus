@@ -151,6 +151,23 @@ async function settle(
 	await pause(10);
 }
 
+/**
+ * Makes each animation frame as short as a timer tick, and returns what puts the frame back. The
+ * page tools wait in frames: after each change they wait up to 30 for the page to take it, and each
+ * wait that ends without a change runs all of them. A step that the page refuses, and each place
+ * that `query` or `act` opens to reach a control, wait this way. jsdom paces a frame at 16 ms, and
+ * the wait takes seconds. In a sweep, a frame has nothing to draw, and React commits on its own
+ * tasks, so the wait ends when the page took the change, as it does with real frames.
+ */
+function withTimerFrames(): () => void {
+	const frame = window.requestAnimationFrame;
+	window.requestAnimationFrame = (onFrame) =>
+		window.setTimeout(() => onFrame(performance.now()), 0);
+	return () => {
+		window.requestAnimationFrame = frame;
+	};
+}
+
 export interface SweepReport {
 	/** Each request other than `GET` that an allowed action caused, with the route and the control. */
 	writes: string[];
@@ -204,6 +221,7 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 		}
 	};
 	server.events.on("request:start", record);
+	const restoreFrames = withTimerFrames();
 	try {
 		const onPage = closedPlacesOnPage();
 		decided.length = 0;
@@ -276,6 +294,7 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 		};
 	} finally {
 		server.events.removeListener("request:start", record);
+		restoreFrames();
 		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 	}
 }
@@ -302,6 +321,7 @@ export async function readRoute(
 	await prepare?.();
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	const restoreFrames = withTimerFrames();
 	try {
 		await settle(queryClient, router);
 		const onPage = closedPlacesOnPage();
@@ -319,6 +339,7 @@ export async function readRoute(
 			places: { onPage, opened: decided.length },
 		};
 	} finally {
+		restoreFrames();
 		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 	}
 }
