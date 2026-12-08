@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -67,6 +68,7 @@ public class ReviewResultQueryService {
     private final ReviewResultListRepository listRows;
     private final TeamContentReader teamContent;
     private final SubmittedSnapshots snapshots;
+    private final SubmittedVersions versions;
 
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
         var content = teamContent.read(workspaceId);
@@ -187,18 +189,46 @@ public class ReviewResultQueryService {
         if (refs.isEmpty()) return Map.of();
 
         var snapshotIds = snapshots.ids(workspaceId, refs);
+        var versionIds =
+                refs.stream().map(SubmittedSnapshots.SnapshotRef::versionId).collect(Collectors.toSet());
+        var numbers = versions.numbers(
+                workspaceId,
+                versions.itemsOf(workspaceId, versionIds).entrySet().stream()
+                        .map(item -> new SubmittedVersions.Ref(item.getValue(), item.getKey()))
+                        .toList());
+        var numberOf = numbers.entrySet().stream()
+                .collect(Collectors.toMap(entry -> entry.getKey().versionId(), Map.Entry::getValue));
+        var elements = byResult.values().stream()
+                .flatMap(List::stream)
+                .map(element -> {
+                    var id = snapshotIds.get(element.snapshot());
+                    return id == null ? null : new SubmittedSnapshots.ElementRef(id, element.elementId());
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        var labels = snapshots.labels(workspaceId, elements);
         return byResult.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         row -> row.getValue().stream()
                                 .map(element -> {
+                                    var versionId = element.snapshot().versionId();
+                                    var number = numberOf.get(versionId);
+                                    if (number == null) return null;
+                                    // A gone element stays an anchor, with no snapshot and no label.
                                     var id = snapshotIds.get(element.snapshot());
-                                    return id == null
-                                            ? null
-                                            : new ReviewAnchorDTO(
-                                                    element.snapshot().versionId(), id, element.elementId());
+                                    return new ReviewAnchorDTO(
+                                            versionId,
+                                            id,
+                                            element.elementId(),
+                                            id == null
+                                                    ? null
+                                                    : labels.get(
+                                                            new SubmittedSnapshots.ElementRef(id, element.elementId())),
+                                            number);
                                 })
                                 .filter(Objects::nonNull)
+                                .distinct()
                                 .toList()));
     }
 

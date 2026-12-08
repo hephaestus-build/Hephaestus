@@ -227,6 +227,26 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         String getSnapshotKey();
     }
 
+    /**
+     * The label of each element of the workspace in {@code snapshotIds} whose id is among {@code elementIds}, while its
+     * version is available now, by the database clock, on a team item that is not removed. The expiry date is read as
+     * well as the state, because it passes without a write and the element rows stay until the job ends the version.
+     * One statement, so an end that commits beside it is either read or not.
+     */
+    @NativeQuery("SELECT e.snapshot_id, e.element_id, e.label FROM team_element e"
+            + " JOIN team_snapshot s ON s.id = e.snapshot_id AND s.workspace_id = e.workspace_id"
+            + " JOIN team_item_version v ON v.id = s.version_id AND v.workspace_id = s.workspace_id"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " WHERE e.workspace_id = :workspaceId AND e.snapshot_id IN (:snapshotIds)"
+            + " AND e.element_id IN (:elementIds)"
+            + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND i.removed_at IS NULL")
+    List<ElementLabel> findAvailableLabels(
+            @Param("workspaceId") long workspaceId,
+            @Param("snapshotIds") Collection<UUID> snapshotIds,
+            @Param("elementIds") Collection<String> elementIds);
+
+    record ElementLabel(UUID snapshotId, String elementId, String label) {}
+
     interface VersionEnd {
         UUID getVersionId();
 

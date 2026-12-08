@@ -16,6 +16,17 @@ public interface SubmittedSnapshots {
      */
     Map<SnapshotRef, UUID> ids(long workspaceId, Collection<SnapshotRef> refs);
 
+    /**
+     * The stored label of each of {@code elements} whose version is {@link SubmittedVersions.State#AVAILABLE} at this
+     * read, by the same rule as {@link SubmittedVersions#states}. Any other element is absent, also one whose row is
+     * still stored after its version's expiry date passed. The label is team content: this port checks no membership,
+     * so the caller applies the audience rule of the review that cites the element first (ADR 0167 decision 3).
+     */
+    Map<ElementRef, String> labels(long workspaceId, Collection<ElementRef> elements);
+
     /** A snapshot, named by its key within its submitted version. */
     record SnapshotRef(UUID versionId, String snapshotKey) {}
+
+    /** An element, named by its id within its snapshot. */
+    record ElementRef(UUID snapshotId, String elementId) {}
 }

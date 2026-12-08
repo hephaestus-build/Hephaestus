@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots.ElementRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions.Ref;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
@@ -23,11 +25,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** The title and the number of a submitted version, as the member routes of a team's reviews read them. */
+/**
+ * The title and the number of a submitted version, and the labels of its elements, as the member routes of a team's
+ * reviews read them.
+ */
 class SubmittedVersionReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SubmittedVersions versions;
+
+    @Autowired
+    private SubmittedSnapshots snapshots;
 
     @Autowired
     private TeamStorageData teams;
@@ -93,6 +101,48 @@ class SubmittedVersionReadsIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board);
 
         assertThat(versions.titles(id(), List.of(version))).isEmpty();
+    }
+
+    /**
+     * An expiry date passes without a write: the element rows of such a version are still stored, and its labels are
+     * absent all the same.
+     */
+    @Test
+    void shouldNameTheLabelOfAnElementOnlyWhileItsVersionIsAvailable() {
+        var available = teams.capturedBoard(course, board, student);
+        var expired = teams.capturedBoard(course, board, student);
+        var withdrawn = teams.capturedBoard(course, board, student);
+        jdbc.update(
+                "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?",
+                expired.versionId());
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", withdrawn.versionId());
+        var sticky = new ElementRef(available.boardSnapshotId(), "sticky");
+        var note = new ElementRef(available.notesSnapshotId(), "note");
+        var expiredSticky = new ElementRef(expired.boardSnapshotId(), "sticky");
+        var all = List.of(
+                sticky,
+                note,
+                expiredSticky,
+                new ElementRef(withdrawn.boardSnapshotId(), "sticky"),
+                new ElementRef(available.boardSnapshotId(), "note"),
+                new ElementRef(available.boardSnapshotId(), "unknown"),
+                new ElementRef(UUID.randomUUID(), "sticky"));
+
+        assertThat(snapshots.labels(id(), all))
+                .as("only the elements of the available version, each in its own snapshot")
+                .containsOnly(Map.entry(sticky, "Cups"), Map.entry(note, "Cups"));
+        assertThat(jdbc.queryForObject(
+                        "SELECT label FROM team_element WHERE snapshot_id = ? AND element_id = 'sticky'",
+                        String.class,
+                        expiredSticky.snapshotId()))
+                .as("the element of the version past its expiry date is still stored")
+                .isEqualTo("Cups");
+        assertThat(snapshots.labels(id() + 1, all)).as("another workspace").isEmpty();
+        assertThat(snapshots.labels(id(), List.of())).isEmpty();
+
+        jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board);
+        assertThat(snapshots.labels(id(), all)).as("the item is removed").isEmpty();
     }
 
     private long id() {

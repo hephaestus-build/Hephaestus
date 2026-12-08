@@ -6325,12 +6325,24 @@ export type Review = {
 };
 
 /**
- * An element of the submitted version that an observation cites.
+ * An element of the submitted version that an observation cites. It stays in the list after the element is gone, so
+ * the reader sees that a cited place is no longer available.
  */
 export type ReviewAnchor = {
 	elementId: string;
-	snapshotId: string;
+	/**
+	 * the element's stored label, or null whenever the element is not available: never a former label
+	 */
+	label: string | null;
+	/**
+	 * the element's snapshot, or null once the snapshot is gone: an end deletes the version's snapshots
+	 */
+	snapshotId: string | null;
 	versionId: string;
+	/**
+	 * the version's number in its item, also after the version ended
+	 */
+	versionNumber: number;
 };
 
 /**

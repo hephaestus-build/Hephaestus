@@ -279,6 +279,7 @@ ResourceCountsDTO.stale
 ResourceCountsDTO.total
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
+ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount

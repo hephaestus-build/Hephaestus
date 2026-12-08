@@ -3920,12 +3920,18 @@ export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
 /**
- * An element of the submitted version that an observation cites.
+ * An element of the submitted version that an observation cites. It stays in the list after the element is gone, so
+ * the reader sees that a cited place is no longer available.
  */
 export const zReviewAnchor = z.object({
 	elementId: z.string(),
-	snapshotId: z.uuid(),
+	label: z.string().nullable(),
+	snapshotId: z.uuid().nullable(),
 	versionId: z.uuid(),
+	versionNumber: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zReviewAudienceKind = z.enum(["OPERATIONAL", "TEAM", "PERSONAL"]);

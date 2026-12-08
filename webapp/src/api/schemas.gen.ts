@@ -13140,21 +13140,34 @@ export const ReviewSchema = {
 
 export const ReviewAnchorSchema = {
 	type: "object",
-	description: "An element of the submitted version that an observation cites.",
+	description:
+		"An element of the submitted version that an observation cites. It stays in the list after the element is gone, so\n the reader sees that a cited place is no longer available.",
 	properties: {
 		elementId: {
 			type: "string",
 		},
+		label: {
+			type: ["string", "null"],
+			description:
+				"the element's stored label, or null whenever the element is not available: never a former label",
+		},
 		snapshotId: {
-			type: "string",
+			type: ["string", "null"],
 			format: "uuid",
+			description:
+				"the element's snapshot, or null once the snapshot is gone: an end deletes the version's snapshots",
 		},
 		versionId: {
 			type: "string",
 			format: "uuid",
 		},
+		versionNumber: {
+			type: "integer",
+			format: "int32",
+			description: "the version's number in its item, also after the version ended",
+		},
 	},
-	required: ["elementId", "snapshotId", "versionId"],
+	required: ["elementId", "label", "snapshotId", "versionId", "versionNumber"],
 } as const;
 
 export const ReviewAudienceSchema = {
