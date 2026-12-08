@@ -249,6 +249,19 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         assertThat(send.getAction() + "|" + send.getState()).isEqualTo("POST|PENDING"));
     }
 
+    @Test
+    void shouldQueueNoSummaryWriteWhenTheReviewedItemIsAnIssue() {
+        jdbc.update("UPDATE item SET kind = 'scm.issue' WHERE id = ?", itemId);
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isZero();
+    }
+
     /** The stored words carry a record that this instance signed, which marks exactly those words (Art. 50(2)). */
     @Test
     void shouldSignTheWordsItPreparesWithARecordThatVerifies() {
