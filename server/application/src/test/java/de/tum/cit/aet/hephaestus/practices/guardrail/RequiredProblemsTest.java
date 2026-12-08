@@ -241,6 +241,65 @@ class RequiredProblemsTest extends BaseUnitTest {
         assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
     }
 
+    /** A mark or a letter outside the basic plane joins the stored text to the copy's text around it. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "**Secret in the diff** Rotate the key in 5\u0338 min. | Rotate the key in 5",
+                "**Secret in the diff** Rotate the key\u0336 now. | Rotate the key",
+                "**Secret in the diff** Pay at the cafe\u0301. | Pay at the cafe",
+                "**Secret in the diff** \u0915\u093e\u092e \u0915\u0930\u094b\u0964 | \u0915\u093e\u092e \u0915\u0930",
+                "**Secret in the diff** \u0915\u094d\u0915\u0930 \u0926\u094b\u0964 | \u0915\u0930 \u0926\u094b\u0964",
+                "**Secret in the diff** \u0915\u093e\u092e \u0915\u0930\u200d\u0937 | \u0915\u093e\u092e \u0915\u0930",
+                "**Secret in the diff** \u0915\u093e\u092e \u0915\u0930\u200c\u0937 | \u0915\u093e\u092e \u0915\u0930",
+                "**Secret in the diff** \uD835\uDC005 tests fail on main. | 5 tests fail on main.",
+                "**Secret in the diff** 5 tests fail on main\uD835\uDC00. | 5 tests fail on main",
+                "**Secret in the diff** (\u0338 marks the key. | \u0338 marks the key."
+            })
+    void shouldRefuseARequiredProblemWhenAMarkOrAnAstralLetterJoinsItToTheCopy(String copied, String stored) {
+        var counted = statement(critical, stored);
+        var joined = part(copied, counted);
+
+        var refusal = refusal(Guardrails.check(facts(counted, minor), copy(joined, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    @Test
+    void shouldPassARequiredProblemWhenItsStoredTextEndsInAPrecomposedLetter() {
+        var counted = statement(critical, "Pay at the caf\u00e9");
+        var precomposed = part("**" + critical.label() + "** Pay at the caf\u00e9.", counted);
+
+        var verdict = Guardrails.check(facts(counted, minor), copy(precomposed, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    /** A statement that shows no text asks for no words, but its label must still show. */
+    @Test
+    void shouldAskNoWordsOfAStatementThatShowsNoText() {
+        var imageOnly = statement(critical, "![diagram](https://github.com/x.png)");
+        var labelled = part("**" + critical.label() + "** Rotate the key.", imageOnly);
+        var unlabelled = part("Rotate the key.", imageOnly);
+
+        var verdict = Guardrails.check(facts(imageOnly, minor), copy(labelled, stating(minor)));
+        var refusal = refusal(Guardrails.check(facts(imageOnly, minor), copy(unlabelled, stating(minor))));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    @Test
+    void shouldRefuseARequiredProblemWhoseLabelShowsNoText() {
+        var hidden = problem(Severity.CRITICAL, "<br>");
+        var stated = part("**<br>** " + hidden.statement(), hidden);
+
+        var refusal = refusal(Guardrails.check(facts(hidden, minor), copy(stated, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
     /**
      * Punctuation may touch the stored text. A stored text that starts like a block keeps its marker, which the copy
      * shows escaped at a line start or as text inside a line.
@@ -264,9 +323,23 @@ class RequiredProblemsTest extends BaseUnitTest {
         assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
     }
 
-    /** The sanitizer drops an image and a hidden character from the copy, and the stored text is read without them. */
+    /**
+     * The sanitizer drops an image and a hidden character from the copy, also one that an entity writes or that a code
+     * span holds, and the stored text is read without them.
+     */
     @ParameterizedTest
-    @ValueSource(strings = {"Rotate the key ![now](https://github.com/x.png) today.", "Rotate the\u200b key today."})
+    @ValueSource(
+            strings = {
+                "Rotate the key ![now](https://github.com/x.png) today.",
+                "Rotate the\u200b key today.",
+                "Rotate the key&#8203; today.",
+                "Rotate the&shy;key today.",
+                "Rotate &#x202E;the key today.",
+                "Rotate the key today.&#xFEFF;",
+                "&#x2066;Rotate the key today.&#x2069;",
+                "Rotate&#x200b;key today.",
+                "Run `git push\u200b` today."
+            })
     void shouldPassARequiredProblemWhenTheCopyKeepsAStoredTextThatTheSanitizerChanges(String stored) {
         var changed = statement(critical, stored);
         var kept = part("**" + critical.label() + "** " + stored, changed);

@@ -19,6 +19,7 @@ import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
 import org.commonmark.node.CustomBlock;
 import org.commonmark.node.CustomNode;
+import org.commonmark.node.Emphasis;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.Heading;
@@ -33,6 +34,7 @@ import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.SourceSpan;
+import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
@@ -40,6 +42,7 @@ import org.commonmark.renderer.NodeRenderer;
 import org.commonmark.renderer.markdown.MarkdownNodeRendererContext;
 import org.commonmark.renderer.markdown.MarkdownNodeRendererFactory;
 import org.commonmark.renderer.markdown.MarkdownRenderer;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The Markdown of a copy on the work, as the guardrails leave it. It keeps text, emphasis, code, lists, task lists, and
@@ -49,7 +52,8 @@ import org.commonmark.renderer.markdown.MarkdownRenderer;
  * links: a mention, an e-mail address, a bare address on another host or with another scheme, a reference to another
  * repository, and a GitLab quick action at the start of a line. A code span takes any mention run that directly follows
  * it, and touching code spans become one. A fence loses its info string, so no provider draws it as a diagram, math or
- * a suggestion. Each run of {@code $} in text is code, so none starts math: GitHub finds math before it reads a
+ * a suggestion, and an indented code block is written fenced, so no layer that strips or flattens lines makes it text.
+ * A drop leaves no blank line, line break or empty emphasis behind. Each run of {@code $} in text is code, so none starts math: GitHub finds math before it reads a
  * backslash escape. Text that a dropped or unlinked node split is joined first, so the escaping sees the run that the
  * reader will. Only {@link #addressed} adds a mention. Sanitizing sanitized Markdown gives it back unchanged.
  *
@@ -99,8 +103,6 @@ public final class CopyMarkdown {
     private static final Pattern FENCE = Pattern.compile("^~{3}");
 
     private static final Pattern DOLLARS = Pattern.compile("\\$+");
-
-    private static final Pattern PIPE_THEN_BLANKS = Pattern.compile("\\|[ \\t]+$");
 
     private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}");
 
@@ -248,9 +250,11 @@ public final class CopyMarkdown {
 
         @Override
         public void visit(Text node) {
-            var tildes = TILDES.matcher(node.getLiteral());
+            // A stored text's entity can decode to a hidden character, which the sanitizer strips from the copy.
+            String literal = HiddenCharacters.strip(node.getLiteral());
+            var tildes = TILDES.matcher(literal);
             while (tildes.find()) runs.add(new int[] {block.length() + tildes.start(), block.length() + tildes.end()});
-            block.append(node.getLiteral());
+            block.append(literal);
         }
 
         @Override
@@ -364,6 +368,8 @@ public final class CopyMarkdown {
         private final List<Link> unlinked = new ArrayList<>();
         private final List<Text> texts = new ArrayList<>();
         private final List<IndentedCodeBlock> indented = new ArrayList<>();
+        // Each paragraph, heading, emphasis and link, inner ones first, to trim and to remove when left empty.
+        private final List<Node> containers = new ArrayList<>();
 
         Unsafe(List<String> hosts) {
             this.hosts = hosts;
@@ -396,6 +402,31 @@ public final class CopyMarkdown {
                 if (title != null) link.setTitle(HiddenCharacters.strip(title));
             } else unlinked.add(link);
             visitChildren(link);
+            containers.add(link);
+        }
+
+        @Override
+        public void visit(Paragraph paragraph) {
+            visitChildren(paragraph);
+            containers.add(paragraph);
+        }
+
+        @Override
+        public void visit(Heading heading) {
+            visitChildren(heading);
+            containers.add(heading);
+        }
+
+        @Override
+        public void visit(Emphasis emphasis) {
+            visitChildren(emphasis);
+            containers.add(emphasis);
+        }
+
+        @Override
+        public void visit(StrongEmphasis emphasis) {
+            visitChildren(emphasis);
+            containers.add(emphasis);
         }
 
         @Override
@@ -425,11 +456,7 @@ public final class CopyMarkdown {
                 code.insertBefore(fence);
                 code.unlink();
             }
-            for (Node node : dropped) {
-                Node parent = node.getParent();
-                node.unlink();
-                if (parent instanceof Paragraph paragraph && blank(paragraph)) paragraph.unlink();
-            }
+            dropped.forEach(Node::unlink);
             for (Link link : unlinked) {
                 Node child = link.getFirstChild();
                 while (child != null) {
@@ -440,19 +467,47 @@ public final class CopyMarkdown {
                 link.unlink();
             }
             for (Text text : texts) join(text);
+            for (Text text : texts) text.setLiteral(HiddenCharacters.strip(text.getLiteral()));
+            for (Node container : containers) {
+                if (container.getParent() == null) continue;
+                trim(container);
+                if (container.getFirstChild() == null && !(container instanceof Heading)) container.unlink();
+            }
             for (Text text : texts) if (text.getParent() != null) escape(text);
         }
 
         /**
-         * Whether a paragraph holds nothing but line breaks and blanks. The renderer writes it as blank lines, and a
-         * second pass would drop them.
+         * Leaves no blank or line break at either end of a container, no two breaks in a row and no two touching code
+         * spans. A drop, a stripped hidden character or a backslash at the end of a paragraph's first line leaves one,
+         * and the renderer's output for it reads differently a second time.
          */
-        private static boolean blank(Paragraph paragraph) {
-            for (Node child = paragraph.getFirstChild(); child != null; child = child.getNext())
-                if (!(child instanceof SoftLineBreak
-                        || child instanceof HardLineBreak
-                        || (child instanceof Text text && text.getLiteral().isBlank()))) return false;
-            return true;
+        private static void trim(Node container) {
+            for (Node child = container.getFirstChild(); child != null; ) {
+                Node next = child.getNext();
+                if (child instanceof Text text) {
+                    String literal = text.getLiteral();
+                    if (child.getPrevious() == null || lineBreak(child.getPrevious())) literal = literal.stripLeading();
+                    if (next == null || lineBreak(next)) literal = literal.stripTrailing();
+                    if (literal.isEmpty()) text.unlink();
+                    else text.setLiteral(literal);
+                }
+                child = next;
+            }
+            for (Node child = container.getFirstChild(); child != null; ) {
+                Node next = child.getNext();
+                if (lineBreak(child) && (child.getPrevious() == null || next == null || lineBreak(next)))
+                    child.unlink();
+                else if (child instanceof Code code && next instanceof Code after) {
+                    code.setLiteral(code.getLiteral() + after.getLiteral());
+                    after.unlink();
+                    continue;
+                }
+                child = next;
+            }
+        }
+
+        private static boolean lineBreak(@Nullable Node node) {
+            return node instanceof SoftLineBreak || node instanceof HardLineBreak;
         }
 
         /** Takes the texts that follow this one, which a dropped or unlinked node split from it, into it. */
@@ -470,7 +525,8 @@ public final class CopyMarkdown {
          * one garbled span.
          */
         private void escape(Text text) {
-            String literal = lineEnd(text, HiddenCharacters.strip(text.getLiteral()));
+            lineEnd(text);
+            String literal = text.getLiteral();
             var pieces = new ArrayList<Node>();
             int from = 0;
             var task = TASK.matcher(literal);
@@ -514,20 +570,16 @@ public final class CopyMarkdown {
         }
 
         /**
-         * The text without spaces or tabs after a pipe that ends its line, and that line without a hard break. Both
-         * parsers then read the same table row: commonmark-java counts a blank cell after such a pipe when the row has
-         * no leading pipe, and GitHub does not. GitHub shows a soft break in a comment as a line break too.
+         * Makes the hard break after a pipe that ends its line soft; {@link #trim} already removed the blanks after it.
+         * Both parsers then read the same table row: commonmark-java counts a blank cell after such a pipe when the row
+         * has no leading pipe, and GitHub does not. GitHub shows a soft break in a comment as a line break too.
          */
-        private static String lineEnd(Text text, String literal) {
+        private static void lineEnd(Text text) {
             Node after = text.getNext();
-            if (after != null && !(after instanceof SoftLineBreak) && !(after instanceof HardLineBreak)) return literal;
-            var trailing = PIPE_THEN_BLANKS.matcher(literal);
-            String ended = trailing.find() ? literal.substring(0, trailing.start() + 1) : literal;
-            if (after instanceof HardLineBreak && ended.endsWith("|")) {
+            if (after instanceof HardLineBreak && text.getLiteral().endsWith("|")) {
                 after.insertBefore(new SoftLineBreak());
                 after.unlink();
             }
-            return ended;
         }
 
         /** Adds the text, with each run of `$` as code. */

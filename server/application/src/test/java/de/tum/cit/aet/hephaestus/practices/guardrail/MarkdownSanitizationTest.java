@@ -116,11 +116,24 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         // The first line keeps its indent: without it, the second item would nest in the first.
         {"  - a\n  - b", "  - a\n  - b"}
     };
-    // A paragraph that a drop leaves blank is gone, so no blank line starts the copy or grows a gap.
+    // A drop or a stripped character leaves no blank, line break, empty emphasis or touching code spans behind.
     private static final String[][] EMPTIED = {
         {"![i](https://github.com/x.png)\n\nhi", "hi"},
         {"<b></b>&#32;\n\nhi", "hi"},
-        {"a\n\n![i](https://github.com/x.png)\n![j](https://github.com/y.png)\n\nb", "a\n\nb"}
+        {"a\n\n![i](https://github.com/x.png)\n![j](https://github.com/y.png)\n\nb", "a\n\nb"},
+        {"![i](https://github.com/x.png)\nhi", "hi"},
+        {"[![i](https://github.com/x.png)](https://evil.example)\nhi", "hi"},
+        {"a\n\n![i](https://github.com/x.png)\nhi", "a\n\nhi"},
+        {"<b></b>\nhi", "hi"},
+        {"&#8203;\na", "a"},
+        {"\\\na", "a"},
+        {"a  \n![i](https://github.com/x.png)\nb", "a\nb"},
+        {"a\n<b></b>\nb", "a\nb"},
+        {"*![i](https://github.com/x.png)\nb*", "*b*"},
+        {"*<b></b>*\n\nhi", "hi"},
+        {"`x`<b></b>`x`", "`xx`"},
+        {"<b></b> hi", "hi"},
+        {"hi <b></b>\nb", "hi\nb"}
     };
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
@@ -294,7 +307,7 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     @ParameterizedTest
     @MethodSource("emptied")
-    void shouldLeaveNoBlankLinesWhereADropEmptiedAParagraph(String text, String expected) {
+    void shouldLeaveNoBlankOrLineBreakAtAnEdgeWhereADropOrAStripEmptiedIt(String text, String expected) {
         assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
     }
 

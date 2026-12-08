@@ -18,6 +18,9 @@ public final class Guardrails {
     // Joins the visible text of two parts, so that no label spans the end of one part and the start of the next.
     private static final String BETWEEN_PARTS = "\n\n";
 
+    private static final int ZERO_WIDTH_NON_JOINER = 0x200C;
+    private static final int ZERO_WIDTH_JOINER = 0x200D;
+
     private Guardrails() {}
 
     /** What the guardrails decided about one copy. */
@@ -129,7 +132,8 @@ public final class Guardrails {
             var text = visible.get(part);
             var statements = standing(text, statement);
             int own = firstOutside(standing(text, label), statements);
-            if (statements.isEmpty() || own < 0)
+            // A statement that shows no text, such as only an image, asks for no words; its label still must show.
+            if ((statements.isEmpty() && !statement.isEmpty()) || own < 0)
                 return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_NOT_VERBATIM, id));
             int offset = offsets.get(part);
             positions.put(problem.problemId(), offset + own);
@@ -158,16 +162,31 @@ public final class Guardrails {
     }
 
     /**
-     * Each span of the visible text that holds {@code needle} with no letter or digit touching either end, and that
-     * strikethrough may not strike: there the reader sees the stored words and no others.
+     * Each span of the visible text that holds {@code needle} with nothing that joins it to the text around it, and
+     * that strikethrough may not strike: there the reader sees the stored words and no others.
      */
     private static List<int[]> standing(CopyMarkdown.Shown shown, String needle) {
         String text = shown.text();
+        boolean marked = !needle.isEmpty() && mark(needle.codePointAt(0));
         return occurrences(text, needle).stream()
-                .filter(at -> at[0] == 0 || !Character.isLetterOrDigit(text.codePointBefore(at[0])))
-                .filter(at -> at[1] == text.length() || !Character.isLetterOrDigit(text.codePointAt(at[1])))
+                .filter(at -> at[0] == 0 || !(marked || joins(text.codePointBefore(at[0]))))
+                .filter(at -> at[1] == text.length() || !joins(text.codePointAt(at[1])))
                 .filter(at -> !shown.strikes(at[0], at[1]))
                 .toList();
+    }
+
+    /** A letter or digit makes one word with its neighbour, and a mark or joiner makes one letter. */
+    private static boolean joins(int codePoint) {
+        return Character.isLetterOrDigit(codePoint) || mark(codePoint);
+    }
+
+    private static boolean mark(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK
+                || codePoint == ZERO_WIDTH_NON_JOINER
+                || codePoint == ZERO_WIDTH_JOINER;
     }
 
     /** Each span of {@code text} that holds {@code needle}. */
