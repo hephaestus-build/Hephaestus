@@ -967,6 +967,7 @@ The guardrails are these:
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
    GitHub builds no table whose header row and delimiter row differ in their cell count.
    The sanitizer escapes such a delimiter row, so the check also reads one paragraph.
+   It repeats this until no table changes, because an escaped row can start a new table.
    Each run of `$` in text becomes code, so no `$…$` or `` $`…`$ `` becomes math.
    A backslash or an entity does not stop math on GitHub.
    The sanitizer first joins the text that a dropped or unlinked node split.

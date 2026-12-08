@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TableCell;
+import org.commonmark.ext.gfm.tables.TableHead;
+import org.commonmark.ext.gfm.tables.TableRow;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
@@ -116,54 +118,64 @@ public final class CopyMarkdown {
     /**
      * The Markdown with no table whose header row and delimiter row differ in their cell count. GitHub builds no such
      * table and reads its lines as one paragraph. {@link #READER} builds one when the header has fewer cells. An escaped
-     * first pipe of the delimiter row makes both read the paragraph.
+     * first pipe of the delimiter row makes both read the paragraph. That row can then head a new table, so this repeats
+     * until no table changes; each pass escapes at least one line.
      */
     private static String untabled(String markdown) {
+        String out = markdown;
+        for (long pass = out.lines().count(); pass > 0; pass--) {
+            String escaped = escapeMismatchedTables(out);
+            if (escaped.equals(out)) return out;
+            out = escaped;
+        }
+        return out;
+    }
+
+    private static String escapeMismatchedTables(String markdown) {
         var escapes = new ArrayList<Integer>();
         TABLES.parse(markdown).accept(new AbstractVisitor() {
             @Override
             public void visit(CustomBlock block) {
                 List<SourceSpan> lines = block.getSourceSpans();
                 if (block instanceof TableBlock && lines.size() >= 2) {
-                    String header = source(markdown, lines.get(0));
-                    String delimiter = source(markdown, lines.get(1));
-                    if (cells(header) != cells(delimiter)) {
+                    SourceSpan line = lines.get(1);
+                    String delimiter =
+                            markdown.substring(line.getInputIndex(), line.getInputIndex() + line.getLength());
+                    if (headerCells(block) != columns(delimiter)) {
                         int pipe = delimiter.indexOf('|');
                         int first = pipe >= 0
                                 ? pipe
                                 : delimiter.length() - delimiter.stripLeading().length();
-                        escapes.add(lines.get(1).getInputIndex() + first);
+                        escapes.add(line.getInputIndex() + first);
                     }
                 }
                 visitChildren(block);
             }
         });
         var out = new StringBuilder(markdown);
+        // From the end, so that each backslash leaves the positions before it in place.
         escapes.sort(Comparator.reverseOrder());
         for (int at : escapes) out.insert(at, '\\');
         return out.toString();
     }
 
-    private static String source(String markdown, SourceSpan span) {
-        return markdown.substring(span.getInputIndex(), span.getInputIndex() + span.getLength());
+    /** The cells of the header row as the parser split it, which is how GitHub splits it. */
+    private static int headerCells(Node table) {
+        if (!(table.getFirstChild() instanceof TableHead head) || !(head.getFirstChild() instanceof TableRow row))
+            return -1;
+        int cells = 0;
+        for (Node cell = row.getFirstChild(); cell != null; cell = cell.getNext()) cells++;
+        return cells;
     }
 
-    /** The cells of a table row: its unescaped pipes split it, and a leading or trailing pipe opens no cell. */
-    private static int cells(String row) {
-        String line = row.strip();
-        int pipes = 0;
-        boolean leading = false;
-        boolean trailing = false;
-        for (int at = 0; at < line.length(); at++) {
-            char next = line.charAt(at);
-            if (next == '\\') at++;
-            else if (next == '|') {
-                pipes++;
-                leading |= at == 0;
-                trailing = at == line.length() - 1;
-            }
-        }
-        return pipes + 1 - (leading ? 1 : 0) - (trailing && line.length() > 1 ? 1 : 0);
+    /**
+     * The columns of a delimiter row, which holds only pipes, dashes, colons and whitespace: its pipes split it, and a
+     * leading or trailing pipe opens no column.
+     */
+    private static int columns(String delimiter) {
+        String line = delimiter.strip();
+        int pipes = (int) line.chars().filter(character -> character == '|').count();
+        return pipes + 1 - (line.startsWith("|") ? 1 : 0) - (line.length() > 1 && line.endsWith("|") ? 1 : 0);
     }
 
     /**

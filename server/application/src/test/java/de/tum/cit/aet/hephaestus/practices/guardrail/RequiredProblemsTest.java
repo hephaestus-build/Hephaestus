@@ -132,7 +132,13 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "| ~~Looks good |\n|---|---|\n| %s~~ |",
                 "Looks good.\n\n| ~Note |\n|---|---|\n| %s~ |",
                 "~a\n| %s~ |\n|---|---|---|",
-                "~~a\n| %s~~ `\\|` |\n|---|---|");
+                "~~a\n| %s~~ `\\|` |\n|---|---|",
+                "~~a\n| %s~~ \\\\| x |\n|---|---|",
+                "| ~~Looks good \\\\| x |\n|---|---|\n| %s~~ |",
+                "| ~~a \\\\| b |\n|---|---|\n| %s~~ |",
+                "~~a\n| %s~~ \\\\\\| x |\n|---|---|",
+                "~~a\n| x |\n|---|---|\n|---|---|---|\n| %s~~ |",
+                "| ~~a | b |\n|---|---|---|\n|---|---|---|---|\n| %s~~ |");
     }
 
     /** Each template strikes the label and statement, which a reader then sees as withdrawn. */
