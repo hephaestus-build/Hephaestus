@@ -168,7 +168,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 host -> "10.43.0.12",
                 new SimpleMeterRegistry());
         var review = new FencedReview(runs);
-        var controller = new AgentRunController(runs, sandboxes, transactions, List.of(review));
+        var controller = new AgentRunController(
+                runs, sandboxes, transactions, List.of(review), mock(SourceCarrierSandboxes.class));
         var application = new SpringApplication(
                 GatewayApplication.class,
                 Class.forName("de.tum.cit.aet.hephaestus.agent.proxy.LlmProxySecurityConfig"),

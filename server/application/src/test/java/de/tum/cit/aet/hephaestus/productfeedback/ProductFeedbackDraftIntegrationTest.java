@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
@@ -168,7 +169,10 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var verifier = new AttemptTokenVerifier(keys, context.getBean(MeterRegistry.class));
         var next = new AgentNextController(
                 sandboxes, kinds, AgentReviewDrainFixtures.started(context), AgentNextWaitsFixtures.immediate(context));
-        gateway = MockMvcBuilders.standaloneSetup(next, new AgentRunController(runs, sandboxes, transactions, kinds))
+        gateway = MockMvcBuilders.standaloneSetup(
+                        next,
+                        new AgentRunController(
+                                runs, sandboxes, transactions, kinds, mock(SourceCarrierSandboxes.class)))
                 .setCustomArgumentResolvers(
                         new AuthenticationPrincipalArgumentResolver(),
                         new SandboxRunArgumentResolver(runs, context.getBean(AgentRunAuthority.class), Tracer.NOOP))

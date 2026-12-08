@@ -108,7 +108,12 @@ public class AgentSandboxes {
          * Its claim put the run back on a hold, such as a full model pool. The run is not due, so the sandbox would only
          * keep a slot that the dispatch needs, until the reaper's next pass.
          */
-        RUN_HELD;
+        RUN_HELD,
+        /**
+         * A conversation turn received a repository's content in it. A later attempt could read that content from a
+         * file or a process that the tool user left, with no record of the source, so the next run gets a new sandbox.
+         */
+        CARRIES_SOURCE;
 
         /** The reason as the event and the counter name it. */
         public String value() {
@@ -264,13 +269,24 @@ public class AgentSandboxes {
                 .map(start -> new RunStart(start.getStartedAt(), start.getCold()));
     }
 
-    /** Holds a live sandbox until the current transaction commits. */
-    public boolean hold(LiveSandbox sandbox) {
+    /**
+     * Holds a live sandbox until the current transaction commits. With {@code carriesSource}, the transaction also
+     * marks that the sandbox receives a repository's content, so it serves no later run ({@link
+     * Revocation#CARRIES_SOURCE}). The caller sends the content only after the commit, so a sandbox that got it is
+     * always marked. Such a hold takes the row exclusively: two that shared it and then marked it would deadlock.
+     */
+    public boolean hold(LiveSandbox sandbox, boolean carriesSource) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Holding a sandbox requires a transaction");
-        return sandboxes
-                .lockLive(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
-                .isPresent();
+        if (!carriesSource)
+            return sandboxes
+                    .lockLive(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
+                    .isPresent();
+        if (sandboxes
+                .lockLiveToMark(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
+                .isEmpty()) return false;
+        sandboxes.markCarriesSource(sandbox.id(), sandbox.workspaceId());
+        return true;
     }
 
     /**
@@ -337,6 +353,13 @@ public class AgentSandboxes {
         if (sandboxes
                 .tryLockForClaim(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
                 .isEmpty()) return Claim.EMPTY;
+        // Checked before any run is claimed: if the revocation fails, the claim rolls back and no run starts here. The
+        // run's end retires such a sandbox already (SourceCarrierSandboxes); this is the guard for any run that did not
+        // end, such as one whose lease was lost.
+        if (sandboxes.carriesSource(sandbox.id(), sandbox.workspaceId())) {
+            revoke(sandbox, Revocation.CARRIES_SOURCE);
+            return new Claim(null, true);
+        }
         var lease = runs.claimSubject(sandbox.workspaceId(), sandbox.subjectKey(), kinds);
         if (lease.isEmpty()) return Claim.EMPTY;
         var leased = lease.get();

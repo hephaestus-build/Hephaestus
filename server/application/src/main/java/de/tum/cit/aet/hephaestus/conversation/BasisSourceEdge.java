@@ -17,10 +17,11 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
+import org.jspecify.annotations.Nullable;
 
 /**
- * One source outside the conversation that a basis read: a mirrored document whose words the server released to the
- * attempt. The row holds ids and a file name, never words. {@link ConversationBasis} writes and reads it. The row goes
+ * One source outside the conversation that a basis read: a mirrored document or a repository whose words the server
+ * released to the attempt. The row holds ids, a file name and a commit, never words. {@link ConversationBasis} writes and reads it. The row goes
  * with its turn. It has no foreign key to the source, so it outlives the source that an erasure looks for.
  */
 @Entity
@@ -39,6 +40,8 @@ public class BasisSourceEdge {
     public enum SourceKind {
         /** A mirrored Outline document ({@code outline_document.id}). */
         OUTLINE_DOCUMENT,
+        /** A mirrored repository ({@code repository.id}), which several workspaces can hold. */
+        REPOSITORY,
     }
 
     /** How the source reached the attempt. */
@@ -48,6 +51,10 @@ public class BasisSourceEdge {
          * BasisSourceEdgeRepository#READ_FILE}).
          */
         ARCHIVE,
+        /** A document that the attempt fetched by its path. The fetch is the attempt's own call, so it always read it. */
+        FETCH,
+        /** A repository that the attempt loaded with {@code load_context}. The load always counts, as a fetch does. */
+        LOAD,
     }
 
     @EmbeddedId
@@ -58,6 +65,10 @@ public class BasisSourceEdge {
 
     @Column(name = "turn_id", nullable = false)
     private UUID turnId;
+
+    /** The commit of a {@link Via#LOAD}: the first that the attempt loaded. Null for every other row. */
+    @Column(name = "source_revision", length = 64)
+    private @Nullable String sourceRevision;
 
     @Embeddable
     @Getter
@@ -83,7 +94,7 @@ public class BasisSourceEdge {
         @Column(name = "via", nullable = false, length = 16)
         private Via via;
 
-        /** The last path segment of the archive file that holds the source's words. */
+        /** The last path segment of the archive file that holds the source's words; empty for a fetch or a load. */
         @Column(name = "file", nullable = false, length = 128)
         private String file;
     }

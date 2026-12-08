@@ -169,6 +169,38 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
     Optional<SandboxRow> lockLive(
             @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
 
+    /**
+     * Holds a live sandbox as {@link #lockLive} does, to mark it ({@link #markCarriesSource}). Two handoffs that shared
+     * the row and then updated it would deadlock, so this one takes the row exclusively from the start.
+     */
+    @Query(value = LIVE_ROW + " FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<SandboxRow> lockLiveToMark(
+            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+
+    /** Marks a sandbox that received a repository's content; the caller holds it ({@link #lockLiveToMark}). */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE agent_sandbox SET carries_source = true
+             WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND NOT carries_source
+            """, nativeQuery = true)
+    int markCarriesSource(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** Whether another sandbox of the subject is still being deleted. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_sandbox
+             WHERE (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
+               AND state = 'DELETING' AND id <> :id)
+            """, nativeQuery = true)
+    boolean otherDeleting(
+            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+
+    /** Whether the sandbox received a repository's content ({@link #markCarriesSource}). */
+    @Query(value = """
+            SELECT carries_source FROM agent_sandbox
+             WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0))
+            """, nativeQuery = true)
+    boolean carriesSource(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
     /** One pull holds the physical sandbox exclusively, so competing run claims never wait on each other under shared locks. */
     @Query(value = LIVE_ROW + " FOR UPDATE SKIP LOCKED", nativeQuery = true)
     Optional<SandboxRow> tryLockForClaim(

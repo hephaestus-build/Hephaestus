@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
@@ -241,8 +242,12 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 completion,
                 mapper,
                 metrics);
-        var runController =
-                new AgentRunController(agentRuns, sandboxes, beans.getBean(TransactionTemplate.class), List.of(kind));
+        var runController = new AgentRunController(
+                agentRuns,
+                sandboxes,
+                beans.getBean(TransactionTemplate.class),
+                List.of(kind),
+                mock(SourceCarrierSandboxes.class));
         return MockMvcBuilders.standaloneSetup(served, runController)
                 .setCustomArgumentResolvers(new SandboxRunArgumentResolver(
                         agentRuns, beans.getBean(AgentRunAuthority.class), beans.getBean(Tracer.class)))

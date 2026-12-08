@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -376,7 +377,10 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     private void assertReadAsRecorded(UUID jobId, String reviewStatus, @Nullable String stopReason, Counts counts) {
         var listed = rowOf(attempts.overview(workspace(), developerId), jobId);
         var resource = attempts.read(
-                        workspace(), developerId, listed.path("reviewsResource").asString())
+                        workspace(),
+                        developerId,
+                        listed.path("reviewsResource").asString(),
+                        ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
         for (var row : List.of(listed, rowOf(resource, jobId))) {
             assertThat(row.path("status").asString())

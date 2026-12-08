@@ -50,6 +50,12 @@ spec:
       {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- if eq $kind "conversation" }}
+      {{- /* A conversation's driver stops on SIGTERM, and a turn abandons its attempt: the server owns the turn, and a
+      cut attempt ends through its lease. A short grace frees a retired sandbox's slot quickly. A review sandbox keeps
+      the default, so its runner can upload its outputs after SIGTERM. */}}
+      terminationGracePeriodSeconds: 5
+      {{- end }}
       priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" $ "tier" $tier) }}
       {{- with $runtime.nodeSelector }}
       nodeSelector:

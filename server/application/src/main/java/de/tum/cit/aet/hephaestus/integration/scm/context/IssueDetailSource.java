@@ -8,12 +8,15 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommen
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -85,17 +88,24 @@ public class IssueDetailSource implements ContentSource {
 
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
-    public Optional<JsonNode> read(long workspaceId, long accountId, String path) {
-        return issueIdOf(path).map(id -> inspectPayload(workspaceId, accountId, id));
+    public Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
+        return issueIdOf(path).map(id -> {
+            Set<Long> repositories = new TreeSet<>();
+            ObjectNode document = inspectPayload(workspaceId, accountId, id, repositories);
+            repositories.forEach(repository -> sources.repository(repository, path));
+            return document;
+        });
     }
 
     /** One issue the developer authored or is assigned to, in any stored state; {@code NOT_FOUND} otherwise. */
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode inspect(long workspaceId, long accountId, long issueId) {
-        return inspectPayload(workspaceId, accountId, issueId);
+        return inspectPayload(workspaceId, accountId, issueId, new TreeSet<>());
     }
 
-    private ObjectNode inspectPayload(long workspaceId, long accountId, long issueId) {
+    /** The document, with the repository of every item whose words it holds added to {@code repositories}. */
+    private ObjectNode inspectPayload(long workspaceId, long accountId, long issueId, Set<Long> repositories) {
         ObjectNode root = objectMapper.createObjectNode();
         root.put("readAt", Instant.now().toString());
         root.put("providerFreshness", "UNKNOWN");
@@ -115,13 +125,20 @@ public class IssueDetailSource implements ContentSource {
                             + "resource of an issue in recent_authored_work.json, workspace.json or activity.json.");
             return root;
         }
-        describe(root.putObject("issue"), workspaceId, actors.get(), found.get());
+        describe(root.putObject("issue"), workspaceId, actors.get(), found.get(), repositories);
         return root;
     }
 
     /** Every related item the issue names is read under the scope the issue was read with. */
-    private void describe(ObjectNode node, long workspaceId, ScmConversationWorkQuery.Actors scope, Issue issue) {
+    private void describe(
+            ObjectNode node,
+            long workspaceId,
+            ScmConversationWorkQuery.Actors scope,
+            Issue issue,
+            Set<Long> repositories) {
         List<Long> developer = scope.userIds();
+        // Related work can sit in another repository, so each item adds its own.
+        addRepository(repositories, issue);
         node.put("sourceId", issue.getId());
         node.put("number", issue.getNumber());
         node.put("title", issue.getTitle());
@@ -187,7 +204,7 @@ public class IssueDetailSource implements ContentSource {
         long providerId = scope.providerId();
         queryRepository.findParentInScope(workspaceId, providerId, issue.getId(), related).stream()
                 .findFirst()
-                .ifPresent(parent -> putRelated(node.putObject("parentIssue"), parent));
+                .ifPresent(parent -> putRelated(node.putObject("parentIssue"), parent, repositories));
         ObjectNode subIssues = node.putObject("subIssues");
         Integer subIssuesTotal = issue.getSubIssuesTotal();
         if (subIssuesTotal != null) {
@@ -200,19 +217,25 @@ public class IssueDetailSource implements ContentSource {
         putRelatedList(
                 subIssues,
                 "items",
-                queryRepository.findSubIssuesInScope(workspaceId, providerId, issue.getId(), related));
+                queryRepository.findSubIssuesInScope(workspaceId, providerId, issue.getId(), related),
+                repositories);
         putRelatedList(
                 node,
                 "blockedBy",
-                queryRepository.findBlockersInScope(workspaceId, providerId, issue.getId(), related));
+                queryRepository.findBlockersInScope(workspaceId, providerId, issue.getId(), related),
+                repositories);
         putRelatedList(
-                node, "blocking", queryRepository.findBlockedInScope(workspaceId, providerId, issue.getId(), related));
+                node,
+                "blocking",
+                queryRepository.findBlockedInScope(workspaceId, providerId, issue.getId(), related),
+                repositories);
 
         List<PullRequest> closing = queryRepository.findPullRequestsClosingIssue(
                 workspaceId, providerId, issue.getId(), PageRequest.of(0, MAX_CLOSING_PULL_REQUESTS + 1));
         ArrayNode closedBy = node.putArray("closingPullRequests");
         for (PullRequest pr : closing.subList(0, Math.min(closing.size(), MAX_CLOSING_PULL_REQUESTS))) {
             ObjectNode entry = closedBy.addObject();
+            addRepository(repositories, pr);
             entry.put("number", pr.getNumber());
             entry.put("title", pr.getTitle());
             entry.put("url", pr.getHtmlUrl());
@@ -231,19 +254,25 @@ public class IssueDetailSource implements ContentSource {
     }
 
     /** Related issues read in scope, at most {@link #MAX_RELATED}; the query read one more to tell a cut list. */
-    private static void putRelatedList(ObjectNode node, String key, List<Issue> inScope) {
+    private static void putRelatedList(ObjectNode node, String key, List<Issue> inScope, Set<Long> repositories) {
         ArrayNode array = node.putArray(key);
-        inScope.stream().limit(MAX_RELATED).forEach(related -> putRelated(array.addObject(), related));
+        inScope.stream().limit(MAX_RELATED).forEach(related -> putRelated(array.addObject(), related, repositories));
         if (inScope.size() > MAX_RELATED) {
             node.put(key + "Truncated", true);
         }
     }
 
-    private static void putRelated(ObjectNode node, Issue related) {
+    private static void putRelated(ObjectNode node, Issue related, Set<Long> repositories) {
+        addRepository(repositories, related);
         node.put("number", related.getNumber());
         node.put("title", related.getTitle());
         node.put("url", related.getHtmlUrl());
         node.put("state", related.getState().name());
         RecentAuthoredWorkContentSource.putRepository(node, related);
+    }
+
+    private static void addRepository(Set<Long> repositories, Issue item) {
+        Repository repository = item.getRepository();
+        if (repository != null && repository.getId() != null) repositories.add(repository.getId());
     }
 }

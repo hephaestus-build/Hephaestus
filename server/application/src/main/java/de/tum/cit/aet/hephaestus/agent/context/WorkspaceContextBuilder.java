@@ -49,9 +49,10 @@ public class WorkspaceContextBuilder {
         this.manifests = manifests;
     }
 
-    public Optional<JsonNode> read(long workspaceId, long accountId, String path) {
+    public Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         var values = conversationSources.stream()
-                .map(source -> source.read(workspaceId, accountId, path))
+                .map(source -> source.read(workspaceId, accountId, path, sources))
                 .flatMap(Optional::stream)
                 .toList();
         if (values.size() > 1) throw new IllegalStateException("A conversation resource has multiple owners");

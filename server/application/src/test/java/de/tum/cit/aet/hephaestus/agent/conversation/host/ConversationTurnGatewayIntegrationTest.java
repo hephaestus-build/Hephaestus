@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
@@ -191,7 +192,8 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 completion,
                 beans.getBean(ObjectMapper.class),
                 metrics);
-        var runController = new AgentRunController(agentRuns, sandboxes, transactions, List.of(kind));
+        var runController = new AgentRunController(
+                agentRuns, sandboxes, transactions, List.of(kind), mock(SourceCarrierSandboxes.class));
         var application = new SpringApplication(
                 GatewayApplication.class,
                 Class.forName("de.tum.cit.aet.hephaestus.agent.proxy.LlmProxySecurityConfig"));
