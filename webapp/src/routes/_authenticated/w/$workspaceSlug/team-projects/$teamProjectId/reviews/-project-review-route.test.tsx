@@ -3,6 +3,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+	ReviewAnchor,
 	ReviewComparison,
 	ReviewDetail,
 	ReviewFileCoverage,
@@ -532,6 +533,77 @@ describe("the project review page", () => {
 		renderRouteAtWithRouter(PAGE);
 
 		await screen.findByRole("heading", { name: "No reviews yet" }, ROUTE_RENDER_WAIT);
+	});
+});
+
+function answerWith(anchors: Wire<ReviewAnchor>[]) {
+	server.use(
+		http.get(`${REVIEW}/results`, () =>
+			HttpResponse.json({ content: [{ ...observation, anchors }] }),
+		),
+	);
+}
+
+async function openCitations() {
+	renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+	const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
+	await within(main).findByText(observation.summary, {}, ROUTE_RENDER_WAIT);
+	return main;
+}
+
+describe("the places an observation cites", () => {
+	const anchor = {
+		elementId: "e1000000-0000-4000-8000-000000000001",
+		label: "Journey lanes",
+		snapshotId: "5a000000-0000-4000-8000-000000000001",
+		versionId: "v-2",
+		versionNumber: 2,
+	} satisfies Wire<ReviewAnchor>;
+
+	it("names a place and its version under its observation", async () => {
+		answerWith([anchor]);
+
+		const main = await openCitations();
+
+		const places = within(main).getByRole("group", { name: "Cited in the work" });
+		expect(places.closest("li")?.id).toBe(`observation-${observation.id}`);
+		// The label sits in its own <bdi>, so the whole place is read from the item, not matched as one text node.
+		expect(within(places).getByRole("listitem").textContent).toBe("Journey lanes in version 2");
+	});
+
+	it.each([
+		{ cause: "has no snapshot", snapshotId: null },
+		{ cause: "has a snapshot", snapshotId: anchor.snapshotId },
+	])(
+		"says that a place with no label and $cause is no longer available",
+		async ({ snapshotId }) => {
+			answerWith([{ ...anchor, label: null, snapshotId }]);
+
+			const main = await openCitations();
+
+			const places = within(main).getByRole("group", { name: "Cited in the work" });
+			within(places).getByText("No longer available");
+			expect(within(places).queryByRole("link")).toBeNull();
+			expect(within(main).queryByText("Journey lanes", { exact: false })).toBeNull();
+		},
+	);
+
+	it("says that a place with a label and no snapshot is no longer available", async () => {
+		answerWith([{ ...anchor, snapshotId: null }]);
+
+		const main = await openCitations();
+
+		within(main).getByText("No longer available");
+		expect(within(main).queryByText("Journey lanes", { exact: false })).toBeNull();
+	});
+
+	it("shows no places for an observation that cites none", async () => {
+		answerWith([]);
+
+		const main = await openCitations();
+
+		expect(within(main).queryByRole("group", { name: "Cited in the work" })).toBeNull();
+		expect(within(main).queryByText("Cited in the work")).toBeNull();
 	});
 });
 

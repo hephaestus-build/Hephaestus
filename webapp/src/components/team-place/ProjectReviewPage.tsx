@@ -12,7 +12,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
+import type { TeamCitation } from "./team-place-entries";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
+import { TeamCitations } from "./TeamCitations";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
 
 /** One observation of the review, as plain text. The page shows no outcome badge and no severity. */
@@ -21,6 +23,8 @@ export interface ProjectObservation {
 	practiceName: string;
 	summary: string | null;
 	problems: readonly { id: string; summary: string }[];
+	/** The places in the work that the observation cites. */
+	citations: readonly TeamCitation[];
 }
 
 /** `gone`: the work that the review read ended, so its observations are no longer shown. */
@@ -163,6 +167,7 @@ function Observations({ state }: { state: ProjectObservationsState }) {
 									))}
 								</ul>
 							)}
+							<TeamCitations citations={observation.citations} />
 						</li>
 					))}
 				</ul>
