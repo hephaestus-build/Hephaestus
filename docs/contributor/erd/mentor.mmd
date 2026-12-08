@@ -102,7 +102,7 @@ erDiagram
     }
 
     MentorEffect {
-        UUID id PK
+        UUID id PK,UK
         BIGINT account_id FK,UK
         VARCHAR(16) owner_kind FK,UK "NOT NULL"
         UUID team_id FK,UK
@@ -143,6 +143,8 @@ erDiagram
         VARCHAR(64) outcome_reason
         TIMESTAMPTZ settled_at
         TIMESTAMPTZ created_at "NOT NULL"
+        UUID retracts_effect_id FK
+        VARCHAR(16) retract_reason
     }
 
     MentorEvent {
@@ -275,6 +277,8 @@ erDiagram
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
     Account ||--o{ MentorCheckIn : has
     MentorCheckIn ||--o{ MentorCheckInOccurrence : references
+    MentorEffect ||--o{ MentorEffect : account_id
+    MentorEffect ||--o{ MentorEffect : team_id
     MentorRequest ||--o{ MentorEffect : account_id
     MentorRequest ||--o{ MentorEffect : team_id
     ProjectTeam ||--o{ MentorEffect : has

@@ -278,7 +278,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .map(call -> call.getDescription()))
                 .as("Write the mentor's effects through MentorEffects")
                 .isEmpty();
-        // Intake writes a question's receipt and notice; the commit, through the question's rules, its terminal effect.
+        // Intake writes a question's receipt and notice, the commit its terminal effect, and a person's erasure
+        // retracts.
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
@@ -286,9 +287,12 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class)
                                 && !call.getOriginOwner()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MessageKindRules"))
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MessageKindRules")
+                                && !call.getOriginOwner()
+                                        .getName()
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectErasure"))
                         .map(call -> call.getDescription()))
-                .as("Write effect intents only inside intake's and the commit's fenced transactions")
+                .as("Write effect intents only in intake, the commit and a person's erasure")
                 .isEmpty();
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
