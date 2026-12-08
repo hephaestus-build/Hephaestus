@@ -36,19 +36,7 @@ public record ReviewTabCountFilterParams(
 
     ResultQueryFilter results() {
         return new ReviewResultFilterParams(
-                        reviewId,
-                        itemId,
-                        itemKind,
-                        practiceSlug,
-                        groupSlug,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        from,
-                        to)
+                        reviewId, itemId, itemKind, practiceSlug, groupSlug, null, null, null, null, null, from, to)
                 .toFilter();
     }
 
@@ -60,7 +48,6 @@ public record ReviewTabCountFilterParams(
                 itemKind,
                 practiceSlug,
                 groupSlug,
-                null,
                 null,
                 null,
                 null,
