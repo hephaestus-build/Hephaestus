@@ -251,7 +251,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .uri(uri)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new SetFeedbackModeRequestDTO(FeedbackMode.OFF))
+                .bodyValue(new SetFeedbackModeRequestDTO(FeedbackMode.OFF, null))
                 .exchange()
                 .expectStatus()
                 .isOk()

@@ -49,6 +49,14 @@ class ApproveFirstEndsMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            // Before the upgrade, workspace 981002 stored no default. The resolver then fell back to Approve first
+            // with the source INSTANCE, so that is the case the upgrade has to make explicit.
+            assertThat(rows(
+                            database,
+                            "SELECT coalesce(practice_default_feedback_mode, 'null')"
+                                    + " FROM workspace WHERE id = 981002"))
+                    .containsExactly("null");
+
             PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, CHANGELOG);
 
             // Defaults: Approve first and a default that was never stored become Automatic with no copy on the work.
