@@ -103,9 +103,30 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "Looks good.\n| Review |\n|---|\n| Ship it | **%s** |");
     }
 
+    /**
+     * Each template has two tilde runs of one length around the label and statement. GitHub strikes some of them and
+     * not others. The check refuses them all, because it strikes from the first run of a length to the last one.
+     */
     static Stream<String> struckTemplates() {
         return Stream.of(
-                "~~%s~~ Never mind.", "Looks good. ~%s~ Fixed already.", "Fine~~ ~~%s~~ ok", "x~~ ~~%s~~", "~a ~~%s~~");
+                "~~%s~~ Never mind.",
+                "Looks good. ~%s~ Fixed already.",
+                "Fine~~ ~~%s~~ ok",
+                "x~~ ~~%s~~",
+                "~a ~~%s~~",
+                "a ~~ %s ~~ b",
+                "a ~~ %s~~ b",
+                "~~%s ~~ ok",
+                "~~a ~b %s~~ ok",
+                "Looks good. ~~%s a~b more~~ ok",
+                "Looks good. ~~x [y~~ z](https://github.com/o/r) %s~~ ok",
+                "Looks good. ~~[%s ](https://github.com/o/r)~~ ok",
+                "Looks good. .~~[ %s](https://github.com/o/r)~~ ok",
+                "Looks good. ~~`  %s  `~~ ok",
+                "Looks good. a~~€%s~~ ok",
+                "Looks good. ~~%s€~~b ok",
+                "Looks good. a~~→%s~~ ok",
+                "Looks good. ~%s a~~b more~ ok");
     }
 
     /** Each template strikes the label and statement, which a reader then sees as withdrawn. */
@@ -120,25 +141,34 @@ class RequiredProblemsTest extends BaseUnitTest {
     }
 
     /**
-     * Each template has tildes that GitHub's renderer strikes nothing with: in code, in another table cell, of unequal
-     * length, not flanking the words they enclose, or closing on a nearer run of another length.
+     * Each template has tildes that strike nothing: only in code, only one run of each length, runs in other table
+     * cells, or runs only after the statement in another paragraph.
      */
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "`~~`%s`~~`",
                 "~~%s~ ok",
-                "a ~~ %s ~~ b",
-                "a ~~ %s~~ b",
-                "~~%s ~~ ok",
-                "~~a ~b %s~~ ok",
-                "| ~~%s | ok~~ |\n|---|---|"
+                "| ~~%s | ok~~ |\n|---|---|",
+                "%s\n\nA ~~typo~~ fixed, and ~one~ more.",
+                "~~a\n\n%s ~~\n\nok"
             })
     void shouldCountARequiredProblemAsShownWhenNoStrikethroughCoversIt(String template) {
         var stated = part(String.format(template, critical.label() + " " + critical.statement()), critical);
 
         var verdict = Guardrails.check(facts(critical, minor), copy(stated, stating(minor)));
 
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Secret in the\ndiff", "Secret in the\\\ndiff", "Secret in the  \ndiff"})
+    void shouldFindALabelWhenALineBreakSplitsIt(String label) {
+        var broken = part("**" + label + "**\n\n" + critical.statement(), critical);
+
+        var verdict = Guardrails.check(facts(critical, minor), copy(broken, stating(minor)));
+
+        assertThat(critical.label()).isEqualTo("Secret in the diff");
         assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
     }
 

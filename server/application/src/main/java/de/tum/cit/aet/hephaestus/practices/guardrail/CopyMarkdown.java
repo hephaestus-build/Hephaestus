@@ -78,8 +78,10 @@ public final class CopyMarkdown {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-    // A run of one or two tildes opens or closes strikethrough on GitHub; GitLab takes two.
-    private static final Pattern TILDES = Pattern.compile("(?<!~)~{1,2}(?!~)");
+    private static final Pattern TILDES = Pattern.compile("~+");
+
+    // A line that starts with three tildes opens a code fence, and the renderer does not escape it.
+    private static final Pattern FENCE = Pattern.compile("^~{3}");
 
     private static final Pattern DOLLARS = Pattern.compile("\\$+");
 
@@ -103,8 +105,8 @@ public final class CopyMarkdown {
 
     /**
      * What a reader sees of sanitized Markdown: its text and code, without markup, with each run of whitespace as one
-     * space. Struck text is not seen: a line break stands in its place, so no label spans it. The guardrails find a
-     * stored label or statement in it.
+     * space. Text that may be struck is not seen: a line break stands in its place, so no label spans it. The guardrails
+     * find a stored label or statement in it.
      */
     static String visible(String sanitized) {
         var visible = new Visible();
@@ -119,21 +121,27 @@ public final class CopyMarkdown {
         return "@" + login + " " + sanitized;
     }
 
-    /** Collects the text of each paragraph, heading or table cell, then leaves out what strikethrough strikes. */
+    /**
+     * Collects the text of each paragraph, heading or table cell, then leaves out what strikethrough may strike. GitHub
+     * strikes only between two tilde runs of one length in one block, so the text from the first run of a length to the
+     * last one holds all that it strikes. This strikes more than GitHub does, on purpose: a copy that it refuses is
+     * written again, and emulating GitHub's pairing missed struck text.
+     */
     private static final class Visible extends AbstractVisitor {
         private final StringBuilder text = new StringBuilder();
         private final StringBuilder block = new StringBuilder();
-        // The positions in the block that hold code, where a tilde strikes nothing.
-        private final BitSet code = new BitSet();
+        // The tilde runs of the block, outside code, as {start, end}. A run never spans two text nodes.
+        private final List<int[]> runs = new ArrayList<>();
 
         @Override
         public void visit(Text node) {
+            var tildes = TILDES.matcher(node.getLiteral());
+            while (tildes.find()) runs.add(new int[] {block.length() + tildes.start(), block.length() + tildes.end()});
             block.append(node.getLiteral());
         }
 
         @Override
         public void visit(Code node) {
-            code.set(block.length(), block.length() + node.getLiteral().length());
             block.append(node.getLiteral());
         }
 
@@ -176,27 +184,21 @@ public final class CopyMarkdown {
         }
 
         /**
-         * Strikes as GitHub does: a tilde run opens when it is left-flanking and closes when it is right-flanking. A
-         * closer takes the nearest open run and strikes only when the two have the same length.
+         * A run of one tilde or of two counts for its length. A longer run counts for both, because the run that
+         * GitHub reads can be shorter: the renderer writes a line's first tilde escaped.
          */
         private void endBlock() {
             var struck = new BitSet();
-            var openers = new ArrayList<int[]>();
-            var tildes = TILDES.matcher(block);
-            while (tildes.find()) {
-                int start = tildes.start();
-                int end = tildes.end();
-                if (code.get(start)) continue;
-                boolean spaceBefore = space(start - 1);
-                boolean spaceAfter = space(end);
-                boolean punctuationBefore = punctuation(start - 1);
-                boolean punctuationAfter = punctuation(end);
-                boolean opens = !spaceAfter && (!punctuationAfter || spaceBefore || punctuationBefore);
-                boolean closes = !spaceBefore && (!punctuationBefore || spaceAfter || punctuationAfter);
-                if (closes && !openers.isEmpty()) {
-                    int[] opener = openers.removeLast();
-                    if (opener[1] - opener[0] == end - start) struck.set(opener[0], end);
-                } else if (opens) openers.add(new int[] {start, end});
+            for (int length = 1; length <= 2; length++) {
+                int first = -1;
+                int last = -1;
+                for (int[] run : runs) {
+                    int runLength = run[1] - run[0];
+                    if (runLength != length && runLength <= 2) continue;
+                    if (first < 0) first = run[0];
+                    else last = run[1];
+                }
+                if (last >= 0) struck.set(first, last);
             }
             int from = 0;
             for (int at = struck.nextSetBit(0); at >= 0; at = struck.nextSetBit(from)) {
@@ -205,36 +207,14 @@ public final class CopyMarkdown {
             }
             text.append(block, from, block.length()).append(' ');
             block.setLength(0);
-            code.clear();
-        }
-
-        /** The block's edges count as whitespace. */
-        private boolean space(int at) {
-            return at < 0 || at >= block.length() || Character.isWhitespace(block.charAt(at));
-        }
-
-        /** Code counts as punctuation, because a backtick stands next to the tilde in the Markdown. */
-        private boolean punctuation(int at) {
-            if (space(at)) return false;
-            if (code.get(at)) return true;
-            return switch (Character.getType(block.charAt(at))) {
-                case Character.CONNECTOR_PUNCTUATION,
-                        Character.DASH_PUNCTUATION,
-                        Character.START_PUNCTUATION,
-                        Character.END_PUNCTUATION,
-                        Character.INITIAL_QUOTE_PUNCTUATION,
-                        Character.FINAL_QUOTE_PUNCTUATION,
-                        Character.OTHER_PUNCTUATION,
-                        Character.MATH_SYMBOL,
-                        Character.CURRENCY_SYMBOL,
-                        Character.MODIFIER_SYMBOL,
-                        Character.OTHER_SYMBOL -> true;
-                default -> false;
-            };
+            runs.clear();
         }
     }
 
-    /** Markdown written as it is, because the renderer would escape it as text: a task list item's `[ ]` or `[x]`. */
+    /**
+     * Markdown written as it is: a task list item's `[ ]` or `[x]`, which the renderer would escape, and the escaped
+     * first tilde of a line, which it would not.
+     */
     private static final class Raw extends CustomNode {
         private final String markdown;
 
@@ -357,6 +337,9 @@ public final class CopyMarkdown {
                 if (action.find()) {
                     code(pieces, action.group());
                     from = action.end();
+                } else if (FENCE.matcher(literal).find()) {
+                    pieces.add(new Raw("\\~"));
+                    from = 1;
                 }
             }
             var live = LIVE.matcher(literal).region(from, literal.length());

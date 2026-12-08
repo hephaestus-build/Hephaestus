@@ -942,7 +942,9 @@ The guardrails are these:
    A cited problem that the work's readers cannot read is refused with its own reason. The model reads the same text as for an unknown problem. So a refusal does not show that a private problem exists.
    Each outcome or delivery statement must equal the server's rows. The public history must still hold (`publicationRefusal`).
 3. **Required problems.** This check reads the sanitized copy as a reader sees it: its text and code, without markup.
-   Struck text (`~~…~~`, or `~…~` on GitHub) does not count. The check pairs tilde runs as GitHub does.
+   Text that may be struck (`~~…~~`, or `~…~` on GitHub) does not count.
+   In each paragraph, heading or table cell, it runs from the first tilde run of a length to the last.
+   This strikes more than GitHub does, on purpose: a refused copy is written again.
    A table cell after the header row's last column does not count, because GitHub does not show it.
    The copy states each Critical and Major problem of the eligible set.
    The part that first cites the problem shows its stored label and statement word for word.

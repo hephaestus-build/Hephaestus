@@ -65,7 +65,10 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"[@](https://evil.example)carol", "`@carol`"},
         {"`x`[@](https://evil.example)carol", "`x@carol`"},
         {"[cli/cli](https://evil.example)#3", "`cli/cli#3`"},
-        {"[a@b](https://evil.example).com", "`a@b.com`"}
+        {"[a@b](https://evil.example).com", "`a@b.com`"},
+        {"Hi <b></b>@<b></b>carol", "Hi `@carol`"},
+        {"@carol$5", "`@carol$`5"},
+        {"\\~~~ not a fence", "\\~~~ not a fence"}
     };
     private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
@@ -223,6 +226,25 @@ class MarkdownSanitizationTest extends BaseUnitTest {
 
     static Stream<Arguments> splitRuns() {
         return Arrays.stream(SPLIT_RUNS).map(pair -> Arguments.of(pair[0], pair[1]));
+    }
+
+    /**
+     * The text from the first tilde run of a length to the last one, runs included, is left out; a run of three or more
+     * counts for both lengths. A line break stands in its place.
+     */
+    @ParameterizedTest
+    @MethodSource("struck")
+    void shouldLeaveOutTheTextFromTheFirstTildeRunOfALengthToTheLast(String markdown, String visible) {
+        assertThat(CopyMarkdown.visible(markdown)).isEqualTo(visible);
+    }
+
+    static Stream<Arguments> struck() {
+        return Stream.of(
+                Arguments.of("a ~~b~~ c", "a \n c"),
+                Arguments.of("a ~~~b~ c", "a \n c"),
+                Arguments.of("\\~~~b~~ c", "\n c"),
+                Arguments.of("a ~~b~ c", "a ~~b~ c"),
+                Arguments.of("`~~`b`~~`", "~~b~~"));
     }
 
     @ParameterizedTest
