@@ -4,15 +4,18 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +46,7 @@ public class FeedbackSendQueue {
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
     private final ConfigAuditPort audit;
+    private final Optional<WorkRestoreTarget> restoreTargets;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
@@ -71,7 +75,7 @@ public class FeedbackSendQueue {
 
     /**
      * Queues the send that a review's seal makes on its own. Its first write starts by {@code deadline} or never: the
-     * outbox ends the action {@code EXPIRED}, and its end withholds the copies {@code DEADLINE_PASSED}.
+     * outbox records the expiry and withholds the copies. An action held for restore reconciliation uses {@code RESTORE_HELD}.
      */
     @Transactional
     public void queueBySeal(Feedback row, Instant deadline) {
@@ -114,7 +118,22 @@ public class FeedbackSendQueue {
                 row.getDeveloperId(),
                 MAX_ATTEMPTS,
                 deadline,
-                null));
+                null,
+                restoreScope(row, action)));
+    }
+
+    private RestoreScope restoreScope(Feedback row, FeedbackSendAction action) {
+        if (action == FeedbackSendAction.EDIT || action == FeedbackSendAction.RETRACT)
+            return RestoreScope.NotNeeded.INSTANCE;
+
+        Long item = row.getItemId();
+        // An unresolved target uses a local key and the epoch, so no provider read can satisfy its check.
+        if (item == null) return new RestoreScope.Target("feedback:" + row.getId(), Instant.EPOCH);
+        return restoreTargets
+                .flatMap(resolver -> resolver.restoreTarget(row.getWorkspaceId(), item))
+                .map(target -> new RestoreScope.Target(
+                        target.providerTarget(), Objects.requireNonNullElse(target.targetCreatedAt(), Instant.EPOCH)))
+                .orElseGet(() -> new RestoreScope.Target("item:" + item, Instant.EPOCH));
     }
 
     /** The kind of action that carries out a send. */

@@ -5,21 +5,35 @@ import org.jspecify.annotations.Nullable;
 /** What one restore check proved about the effect of an action. */
 public sealed interface CheckResult {
 
+    /** The outcome to record for the action itself. */
+    sealed interface Decision extends CheckResult {}
+
+    /** A decision and the data its adapter applies through {@link RestoreFollowUp} in the settle. */
+    record WithFollowUp(Decision decision, RestoreFollowUp.Data data) implements CheckResult {
+        public WithFollowUp {
+            if (decision instanceof Unknown) {
+                throw new IllegalArgumentException("An incomplete restore check cannot carry follow-up data");
+            }
+        }
+    }
+
     /** The effect exists. The action ends {@link ActionState#DONE}, and its adapter's {@code ended} hook runs. */
-    record Found(@Nullable String readbackRef) implements CheckResult {}
+    record Found(@Nullable String readbackRef) implements Decision {}
 
     /**
-     * The target moved, and the check stored where it is now in its domain row, with no provider call. The action is not
-     * done. After the barrier lifts, it runs as any live action does, so one at its last attempt can end unsent.
+     * The check located the target. The action is still live and can run after the barrier lifts.
      */
-    record Located() implements CheckResult {}
+    record Located() implements Decision {}
 
     /**
      * A complete read proved that the effect does not exist. After the barrier lifts, the action runs as any live action
      * does, so one at its last attempt can end unsent.
      */
-    record Absent() implements CheckResult {}
+    record Absent() implements Decision {}
+
+    /** The effect cannot be proved. The action ends uncertain and records this reason code. */
+    record Unprovable(String reason) implements Decision {}
 
     /** Nothing proved either way: the check runs again later and spends no attempt. Every exception counts as this. */
-    record Unknown() implements CheckResult {}
+    record Unknown() implements Decision {}
 }

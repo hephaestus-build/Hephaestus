@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -229,7 +230,8 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(Instant.now())));
     }
 
     private @Nullable String state(UUID id) {

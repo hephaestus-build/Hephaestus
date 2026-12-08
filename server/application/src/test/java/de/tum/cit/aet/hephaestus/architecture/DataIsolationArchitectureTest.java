@@ -91,6 +91,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Unified integration framework
             "Connection", // has direct Workspace field
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
+            "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
             // Product feedback and copies each carry the tenant independently.
             "Feedback", // direct workspace_id scalar

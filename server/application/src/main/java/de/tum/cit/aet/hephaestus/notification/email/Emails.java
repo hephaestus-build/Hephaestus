@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.notification.email;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +57,7 @@ public class Emails {
                 address.recipientAccountId(),
                 maxAttempts,
                 address.expiresAt(),
-                null);
+                null,
+                RestoreScope.NotNeeded.INSTANCE);
     }
 }

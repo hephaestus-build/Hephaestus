@@ -185,6 +185,31 @@ class SlackWeeklyDigestPointerIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(noteDelivery(digest)).isNull();
     }
 
+    @Test
+    void shouldCheckTheDigestWhenItsWindowStartsBeforeTheBarrier() {
+        ConversationEntry digest = digest();
+        Instant heldSince = WEEK.start().plusSeconds(1);
+        assertThat(digest.getCreatedAt()).isAfter(heldSince);
+        context.getBean(TransactionTemplate.class).executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
+                         VALUES (1, CAST(? AS timestamptz), clock_timestamp(), '{}')
+                    ON CONFLICT (id) DO UPDATE SET held_since = excluded.held_since,
+                         lifted_at = excluded.lifted_at, lift_counts = excluded.lift_counts
+                    """, heldSince.toString());
+
+            pointer.on(written(digest, WeeklyDigestPointer.SLACK));
+
+            assertThat(jdbc.queryForObject(
+                            "SELECT restore_outcome FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                            String.class,
+                            workspace.getId(),
+                            ConversationSlackReplies.digestKey(digest.getId())))
+                    .isEqualTo("PENDING");
+            status.setRollbackOnly();
+        });
+    }
+
     /** A note that a server took and did not settle: Slack may show it already. */
     private void taken(ConversationEntry digest) {
         jdbc.update(

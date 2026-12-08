@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.channel;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
@@ -55,7 +56,8 @@ public class SlackConsentActions {
                 null,
                 3,
                 null,
-                null));
+                null,
+                new RestoreScope.SourceTime(firstActivation)));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -52,7 +52,8 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() - interval '10 minutes' WHERE id = ?", id);
 
         sampler.sample();
@@ -82,7 +83,8 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 null,
                 3,
                 null,
-                null));
+                null,
+                RestoreScope.NotNeeded.INSTANCE));
         // The holder's replica stopped: its claim's lease ended 20 minutes ago, and no replica took the action again.
         jdbc.update(
                 "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,"

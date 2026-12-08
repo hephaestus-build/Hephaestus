@@ -828,6 +828,7 @@ A failed sample keeps the last values.
 | `action_ended_total` | Counter | `kind`, `state`, `reason` | Actions that ended: `DONE`, `UNCERTAIN`, `FAILED` or `CANCELLED`, with the reason |
 | `action_backlog` | Gauge | `kind`, `state` | Actions that have not ended: `PROPOSED`, `ADMITTED` or `EXECUTING` |
 | `action_oldest_due_seconds` | Gauge | `kind` | How long the oldest due action of the kind has waited. An admitted action is due from its next attempt time, and an action in its retry backoff is not due yet. An action whose lease expired, and that no replica took again, is due from the end of that lease. 0 when none is due |
+| `restore_check_oldest_pending_seconds` | Gauge | none | How long the oldest pending restore check has waited after a restore. 0 when none is pending. [Alert rules](./alert-rules) uses it |
 | `action_backlog_sampler_failures_total` | Counter | none | Backlog samples that failed |
 
 ## MCP client metrics

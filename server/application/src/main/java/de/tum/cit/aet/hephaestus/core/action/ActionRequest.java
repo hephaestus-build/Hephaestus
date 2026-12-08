@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
  * @param maxAttempts the attempts before the action ends {@link ActionStopReason#ATTEMPTS_EXHAUSTED}
  * @param expiresAt when an action that has not started is no longer worth sending; its first write clears it
  * @param nativeRecipient the addressed provider identity, retained for native-identity erasure
+ * @param restoreScope the scope declared by the kind, used by all admission paths
  */
 public record ActionRequest(
         ActionKind kind,
@@ -27,7 +28,8 @@ public record ActionRequest(
         @Nullable Long subjectAccountId,
         int maxAttempts,
         @Nullable Instant expiresAt,
-        @Nullable PersonIdentity nativeRecipient) {
+        @Nullable PersonIdentity nativeRecipient,
+        RestoreScope restoreScope) {
 
     public ActionRequest {
         if (workspaceId == null && !kind.instanceLevel())
@@ -35,5 +37,21 @@ public record ActionRequest(
         if (laneKey.isBlank() || laneKey.length() > 255 || idempotencyKey.isBlank() || idempotencyKey.length() > 255)
             throw new IllegalArgumentException("Lane and idempotency keys are 1 to 255 characters");
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
+        if (!kind.restoreScopeRule().accepts(restoreScope))
+            throw new IllegalArgumentException(kind + " actions require restore scope " + kind.restoreScopeRule());
+    }
+
+    @Nullable
+    Instant restoreTime() {
+        return switch (restoreScope) {
+            case RestoreScope.SourceTime source -> source.instant();
+            case RestoreScope.Target target -> target.targetCreatedAt();
+            case RestoreScope.NotNeeded notNeeded -> null;
+        };
+    }
+
+    @Nullable
+    String restoreTarget() {
+        return restoreScope instanceof RestoreScope.Target target ? target.providerTarget() : null;
     }
 }

@@ -100,12 +100,19 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         var owner = persistUser("feedback-owner");
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        itemId = Objects.requireNonNull(jdbc.queryForObject(
+        long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
                         + " (?,'scm.pull_request',42,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT)));
+        // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
+        reviewId = UUID.randomUUID();
+        createReviewOn(fixtureItemId);
+    }
+
+    protected void createReviewOn(long reviewedItemId) {
+        itemId = reviewedItemId;
         reviewId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"

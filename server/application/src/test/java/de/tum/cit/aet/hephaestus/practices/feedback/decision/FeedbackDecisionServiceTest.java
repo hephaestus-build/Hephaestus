@@ -81,7 +81,8 @@ class FeedbackDecisionServiceTest {
                     new ObjectMapper(),
                     copies,
                     mock(FeedbackVisibilityService.class),
-                    mock(ConfigAuditPort.class)),
+                    mock(ConfigAuditPort.class),
+                    Optional.empty()),
             publication);
     Feedback row;
 

@@ -4832,6 +4832,29 @@ tests:
         alertname: HephaestusOutboxStalled
         exp_alerts: []
 
+  - name: a restore check that has been pending for more than six hours fires
+    interval: 1m
+    input_series:
+      - series: 'restore_check_oldest_pending_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "21540 21600 21660 0"
+      - series: 'restore_check_oldest_pending_seconds{job="hephaestus",instance="server-b:9090"}'
+        values: "0x3"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusRestoreBarrierHeld
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: HephaestusRestoreBarrierHeld
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A restore check has been pending for more than six hours
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 3m
+        alertname: HephaestusRestoreBarrierHeld
+        exp_alerts: []
+
   - name: an action that ends uncertain fires for its kind, other ends do not
     interval: 1m
     input_series:

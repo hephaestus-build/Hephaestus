@@ -31,8 +31,15 @@ public class WeeklyDigestNotes {
      * @param conversationId the developer's main conversation, which holds the digest
      * @param accountId the developer whose conversation it is
      * @param weekDays the week's days, such as "5–11 October"
+     * @param windowStart the lower bound of every entry in the digest window
      */
-    public record Note(UUID entryId, UUID conversationId, long accountId, String weekDays, Instant writtenAt) {}
+    public record Note(
+            UUID entryId,
+            UUID conversationId,
+            long accountId,
+            String weekDays,
+            Instant writtenAt,
+            Instant windowStart) {}
 
     /** The note of a digest entry; empty for any other entry, or a digest that was erased. */
     @Transactional(readOnly = true)
@@ -56,7 +63,8 @@ public class WeeklyDigestNotes {
                     conversation.getId(),
                     conversation.getAccountId(),
                     payload.window().days(),
-                    entry.getCreatedAt());
+                    entry.getCreatedAt(),
+                    payload.window().start());
         });
     }
 }

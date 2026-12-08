@@ -79,7 +79,6 @@ class ActionStore {
             .toList();
 
     private final AgentActionRepository actions;
-    private final RestoreBarrierRepository barrier;
     private final ObjectMapper mapper;
 
     private @Nullable EvaluationObservations evaluation;
@@ -129,7 +128,8 @@ class ActionStore {
                         request.maxAttempts(),
                         request.expiresAt(),
                         delay.toSeconds(),
-                        RestoreBarrier.CHECK)
+                        request.restoreTime(),
+                        request.restoreTarget())
                 .map(id -> {
                     queued(request, id);
                     return id;
@@ -166,14 +166,13 @@ class ActionStore {
      * holds the outbox table cannot keep the refusal waiting. The insert then holds the same lock.
      *
      * @throws MaintenanceInProgressException while a database migration runs or waits ({@link MaintenanceBarrier})
-     * @throws SendingHeldException while the restore barrier holds every send ({@link RestoreBarrier}). A barrier that a
-     *     restore raises between the two statements makes the insert take nothing; a restore runs with every server
-     *     stopped, so this cannot happen in operation.
+     * @throws SendingHeldException while the restore barrier holds sends or the request requires a restore check
      */
     @Transactional
     public Optional<Claim> start(ActionRequest request, Duration lease) {
         if (!actions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-        if (barrier.isUp()) throw new SendingHeldException();
+        if (actions.sendingHeld(request.workspaceId(), request.restoreTime(), request.restoreTarget()))
+            throw new SendingHeldException();
         return actions.insertExecuting(
                         TimeOrderedIds.next(),
                         request.workspaceId(),
@@ -185,7 +184,9 @@ class ActionStore {
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
                         request.maxAttempts(),
                         request.expiresAt(),
-                        lease.toSeconds())
+                        lease.toSeconds(),
+                        request.restoreTime(),
+                        request.restoreTarget())
                 .map(row -> {
                     queued(request, row.getId());
                     return claim(row);

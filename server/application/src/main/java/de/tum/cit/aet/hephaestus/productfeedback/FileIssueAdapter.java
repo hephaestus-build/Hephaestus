@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
 import java.time.Instant;
@@ -65,7 +66,8 @@ class FileIssueAdapter implements ActionAdapter {
     }
 
     /** The action of one hand-over. Hand-overs of one report run in order, in one lane. */
-    static ActionRequest request(ObjectMapper mapper, Payload payload, @Nullable Long accountId) {
+    static ActionRequest request(
+            ObjectMapper mapper, Payload payload, @Nullable Long accountId, Instant reportCreatedAt) {
         return new ActionRequest(
                 ActionKind.FILE_ISSUE,
                 null,
@@ -75,7 +77,8 @@ class FileIssueAdapter implements ActionAdapter {
                 accountId,
                 FilingService.MAX_ATTEMPTS,
                 null,
-                null);
+                null,
+                new RestoreScope.SourceTime(reportCreatedAt));
     }
 
     @Override

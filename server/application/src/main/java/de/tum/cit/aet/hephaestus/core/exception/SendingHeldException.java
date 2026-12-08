@@ -7,8 +7,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * A request that must send at once arrived while the restore barrier holds every send ({@code core.action.RestoreBarrier}).
- * The caller did nothing wrong and can send the same request again when the check after the restore ends.
+ * A request that must send at once arrived while sends are held or the request needs a restore check.
  */
 public final class SendingHeldException extends ErrorResponseException {
     @Serial

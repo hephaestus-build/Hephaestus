@@ -8,6 +8,7 @@ public final class CoreMetrics {
     public static final String ACTION_OLDEST_DUE_SECONDS = "action.oldest_due_seconds";
     public static final String ACTION_BACKLOG_SAMPLER_FAILURES = "action.backlog.sampler.failures";
     public static final String ACTION_RECORD_FAILED = "action.record.failed";
+    public static final String RESTORE_CHECK_OLDEST_PENDING_SECONDS = "restore.check.oldest_pending_seconds";
     public static final String APPLICATION_BUILD_INFO = "application.build.info";
     public static final String AUTHORITY_REFUSED = "authority.refused";
     public static final String AUTH_AUDIT_WRITE_FAILED = "auth.audit.write_failed";

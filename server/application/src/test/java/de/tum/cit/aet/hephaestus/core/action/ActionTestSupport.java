@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.action;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,14 @@ import tools.jackson.databind.ObjectMapper;
 /** Runs the outbox in a test. */
 public final class ActionTestSupport {
     private ActionTestSupport() {}
+
+    static RestoreScope fixtureScope(ActionKind kind) {
+        return switch (kind.restoreScopeRule()) {
+            case SOURCE_TIME -> new RestoreScope.SourceTime(Instant.EPOCH);
+            case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH);
+            case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
+        };
+    }
 
     /** Uses the real executor and store with one test-owned provider adapter, including its end callback. */
     public static ActionExecutor withAdapter(ApplicationContext context, ActionAdapter replacement) {

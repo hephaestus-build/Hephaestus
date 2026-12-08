@@ -83,6 +83,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_namespace_erasure_connection",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
+            // A workspace's read of a provider work item for one barrier: the target key and times.
+            "restore_target_read",
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
             "project_team",
             // A team's join link: a team, a token and a time, no creator and no account.

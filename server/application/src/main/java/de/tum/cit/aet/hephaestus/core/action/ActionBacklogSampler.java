@@ -18,9 +18,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The outbox backlog as gauges: actions that have not ended and that this build can decode, by kind and state, and how long the oldest due action of
- * each kind has waited. A due action that waits long means that no replica's executor takes it, or that its lane is
- * held by an action that does not end. One query each pass, off the request paths. A failed pass keeps the last values,
- * so a database blip does not read as an empty outbox.
+ * each kind has waited. It also measures how long the oldest pending restore check has waited. A failed pass keeps
+ * the last values, so a database blip does not read as an empty outbox.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,6 +34,7 @@ public class ActionBacklogSampler {
     private final ActionAdmission admission;
     private final Map<ActionKind, Map<ActionState, AtomicLong>> backlog = new EnumMap<>(ActionKind.class);
     private final Map<ActionKind, AtomicLong> oldestDue = new EnumMap<>(ActionKind.class);
+    private final AtomicLong oldestPendingCheck = new AtomicLong();
     private final Counter failures;
 
     ActionBacklogSampler(AgentActionRepository actions, List<ActionAdapter> adapters, MeterRegistry meters) {
@@ -61,6 +61,9 @@ public class ActionBacklogSampler {
                     .tag("kind", kind.name())
                     .register(meters);
         }
+        Gauge.builder(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS, oldestPendingCheck, AtomicLong::get)
+                .description("Seconds since the oldest pending restore check started waiting; 0 when none is pending")
+                .register(meters);
         failures = Counter.builder(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                 .description("Outbox backlog passes that failed; the gauges kept their last values")
                 .register(meters);
@@ -77,10 +80,12 @@ public class ActionBacklogSampler {
                         .put(ActionState.valueOf(row.getState()), row.getActions());
                 ages.merge(kind, row.getOldestDueSeconds(), Math::max);
             }
+            long pendingCheckAge = actions.oldestPendingCheckSeconds();
             // Published only after the whole pass read, so no scrape sees a half-written outbox.
             backlog.forEach((kind, states) -> states.forEach((state, count) ->
                     count.set(counts.getOrDefault(kind, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((kind, age) -> age.set(ages.getOrDefault(kind, 0L)));
+            oldestPendingCheck.set(pendingCheckAge);
         } catch (RuntimeException e) {
             failures.increment();
             log.atWarn()

@@ -23772,6 +23772,7 @@ components:
       - NOT_COMPOSED
       - NOT_SENT_AGAIN
       - DEADLINE_PASSED
+      - RESTORE_HELD
     FeedbackTriage:
       type: object
       properties:

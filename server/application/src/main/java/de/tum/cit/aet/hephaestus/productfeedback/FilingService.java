@@ -262,7 +262,8 @@ class FilingService {
                         repository,
                         Objects.requireNonNull(filing.getFirstAttemptAt()),
                         issue),
-                report.getAccountId());
+                report.getAccountId(),
+                Objects.requireNonNull(report.getCreatedAt()));
     }
 
     /** Whether the report still waits for this generation of its {@code file_issue} action. */

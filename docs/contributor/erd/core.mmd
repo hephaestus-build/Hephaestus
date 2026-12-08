@@ -77,6 +77,7 @@ erDiagram
         TIMESTAMPTZ check_leased_until
         UUID check_token
         INTEGER checks "NOT NULL"
+        TEXT restore_reason
     }
 
     AuthEvent {
@@ -356,6 +357,13 @@ erDiagram
         VARCHAR(128) version "NOT NULL"
     }
 
+    RestoreTargetRead {
+        BIGINT workspace_id PK,FK
+        TEXT provider_target PK
+        TIMESTAMPTZ barrier_held_since PK
+        TIMESTAMPTZ read_at "NOT NULL"
+    }
+
     SystemSecret {
         VARCHAR(64) name PK
         BYTEA sealed_value "NOT NULL"
@@ -399,6 +407,7 @@ erDiagram
     Account ||--o{ PasskeyRecoveryCode : has
     PersonDataRequest ||--o{ PersonDataReplyDeletion : has
     Account ||--o{ PersonDataRequest : has
+    Workspace ||--o{ RestoreTargetRead : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

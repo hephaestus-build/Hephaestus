@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.UUID;
@@ -46,7 +47,8 @@ class CleanupIssueAdapter implements ActionAdapter {
                 null,
                 MAX_ATTEMPTS,
                 until,
-                null);
+                null,
+                RestoreScope.NotNeeded.INSTANCE);
     }
 
     @Override
