@@ -272,11 +272,12 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				await settle(queryClient, router);
 				return [];
 			}
-			return opened;
+			return opened.filter((each) => each.component === "collapsible");
 		};
 
+		const revealingSections = new Map<string, Entry[]>();
 		for (const entry of entries) {
-			let sections: Entry[] = [];
+			let sections = entry.offPage === true ? (revealingSections.get(entry.ref) ?? []) : [];
 			for (const action of entry.actions) {
 				// A press is refused before it reaches the control (decision 1), so it cannot write.
 				if (action === "press") {
@@ -286,8 +287,8 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				if (args === undefined) {
 					continue;
 				}
-				// The last step found the collapsibles that reveal this control. Reopen them by ref
-				// so the bridge can reach the same control without searching the other sections.
+				// Reopen the sections already found during the sweep. The bridge otherwise searches
+				// the closed sections again to reach this control.
 				for (const section of sections) {
 					current = `reopening ${section.component} "${section.label ?? section.ref}"`;
 					await agent.act({ steps: [{ ref: section.ref, action: "setOpen", args: [true] }] });
@@ -295,11 +296,20 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
-				await agent.act({ steps: [{ ref: entry.ref, action, args }] });
+				const result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				await settle(queryClient, router);
 				const restored = await putBack();
+				// If the section itself appeared, the result also includes what the bridge found
+				// on the way to it. Only remember controls revealed by a section already on the page.
+				const openedSection =
+					result.ok &&
+					restored.some((section) => section.ref === entry.ref) &&
+					!result.appeared.some((child) => child.ref === entry.ref);
+				for (const child of openedSection ? result.appeared : []) {
+					revealingSections.set(child.ref, restored);
+				}
 				if (entry.offPage === true) {
-					sections = restored.filter((each) => each.component === "collapsible");
+					sections = restored;
 				}
 			}
 		}
