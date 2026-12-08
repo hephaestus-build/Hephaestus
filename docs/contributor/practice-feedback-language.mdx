@@ -186,13 +186,14 @@ Accepted decision records and released records keep their words. This table maps
 | course end | **project end** on a team project, and **default project end** on the workspace |
 | course rule (for team AI) | **team AI rule** |
 | course owner | **workspace owner** |
-| staff (as a role) | **workspace admins**, or **workspace admins and instance admins** where both apply |
-| tutor, instructor or teacher (as a role) | **coach**, an ordinary member of the team, or the person who sets something up |
+| staff (as a role) | **workspace owners and admins**, and **instance admins** where they apply too |
+| tutor, instructor or teacher (as a role) | a **member** of the team, or the person who sets something up |
 | student | **member**, or **the person** |
 | course workspace | **workspace** |
 | graded work | **Fixed wording** |
 
-The released API, configuration and column of the team work end still say course end until their rename ships.
+**Project end** and **default project end** ship with the rename of the team work end.
+Until then, its released API, configuration and column say course end.
 
 ### Review terms
 
@@ -442,6 +443,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Product feedback** | An idea, bug report or feedback about Hephaestus itself. The member action is **Send feedback**, and their history is **Your reports**. Instance administrators configure its destinations. It is never practice feedback. | Feedback (alone), user feedback |
 | **Instance admin** | A person with the admin role for the instance. The place where an instance admin works is **Instance administration**. | Instance admin (for the place) |
 | **Workspace admin** | A person with the admin role in one workspace. |  |
+| **Workspace owner** | A person with the owner role in one workspace. |  |
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). A GitHub App installation follows it too. | creation mode |
 | **Adopt** | What an instance admin does to a GitHub App installation that waits under `ADMIN_ONLY`: Hephaestus creates its workspace, with the admin as the owner. The other decision is **Decline**, which an admin can follow with Adopt later. | approve (in controls), accept, claim |
