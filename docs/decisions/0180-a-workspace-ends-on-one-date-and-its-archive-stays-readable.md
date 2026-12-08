@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Accepted by:** Felix, 12-05 call (W7.6 and W7.7). The caps, the funding model and the payer transfer stay open, Felix (R8).
 
-**Amends:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) R6, through its [amendment of 2026-12-06](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (the sponsorship period). [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 7 (it says that no new status exists, and this ADR adds an archived state beside suspension). The change to ADR 0178 takes effect when its amendment of 2026-12-06 is accepted.
+**Amends:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) R6, through its [amendment of 2026-12-06](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (the sponsorship period). [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 7 (it says that no new status exists, and this ADR adds an archived state beside suspension). The change to ADR 0178 R6 takes effect when the amendment of 2026-12-06 of ADR 0178 is accepted.
 
 **Builds on:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) (the person keeps what they save)
 
@@ -46,7 +46,7 @@ Option 4.
 1. **One optional end date, at workspace level.** A workspace can have one end date. A project has no end date of its own. A workspace can hold several teams and repositories, with no lifecycle setting for each.
 2. **The end date has two effects:**
    - The workspace archives on the day after the end date.
-   - A sponsorship with a period ends at the end date, unless its sponsor set an earlier date (ADR 0178 R6).
+   - A sponsorship with a period ends at the end date, unless its sponsor set an earlier date (ADR 0178 R6, after its amendment of 2026-12-06).
      Whether a sponsorship has a period depends on the funding model, whose caps stay open, Felix (R8).
 3. **The end date does not close access.** Membership, team membership and host grants do not change at the end. Closing access is a separate act with its own audit row.
 4. **One entry, one summary.** The admin enters the date once. Before the admin saves, one summary shows the archive day and the sponsorship end.
