@@ -373,7 +373,7 @@ await test("no credential reaches a record, /requests, the output or an error an
 	}
 });
 
-await test("a pass's call limit refuses the calls over it, and a reset starts the next pass at call 1", async () => {
+await test("a call limit, when given, refuses the calls over it and forwards none of them", async () => {
 	let base = "";
 	await withUpstream(
 		async (upstream, received, release) => {
@@ -391,25 +391,20 @@ await test("a pass's call limit refuses the calls over it, and a reset starts th
 				await answer.arrayBuffer();
 				return answer.status;
 			};
-			const listed = async () => {
-				const served = await fetch(`${base}/requests`);
-				return asArray(await served.json(), "records").map((entry) => {
-					const { call, refused } = asRecord(entry, "record");
-					return [call, refused];
-				});
-			};
 			try {
 				assert.deepEqual([await ask(), await ask()], [200, 403]);
 				assert.equal(received.length, 1);
-				assert.deepEqual(await listed(), [
-					[1, null],
-					[2, "over the call limit"],
-				]);
-				const reset = await fetch(`${base}/reset`, { method: "POST" });
-				assert.equal(reset.status, 204);
-				assert.deepEqual(await listed(), []);
-				assert.equal(await ask(), 200);
-				assert.deepEqual(await listed(), [[1, null]]);
+				const served = await fetch(`${base}/requests`);
+				assert.deepEqual(
+					asArray(await served.json(), "records").map((entry) => {
+						const { call, refused } = asRecord(entry, "record");
+						return [call, refused];
+					}),
+					[
+						[1, null],
+						[2, "over the call limit"],
+					],
+				);
 			} finally {
 				forwarder.stop();
 			}

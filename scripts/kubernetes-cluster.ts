@@ -2546,6 +2546,72 @@ async function withTurnDrill(
 	}
 }
 
+/**
+ * Uninstalls the release and deletes its sandboxes; `prepare`'s namespaces, Secrets and values stay, so `install` can run
+ * the same images again. Without `keepData`, the database volume goes too, and the sandbox namespace is made again, as
+ * `prepare` makes it: the next install starts on an empty database.
+ */
+async function removeRelease({ keepData }: { keepData: boolean }): Promise<void> {
+	// Keep the database available until the server's drain has ended.
+	const server = await kubectl([
+		"-n",
+		NAMESPACE,
+		"get",
+		"deployment",
+		`${RELEASE}-server`,
+		"--ignore-not-found",
+		"-o",
+		"name",
+	]);
+	if (server.trim() !== "") {
+		await kubectl(["-n", NAMESPACE, "scale", `deployment/${RELEASE}-server`, "--replicas=0"]);
+		const listed = await kubectl([
+			"-n",
+			NAMESPACE,
+			"get",
+			"pods",
+			"-l",
+			`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=server`,
+			"-o",
+			"name",
+		]);
+		const pods = listed.trim().split("\n").filter(Boolean);
+		if (pods.length > 0) {
+			await kubectl(["-n", NAMESPACE, "wait", "--for=delete", ...pods, "--timeout=15m"]);
+		}
+	}
+	await kubectl([
+		"delete",
+		"namespace",
+		SANDBOXES,
+		"--ignore-not-found",
+		"--wait=true",
+		"--timeout=5m",
+	]);
+	await run("helm", [
+		"uninstall",
+		RELEASE,
+		"-n",
+		NAMESPACE,
+		"--ignore-not-found",
+		"--wait",
+		"--timeout=5m",
+	]);
+	if (!keepData) {
+		await kubectl([
+			"-n",
+			NAMESPACE,
+			"delete",
+			"pvc",
+			`data-${RELEASE}-postgresql-0`,
+			"--ignore-not-found",
+			"--wait=true",
+			"--timeout=5m",
+		]);
+		await namespace(SANDBOXES);
+	}
+}
+
 /** A free local port, for a forward that keeps its port across restarts. */
 async function freeLocalPort(): Promise<number> {
 	const server = createServer();
@@ -2863,18 +2929,13 @@ export function journeyEnv(
 }
 
 /**
- * One LIVE pass's checks: its journey passed, model calls went through the forwarder, the forwarder refused none, and
+ * One LIVE pass's checks after its journey: model calls went through the forwarder, the forwarder refused none, and
  * Slack received no write (row 9). The script's checks do not apply.
  */
-export function liveChecks(
-	journeyFailure: string | undefined,
-	records: unknown,
-	slackAfter: readonly ReceivedCall[],
-): RollCheck[] {
+export function liveChecks(records: unknown, slackAfter: readonly ReceivedCall[]): RollCheck[] {
 	const entries = asArray(records, "live requests").map((entry) => asRecord(entry, "live request"));
 	const refused = entries.filter((entry) => entry.refused !== null);
 	return [
-		{ claim: "the live journey passed", failure: journeyFailure },
 		{
 			claim: `${entries.length} model call(s) went through the forwarder`,
 			failure: entries.length > 0 ? undefined : "no model call went through the forwarder",
@@ -2892,6 +2953,29 @@ export function liveChecks(
 	];
 }
 
+/** The distinct image digests that a pass's `team-proof-*-images.tsv` lists, sorted. */
+export function imageIds(listing: string): string[] {
+	const ids = listing
+		.split("\n")
+		.flatMap((line) => line.split("\t").slice(1).join(" ").split(" "))
+		.filter((id) => id !== "");
+	return [...new Set(ids)].toSorted();
+}
+
+/** Every pass runs the images of the first: a later pass on other images would prove another build. */
+export function sameImageChecks(first: readonly string[], current: readonly string[]): RollCheck[] {
+	const changed = [
+		...first.filter((id) => !current.includes(id)).map((id) => `-${id}`),
+		...current.filter((id) => !first.includes(id)).map((id) => `+${id}`),
+	];
+	return [
+		{
+			claim: "the release runs the first pass's images",
+			failure: changed.length === 0 ? undefined : changed.join(", "),
+		},
+	];
+}
+
 /** Prints each check of a pass that may fail without stopping the next one, and returns whether all held. */
 function printChecks(checks: readonly RollCheck[], drill: string): boolean {
 	for (const { claim, failure } of checks) {
@@ -2901,14 +2985,15 @@ function printChecks(checks: readonly RollCheck[], drill: string): boolean {
 }
 
 /**
- * The #5411 team proof on this release (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team
- * mentor on for lf-proof alone, binds the scripted fake model to both, and runs `journey` with the release's
- * API and the fakes on local ports. Afterwards the script must be used up, and the Slack fake must have received
- * nothing (row 9). The journey itself is the command's: the runner class over `TeamReviewDriver`.
- * With `live`, `live.passes` LIVE passes follow on the same release: both workspaces' model becomes the gateway's,
- * through the recording forwarder, and `live.journey` runs once per pass with the same environment. Each pass starts
- * the forwarder's records afresh and keeps its own evidence. A failed pass does not stop the next; the run fails after
- * the last. Row 9 applies to every pass; the script does not.
+ * The #5411 team proof (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team mentor on for
+ * lf-proof alone, binds the model to both, and runs the journey with the release's API and the fakes on local ports.
+ * The journey itself is the command's: the runner class over `TeamReviewDriver`.
+ *
+ * The REPLAY pass binds the scripted fake and runs `journey`; afterwards the script must be used up. With `live`,
+ * `live.passes` LIVE passes follow: each binds the gateway's model through the recording forwarder and runs
+ * `live.journey`. Each pass runs on a fresh release of the images that `prepare` set, on an empty database: passes on
+ * one release would share its rows, totals, metrics and hourly cleanup. Every pass keeps its own evidence, and the Slack
+ * fake must receive no write (row 9). A failed pass does not stop the next; the run fails after the last.
  */
 export async function teamProof(
 	work: string,
@@ -2921,6 +3006,72 @@ export async function teamProof(
 ): Promise<void> {
 	// A bad key file fails the run before anything is installed.
 	const liveKey = live === undefined ? undefined : await readLiveKey(live.keyFile);
+	const passes = [
+		{ name: "REPLAY", prefix: "team-proof-replay", index: undefined },
+		...Array.from({ length: live?.passes ?? 0 }, (_, offset) => ({
+			name: `LIVE ${offset + 1}`,
+			prefix: `team-proof-live-${offset + 1}`,
+			index: offset + 1,
+		})),
+	];
+	let firstImages: string[] | undefined;
+	const failed: string[] = [];
+	for (const pass of passes) {
+		let held = false;
+		try {
+			const result = await teamProofPass(
+				{ work, podCidr, extra, profiles, script, journey },
+				pass,
+				pass.index === undefined || live === undefined || liveKey === undefined
+					? undefined
+					: { ...live, key: liveKey },
+				firstImages,
+			);
+			firstImages ??= result.images;
+			({ held } = result);
+			process.stdout.write(
+				`team proof: ${pass.name}, ${result.calls} model call(s), ${held ? "passed" : "failed"}\n`,
+			);
+		} catch (error) {
+			process.stdout.write(
+				`team proof: ${pass.name}, failed: ${error instanceof Error ? error.message : String(error)}\n`,
+			);
+		}
+		if (!held) {
+			failed.push(pass.name);
+		}
+	}
+	if (failed.length > 0) {
+		throw new Error(`team proof: ${failed.join(", ")} failed`);
+	}
+}
+
+/**
+ * One pass of the team proof on a fresh release: whether its checks held, its model calls, and the image digests it
+ * ran. A check that fails before the journey throws.
+ */
+async function teamProofPass(
+	setup: {
+		work: string;
+		podCidr: string;
+		extra: readonly string[];
+		profiles: readonly string[];
+		script: string;
+		journey: string;
+	},
+	pass: { name: string; prefix: string; index: number | undefined },
+	passLive: (LivePass & { key: string }) | undefined,
+	firstImages: readonly string[] | undefined,
+): Promise<{ held: boolean; calls: number; images: string[] }> {
+	const { work, podCidr, extra, profiles, script, journey } = setup;
+	const drill = `team proof ${pass.name}`;
+	const evidenceFile = (suffix: string) => path.join(work, `${pass.prefix}-${suffix}`);
+	const result: { held: boolean; calls: number; images: string[] } = {
+		held: false,
+		calls: 0,
+		images: [],
+	};
+	await removeRelease({ keepData: false });
 	await withTurnDrill(
 		"team-proof",
 		work,
@@ -2938,7 +3089,15 @@ export async function teamProof(
 			);
 			const api = syntheticApi(base, token);
 			for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
-				await bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900);
+				await (passLive === undefined
+					? bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900)
+					: bindLiveModel(
+							api,
+							workspace.slug,
+							`http://${LIVE_HOST}:8080/v1`,
+							passLive.model,
+							passLive.key,
+						));
 			}
 			// The release's servers and the sign-in server, which carries their labels; not those a roll is removing.
 			const running = asArray(
@@ -2977,7 +3136,7 @@ export async function teamProof(
 					},
 					...slackFakeChecks(running),
 				],
-				"team proof",
+				drill,
 			);
 			const images = await kubectl([
 				"-n",
@@ -2987,25 +3146,33 @@ export async function teamProof(
 				"-o",
 				String.raw`jsonpath={range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[*].imageID}{"\n"}{end}`,
 			]);
-			await writeFile(path.join(work, "team-proof-images.tsv"), images, { mode: 0o600 });
-			process.stdout.write(`team proof: images\n${images}`);
+			await writeFile(evidenceFile("images.tsv"), images, { mode: 0o600 });
+			process.stdout.write(`${drill}: images\n${images}`);
+			result.images = imageIds(images);
+			report(sameImageChecks(firstImages ?? result.images, result.images), drill);
 			const stops: (() => void)[] = [];
 			try {
-				const store = path.join(work, "team-proof-logs");
+				const store = evidenceFile("logs");
 				await mkdir(store, { recursive: true, mode: 0o700 });
 				stops.push(collectLogs(store));
 				const signInApi = await lastingForward(stops, signIn, 8080);
 				// A release server by name: a Deployment forward could pick the sign-in Pod, which carries the same labels.
 				const [releasePod] = pods.filter((pod) => pod !== signIn).toSorted();
 				if (releasePod === undefined) {
-					throw new Error("team proof: no release server Pod");
+					throw new Error(`${drill}: no release server Pod`);
 				}
 				const release = await lastingForward(stops, releasePod, 8080);
-				const model = await lastingForward(stops, "deployment/replay", 8080, ROLL_PROVIDER);
+				const model = await lastingForward(
+					stops,
+					passLive === undefined ? "deployment/replay" : "deployment/live",
+					8080,
+					ROLL_PROVIDER,
+				);
 				const slack = await lastingForward(stops, "deployment/slack", 8080, ROLL_PROVIDER);
-				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only on
-				// that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from its own
-				// node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the loopback.
+				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only
+				// on that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from
+				// its own node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the
+				// loopback.
 				const proxy = await freeLocalPort();
 				// The proxy serves only reads of the servers' metrics, not the rest of the API to every local process.
 				stops.push(
@@ -3036,7 +3203,7 @@ export async function teamProof(
 					const scraped = await fetch(url);
 					metrics.set(url, `${scraped.ok ? "" : `HTTP ${scraped.status} `}${await scraped.text()}`);
 				}
-				const probe = path.join(work, "team-proof-logs-probe");
+				const probe = evidenceFile("logs-probe");
 				await run(logsTool, [probe], { env: evidence });
 				const probed = await readdir(probe);
 				report(
@@ -3045,7 +3212,7 @@ export async function teamProof(
 						metrics,
 						probed.length,
 					),
-					"team proof",
+					drill,
 				);
 				const slackCalls = async (after: number) => {
 					const listed = await fetch(`${slack}/received?after=${after}&timeoutMs=0`);
@@ -3061,31 +3228,11 @@ export async function teamProof(
 							failure: engaged ? "it is still engaged" : undefined,
 						},
 					],
-					"team proof",
+					drill,
 				);
 				await installSlack(base, token, PROOF_WORKSPACE);
 				// Row 9 counts from here: the install above calls Slack, the journey may not write.
 				const before = await slackCalls(0);
-				const cursor = before.length;
-				// The evidence leaves the cluster before the teardown deletes the fakes, above all when the journey failed.
-				const kept: { state: string; slackAfter: ReceivedCall[] } = { state: "", slackAfter: [] };
-				const keepEvidence = async () => {
-					const scriptState = await fetch(`${model}/script`);
-					kept.state = await scriptState.text();
-					const requests = await fetch(`${model}/requests?after=0`);
-					kept.slackAfter = await slackCalls(cursor);
-					await writeFile(path.join(work, "team-proof-script.json"), kept.state, { mode: 0o600 });
-					await writeFile(path.join(work, "team-proof-requests.json"), await requests.text(), {
-						mode: 0o600,
-					});
-					await writeFile(
-						path.join(work, "team-proof-slack.json"),
-						JSON.stringify(kept.slackAfter),
-						{
-							mode: 0o600,
-						},
-					);
-				};
 				const shared = {
 					...evidence,
 					TEAM_PROOF_API: `${release}/api`,
@@ -3095,72 +3242,39 @@ export async function teamProof(
 					TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
 					TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
 					TEAM_PROOF_SLACK: slack,
-					TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
+					TEAM_PROOF_IMAGES: evidenceFile("images.tsv"),
 				};
+				let journeyFailure: string | undefined;
 				try {
-					await run("sh", ["-c", journey], { env: journeyEnv(shared, model) });
-				} finally {
-					await keepEvidence();
-				}
-				const scripted = asRecord(parseJson(kept.state), "script state");
-				process.stdout.write(`team proof: REPLAY, ${String(scripted.requests)} model call(s)\n`);
-				report(scriptChecks(scripted), "team proof");
-				report(slackWriteChecks(kept.slackAfter), "team proof");
-				if (live === undefined || liveKey === undefined) {
-					return;
-				}
-				const forwarder = await lastingForward(stops, "deployment/live", 8080, ROLL_PROVIDER);
-				// The sign-in server's lasting forward: the replay journey may outlast the first one.
-				const lastingApi = syntheticApi(`${signInApi}/api`, token);
-				for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
-					await bindLiveModel(
-						lastingApi,
-						workspace.slug,
-						`http://${LIVE_HOST}:8080/v1`,
-						live.model,
-						liveKey,
-					);
-				}
-				const failed: number[] = [];
-				for (let index = 1; index <= live.passes; index += 1) {
-					const drill = `team proof LIVE ${index}`;
-					const cleared = await fetch(`${forwarder}/reset`, { method: "POST" });
-					if (cleared.status !== 204) {
-						throw new Error(
-							`${drill}: the forwarder did not reset its records: HTTP ${cleared.status}`,
-						);
-					}
-					const slackBefore = await slackCalls(0);
-					let journeyFailure: string | undefined;
-					try {
-						await run("sh", ["-c", live.journey], { env: journeyEnv(shared, forwarder, index) });
-					} catch (error) {
-						journeyFailure = error instanceof Error ? error.message : String(error);
-					}
-					const listed = await fetch(`${forwarder}/requests?after=0`);
-					const requests = await listed.text();
-					const slackAfter = await slackCalls(slackBefore.length);
-					await writeFile(path.join(work, `team-proof-live-${index}-requests.json`), requests, {
-						mode: 0o600,
+					await run("sh", ["-c", passLive?.journey ?? journey], {
+						env: journeyEnv(shared, model, pass.index),
 					});
-					await writeFile(
-						path.join(work, `team-proof-live-${index}-slack.json`),
-						JSON.stringify(slackAfter),
-						{ mode: 0o600 },
-					);
-					const records = parseJson(requests);
-					const held = printChecks(liveChecks(journeyFailure, records, slackAfter), drill);
-					process.stdout.write(
-						`team proof: LIVE ${index}, ${asArray(records, "live requests").length} model call(s), ${held ? "passed" : "failed"}\n`,
-					);
-					if (!held) {
-						failed.push(index);
-					}
+				} catch (error) {
+					journeyFailure = error instanceof Error ? error.message : String(error);
 				}
-				if (failed.length > 0) {
-					throw new Error(
-						`team proof: LIVE pass(es) ${failed.join(", ")} of ${live.passes} failed`,
+				// The evidence leaves the cluster before the teardown deletes the fakes, above all when the journey failed.
+				const listed = await fetch(`${model}/requests?after=0`);
+				const requests = await listed.text();
+				const slackAfter = await slackCalls(before.length);
+				await writeFile(evidenceFile("requests.json"), requests, { mode: 0o600 });
+				await writeFile(evidenceFile("slack.json"), JSON.stringify(slackAfter), {
+					mode: 0o600,
+				});
+				const journeyCheck = { claim: "the journey passed", failure: journeyFailure };
+				if (passLive === undefined) {
+					const scriptState = await fetch(`${model}/script`);
+					const state = await scriptState.text();
+					await writeFile(evidenceFile("script.json"), state, { mode: 0o600 });
+					const scripted = asRecord(parseJson(state), "script state");
+					result.calls = Number(scripted.requests);
+					result.held = printChecks(
+						[journeyCheck, ...scriptChecks(scripted), ...slackWriteChecks(slackAfter)],
+						drill,
 					);
+				} else {
+					const records = parseJson(requests);
+					result.calls = asArray(records, "live requests").length;
+					result.held = printChecks([journeyCheck, ...liveChecks(records, slackAfter)], drill);
 				}
 			} finally {
 				for (const stop of stops) {
@@ -3174,9 +3288,10 @@ export async function teamProof(
 			serverEnv: {
 				[SLACK_API_BASE_ENV]: SLACK_API_BASE,
 			},
-			...(live === undefined ? {} : { liveUpstream: live.baseUrl }),
+			...(passLive === undefined ? {} : { liveUpstream: passLive.baseUrl }),
 		},
 	);
+	return result;
 }
 
 /** The drill turn's run fence and physical conversation sandbox, from the database. */
@@ -4948,51 +5063,7 @@ if (import.meta.main) {
 			if (!(await ownsDevNamespace(process.env.KUBECONFIG, NAMESPACE, ROOT))) {
 				break;
 			}
-			// Keep the database available until the server's drain has ended.
-			const server = await kubectl([
-				"-n",
-				NAMESPACE,
-				"get",
-				"deployment",
-				`${RELEASE}-server`,
-				"--ignore-not-found",
-				"-o",
-				"name",
-			]);
-			if (server.trim() !== "") {
-				await kubectl(["-n", NAMESPACE, "scale", `deployment/${RELEASE}-server`, "--replicas=0"]);
-				const listed = await kubectl([
-					"-n",
-					NAMESPACE,
-					"get",
-					"pods",
-					"-l",
-					`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=server`,
-					"-o",
-					"name",
-				]);
-				const pods = listed.trim().split("\n").filter(Boolean);
-				if (pods.length > 0) {
-					await kubectl(["-n", NAMESPACE, "wait", "--for=delete", ...pods, "--timeout=15m"]);
-				}
-			}
-			await kubectl([
-				"delete",
-				"namespace",
-				SANDBOXES,
-				"--ignore-not-found",
-				"--wait=true",
-				"--timeout=5m",
-			]);
-			await run("helm", [
-				"uninstall",
-				RELEASE,
-				"-n",
-				NAMESPACE,
-				"--ignore-not-found",
-				"--wait",
-				"--timeout=5m",
-			]);
+			await removeRelease({ keepData: true });
 			await kubectl(["annotate", "namespace", NAMESPACE, `${DEV_OWNER}-`]);
 			break;
 		}

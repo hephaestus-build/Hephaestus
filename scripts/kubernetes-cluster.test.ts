@@ -50,8 +50,10 @@ import {
 	slackFakeChecks,
 	evidenceChecks,
 	journeyEnv,
+	imageIds,
 	liveChecks,
 	livePass,
+	sameImageChecks,
 	readLiveKey,
 } from "./kubernetes-cluster.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
@@ -1518,22 +1520,39 @@ const liveRecord = (call: number, refused: string | null) => ({
 	refused,
 });
 
-await test("a LIVE pass fails on a failed journey, no model call, a refused call or a Slack write", () => {
+await test("a LIVE pass fails on no model call, a refused call or a Slack write", () => {
 	const calls = [liveRecord(1, null), liveRecord(2, null)];
 	assert.deepEqual(
-		liveChecks(undefined, calls, [slackCall("users.info")]).map(({ failure }) => failure),
-		[undefined, undefined, undefined, undefined],
+		liveChecks(calls, [slackCall("users.info")]).map(({ failure }) => failure),
+		[undefined, undefined, undefined],
 	);
-	const [journey] = liveChecks("exit 1", calls, []);
-	assert.equal(journey?.failure, "exit 1");
-	assert.match(liveChecks(undefined, [], [])[1]?.failure ?? "", /no model call/u);
+	assert.match(liveChecks([], [])[0]?.failure ?? "", /no model call/u);
 	assert.equal(
-		liveChecks(undefined, [liveRecord(1, null), liveRecord(2, "over the call limit")], [])[2]
-			?.failure,
-		"call 2: over the call limit",
+		liveChecks([liveRecord(1, null), liveRecord(2, "after the live cutoff")], [])[1]?.failure,
+		"call 2: after the live cutoff",
+	);
+	assert.equal(liveChecks(calls, [slackCall("chat.postMessage")])[2]?.failure, "chat.postMessage");
+});
+
+await test("every pass of the team proof must run the first pass's images", () => {
+	const first = imageIds(
+		"heph-server-a\tdocker.io/server@sha256:aa\nheph-postgresql-0\tdocker.io/pg@sha256:bb docker.io/init@sha256:cc\npending\t\n",
+	);
+	assert.deepEqual(first, [
+		"docker.io/init@sha256:cc",
+		"docker.io/pg@sha256:bb",
+		"docker.io/server@sha256:aa",
+	]);
+	// Other Pod names, the same images: a fresh release.
+	const again = imageIds(
+		"heph-server-b\tdocker.io/server@sha256:aa\nheph-postgresql-0\tdocker.io/init@sha256:cc docker.io/pg@sha256:bb\n",
+	);
+	assert.equal(sameImageChecks(first, again)[0]?.failure, undefined);
+	const other = imageIds(
+		"heph-server-b\tdocker.io/server@sha256:ff\nheph-postgresql-0\tdocker.io/pg@sha256:bb docker.io/init@sha256:cc\n",
 	);
 	assert.equal(
-		liveChecks(undefined, calls, [slackCall("chat.postMessage")])[3]?.failure,
-		"chat.postMessage",
+		sameImageChecks(first, other)[0]?.failure,
+		"-docker.io/server@sha256:aa, +docker.io/server@sha256:ff",
 	);
 });

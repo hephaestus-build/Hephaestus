@@ -3,8 +3,8 @@
  * model request, then forwards it unchanged to `--upstream` and streams the answer back. `/requests` serves the
  * records in the shape of the replay fake's (scripts/capacity-provider.ts), so the drill and the journey read both
  * alike. It holds no key: the release's server sends its own Authorization header, which this passes through and never
- * records, logs or echoes. A record keeps only the allowlisted headers. `POST /reset` starts a new pass: an empty
- * record set and call 1 next.
+ * records, logs or echoes. A record keeps only the allowlisted headers. The drill starts one forwarder for each LIVE
+ * pass, so its records and call numbers are that pass's.
  */
 import { createHash } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
@@ -72,7 +72,7 @@ if (import.meta.main) {
 		options: {
 			upstream: { type: "string" },
 			"not-after": { type: "string", default: LIVE_NOT_AFTER },
-			// The model calls of one pass; without it, a pass has no limit.
+			// The model calls of the pass; without it, the pass has no limit.
 			"max-calls": { type: "string" },
 			port: { type: "string", default: "8080" },
 		},
@@ -92,7 +92,7 @@ if (import.meta.main) {
 	if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
 		throw new Error("--port must be 1..65535");
 	}
-	// Every model request of this pass, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
+	// Every model request of the pass, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
 	const records: {
 		call: number;
 		sha256: string;
@@ -111,11 +111,6 @@ if (import.meta.main) {
 			response
 				.writeHead(200, { "content-type": "application/json" })
 				.end(JSON.stringify(records.filter((entry) => entry.call > after)));
-			return;
-		}
-		if (request.method === "POST" && url.pathname === "/reset") {
-			records.length = 0;
-			response.writeHead(204).end();
 			return;
 		}
 		if (!url.pathname.startsWith("/v1/")) {
