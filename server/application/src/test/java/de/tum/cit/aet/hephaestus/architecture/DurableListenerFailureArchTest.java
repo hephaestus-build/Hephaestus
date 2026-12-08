@@ -87,15 +87,25 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.spi.ItemCaptureException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
-                            "#5196: missing dependencies while the item is visible, other request failures,"
-                                    + " and capture faults that #5190 retries while the occasion stays open")),
+                            "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
+                                    + " missing occasion evidence and each refusal that has a reason. The rest repeats"
+                                    + " only while its cause lasts, or it names no truthful reason. A capture fault"
+                                    + " (SOURCE_NOT_READY, CAPTURE_FAILED, CONSENT_WITHHELD, SOURCE_TOO_LARGE,"
+                                    + " CHECKOUT_UNVERIFIED), a Git fetch failure, a busy mirror and a full disk"
+                                    + " retry while the occasion stays open (#5190). A missing non-item dependency"
+                                    + " and a broken invariant (no unambiguous source, an unsupported item kind) have"
+                                    + " no occasion reason. ReviewRequestRefused is thrown only for a member's"
+                                    + " request, never for an event's, but the walk cannot tell")),
             Map.entry(
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemSourceObserved)",
                     new Escape(
                             Set.of(
                                     "integration.core.spi.ItemCaptureException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException"),
-                            "#5196: capture failures")),
+                            "#5196: kept on purpose. The freshness read already turns a capture failure into an"
+                                    + " unverifiable source, but the walk sees only catches in this class. A Git fetch"
+                                    + " failure is an outage or a busy mirror that the next attempt survives, and no"
+                                    + " occasion is involved")),
             Map.entry(
                     "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.events.ConnectionCredentialsReplacedEvent)",
                     new Escape(
