@@ -106,10 +106,12 @@ import type {
 	GetReviewTimingResponse,
 	GetScanReportResponse,
 	GetScanResponse,
+	GetSlackUserPreferencesResponse,
 	GetTeamProjectJoinLinkResponse,
 	GetTeamReviewResponse,
 	GetTeamWorkRetentionResponse,
 	GetWorkspaceResponse,
+	GrantSlackPersonalContextResponse,
 	JoinTeamProjectResponse,
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
@@ -214,6 +216,7 @@ import type {
 	UpdateReviewScheduleResponse,
 	UpdateScanStatusResponse,
 	UpdateSlackChannelConsentResponse,
+	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
 	UpdateTokenResponse,
 	WithheldScanReportItem,
@@ -1117,6 +1120,32 @@ const sessionViewSchemaResponseTransformer = (data: any) => {
 
 export const listSessionsResponseTransformer = async (data: any): Promise<ListSessionsResponse> => {
 	data = data.map((item: any) => sessionViewSchemaResponseTransformer(item));
+	return data;
+};
+
+const slackPersonalContextSchemaResponseTransformer = (data: any) => {
+	if (data.grantedAt) {
+		data.grantedAt = new Date(data.grantedAt);
+	}
+	return data;
+};
+
+const slackUserWorkspacePreferencesSchemaResponseTransformer = (data: any) => {
+	data.personalContext = slackPersonalContextSchemaResponseTransformer(data.personalContext);
+	return data;
+};
+
+const slackUserPreferencesSchemaResponseTransformer = (data: any) => {
+	data.workspaces = data.workspaces.map((item: any) =>
+		slackUserWorkspacePreferencesSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getSlackUserPreferencesResponseTransformer = async (
+	data: any,
+): Promise<GetSlackUserPreferencesResponse> => {
+	data = slackUserPreferencesSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3437,6 +3466,20 @@ export const listSlackChannelConsentEventsResponseTransformer = async (
 	data: any,
 ): Promise<ListSlackChannelConsentEventsResponse> => {
 	data = data.map((item: any) => slackChannelConsentEventSchemaResponseTransformer(item));
+	return data;
+};
+
+export const grantSlackPersonalContextResponseTransformer = async (
+	data: any,
+): Promise<GrantSlackPersonalContextResponse> => {
+	data = slackUserWorkspacePreferencesSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateSlackUserPreferencesResponseTransformer = async (
+	data: any,
+): Promise<UpdateSlackUserPreferencesResponse> => {
+	data = slackUserWorkspacePreferencesSchemaResponseTransformer(data);
 	return data;
 };
 

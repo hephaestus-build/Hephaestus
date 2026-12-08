@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
@@ -41,6 +42,7 @@ public class SlackWorkspaceContentEraser {
     private final AgentActions actions;
     private final ProviderEventStore events;
     private final MentorWorkspaceErasure mentorRows;
+    private final SlackPersonalContextGrantRepository personalContext;
 
     /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
@@ -66,5 +68,7 @@ public class SlackWorkspaceContentEraser {
         conversations.clearSlackIdentities(workspaceId);
         slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
         mentorRows.eraseSlackRows(workspaceId);
+        // A reconnect starts without any grant: its owner chooses again.
+        var _ = personalContext.deleteByWorkspaceId(workspaceId);
     }
 }

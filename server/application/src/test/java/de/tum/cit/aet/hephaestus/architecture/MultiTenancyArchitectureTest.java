@@ -700,6 +700,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // An account-wide security change; an unlink ends the account's Slack grants
+                                        // in every workspace of that link.
+                                        "AccountSecurityChangedEvent",
                                         // ConversationLedgerEvents carry workspaceId directly (Hephaestus ledger
                                         // notifications)
                                         "LedgerChanged",

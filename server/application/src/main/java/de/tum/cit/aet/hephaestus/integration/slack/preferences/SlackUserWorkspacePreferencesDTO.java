@@ -9,4 +9,5 @@ public record SlackUserWorkspacePreferencesDTO(
         @NonNull String slackTeamId,
         @Nullable String slackTeamName,
         boolean channelMessagesAllowed,
-        long activeMonitoredChannelCount) {}
+        long activeMonitoredChannelCount,
+        @NonNull SlackPersonalContextDTO personalContext) {}

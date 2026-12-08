@@ -659,6 +659,7 @@ export {
 	getWorkspaceSyncProgressQueryKey,
 } from "./react-query/getWorkspaceSyncProgress.gen.js";
 export { gitLabPreflightMutation } from "./react-query/gitLabPreflight.gen.js";
+export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen.js";
 export { initiateMutation } from "./react-query/initiate.gen.js";
 export { joinTeamProjectMutation } from "./react-query/joinTeamProject.gen.js";
 export { keepMyProductFeedbackPrivateMutation } from "./react-query/keepMyProductFeedbackPrivate.gen.js";
@@ -1003,6 +1004,7 @@ export { revokeHostGrantMutation } from "./react-query/revokeHostGrant.gen.js";
 export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant.gen.js";
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen.js";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen.js";
+export { revokeSlackPersonalContextMutation } from "./react-query/revokeSlackPersonalContext.gen.js";
 export { revokeSupportShareMutation } from "./react-query/revokeSupportShare.gen.js";
 export { revokeTeamProjectJoinLinkMutation } from "./react-query/revokeTeamProjectJoinLink.gen.js";
 export { savePersonalGoalMutation } from "./react-query/savePersonalGoal.gen.js";

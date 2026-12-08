@@ -105,7 +105,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         List.of(),
                         feedbackExport.received(account),
                         feedbackExport.responses(account),
-                        null);
+                        null,
+                        List.of());
 
         assertThat(bundle.conversationMessages())
                 .extracting(AccountConversationExport.Message::author, AccountConversationExport.Message::text)

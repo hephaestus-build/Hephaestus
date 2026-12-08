@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -65,6 +66,9 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Mock
     private WorkspaceSummaryQuery workspaceSummaryQuery;
 
+    @Mock
+    private SlackPersonalContextGrantRepository grants;
+
     private SlackUserPreferencesService service;
 
     @BeforeEach
@@ -77,7 +81,8 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 participantConsentRepository,
                 monitoredChannelRepository,
                 participantConsentService,
-                workspaceSummaryQuery);
+                workspaceSummaryQuery,
+                grants);
         when(gitProviderRegistry.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
                 .thenReturn(SLACK_PROVIDER_ID);
     }

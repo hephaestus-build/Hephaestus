@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -12,10 +13,15 @@ import org.springframework.stereotype.Component;
 public class SlackAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final SlackMessageRepository messages;
     private final SlackThreadRepository threads;
+    private final SlackPersonalContextGrantRepository personalContext;
 
-    public SlackAccountAbsorptionContributor(SlackMessageRepository messages, SlackThreadRepository threads) {
+    public SlackAccountAbsorptionContributor(
+            SlackMessageRepository messages,
+            SlackThreadRepository threads,
+            SlackPersonalContextGrantRepository personalContext) {
         this.messages = messages;
         this.threads = threads;
+        this.personalContext = personalContext;
     }
 
     @Override
@@ -23,6 +29,8 @@ public class SlackAccountAbsorptionContributor implements AccountAbsorptionContr
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
         messages.absorbAuthorAccount(claimedAccountId, unclaimedAccountId);
         threads.absorbParticipantAccount(claimedAccountId, unclaimedAccountId);
+        // A grant is the choice of the account that made it, so it does not move.
+        var _ = personalContext.deleteByAccountId(unclaimedAccountId);
     }
 
     @Override

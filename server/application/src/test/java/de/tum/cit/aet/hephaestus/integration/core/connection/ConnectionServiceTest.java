@@ -62,19 +62,42 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Tag("unit")
 class ConnectionServiceTest extends BaseUnitTest {
 
+    private static ConnectionRepository.LiveOwner live(long workspaceId, IntegrationState state) {
+        return new ConnectionRepository.LiveOwner(workspaceId, state);
+    }
+
     @Test
     void shouldResolveExactlyOneActiveWorkspaceAndRefuseAnAmbiguousProviderInstance() {
-        when(connectionRepository.findWorkspaceIdsByKindAndInstanceKeyAndState(
-                        eq(IntegrationKind.SLACK), eq("T1"), eq(IntegrationState.ACTIVE), any()))
+        when(connectionRepository.findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any()))
                 .thenReturn(List.of())
-                .thenReturn(List.of(1L))
-                .thenReturn(List.of(1L, 2L));
-        assertThat(service.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, "T1"))
+                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE)))
+                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE), live(2L, IntegrationState.ACTIVE)))
+                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED)));
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
                 .isEmpty();
-        assertThat(service.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, "T1"))
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
                 .contains(1L);
-        assertThat(service.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, "T1"))
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
                 .isEmpty();
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", false))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldDecideWhoOwnsAnInstanceWithOneReadIncludingASuspendedConnection() {
+        when(connectionRepository.findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any()))
+                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED)))
+                .thenReturn(List.of(live(1L, IntegrationState.ACTIVE), live(3L, IntegrationState.SUSPENDED)))
+                .thenReturn(List.of(live(3L, IntegrationState.SUSPENDED), live(4L, IntegrationState.SUSPENDED)));
+
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
+                .contains(3L);
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
+                .contains(1L);
+        assertThat(service.findOwningWorkspaceId(IntegrationKind.SLACK, "T1", true))
+                .isEmpty();
+        // Each decision is one read: no second read can see another state.
+        verify(connectionRepository, times(3)).findLiveOwners(eq(IntegrationKind.SLACK), eq("T1"), any());
     }
 
     @Mock

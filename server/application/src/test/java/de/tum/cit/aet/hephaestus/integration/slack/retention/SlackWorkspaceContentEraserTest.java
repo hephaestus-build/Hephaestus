@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
@@ -61,6 +62,9 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     @Mock
     private MentorWorkspaceErasure mentorRows;
 
+    @Mock
+    private SlackPersonalContextGrantRepository personalContext;
+
     @InjectMocks
     private SlackWorkspaceContentEraser eraser;
 
@@ -93,6 +97,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         verify(conversations).clearSlackIdentities(42L);
         // The mentor's intake rows of the workspace, of every account.
         verify(mentorRows).eraseSlackRows(42L);
+        verify(personalContext).deleteByWorkspaceId(42L);
     }
 
     /**

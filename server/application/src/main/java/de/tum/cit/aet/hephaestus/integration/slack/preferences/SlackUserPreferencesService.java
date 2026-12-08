@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrant;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
@@ -44,6 +46,7 @@ public class SlackUserPreferencesService {
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackParticipantConsentService participantConsentService;
     private final WorkspaceSummaryQuery workspaceSummaryQuery;
+    private final SlackPersonalContextGrantRepository grants;
 
     public SlackUserPreferencesService(
             AccountIdentityQuery accountIdentityQuery,
@@ -53,7 +56,8 @@ public class SlackUserPreferencesService {
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackParticipantConsentService participantConsentService,
-            WorkspaceSummaryQuery workspaceSummaryQuery) {
+            WorkspaceSummaryQuery workspaceSummaryQuery,
+            SlackPersonalContextGrantRepository grants) {
         this.accountIdentityQuery = accountIdentityQuery;
         this.membershipQuery = membershipQuery;
         this.gitProviderRegistry = gitProviderRegistry;
@@ -62,10 +66,15 @@ public class SlackUserPreferencesService {
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.participantConsentService = participantConsentService;
         this.workspaceSummaryQuery = workspaceSummaryQuery;
+        this.grants = grants;
     }
 
     @Transactional(readOnly = true)
     public SlackUserPreferencesDTO listForAccount(long accountId) {
+        return preferencesOf(accountId);
+    }
+
+    private SlackUserPreferencesDTO preferencesOf(long accountId) {
         long slackProviderId = slackProviderId();
         List<AccountIdentityQuery.IdentityView> links = accountIdentityQuery.activeLinksForAccount(accountId);
         Map<String, AccountIdentityQuery.IdentityView> slackLinksByTeam = slackLinksByTeam(links, slackProviderId);
@@ -85,7 +94,8 @@ public class SlackUserPreferencesService {
                 .filter(connection -> workspaceIds.contains(connection.toRef().workspaceId()))
                 .flatMap(connection -> {
                     String teamId = Objects.requireNonNull(connection.getInstanceKey());
-                    return toDto(connection, Objects.requireNonNull(slackLinksByTeam.get(teamId)), null).stream();
+                    return toDto(accountId, connection, Objects.requireNonNull(slackLinksByTeam.get(teamId)), null)
+                            .stream();
                 })
                 .sorted(Comparator.comparing(SlackUserWorkspacePreferencesDTO::workspaceName))
                 .toList();
@@ -122,7 +132,17 @@ public class SlackUserPreferencesService {
         boolean allowed = recorded
                 ? channelMessagesAllowed
                 : participantConsentService.channelMessagesAllowed(workspaceId, slackUserId);
-        return toDto(connection, slackLink, allowed).orElseThrow(() -> notFound("Workspace is not available."));
+        return toDto(accountId, connection, slackLink, allowed)
+                .orElseThrow(() -> notFound("Workspace is not available."));
+    }
+
+    /** The caller's preferences for one workspace of theirs. */
+    @Transactional(readOnly = true)
+    public SlackUserWorkspacePreferencesDTO forWorkspace(long accountId, String workspaceSlug) {
+        return preferencesOf(accountId).workspaces().stream()
+                .filter(workspace -> workspace.workspaceSlug().equals(workspaceSlug))
+                .findFirst()
+                .orElseThrow(() -> notFound("Slack is not available to your account in this workspace."));
     }
 
     private Map<String, AccountIdentityQuery.IdentityView> slackLinksByTeam(
@@ -145,16 +165,18 @@ public class SlackUserPreferencesService {
     }
 
     private Optional<SlackUserWorkspacePreferencesDTO> toDto(
+            long accountId,
             Connection connection,
             AccountIdentityQuery.IdentityView slackLink,
             @Nullable Boolean channelMessagesAllowed) {
         long workspaceId = connection.toRef().workspaceId();
         return workspaceSummaryQuery
                 .findById(workspaceId)
-                .map(workspace -> toDto(connection, slackLink, channelMessagesAllowed, workspace));
+                .map(workspace -> toDto(accountId, connection, slackLink, channelMessagesAllowed, workspace));
     }
 
     private SlackUserWorkspacePreferencesDTO toDto(
+            long accountId,
             Connection connection,
             AccountIdentityQuery.IdentityView slackLink,
             @Nullable Boolean channelMessagesAllowed,
@@ -165,13 +187,30 @@ public class SlackUserPreferencesService {
                 ? channelMessagesAllowed
                 : !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, slackUserId);
+        String teamId = Objects.requireNonNull(connection.getInstanceKey());
         return new SlackUserWorkspacePreferencesDTO(
                 workspace.slug(),
                 workspace.displayName(),
-                Objects.requireNonNull(connection.getInstanceKey()),
+                teamId,
                 connection.getDisplayName(),
                 allowed,
-                monitoredChannelRepository.countByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE));
+                monitoredChannelRepository.countByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE),
+                personalContext(workspaceId, accountId, teamId, slackUserId));
+    }
+
+    private SlackPersonalContextDTO personalContext(
+            long workspaceId, long accountId, String teamId, String slackUserId) {
+        int terms = SlackPersonalContextGrant.TERMS_VERSION;
+        var active = grants.findByWorkspaceIdAndAccountId(workspaceId, accountId).stream()
+                .filter(grant -> grant.getRevokedAt() == null
+                        && grant.getTermsVersion() == terms
+                        && grant.getTeamId().equals(teamId)
+                        && grant.getSlackUserId().equals(slackUserId))
+                .findFirst();
+        return new SlackPersonalContextDTO(
+                active.isPresent(),
+                active.map(SlackPersonalContextGrant::getGrantedAt).orElse(null),
+                terms);
     }
 
     private long slackProviderId() {

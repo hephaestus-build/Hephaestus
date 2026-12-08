@@ -7,10 +7,6 @@ import de.tum.cit.aet.hephaestus.core.TransientFailures;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportWriter.Generation;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Objects;
@@ -48,10 +44,7 @@ public class ExportGenerationWorker {
     private final AccountExportRepository accountExportRepository;
     private final AccountRepository accounts;
     private final ExportBundleAssembler assembler;
-    private final AccountConversationExport conversations;
-    private final AccountTeamMessageExport teamMessages;
-    private final AccountFeedbackExport feedback;
-    private final AccountPersonalGoalExport goals;
+    private final ErasableExportSources erasable;
     private final ObjectMapper objectMapper;
     private final AccountExportWriter writer;
     private final PrivacyJobMetrics metrics;
@@ -62,10 +55,7 @@ public class ExportGenerationWorker {
             AccountExportRepository accountExportRepository,
             AccountRepository accounts,
             ExportBundleAssembler assembler,
-            AccountConversationExport conversations,
-            AccountTeamMessageExport teamMessages,
-            AccountFeedbackExport feedback,
-            AccountPersonalGoalExport goals,
+            ErasableExportSources erasable,
             ObjectMapper objectMapper,
             AccountExportWriter writer,
             PrivacyJobMetrics metrics,
@@ -74,10 +64,7 @@ public class ExportGenerationWorker {
         this.accountExportRepository = accountExportRepository;
         this.accounts = accounts;
         this.assembler = assembler;
-        this.conversations = conversations;
-        this.teamMessages = teamMessages;
-        this.feedback = feedback;
-        this.goals = goals;
+        this.erasable = erasable;
         this.objectMapper = objectMapper;
         this.writer = writer;
         this.metrics = metrics;
@@ -155,12 +142,7 @@ public class ExportGenerationWorker {
         return writer.finish(
                 exportId,
                 accountId,
-                () -> objectMapper.writeValueAsBytes(bundle.withErasableSources(
-                        conversations.messages(accountId),
-                        teamMessages.messages(accountId),
-                        feedback.received(accountId),
-                        feedback.responses(accountId),
-                        goals.words(accountId))),
+                () -> objectMapper.writeValueAsBytes(erasable.addTo(bundle, accountId)),
                 "account_unavailable");
     }
 

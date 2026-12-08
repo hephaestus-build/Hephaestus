@@ -79,6 +79,34 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(resolver.resolveWorkspaceId("T-MOVED")).contains(now.getId());
     }
 
+    @Test
+    void shouldNameTheWorkspaceOfASuspendedConnectionForAnUninstall() {
+        Workspace workspace = workspace();
+        connect(workspace, "T-PAUSED", IntegrationState.SUSPENDED);
+
+        assertThat(resolver.resolveWorkspaceId("T-PAUSED")).isEmpty();
+        assertThat(resolver.resolveWorkspaceIdForUninstall("T-PAUSED")).contains(workspace.getId());
+    }
+
+    @Test
+    void shouldNameTheActiveWorkspaceForAnUninstallWhenAnotherConnectionOfTheTeamIsSuspended() {
+        connect(workspace(), "T-BOTH", IntegrationState.SUSPENDED);
+        Workspace active = workspace();
+        connect(active, "T-BOTH", IntegrationState.ACTIVE);
+
+        assertThat(resolver.resolveWorkspaceIdForUninstall("T-BOTH")).contains(active.getId());
+    }
+
+    @Test
+    void shouldNameNoWorkspaceForAnUninstallWhenTwoSuspendedConnectionsHoldTheTeam() {
+        connect(workspace(), "T-TWICE", IntegrationState.SUSPENDED);
+        connect(workspace(), "T-TWICE", IntegrationState.SUSPENDED);
+        connect(workspace(), "T-GONE", IntegrationState.UNINSTALLED);
+
+        assertThat(resolver.resolveWorkspaceIdForUninstall("T-TWICE")).isEmpty();
+        assertThat(resolver.resolveWorkspaceIdForUninstall("T-GONE")).isEmpty();
+    }
+
     private Workspace workspace() {
         String slug = "slack-team-" + System.nanoTime();
         return createWorkspace(slug, "Slack team", slug, AccountType.ORG, persistUser(slug + "-owner"));
