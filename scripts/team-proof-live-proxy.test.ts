@@ -175,6 +175,7 @@ await test("the forwarder records a model request before it leaves, passes the h
 						call: 1,
 						sha256: createHash("sha256").update(request).digest("hex"),
 						body: request,
+						headers: { "content-type": "application/json" },
 						refused: null,
 					},
 				]);
@@ -302,5 +303,64 @@ await test("the forwarder takes calls only from the release and reaches only DNS
 		]);
 	} finally {
 		await rm(work, { recursive: true, force: true });
+	}
+});
+
+await test("no credential reaches a record, /requests, the output or an error answer", async () => {
+	const other = "xk-team-proof-other-9876543210";
+	const headers = {
+		authorization: `Bearer ${KEY}`,
+		"x-api-key": other,
+		"content-type": "application/json",
+		"x-request-id": "req-1",
+	};
+	const leaks = (text: string) => text.includes(KEY) || text.includes(other);
+	// Forwarded, then refused at the cutoff, then with no upstream to reach.
+	let base = "";
+	await withUpstream(
+		async (upstream, received, release) => {
+			release();
+			const forwarder = await startForwarder(upstream, "2999-01-01T00:00:00Z");
+			base = forwarder.base;
+			try {
+				const answer = await fetch(`${base}/v1/chat/completions`, {
+					method: "POST",
+					headers,
+					body: request,
+				});
+				assert.equal(answer.status, 200);
+				assert.equal(leaks(await answer.text()), false);
+				assert.equal(received[0]?.headers["x-api-key"], other);
+				const served = await (await fetch(`${base}/requests`)).text();
+				assert.deepEqual(asRecord(asArray(JSON.parse(served), "records")[0], "record").headers, {
+					"content-type": "application/json",
+					"x-request-id": "req-1",
+				});
+				assert.equal(leaks(served), false);
+				assert.equal(leaks(forwarder.printed()), false);
+			} finally {
+				forwarder.stop();
+			}
+		},
+		() => base,
+	);
+	for (const [upstream, notAfter, status] of [
+		["http://127.0.0.1:9/v1", "2000-01-01T00:00:00Z", 403],
+		[`http://127.0.0.1:${await freePort()}/v1`, "2999-01-01T00:00:00Z", 502],
+	] as const) {
+		const forwarder = await startForwarder(upstream, notAfter);
+		try {
+			const answer = await fetch(`${forwarder.base}/v1/chat/completions`, {
+				method: "POST",
+				headers,
+				body: request,
+			});
+			assert.equal(answer.status, status);
+			const answered = await answer.text();
+			const served = await (await fetch(`${forwarder.base}/requests`)).text();
+			assert.equal(leaks(answered + served + forwarder.printed()), false, String(status));
+		} finally {
+			forwarder.stop();
+		}
 	}
 });

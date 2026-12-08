@@ -3,7 +3,7 @@
  * model request, then forwards it unchanged to `--upstream` and streams the answer back. `/requests` serves the
  * records in the shape of the replay fake's (scripts/capacity-provider.ts), so the drill and the journey read both
  * alike. It holds no key: the release's server sends its own Authorization header, which this passes through and never
- * records, logs or echoes.
+ * records, logs or echoes. A record keeps only the allowlisted headers.
  */
 import { createHash } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
@@ -44,6 +44,22 @@ const HOP_BY_HOP = new Set([
 	"content-length",
 ]);
 
+/**
+ * The only headers a record keeps. An allowlist, so that a credential in any header, under any name, never reaches a
+ * record, `/requests` or the evidence.
+ */
+const RECORDED_HEADERS = ["content-type", "x-request-id"] as const;
+
+/** The allowlisted headers of a request, for its record. */
+export function recordedHeaders(headers: IncomingHttpHeaders): Record<string, string> {
+	return Object.fromEntries(
+		RECORDED_HEADERS.flatMap((name) => {
+			const value = headers[name];
+			return typeof value === "string" ? [[name, value]] : [];
+		}),
+	);
+}
+
 function forwardable(headers: IncomingHttpHeaders): IncomingHttpHeaders {
 	return Object.fromEntries(
 		Object.entries(headers).filter(([name]) => !HOP_BY_HOP.has(name.toLowerCase())),
@@ -69,7 +85,13 @@ if (import.meta.main) {
 		throw new Error("--port must be 1..65535");
 	}
 	// Every model request, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
-	const records: { call: number; sha256: string; body: string; refused: string | null }[] = [];
+	const records: {
+		call: number;
+		sha256: string;
+		body: string;
+		headers: Record<string, string>;
+		refused: string | null;
+	}[] = [];
 	const server = createServer((request, response) => {
 		const url = new URL(request.url ?? "/", "http://forwarder");
 		if (request.method === "GET" && url.pathname === "/health") {
@@ -108,6 +130,7 @@ if (import.meta.main) {
 					call,
 					sha256: createHash("sha256").update(raw).digest("hex"),
 					body: raw.toString("utf8"),
+					headers: recordedHeaders(request.headers),
 					refused,
 				});
 			}
