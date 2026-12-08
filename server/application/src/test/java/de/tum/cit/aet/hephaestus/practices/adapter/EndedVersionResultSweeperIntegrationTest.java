@@ -30,10 +30,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
@@ -68,6 +72,11 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scm = data.scenario(DefinitionTestFixtures.definition());
+    }
+
+    @AfterEach
+    void clearTheReader() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -113,7 +122,10 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(runs("success")).isEqualTo(successes + 2);
     }
 
-    /** W5: the review stays, and with its results gone it reads unavailable, never as zero. */
+    /**
+     * W5: the review stays, and with its results gone it reads unavailable, never as zero. Only a member of the team
+     * reads a team review's content state (ADR 0167), so the team's member reads it.
+     */
     @Test
     void shouldLeaveAReviewThatReadsUnavailableAndNotZeroOnceItsResultsAreDeleted() {
         TeamWork board = teamWork(scm);
@@ -124,6 +136,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();
+        asAccount(developer(scm));
         var review = summaries.detail(result.getWorkspaceId(), result.getReviewId());
         assertThat(review.contentState()).isEqualTo(ReviewContentState.UNAVAILABLE);
         assertThat(review.results()).isNull();
@@ -426,6 +439,14 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
+    }
+
+    private static void asAccount(long account) {
+        var jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(account))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 
     private static long developer(Scenario s) {
