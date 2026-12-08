@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
@@ -506,6 +506,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         when(resultVisibility.permitsHistory(
                         eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.copyOf(ids));
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
         var unanswered = FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(), cause, lastAttempt);
         var answered =
                 FeedbackPackageFixtures.closePrivate(destination, ids, Set.of(ids.getFirst()), cause, lastAttempt);
@@ -699,7 +700,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var now = Instant.now().minusSeconds(5);
         var omitted = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(2));
         var kept = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(1));
-        var newest = reviewData.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        // The scenario's own work already holds the current supporting result of this practice and person.
+        var newest =
+                reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
         var all = Set.of(omitted.getId(), kept.getId(), newest.getId(), supportingResult.getId());
         var shown = Set.of(kept.getId(), newest.getId());
         long ws = workspace.getId();
@@ -936,10 +939,14 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldKeepTheSamePreviousCardReplacementAndWindowWhenTheDeveloperClosedIt() {
         long ws = workspace.getId();
         var fixture = pageScenario();
-        var definition =
-                mapper.treeToValue(fixture.practice().getCurrentVersion().getDefinition(), PracticeDefinition.class);
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
-                ws, "card-window", fixture.item().getKind(), definition, null, 2, developerId));
+                ws,
+                "card-window",
+                fixture.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                2,
+                developerId));
         practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
         practices.saveAndFlush(practice);
         var scenario = new ReviewIntegrationData.Scenario(workspace, fixture.account(), practice, fixture.item());
