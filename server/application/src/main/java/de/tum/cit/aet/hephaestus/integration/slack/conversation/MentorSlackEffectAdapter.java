@@ -176,11 +176,13 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         // A blank marker matches no post, so its absence would prove nothing.
         if (target.marker().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         boolean retract = target.kind() == EffectKind.RETRACT;
+        // With a receipt, the live retract deletes without a read, and records its own refusal if the delete fails.
+        boolean deletesAtReceipt = retract && target.providerRef() != null;
         SlackMessageService.BoundRoute bound;
         try {
             bound = bind(route).orElse(null);
         } catch (CredentialUnreadableException unreadable) {
-            return unread(check, unreadable, CREDENTIAL_UNREADABLE, false);
+            return unread(check, unreadable, CREDENTIAL_UNREADABLE, false, deletesAtReceipt);
         }
         // The route's connection is gone or replaced, so no credential can read this DM again. A retract runs, so
         // that it records its own refusal; a post that may exist is never reported as refused.
@@ -189,7 +191,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         try {
             found = bound.readPost(target.marker(), MentorSlackWire.READBACK_PAGES);
         } catch (SlackSendException failure) {
-            return unread(check, failure, failure.slackError(), MentorSlackWire.passes(failure));
+            return unread(check, failure, failure.slackError(), MentorSlackWire.passes(failure), deletesAtReceipt);
         }
         if (retract) return retraction.check(target, found);
         if (found.more() || found.ts().size() > 1) {
@@ -201,10 +203,11 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /**
-     * A read that failed: unknown while it can pass with time, else unprovable for this reason. The log names Slack's
-     * error code, never the token or the message text.
+     * A read that failed: unknown while it can pass with time, else unprovable for this reason, or left to a retract
+     * that deletes at its receipt. The log names Slack's error code, never the token or the message text.
      */
-    private static CheckResult unread(ActionCheck check, RuntimeException failure, String reason, boolean passes) {
+    private static CheckResult unread(
+            ActionCheck check, RuntimeException failure, String reason, boolean passes, boolean deletesAtReceipt) {
         log.atWarn()
                 .addKeyValue("event.name", "restore.check.failed")
                 .addKeyValue("action.id", check.id())
@@ -212,7 +215,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                 .addKeyValue("error.type", failure.getClass().getName())
                 .addKeyValue("slack.error", reason)
                 .log("Restore check could not read Slack");
-        return passes ? new CheckResult.Unknown() : new CheckResult.Unprovable(reason);
+        if (passes) return new CheckResult.Unknown();
+        return deletesAtReceipt ? new CheckResult.Located() : new CheckResult.Unprovable(reason);
     }
 
     /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */

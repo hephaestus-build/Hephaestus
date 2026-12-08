@@ -81,9 +81,16 @@ final class MentorSlackWire {
         return attempt.writeStarted() ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay);
     }
 
-    /** Whether a failed Slack call can pass with time: a rate limit, or an error whose outcome Slack did not give. */
+    /**
+     * Whether a failed Slack call can pass with time: a rate limit, or an error whose outcome Slack did not give. Slack
+     * can also throttle in the body of an HTTP 200 response.
+     */
     static boolean passes(SlackSendException failure) {
-        return failure.isRateLimited() || failure.isOutcomeUnknown();
+        var code = failure.slackError();
+        return failure.isRateLimited()
+                || failure.isOutcomeUnknown()
+                || "ratelimited".equals(code)
+                || "rate_limited".equals(code);
     }
 
     boolean canWait(Instant deadline, Duration delay) {

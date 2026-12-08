@@ -810,6 +810,20 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThatIllegalStateException().isThrownBy(() -> adapter().ended(ended));
     }
 
+    /** Slack can throttle in the body of an HTTP 200 response, with no retry time; the readback reads again. */
+    @ParameterizedTest
+    @CsvSource({"ratelimited,false", "rate_limited,true"})
+    void shouldReadAgainWhenSlackThrottlesInTheResponseBody(String code, boolean writeStarted) {
+        var adapter = ready();
+        when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
+        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", code));
+
+        Duration delay = Duration.ofSeconds(2);
+        assertThat(adapter.execute(attempt(writeStarted)))
+                .isEqualTo(writeStarted ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
     /** Review probe: a read that Slack refused proves nothing, so it must not end the once-only notice. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -957,11 +971,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).delete(anyString(), any());
     }
 
+    /** With a receipt, the live retract deletes at it without a read, so more history changes nothing. */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldLetARetractRunWhenTheOriginalPostIsStillThere(boolean receipt) {
+    @CsvSource({"true,false", "false,false", "true,true"})
+    void shouldLetARetractRunWhenTheOriginalPostIsStillThere(boolean receipt, boolean more) {
         var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt ? RECENT : null);
-        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(RECENT), false));
+        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(RECENT), more));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Absent());
         verify(bound, never()).delete(anyString(), any());
@@ -998,11 +1013,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"none,false,true", "other,true,false", "two,true,false", "unparseable,false,false"})
+    @CsvSource({"none,false,true", "mine,false,true", "other,true,false", "two,true,false", "unparseable,false,false"})
     void shouldNotProveARetractWhoseReadOrReceiptProvesNothing(String post, boolean receipt, boolean more) {
         String ts = post.equals("unparseable") ? "not-a-time" : RECENT;
         var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt || post.equals("unparseable") ? ts : null);
         List<String> matches = switch (post) {
+            case "mine" -> List.of(RECENT);
             case "other" -> List.of(OLD);
             case "two" -> List.of(RECENT, OLD);
             default -> List.of();
@@ -1023,14 +1039,23 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ratelimited,ANSWER", "unreachable,ANSWER", "ratelimited,RETRACT"})
+    @CsvSource({
+        "ratelimited,ANSWER",
+        "unreachable,ANSWER",
+        "ratelimited,RETRACT",
+        "body-ratelimited,ANSWER",
+        "body-rate_limited,RETRACT"
+    })
     void shouldKeepTheBarrierWhileASlackReadCanPassWithTime(String failure, EffectKind kind) {
         var adapter = checks(kind, MARKER, null);
         when(bound.readPost(MARKER, 3))
                 .thenThrow(
-                        failure.equals("ratelimited")
-                                ? new SlackSendException(7L, "D1", "ratelimited", 30_000)
-                                : new SlackSendException(7L, "D1", "request_timeout"));
+                        switch (failure) {
+                            case "ratelimited" -> new SlackSendException(7L, "D1", "ratelimited", 30_000);
+                            case "unreachable" -> new SlackSendException(7L, "D1", "request_timeout");
+                            // An HTTP 200 response whose body names the throttle carries no retry time.
+                            default -> new SlackSendException(7L, "D1", failure.substring("body-".length()));
+                        });
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unknown());
     }
@@ -1066,6 +1091,25 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
 
         assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("CREDENTIAL_UNREADABLE"));
+    }
+
+    /** With a receipt, the live retract deletes without a read and records its own refusal if the delete fails. */
+    @ParameterizedTest
+    @ValueSource(strings = {"token_revoked", "credential"})
+    void shouldLetARetractWithAReceiptRunWhenItsReadFailsForGood(String failure) {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.restoreReadback(REF))
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.RETRACT, ROUTE, ORIGINAL_MARKER, RECENT)));
+        when(messages.getIfAvailable()).thenReturn(slack);
+        if (failure.equals("credential")) {
+            when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
+        } else {
+            when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+            when(bound.readPost(ORIGINAL_MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", failure));
+        }
+
+        assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Located());
+        verify(bound, never()).delete(anyString(), any());
     }
 
     /** A retract runs instead, so that it records its own refusal; a post that may exist is never reported refused. */
