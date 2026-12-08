@@ -1,8 +1,6 @@
 -- Practice versions of the previous release have no identity: two versions of a practice adopted from the catalog,
 -- one of the workspace's own practice, and one of a practice whose catalog entry an instance moved to another kind.
--- The seed runs on every release that an upgrade can start from. A release that already has the conversion writes the
--- identity with each version, so the seed then fills it the same way. If a later release makes the columns NOT NULL,
--- this seed must write them in its INSERT or be removed.
+-- PracticeIdentityMigrationTest writes these rows just before the change set that gives each version its identity.
 BEGIN;
 SET CONSTRAINTS ALL DEFERRED;
 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)

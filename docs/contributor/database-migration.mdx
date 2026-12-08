@@ -451,6 +451,16 @@ and it does not exercise rollback. Preconditions run during replay, but only aga
 replay reaches. The JPA diff cannot establish equivalence for objects Hibernate does not model, such
 as triggers, partitioning and partial-index predicates. Verify those through database-level tests.
 
+The [upgrade floor](#the-10-baseline) applies to the supported operator upgrade: the migrate run of the chart's migration Job.
+A local or e2e server that migrates at start skips it.
+When the upgrade floor contains a change set, no supported upgrade runs that change set on populated tables.
+No supported rollback goes back past it either.
+
+Delete the migration test of such a change set only when each assertion checks the conversion of old rows or the old schema.
+A test that checks a guard of the current schema, such as a check, a trigger or a foreign key, stays while the guard exists.
+You can move such a test to a test of the migrated schema instead.
+Delete the conversion seed of such a change set.
+
 ### Conversion seeds
 
 A change set that converts rows of the previous release ships a conversion seed in the directory that `CUTOVER_SEEDS` names in `scripts/lib/cutover-seeds.ts`.

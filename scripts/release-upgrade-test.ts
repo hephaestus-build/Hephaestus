@@ -148,7 +148,6 @@ function migrate(image: string, database = "hephaestus") {
 			"--env",
 			"SPRING_PROFILES_ACTIVE=e2e,migrate",
 			...databaseEnvironment(database, "owner"),
-			...(image === previousImage ? ["--env", "HEPHAESTUS_SYNC_NATS_ENABLED=false"] : []),
 			// The migration opens the values that the previous release sealed, as the chart's migration Job does.
 			"--env",
 			`HEPHAESTUS_SECURITY_ENCRYPTION_KEY=${SYSTEM_KEY}`,
@@ -176,24 +175,21 @@ function migrateRelease(image: string, database = "hephaestus"): void {
 }
 
 /** The previous release's agent image, which its agent runtime checks at start. */
-interface Worker {
+interface AgentRuntime {
 	readonly agentImage: string;
 }
 
 /** The previous release's server and agent runtime in one JVM, as the release runs them. */
-function workerEnvironment(worker: Worker | undefined): string[] {
-	if (worker === undefined) {
-		// Exercise the server/database upgrade without sandboxes: the previous release's worker role and the
-		// candidate's agent runtime stay off.
-		return ["--env", "HEPHAESTUS_RUNTIME_WORKER_ENABLED=false", "--env", "AGENT_ENABLED=false"];
+function agentRuntimeEnvironment(agentRuntime: AgentRuntime | undefined): string[] {
+	if (agentRuntime === undefined) {
+		// Exercise the server/database upgrade without sandboxes: the agent runtime stays off.
+		return ["--env", "AGENT_ENABLED=false"];
 	}
 	return [
 		"--env",
-		"HEPHAESTUS_RUNTIME_WORKER_ENABLED=true",
-		"--env",
 		"AGENT_ENABLED=true",
 		"--env",
-		`HEPHAESTUS_AGENT_IMAGE_REFERENCE=${worker.agentImage}`,
+		`HEPHAESTUS_AGENT_IMAGE_REFERENCE=${agentRuntime.agentImage}`,
 		// The agent runtime claims its sandboxes from Kubernetes and refuses to start without a valid namespace.
 		// No cluster answers here, so it starts no sandbox.
 		"--env",
@@ -214,7 +210,7 @@ function startApplication(
 	name: string,
 	image: string,
 	database = "hephaestus",
-	worker?: Worker,
+	agentRuntime?: AgentRuntime,
 ): number {
 	docker(
 		"run",
@@ -230,9 +226,7 @@ function startApplication(
 		"--env",
 		"SPRING_LIQUIBASE_ENABLED=false",
 		...databaseEnvironment(database, "app"),
-		// Only the released baseline still has a broker client. The candidate opens no broker connection.
-		...(image === previousImage ? ["--env", "HEPHAESTUS_SYNC_NATS_ENABLED=false"] : []),
-		...workerEnvironment(worker),
+		...agentRuntimeEnvironment(agentRuntime),
 		"--env",
 		"HEPHAESTUS_WORKSPACE_INIT_DEFAULT=false",
 		"--env",
@@ -408,43 +402,31 @@ function publishedPort(name: string, containerPort = "8080/tcp"): number {
 	return port;
 }
 
-async function waitUntilReady(
-	name: string,
-	port: number,
-	readinessPaths: readonly string[] = ["/readyz"],
-): Promise<void> {
+async function waitUntilReady(name: string, port: number): Promise<void> {
 	const deadline = Date.now() + 180_000;
 	while (Date.now() < deadline) {
 		const state = docker("inspect", "--format", "{{.State.Status}}", name);
 		if (state !== "running") {
 			throw new Error(`${name} stopped during startup`);
 		}
-		for (const readinessPath of readinessPaths) {
-			try {
-				const response = await fetch(`http://127.0.0.1:${port}${readinessPath}`, {
-					signal: AbortSignal.timeout(READINESS_TIMEOUT_MS),
-				});
-				if (response.ok) {
-					return;
-				}
-			} catch {
-				// The endpoint is unavailable while the container starts.
+		try {
+			const response = await fetch(`http://127.0.0.1:${port}/readyz`, {
+				signal: AbortSignal.timeout(READINESS_TIMEOUT_MS),
+			});
+			if (response.ok) {
+				return;
 			}
+		} catch {
+			// The endpoint is unavailable while the container starts.
 		}
 		await sleep(2000);
 	}
 	throw new Error(`${name} did not become ready within 180 seconds`);
 }
 
-/**
- * Where a release answers its API. The server serves it under `/api` since 1.0; an earlier release answered at the
- * root, behind a proxy that removed the prefix. The previous release can be either.
- */
-async function apiOf(port: number): Promise<string> {
-	const origin = `http://127.0.0.1:${port}`;
-	const prefixed = await fetchWithTimeout(`${origin}/api/identity-providers`);
-	await prefixed.body?.cancel();
-	return prefixed.ok ? `${origin}/api` : origin;
+/** Where a release answers its API. */
+function apiOf(port: number): string {
+	return `http://127.0.0.1:${port}/api`;
 }
 
 /**
@@ -493,13 +475,9 @@ async function login(api: string, username: string): Promise<Session> {
 	if (!probe.ok) {
 		throw new Error(`Reading the signed-in user returned ${probe.status}`);
 	}
-	// This test drives two releases in turn, and the previous one may predate CSRF enforcement: it
-	// issues no token and requires none. Sending the header anyway would be meaningless, and
-	// demanding one here would fail the upgrade path rather than test it. A candidate that requires
-	// a token still fails loudly — as a 403 on the first request that changes something.
 	const csrfCookie = cookieNamed(probe, "XSRF-TOKEN");
 	if (csrfCookie === undefined) {
-		return { cookie: authCookie, writeHeaders: {} };
+		throw new Error("Reading the signed-in user did not return a CSRF cookie");
 	}
 	return {
 		cookie: `${authCookie}; ${csrfCookie}`,
@@ -656,7 +634,7 @@ async function assertInstalledCatalog(api: string, session: Session): Promise<vo
 	}
 	if (
 		count(`SELECT count(*) FROM workspace w
-		WHERE coalesce(to_jsonb(w)->>'workspace_slug', to_jsonb(w)->>'slug') = '${ADOPTION_WORKSPACE_SLUG}'
+		WHERE w.slug = '${ADOPTION_WORKSPACE_SLUG}'
 		AND w.practice_catalog_installed_at IS NOT NULL`) !== 1
 	) {
 		throw new Error("New workspace has no completed catalog installation");
@@ -664,7 +642,7 @@ async function assertInstalledCatalog(api: string, session: Session): Promise<vo
 	if (
 		count(`SELECT count(*) FROM practice p JOIN workspace w ON w.id = p.workspace_id
 		LEFT JOIN practice_version v ON v.id = p.current_version_id
-		WHERE coalesce(to_jsonb(w)->>'workspace_slug', to_jsonb(w)->>'slug') = '${ADOPTION_WORKSPACE_SLUG}'
+		WHERE w.slug = '${ADOPTION_WORKSPACE_SLUG}'
 		AND (v.id IS NULL OR v.practice_id <> p.id OR v.workspace_id <> p.workspace_id
 			OR v.number <> 1 OR (SELECT count(*) FROM practice_version x WHERE x.practice_id = p.id) <> 1)`) !==
 		0
@@ -795,10 +773,7 @@ function workspacePracticeCount(workspaceSlug: string): number {
 		SELECT count(*)
 		FROM practice
 		JOIN workspace ON workspace.id = practice.workspace_id
-		WHERE coalesce(
-			to_jsonb(workspace)->>'workspace_slug',
-			to_jsonb(workspace)->>'slug'
-		) = '${workspaceSlug}';
+		WHERE workspace.slug = '${workspaceSlug}';
 	`);
 }
 
@@ -877,8 +852,8 @@ async function assertPreviousReleaseRuns(database: string, schema: string): Prom
 		const port = startApplication(name, previousImage, database, {
 			agentImage: previousAgentImage,
 		});
-		await waitUntilReady(name, port, ["/readyz", "/actuator/health/readiness"]);
-		const api = await apiOf(port);
+		await waitUntilReady(name, port);
+		const api = apiOf(port);
 		const session = await login(api, "alice");
 		await completeTransparencyNotice(api, session);
 		await assertCoreReads(api, session);
@@ -1102,9 +1077,8 @@ try {
 
 	migrateRelease(previousImage);
 	let port = startApplication(application, previousImage);
-	// A previous release without the management port answers readiness only on the actuator path.
-	await waitUntilReady(application, port, ["/readyz", "/actuator/health/readiness"]);
-	let api = await apiOf(port);
+	await waitUntilReady(application, port);
+	let api = apiOf(port);
 	const previousSession = await login(api, "alice");
 	await completeTransparencyNotice(api, previousSession);
 	await login(api, "root");
@@ -1139,7 +1113,7 @@ try {
 	application = `${runId}-candidate`;
 	port = startApplication(application, candidateImage);
 	await waitUntilReady(application, port);
-	api = await apiOf(port);
+	api = apiOf(port);
 	const upgradedData = dataFingerprint(preserved);
 	executeFixture("assert-migrated.sql");
 	for (const seed of seeds) {
@@ -1173,7 +1147,7 @@ try {
 	registerRelease(application, "hephaestus");
 	port = publishedPort(application);
 	await waitUntilReady(application, port);
-	api = await apiOf(port);
+	api = apiOf(port);
 	const restartedSession = await login(api, "alice");
 	await assertInstalledCatalog(api, restartedSession);
 	if (

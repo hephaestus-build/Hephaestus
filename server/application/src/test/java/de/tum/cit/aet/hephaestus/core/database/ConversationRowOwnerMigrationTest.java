@@ -5,13 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
-import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -19,8 +15,6 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class ConversationRowOwnerMigrationTest {
@@ -97,39 +91,6 @@ class ConversationRowOwnerMigrationTest {
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT count(*) FROM conversation_entry WHERE id = '%s'".formatted(ENTRY)))
                 .containsExactly("1");
-    }
-
-    /**
-     * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later release
-     * before this change set, and a release that already has it.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"baseline", "before", "after"})
-    void shouldGiveTheConversionSeedsRowsTheirAccount(String release) throws Exception {
-        String name = "conversation_row_seed_" + UUID.randomUUID().toString().replace("-", "");
-        var database = PostgreSQLTestContainer.createDatabase(name);
-        PostgreSQLTestContainer.applyDatabaseRoles(name);
-        var owner = PostgreSQLTestContainer.asOwner(database);
-        switch (release) {
-            case "baseline" ->
-                liquibase(
-                        owner,
-                        liquibase -> liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression()));
-            case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
-            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        }
-        PracticeMigrationFixture.execute(owner, seed("seed"));
-
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-
-        PracticeMigrationFixture.execute(owner, seed("expect"));
-    }
-
-    private static String seed(String part) throws Exception {
-        try (var input = Objects.requireNonNull(ConversationRowOwnerMigrationTest.class.getResourceAsStream(
-                "/db/cutover-seeds/conversation-row-owner." + part + ".sql"))) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 
     /** The account of the entry, then of the turn. */

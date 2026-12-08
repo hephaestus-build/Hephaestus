@@ -12,8 +12,6 @@ import java.sql.DriverManager;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -21,13 +19,11 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessException;
 
 /**
  * The upgrade gives each practice version of the previous release its identity (ADR 0130), and the rollback removes
- * the identity again. The rows come from the release drill's conversion seed.
+ * the identity again. The rows and their expected identities come from {@code db/practice-identity/}.
  */
 @Tag("database")
 class PracticeIdentityMigrationTest {
@@ -92,45 +88,13 @@ class PracticeIdentityMigrationTest {
                 .hasMessageContaining("practice versions are immutable");
     }
 
-    /**
-     * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later release
-     * before this change set, and a release that already has it. After the upgrade its expectation holds on each.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"baseline", "before", "after"})
-    void shouldMeetTheSeedExpectationFromEachRelease(String release) throws Exception {
-        String name = "practice_identity_seed_" + UUID.randomUUID().toString().replace("-", "");
-        var database = PostgreSQLTestContainer.createDatabase(name);
-        PostgreSQLTestContainer.applyDatabaseRoles(name);
-        var owner = PostgreSQLTestContainer.asOwner(database);
-        switch (release) {
-            case "baseline" -> {
-                try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
-                        var liquibase = new Liquibase(
-                                "db/master.xml",
-                                new ClassLoaderResourceAccessor(),
-                                DatabaseFactory.getInstance()
-                                        .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-                    liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
-                }
-            }
-            case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
-            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        }
-        PracticeMigrationFixture.execute(owner, resource("practice-identity.seed.sql"));
-
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-
-        PracticeMigrationFixture.execute(owner, resource("practice-identity.expect.sql"));
-    }
-
     private static List<@Nullable String> identity(TestDatabase database, long id) {
         return PracticeMigrationFixture.column(database, "SELECT identity_key FROM practice_version WHERE id=" + id);
     }
 
     private static String resource(String name) throws IOException {
         try (InputStream input = Objects.requireNonNull(
-                PracticeIdentityMigrationTest.class.getResourceAsStream("/db/cutover-seeds/" + name))) {
+                PracticeIdentityMigrationTest.class.getResourceAsStream("/db/practice-identity/" + name))) {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
