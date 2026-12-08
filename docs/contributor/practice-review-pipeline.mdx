@@ -941,11 +941,23 @@ The guardrails are these:
 2. **Observation references.** Each cited problem must be in the eligible set.
    A cited problem that the work's readers cannot read is refused with its own reason. The model reads the same text as for an unknown problem. So a refusal does not show that a private problem exists.
    Each outcome or delivery statement must equal the server's rows. The public history must still hold (`publicationRefusal`).
-3. **Required problems.** The copy states each Critical and Major problem of the eligible set before any problem of lower severity.
-   The part that first cites it holds its stored label and statement word for word. Severity orders the required problems, then the server's order, so equal observations give equal required problems.
+3. **Required problems.** This check reads the sanitized copy as a reader sees it: its text and code, without markup.
+   The copy states each Critical and Major problem of the eligible set.
+   The part that first cites the problem shows its stored label and statement word for word.
+   The label must also show on its own, not only inside the statement.
+   In the text, that label comes before every problem of lower severity, whatever the order of the citations.
+   A lower problem stands where its label first shows outside the words of the required problems.
+   Without its label, it stands at the start of the first part that cites it.
+   A part that also cites a required problem cannot place it.
+   Severity orders the required problems, then the server's order, so equal observations give equal required problems.
 4. **Markdown sanitization.** `CopyMarkdown` keeps text, emphasis, code, lists, task lists, and links to the work's host and to the instance.
-   It drops images, raw HTML, HTML comments, tag characters and bidirectional and other hidden characters.
-   A link to another host keeps its text. A mention, and a bare address on another host, become code. Only `CopyMarkdown.addressed` adds a mention.
+   It drops images, raw HTML, HTML comments and link definitions.
+   It strips tag characters and bidirectional and other hidden characters from the text and from link titles.
+   A link to another host keeps its text and loses its target.
+   So does a link with a scheme other than HTTP or HTTPS.
+   Each run that a provider would make live becomes code, which neither provider links.
+   Such runs are mentions, e-mail addresses, bare addresses that may not link, references to another repository and GitLab quick actions.
+   Only `CopyMarkdown.addressed` adds a mention.
    A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
 
 GitHub and GitLab take a copy on the work, so the guardrails apply to them.

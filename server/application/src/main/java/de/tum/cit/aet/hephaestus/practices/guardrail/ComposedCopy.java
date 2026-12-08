@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.guardrail;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -32,9 +33,19 @@ public record ComposedCopy(List<Part> parts, List<Statement> statements) {
     /** A fact that the copy states and the server checks against its rows. */
     public sealed interface Statement {
         /** The copy states that a result has this outcome. */
-        record Outcome(UUID resultId, ResultOutcome outcome) implements Statement {}
+        record Outcome(UUID resultId, ResultOutcome outcome) implements Statement {
+            public Outcome {
+                Objects.requireNonNull(resultId);
+                Objects.requireNonNull(outcome);
+            }
+        }
 
         /** The copy states that an earlier copy of Hephaestus on this work is in this state. */
-        record Delivery(UUID copyId, FeedbackCopyState state) implements Statement {}
+        record Delivery(UUID copyId, FeedbackCopyState state) implements Statement {
+            public Delivery {
+                Objects.requireNonNull(copyId);
+                Objects.requireNonNull(state);
+            }
+        }
     }
 }

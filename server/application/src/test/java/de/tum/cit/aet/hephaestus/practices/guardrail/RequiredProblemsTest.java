@@ -12,7 +12,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RequiredProblemsTest extends BaseUnitTest {
     private final ObservedProblem critical = problem(Severity.CRITICAL, "Secret in the diff");
@@ -63,5 +66,61 @@ class RequiredProblemsTest extends BaseUnitTest {
         var verdict = Guardrails.check(facts(left, minor), copy(stating(minor)));
 
         assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    @Test
+    void shouldRefuseARequiredProblemWhenItsLabelShowsOnlyInsideItsStatement() {
+        var statementOnly = part(major.statement(), major);
+
+        var refusal = refusal(Guardrails.check(facts(major), copy(statementOnly)));
+
+        assertThat(major.statement()).contains(major.label());
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /** Each template hides the label and statement where the sanitizer drops them, so no reader of the copy sees them. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Nice work overall.\n\n<!-- %s -->",
+                "![%s](https://github.com/o/r/chart.png) Looks good.",
+                "See [the docs][a].\n\n[a]: https://github.com/o/r \"%s\"",
+                "Rename the helper.\n\n[a]: https://github.com/o/r \"%s\""
+            })
+    void shouldRefuseARequiredProblemWhenItShowsOnlyWhereTheSanitizerDropsIt(String template) {
+        var hidden = part(String.format(template, critical.label() + " " + critical.statement()), critical);
+
+        var refusal = refusal(Guardrails.check(facts(critical, minor), copy(hidden, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+        assertThat(refusal.detail()).isEqualTo(critical.problemId().toString());
+    }
+
+    @Test
+    void shouldRefuseWhenTheTextStatesALowerProblemFirstWhateverTheCitationOrder() {
+        var minorFirst = part(stating(minor).text() + stating(major).text(), major, minor);
+
+        var refusal = refusal(Guardrails.check(facts(major, minor), copy(minorFirst)));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_FIRST);
+    }
+
+    @Test
+    void shouldPassWhenTheTextStatesTheRequiredProblemFirstWhateverTheCitationOrder() {
+        var majorFirst = part(stating(major).text() + stating(minor).text(), minor, major);
+
+        var verdict = Guardrails.check(facts(major, minor), copy(majorFirst));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    @Test
+    void shouldRefuseARequiredProblemWhenOnlyALaterPartStatesIt() {
+        var intro = part("Thanks for the change.", major);
+
+        var refusal =
+                refusal(Guardrails.check(facts(major), new ComposedCopy(List.of(intro, stating(major)), List.of())));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
     }
 }

@@ -4,11 +4,10 @@ import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,6 +16,9 @@ import java.util.UUID;
  * returns its refusal, or nothing. The first refusal decides, and nothing is stored.
  */
 public final class Guardrails {
+    // Joins the visible text of two parts, so that no label spans the end of one part and the start of the next.
+    private static final String BETWEEN_PARTS = "\n\n";
+
     private Guardrails() {}
 
     /** What the guardrails decided about one copy. */
@@ -33,17 +35,16 @@ public final class Guardrails {
 
     public static Verdict check(WorkCopyFacts facts, ComposedCopy copy) {
         var eligible = EligibleSet.of(facts);
-        var refusal = destination(facts, eligible)
-                .or(() -> references(facts, eligible, copy))
-                .or(() -> requiredProblems(eligible, copy));
+        var refusal = destination(facts, eligible).or(() -> references(facts, eligible, copy));
         if (refusal.isPresent()) return new Verdict.Refused(refusal.get());
-        var sanitized = new ArrayList<String>();
-        for (int index = 0; index < copy.parts().size(); index++) {
-            String text = CopyMarkdown.sanitize(copy.parts().get(index).text(), facts.linkHosts());
-            if (text.isBlank())
+        var sanitized = copy.parts().stream()
+                .map(part -> CopyMarkdown.sanitize(part.text(), facts.linkHosts()))
+                .toList();
+        var required = requiredProblems(eligible, copy, sanitized, facts.linkHosts());
+        if (required.isPresent()) return new Verdict.Refused(required.get());
+        for (int index = 0; index < sanitized.size(); index++)
+            if (sanitized.get(index).isBlank())
                 return new Verdict.Refused(new GuardrailRefusal(Reason.EMPTY_AFTER_SANITIZE, part(index)));
-            sanitized.add(text);
-        }
         return new Verdict.Passed(sanitized);
     }
 
@@ -78,9 +79,11 @@ public final class Guardrails {
         eligible.problems().forEach(problem -> outcomes.put(problem.resultId(), problem.outcome()));
         for (var statement : copy.statements()) {
             boolean holds = switch (statement) {
-                case ComposedCopy.Statement.Outcome outcome -> outcome.outcome() == outcomes.get(outcome.resultId());
+                case ComposedCopy.Statement.Outcome outcome ->
+                    outcomes.containsKey(outcome.resultId()) && outcome.outcome() == outcomes.get(outcome.resultId());
                 case ComposedCopy.Statement.Delivery delivery ->
-                    delivery.state() == facts.earlierCopies().get(delivery.copyId());
+                    facts.earlierCopies().containsKey(delivery.copyId())
+                            && delivery.state() == facts.earlierCopies().get(delivery.copyId());
             };
             if (!holds)
                 return Optional.of(new GuardrailRefusal(Reason.STATEMENT_CONTRADICTS_FACTS, subject(statement)));
@@ -89,36 +92,90 @@ public final class Guardrails {
     }
 
     /**
-     * The copy states every Critical and Major problem of the eligible set, each with its stored label and statement
-     * word for word in the part that first cites it, before it cites any problem of lower severity.
+     * Reads what a reader of the sanitized copy sees. The copy states every Critical and Major problem of the eligible
+     * set. The part that first cites the problem shows its stored label and statement word for word, the label on its
+     * own and not only inside the statement. In the text, that label comes before every problem of lower severity,
+     * whatever the order of the citations.
+     *
+     * <p>A problem of lower severity stands where its label first shows outside the required problems' words. When its
+     * label does not show, it stands at the start of the first part that cites it, unless that part also cites a
+     * required problem: the text cannot place it there.
      */
-    static Optional<GuardrailRefusal> requiredProblems(EligibleSet eligible, ComposedCopy copy) {
-        var firstPart = new LinkedHashMap<UUID, Integer>();
-        for (int index = 0; index < copy.parts().size(); index++)
-            for (UUID cited : copy.parts().get(index).cites()) firstPart.putIfAbsent(cited, index);
-        var order = new ArrayList<>(firstPart.keySet());
-        int firstLower = order.size();
-        for (int position = 0; position < order.size(); position++) {
-            var problem = eligible.find(order.get(position));
-            if (problem.isPresent() && !EligibleSet.required(problem.get())) {
-                firstLower = position;
-                break;
-            }
+    static Optional<GuardrailRefusal> requiredProblems(
+            EligibleSet eligible, ComposedCopy copy, List<String> sanitized, Set<String> linkHosts) {
+        var parts = copy.parts();
+        var visible = new ArrayList<String>();
+        var offsets = new ArrayList<Integer>();
+        var whole = new StringBuilder();
+        for (String text : sanitized) {
+            if (!whole.isEmpty()) whole.append(BETWEEN_PARTS);
+            offsets.add(whole.length());
+            String shown = CopyMarkdown.visible(text);
+            visible.add(shown);
+            whole.append(shown);
         }
-        Map<UUID, Integer> positions = new HashMap<>();
-        for (int position = 0; position < order.size(); position++) positions.put(order.get(position), position);
-        for (var problem : eligible.required()) {
-            Integer position = positions.get(problem.problemId());
+        var firstPart = new HashMap<UUID, Integer>();
+        for (int index = 0; index < parts.size(); index++)
+            for (UUID cited : parts.get(index).cites()) firstPart.putIfAbsent(cited, index);
+
+        var required = eligible.required();
+        var covered = new ArrayList<int[]>();
+        var positions = new HashMap<UUID, Integer>();
+        for (var problem : required) {
             String id = problem.problemId().toString();
-            if (position == null) return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_MISSING, id));
-            if (position > firstLower) return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_NOT_FIRST, id));
-            String text = copy.parts()
-                    .get(Objects.requireNonNull(firstPart.get(problem.problemId())))
-                    .text();
-            if (!text.contains(problem.label()) || !text.contains(problem.statement()))
+            Integer part = firstPart.get(problem.problemId());
+            if (part == null) return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_MISSING, id));
+            String label = shown(problem.label(), linkHosts);
+            String statement = shown(problem.statement(), linkHosts);
+            String text = visible.get(part);
+            var statements = occurrences(text, statement);
+            int own = firstOutside(text, label, statements);
+            if (statements.isEmpty() || own < 0)
                 return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_NOT_VERBATIM, id));
+            int offset = offsets.get(part);
+            positions.put(problem.problemId(), offset + own);
+            covered.add(new int[] {offset + own, offset + own + label.length()});
+            statements.forEach(span -> covered.add(new int[] {offset + span[0], offset + span[1]}));
         }
+
+        int firstLower = Integer.MAX_VALUE;
+        for (var problem : eligible.problems()) {
+            if (EligibleSet.required(problem)) continue;
+            int shownAt = firstOutside(whole.toString(), shown(problem.label(), linkHosts), covered);
+            if (shownAt >= 0) firstLower = Math.min(firstLower, shownAt);
+            Integer part = firstPart.get(problem.problemId());
+            if (part != null
+                    && parts.get(part).cites().stream()
+                            .noneMatch(id -> eligible.find(id)
+                                    .filter(EligibleSet::required)
+                                    .isPresent())) firstLower = Math.min(firstLower, offsets.get(part));
+        }
+        for (var problem : required)
+            if (Objects.requireNonNull(positions.get(problem.problemId())) >= firstLower)
+                return Optional.of(new GuardrailRefusal(
+                        Reason.REQUIRED_PROBLEM_NOT_FIRST, problem.problemId().toString()));
         return Optional.empty();
+    }
+
+    /** A stored text as a reader sees it once the copy is sanitized. */
+    private static String shown(String stored, Set<String> linkHosts) {
+        return CopyMarkdown.visible(CopyMarkdown.sanitize(stored, linkHosts));
+    }
+
+    /** Each span of {@code text} that holds {@code needle}. */
+    private static List<int[]> occurrences(String text, String needle) {
+        var spans = new ArrayList<int[]>();
+        if (needle.isEmpty()) return spans;
+        for (int at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1))
+            spans.add(new int[] {at, at + needle.length()});
+        return spans;
+    }
+
+    /** Where {@code needle} first shows in {@code text} outside every span; -1 when it does not. */
+    private static int firstOutside(String text, String needle, List<int[]> spans) {
+        for (int[] at : occurrences(text, needle))
+            if (spans.stream().noneMatch(span -> at[0] < span[1] && span[0] < at[1])) return at[0];
+        return -1;
     }
 
     private static String subject(ComposedCopy.Statement statement) {

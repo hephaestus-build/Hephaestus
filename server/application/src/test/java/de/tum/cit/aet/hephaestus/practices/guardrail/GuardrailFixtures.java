@@ -35,8 +35,7 @@ final class GuardrailFixtures {
                 false,
                 severity,
                 label,
-                // A statement of its own words, so that a copy cannot repeat the label through the statement.
-                "Finding " + Integer.toHexString(label.hashCode()) + ": the cited lines show it.");
+                label + " leaves the change without a test that fails before it.");
     }
 
     static ObservedProblem mode(ObservedProblem p, FeedbackMode mode) {

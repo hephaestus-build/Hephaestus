@@ -3399,6 +3399,18 @@ tests:
               summary: The guardrails refused most copies on the work of the last hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: guardrails that refuse each of fewer than ten checks stay silent
+    interval: 1m
+    input_series:
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
+        values: "0x60"
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="markdown"}'
+        values: "0 1 2 3 4 5 6 7 8 9 9x50"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts: []
+
   - name: guardrails that refuse a third of the copies stay silent
     interval: 1m
     input_series:

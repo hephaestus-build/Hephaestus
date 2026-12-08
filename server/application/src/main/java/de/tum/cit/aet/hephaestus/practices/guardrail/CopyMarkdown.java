@@ -10,39 +10,61 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
+import org.commonmark.node.CustomNode;
+import org.commonmark.node.FencedCodeBlock;
+import org.commonmark.node.HardLineBreak;
+import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
+import org.commonmark.node.IndentedCodeBlock;
 import org.commonmark.node.Link;
+import org.commonmark.node.LinkReferenceDefinition;
+import org.commonmark.node.ListItem;
 import org.commonmark.node.Node;
+import org.commonmark.node.Paragraph;
+import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
+import org.commonmark.renderer.NodeRenderer;
+import org.commonmark.renderer.markdown.MarkdownNodeRendererContext;
+import org.commonmark.renderer.markdown.MarkdownNodeRendererFactory;
 import org.commonmark.renderer.markdown.MarkdownRenderer;
 
 /**
  * The Markdown of a copy on the work, as the guardrails leave it. It keeps text, emphasis, code, lists, task lists, and
- * links to the work's host and to this instance. It drops images, raw HTML, HTML comments, and tag, bidirectional and
- * other hidden characters. A link to another host keeps its text and loses its target. A mention, and a bare address
- * on another host, become code, which neither provider links. Only {@link #addressed} adds a mention.
+ * links to the work's host and to this instance. It drops images, raw HTML, HTML comments, link definitions, and tag,
+ * bidirectional and other hidden characters, also in link titles. A link to another host or with another scheme keeps
+ * its text and loses its target. Everything else that a provider would make live becomes code, which neither provider
+ * links: a mention, an e-mail address, a bare address on another host or with another scheme, a reference to another
+ * repository, and a GitLab quick action at the start of a line. Only {@link #addressed} adds a mention.
  *
  * <p>Delivery still writes each copy for its provider ({@code PostedText}).
  */
 public final class CopyMarkdown {
     private static final Parser PARSER = Parser.builder().build();
-    private static final MarkdownRenderer RENDERER = MarkdownRenderer.builder().build();
+    private static final MarkdownRenderer RENDERER =
+            MarkdownRenderer.builder().nodeRendererFactory(new TaskMarkers()).build();
 
-    // A GitHub or GitLab user, team or group mention. An e-mail address is not one.
-    private static final Pattern MENTION =
-            Pattern.compile("(?<![A-Za-z0-9_])@[A-Za-z0-9](?:[A-Za-z0-9_./-]*[A-Za-z0-9_])?");
+    private static final String NAME = "[A-Za-z0-9_.](?:[A-Za-z0-9_./-]*[A-Za-z0-9_])?";
 
-    // GitHub and GitLab turn a bare web address into a link.
-    private static final Pattern BARE_LINK =
-            Pattern.compile("(?i)(?<![\\p{L}\\p{N}])(?:https?://|www\\.)[^\\s<>\"'`]+");
+    // Each alternative is a run that GitHub or GitLab would turn into a link, a notification or a command. A mention
+    // takes the whole `@a@b` run: a code span that ends before `@b` would leave `@b` live after it.
+    private static final Pattern LIVE = Pattern.compile(String.join(
+            "|",
+            "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+",
+            "(?<![A-Za-z0-9_])@" + NAME + "(?:@" + NAME + ")*",
+            "(?i:(?<![\\p{L}\\p{N}])(?:[a-z][a-z0-9+.-]*://|www\\.)[^\\s<>\"'`]+)",
+            "(?<![A-Za-z0-9_])[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[#!][0-9]+",
+            "(?i:(?<![A-Za-z0-9_])GH-[0-9]+)"));
 
-    // The renderer escapes the brackets of a task list item, which would make it plain text.
-    private static final Pattern ESCAPED_TASK = Pattern.compile("(?m)^(\\s*(?:[-*+]|\\d+[.)]) )\\\\\\[([ xX])\\\\\\]");
+    // A GitLab quick action is a line that starts with `/` and a command name.
+    private static final Pattern QUICK_ACTION = Pattern.compile("^/[A-Za-z_]\\S*");
 
-    private static final Pattern ESCAPED = Pattern.compile(MENTION.pattern() + "|" + BARE_LINK.pattern());
+    // A task marker is `[ ]` or `[x]` followed by a space or the end; any other character after `]` could start a link.
+    private static final Pattern TASK = Pattern.compile("^\\[([ xX])\\](?=[ \\t]|$)");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}");
 
@@ -56,16 +78,96 @@ public final class CopyMarkdown {
         var unsafe = new Unsafe(hosts);
         document.accept(unsafe);
         unsafe.apply();
-        return ESCAPED_TASK
-                .matcher(RENDERER.render(document))
-                .replaceAll("$1[$2]")
-                .strip();
+        return RENDERER.render(document).strip();
+    }
+
+    /**
+     * What a reader sees of sanitized Markdown: its text and code, without markup, with each run of whitespace as one
+     * space. The guardrails find a stored label or statement in it.
+     */
+    static String visible(String sanitized) {
+        var text = new StringBuilder();
+        PARSER.parse(sanitized).accept(new AbstractVisitor() {
+            @Override
+            public void visit(Text node) {
+                text.append(node.getLiteral());
+            }
+
+            @Override
+            public void visit(Code node) {
+                text.append(node.getLiteral());
+            }
+
+            @Override
+            public void visit(FencedCodeBlock node) {
+                text.append(' ').append(node.getLiteral()).append(' ');
+            }
+
+            @Override
+            public void visit(IndentedCodeBlock node) {
+                text.append(' ').append(node.getLiteral()).append(' ');
+            }
+
+            @Override
+            public void visit(SoftLineBreak node) {
+                text.append(' ');
+            }
+
+            @Override
+            public void visit(HardLineBreak node) {
+                text.append(' ');
+            }
+
+            @Override
+            public void visit(Paragraph node) {
+                visitChildren(node);
+                text.append(' ');
+            }
+
+            @Override
+            public void visit(Heading node) {
+                visitChildren(node);
+                text.append(' ');
+            }
+        });
+        return WHITESPACE.matcher(text).replaceAll(" ").strip();
     }
 
     /** A sanitized text that the server addresses to a person by their provider login. */
     public static String addressed(String login, String sanitized) {
         if (!LOGIN.matcher(login).matches()) throw new IllegalArgumentException("Not a provider login");
         return "@" + login + " " + sanitized;
+    }
+
+    /** The `[ ]` or `[x]` that starts a task list item, written as it is: the renderer would escape it as text. */
+    private static final class TaskMarker extends CustomNode {
+        private final char mark;
+
+        TaskMarker(char mark) {
+            this.mark = mark;
+        }
+    }
+
+    private static final class TaskMarkers implements MarkdownNodeRendererFactory {
+        @Override
+        public NodeRenderer create(MarkdownNodeRendererContext context) {
+            return new NodeRenderer() {
+                @Override
+                public Set<Class<? extends Node>> getNodeTypes() {
+                    return Set.of(TaskMarker.class);
+                }
+
+                @Override
+                public void render(Node node) {
+                    context.getWriter().raw("[" + ((TaskMarker) node).mark + "]");
+                }
+            };
+        }
+
+        @Override
+        public Set<Character> getSpecialCharacters() {
+            return Set.of();
+        }
     }
 
     /** Collects the changes first, because a visitor may not unlink the node that it stands on. */
@@ -95,8 +197,16 @@ public final class CopyMarkdown {
         }
 
         @Override
+        public void visit(LinkReferenceDefinition definition) {
+            dropped.add(definition);
+        }
+
+        @Override
         public void visit(Link link) {
-            if (!allowed(link.getDestination())) unlinked.add(link);
+            if (allowed(link.getDestination())) {
+                String title = link.getTitle();
+                if (title != null) link.setTitle(HiddenCharacters.strip(title));
+            } else unlinked.add(link);
             visitChildren(link);
         }
 
@@ -119,18 +229,29 @@ public final class CopyMarkdown {
             texts.forEach(this::escape);
         }
 
-        /** Splits a text so that each mention and each bare address on another host is a code span. */
+        /** Splits a text so that a task marker stays one, and each run that a provider would make live is code. */
         private void escape(Text text) {
             String literal = HiddenCharacters.strip(text.getLiteral());
             var pieces = new ArrayList<Node>();
             int from = 0;
-            var matcher = ESCAPED.matcher(literal);
-            while (matcher.find()) {
-                if (matcher.group().startsWith("@") || !allowed(matcher.group())) {
-                    if (matcher.start() > from) pieces.add(new Text(literal.substring(from, matcher.start())));
-                    pieces.add(new Code(matcher.group()));
-                    from = matcher.end();
+            var task = TASK.matcher(literal);
+            if (startsTaskItem(text) && task.find()) {
+                pieces.add(new TaskMarker(task.group(1).charAt(0)));
+                from = task.end();
+            } else if (startsLine(text)) {
+                var action = QUICK_ACTION.matcher(literal);
+                if (action.find()) {
+                    pieces.add(new Code(action.group()));
+                    from = action.end();
                 }
+            }
+            var live = LIVE.matcher(literal).region(from, literal.length());
+            while (live.find()) {
+                String run = live.group();
+                if (!run.contains("@") && allowed(run)) continue;
+                if (live.start() > from) pieces.add(new Text(literal.substring(from, live.start())));
+                pieces.add(new Code(run));
+                from = live.end();
             }
             if (pieces.isEmpty()) {
                 text.setLiteral(literal);
@@ -139,6 +260,21 @@ public final class CopyMarkdown {
             if (from < literal.length()) pieces.add(new Text(literal.substring(from)));
             pieces.forEach(text::insertBefore);
             text.unlink();
+        }
+
+        private static boolean startsLine(Text text) {
+            Node previous = text.getPrevious();
+            return previous == null
+                    ? text.getParent() instanceof Paragraph
+                    : previous instanceof SoftLineBreak || previous instanceof HardLineBreak;
+        }
+
+        private static boolean startsTaskItem(Text text) {
+            Node parent = text.getParent();
+            return text.getPrevious() == null
+                    && parent instanceof Paragraph
+                    && parent.getPrevious() == null
+                    && parent.getParent() instanceof ListItem;
         }
 
         private boolean allowed(String destination) {

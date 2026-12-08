@@ -147,4 +147,19 @@ class GuardrailsTest extends BaseUnitTest {
         assertThat(refusal.reason()).isEqualTo(Reason.PUBLICATION_CHANGED);
         assertThat(refusal.detail()).isEqualTo("PUBLIC_HISTORY_CHANGED");
     }
+
+    @Test
+    void shouldRefuseAStatementWhenItNamesAResultOrCopyThatTheRowsDoNotHold() {
+        var unknownResult = new ComposedCopy(
+                List.of(stating(major)),
+                List.of(new ComposedCopy.Statement.Outcome(UUID.randomUUID(), ResultOutcome.NOT_MET)));
+        var unknownCopy = new ComposedCopy(
+                List.of(stating(major)),
+                List.of(new ComposedCopy.Statement.Delivery(UUID.randomUUID(), FeedbackCopyState.POSTED)));
+
+        assertThat(refusal(Guardrails.check(facts(major), unknownResult)).reason())
+                .isEqualTo(Reason.STATEMENT_CONTRADICTS_FACTS);
+        assertThat(refusal(Guardrails.check(facts(major), unknownCopy)).reason())
+                .isEqualTo(Reason.STATEMENT_CONTRADICTS_FACTS);
+    }
 }
