@@ -563,7 +563,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         transaction.setReadOnly(true);
 
         // The caller's READ COMMITTED transaction reads the registration, and the replacement commits before the
-        // identity read, as in a lookup that joins an assignment writer's transaction.
+        // identity read, as in a lookup that joins a placement writer's transaction.
         record Raced(Optional<String> identifier, List<Long> holders) {}
         Raced raced = Objects.requireNonNull(transaction.execute(status -> {
             long oldRow = Objects.requireNonNull(loginProviderRows

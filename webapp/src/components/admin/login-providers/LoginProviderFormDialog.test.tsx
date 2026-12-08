@@ -219,7 +219,10 @@ describe("LoginProviderFormDialog", () => {
 
 		fireEvent.change(claim, { target: { value: "" } });
 		fireEvent.click(save);
-		expect(onUpdate).toHaveBeenLastCalledWith("school", expect.objectContaining({ identifierClaim: "" }));
+		expect(onUpdate).toHaveBeenLastCalledWith(
+			"school",
+			expect.objectContaining({ identifierClaim: "" }),
+		);
 	});
 
 	it("sends no identifier claim for an OpenID Connect edit that leaves it unchanged", () => {
@@ -228,7 +231,12 @@ describe("LoginProviderFormDialog", () => {
 			<LoginProviderFormDialog
 				open
 				onOpenChange={vi.fn()}
-				editing={{ ...outlineProvider, type: "OIDC", registrationId: "school", identifierClaim: "uid" }}
+				editing={{
+					...outlineProvider,
+					type: "OIDC",
+					registrationId: "school",
+					identifierClaim: "uid",
+				}}
 				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}

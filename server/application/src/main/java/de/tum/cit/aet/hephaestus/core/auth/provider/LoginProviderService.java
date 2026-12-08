@@ -538,7 +538,7 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     /**
-     * Claims that never name a team assignment (J5): the subject is the account key and never crosses clients, email is
+     * Claims that never name a team placement (J5): the subject is the account key and never crosses clients, email is
      * never a key, and the registered ID token claims describe the token, not the person.
      */
     private static final Set<String> RESERVED_IDENTIFIER_CLAIMS = Set.of(
@@ -564,7 +564,7 @@ public class LoginProviderService implements SystemSecretOwner {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "Choose a claim that names the person at this provider, such as uid. The subject, the email and the"
-                            + " token's own claims cannot identify a team assignment.");
+                            + " token's own claims cannot identify a team placement.");
         }
         return claim;
     }
