@@ -2,13 +2,19 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -44,6 +51,27 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MentorTeamAttemptRepository attemptRows;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TeamFeedbackPort teamFeedback;
+
+    @Autowired
+    private TeamReviewEndings endings;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -167,6 +195,57 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(attempts.renew(first, LEASE)).isFalse();
         assertThat(attempts.renew(second, LEASE)).isTrue();
         assertThat(row("mentor_attempt", attempt)).containsEntry("lease_epoch", second.leaseEpoch());
+    }
+
+    @Test
+    void shouldRefuseTeamRenewalWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        var review = request(team, "now() + interval '1 hour'");
+        attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        var lease = attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE).getFirst();
+        assertThat(attempts.renew(lease, LEASE)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(
+                owner, lease.attemptId(), "team renewal", () -> attempts.renew(lease, LEASE));
+    }
+
+    /**
+     * A renew-shaped write extends the last claim's lapsed lease and commits after the control pass read the lapse
+     * without a lock. The pass reads the request's rule again under the request lock, so the extended lease runs on.
+     */
+    @Test
+    void shouldKeepATeamLeaseThatWasExtendedWhileTheControlPassReadItsLapse() throws Exception {
+        var review = request(team, "now() + interval '1 hour'");
+        UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        assertThat(attempts.claim(team, WorkClass.BACKGROUND, LIMIT, LEASE)).hasSize(1);
+
+        var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, review.request(), attempt, seen -> {
+            var pass = new MentorTeamAttempts(
+                    MentorAttemptLeaseWait.watched(MentorTeamAttemptRepository.class, attemptRows, seen),
+                    workspaceLocks,
+                    copies,
+                    owners,
+                    teamFeedback,
+                    endings);
+            return Objects.requireNonNull(new TransactionTemplate(transactions)
+                    .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
+        });
+
+        assertThat(controlled.seen().candidates(MentorTeamAttemptRepository.Overdue.class))
+                .as("the pass read the lapse without a lock")
+                .extracting(
+                        MentorTeamAttemptRepository.Overdue::getRequest, MentorTeamAttemptRepository.Overdue::getReason)
+                .containsExactly(tuple(review.request(), "ATTEMPTS_EXHAUSTED"));
+        assertThat(controlled.seen().rechecks())
+                .as("the pass read the rule again under the request lock")
+                .isOne();
+        assertThat(controlled.settled()).isZero();
+        assertThat(row("mentor_attempt", attempt)).containsEntry("state", "LEASED");
+        assertThat(owner.queryForObject(
+                        "SELECT leased_until FROM mentor_attempt WHERE id = ?", Timestamp.class, attempt))
+                .as("the extended lease")
+                .isEqualTo(controlled.extendedUntil());
+        assertThat(row("mentor_request", review.request())).containsEntry("state", "RUNNING");
+        assertThat(feedback(review)).isEmpty();
     }
 
     /** A team holds at most two leases, and background work at most one of them, as a person does. */

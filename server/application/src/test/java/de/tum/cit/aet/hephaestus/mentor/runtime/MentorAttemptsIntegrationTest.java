@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,6 +64,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -563,6 +565,18 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(renew(lease, LEASE)).isFalse();
     }
 
+    @Test
+    void shouldRefuseSlackDispatchWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        AttemptCredential credential = credential(lease);
+        assertThat(current(credential)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "Slack dispatch", () -> current(credential));
+    }
+
     /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
     @Test
     void shouldHoldAPersonalCredentialOnlyUntilItsLeaseLapsesIsReclaimedOrItsRequestStops() {
@@ -850,6 +864,53 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         lapse(lease);
         assertThat(renew(lease, LEASE)).isFalse();
+        assertThat(requestState(request)).isEqualTo("RUNNING");
+    }
+
+    @Test
+    void shouldRefuseRenewalWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(renew(lease, LEASE)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "renewal", () -> renew(lease, LEASE));
+    }
+
+    /**
+     * A renew-shaped write extends the last claim's lapsed lease and commits after the control pass read the lapse
+     * without a lock. The pass reads the request's rule again under the request lock, so the extended lease runs on.
+     */
+    @Test
+    void shouldKeepALeaseThatWasExtendedWhileTheControlPassReadItsLapse() throws Exception {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+
+        var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, request, lease.attemptId(), seen -> {
+            var pass = new MentorAttempts(
+                    MentorAttemptLeaseWait.watched(MentorAttemptRepository.class, attemptRows, seen),
+                    copies,
+                    fence,
+                    owners,
+                    authorization,
+                    store(),
+                    List.of());
+            return Objects.requireNonNull(new TransactionTemplate(transactions)
+                    .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
+        });
+
+        assertThat(controlled.seen().candidates(MentorAttemptRepository.Overdue.class))
+                .as("the pass read the lapse without a lock")
+                .extracting(MentorAttemptRepository.Overdue::getRequest, MentorAttemptRepository.Overdue::getReason)
+                .containsExactly(tuple(request, "ATTEMPTS_EXHAUSTED"));
+        assertThat(controlled.seen().rechecks())
+                .as("the pass read the rule again under the request lock")
+                .isOne();
+        assertThat(controlled.settled()).isZero();
+        assertThat(attempt(request)).containsEntry("state", "LEASED");
+        assertThat(owner.queryForObject(
+                        "SELECT leased_until FROM mentor_attempt WHERE id = ?", Timestamp.class, lease.attemptId()))
+                .as("the extended lease")
+                .isEqualTo(controlled.extendedUntil());
         assertThat(requestState(request)).isEqualTo("RUNNING");
     }
 

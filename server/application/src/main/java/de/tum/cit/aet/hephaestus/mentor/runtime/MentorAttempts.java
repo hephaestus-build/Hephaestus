@@ -100,15 +100,20 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return leases;
     }
 
-    /** Extends a lease that still runs while its request is live at its version; false when the holder lost it. */
+    /**
+     * Extends a lease that still runs while its request is live at its version; false when the holder lost it. It holds
+     * the attempt before the update reads the time, so a lease that lapsed while the lock waited is not extended.
+     */
     @Transactional
     public boolean renew(AttemptLease lease, Duration duration) {
-        if (!fence.holdForAccountWrite(lease.accountId())) return false;
-        owners.ofJob(lease.accountId());
-        if (attempts.shareLiveRequest(lease.accountId(), lease.requestId(), lease.requestVersion())
-                .isEmpty()) return false;
-        return attempts.renew(
-                        lease.accountId(), lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
+        long account = lease.accountId();
+        if (!fence.holdForAccountWrite(account)) return false;
+        owners.ofJob(account);
+        if (attempts.shareLiveRequest(account, lease.requestId(), lease.requestVersion())
+                        .isEmpty()
+                || attempts.lockHeldLease(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
+                        .isEmpty()) return false;
+        return attempts.renew(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), seconds(duration))
                 == 1;
     }
 
@@ -116,7 +121,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * The control pass over one account's live requests of one kind (R2 § 2.2). A request whose deadline passed expires;
      * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
      * first, and the request settles only once none is left. A review request records every outcome as not run. It
-     * never waits: a held owner row, request or attempt leaves that request to the next pass.
+     * never waits: a held owner row, request or attempt leaves that request to the next pass. The candidate read takes
+     * no lock, so the pass reads each request's rule again after it holds the request, and that read decides.
      *
      * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
      * still records a refused author's events. Only an account whose writes the fence admits gets the effects that the
@@ -130,10 +136,13 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         @Nullable MentorRequestKindRules rules = rules(kind);
         int settled = 0;
-        for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
-            UUID request = overdue.getRequest();
-            if (attempts.lockLiveOrSkip(account, request, overdue.getVersion()).isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
+        for (var candidate : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
+            UUID request = candidate.getRequest();
+            int version = candidate.getVersion();
+            if (attempts.lockLiveOrSkip(account, request, version).isEmpty()) continue;
+            var overdue = attempts.overdueHeld(account, request, version, MentorAttempt.MAX_CLAIMS);
+            if (overdue.isEmpty()) continue;
+            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
@@ -390,7 +399,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * erases takes these in the same order: authority, then the provider store, then the mentor rows. Only a Slack
      * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only. A
      * busy authority guard is no refusal: it fails the caller's transaction with a {@link CannotAcquireLockException},
-     * and the caller checks again later.
+     * and the caller checks again later. It reads the lease time only after it holds the attempt, so a lease that lapsed
+     * while the lock waited is not current.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
@@ -419,8 +429,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (storeShowsDeleted(target)) return false;
         if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
         if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
-                .isEmpty()) return false;
-        return attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR))
+                        .isEmpty()
+                || attempts.shareHeldLease(
+                                account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
+                        .isEmpty()) return false;
+        return attempts.observedOnRoute(credential, seconds(ProviderObservation.FRESH_FOR))
                 .orElse(false);
     }
 
@@ -447,9 +460,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /**
-     * A review attempt has no provider question: it holds the request live at its version and the attempt on its frozen
-     * route, then rechecks the owner's authority over the review. The account's write fence comes first, as in every
-     * path that writes the account's rows.
+     * A review attempt has no provider question: it holds the request live at its version and the attempt, then
+     * rechecks the owner's authority over the review. The account's write fence comes first, as in every path that
+     * writes the account's rows. The authority check can wait for the membership row, so the lease time and the route
+     * are read only after it.
      */
     private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {
         long account = credential.accountId();
@@ -457,12 +471,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (rules == null || !fence.holdForAccountWrite(account)) return false;
         if (attempts.shareLiveReview(account, answers.getRequest(), answers.getVersion())
                         .isEmpty()
-                || attempts.shareHeldRoute(credential).isEmpty()) return false;
+                || attempts.shareHeldLease(
+                                account, credential.attemptId(), credential.leaseEpoch(), credential.leaseToken())
+                        .isEmpty()) return false;
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, answers.getRequest())
                 .orElseThrow();
         var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, credential.attemptId())
                 .orElseThrow();
-        return rules.authorityRefusal(request, attempt).isEmpty();
+        return rules.authorityRefusal(request, attempt).isEmpty() && attempts.routeLive(credential);
     }
 
     /**
