@@ -45,6 +45,38 @@ export const Linked = meta.story({
 });
 
 /**
+ * The person holds a personal-context grant in an active workspace: the row shows it on, with the
+ * channel-message switch beside it, and turning it off is one action.
+ */
+export const PersonalContextOn = meta.story({
+	args: {
+		workspaces: [
+			{
+				...workspace,
+				personalContext: {
+					granted: true,
+					grantedAt: daysBefore(4),
+					termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+				},
+			},
+		],
+		isSlackLinked: true,
+		canConnectSlack: true,
+	},
+	play: async ({ args, canvas }) => {
+		const grant = canvas.getByRole("switch", {
+			name: "Use my personal context in Slack DMs with hephaestus-test",
+		});
+		await expect(grant).toBeChecked();
+		await expect(
+			canvas.getByRole("switch", { name: "Use your new channel messages" }),
+		).toBeVisible();
+		await userEvent.click(grant);
+		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
+	},
+});
+
+/**
  * Turning message use OFF deletes already-collected channel messages, so the switch cannot do it
  * alone — the OFF transition is gated by a destructive confirmation. Turning it ON stays instant.
  */
