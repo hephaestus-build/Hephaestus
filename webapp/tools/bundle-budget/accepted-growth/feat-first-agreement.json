@@ -2,19 +2,19 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/-OurWorkChoicesContainer.tsx",
-			"gzipBytes": 5264,
+			"gzipBytes": 5248,
 			"acceptedBy": "branch feat/first-agreement",
 			"reason": "The first agreement card: the conversation and Our work load it, with its reads, only when it can show"
 		},
 		{
 			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
-			"gzipBytes": 70383,
+			"gzipBytes": 70425,
 			"acceptedBy": "branch feat/first-agreement",
 			"reason": "The first agreement card: the conversation and Our work load it, with its reads, only when it can show"
 		},
 		{
 			"load": "src/routes/-FirstAgreementOfferContainer.tsx",
-			"gzipBytes": 15655,
+			"gzipBytes": 15642,
 			"acceptedBy": "branch feat/first-agreement",
 			"reason": "The first agreement card: the conversation and Our work load it, with its reads, only when it can show"
 		}
