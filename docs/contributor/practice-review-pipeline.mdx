@@ -942,7 +942,8 @@ The guardrails are these:
    A cited problem that the work's readers cannot read is refused with its own reason. The model reads the same text as for an unknown problem. So a refusal does not show that a private problem exists.
    Each outcome or delivery statement must equal the server's rows. The public history must still hold (`publicationRefusal`).
 3. **Required problems.** This check reads the sanitized copy as a reader sees it: its text and code, without markup.
-   Struck text (`~~…~~`, or `~…~` on GitHub) does not count.
+   Struck text (`~~…~~`, or `~…~` on GitHub) does not count. The check pairs tilde runs as GitHub does.
+   A table cell after the header row's last column does not count, because GitHub does not show it.
    The copy states each Critical and Major problem of the eligible set.
    The part that first cites the problem shows its stored label and statement word for word.
    The label must also show on its own, not only inside the statement.
@@ -962,7 +963,10 @@ The guardrails are these:
    These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
    A code span also takes the mention run that directly follows it, and code spans that touch become one.
    A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
-   Each `$` in text is escaped, so no `$…$` or `` $`…`$ `` becomes math.
+   Each run of `$` in text becomes code, so no `$…$` or `` $`…`$ `` becomes math.
+   A backslash or an entity does not stop math on GitHub.
+   The sanitizer first joins the text that a dropped or unlinked node split.
+   So it escapes the run that the reader sees, such as `@<b></b>carol`.
    Sanitizing a sanitized copy gives the same copy.
    Only `CopyMarkdown.addressed` adds a mention.
    A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).

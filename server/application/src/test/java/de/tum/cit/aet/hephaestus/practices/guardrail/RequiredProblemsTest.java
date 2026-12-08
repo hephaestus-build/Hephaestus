@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.pa
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.problem;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.refusal;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.stating;
+import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.textOutsideCode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
@@ -97,17 +98,57 @@ class RequiredProblemsTest extends BaseUnitTest {
                 "Nice work overall.\n\n<!-- %s -->",
                 "![%s](https://github.com/o/r/chart.png) Looks good.",
                 "See [the docs][a].\n\n[a]: https://github.com/o/r \"%s\"",
-                "Rename the helper.\n\n[a]: https://github.com/o/r \"%s\"");
+                "Rename the helper.\n\n[a]: https://github.com/o/r \"%s\"",
+                "Looks good.\n\n| a |\n|---|\n| x | %s |",
+                "Looks good.\n| Review |\n|---|\n| Ship it | **%s** |");
+    }
+
+    static Stream<String> struckTemplates() {
+        return Stream.of(
+                "~~%s~~ Never mind.", "Looks good. ~%s~ Fixed already.", "Fine~~ ~~%s~~ ok", "x~~ ~~%s~~", "~a ~~%s~~");
     }
 
     /** Each template strikes the label and statement, which a reader then sees as withdrawn. */
     @ParameterizedTest
-    @ValueSource(strings = {"~~%s~~ Never mind.", "Looks good. ~%s~ Fixed already."})
+    @MethodSource("struckTemplates")
     void shouldRefuseARequiredProblemWhenOnlyStruckTextStatesIt(String template) {
         var struck = part(String.format(template, critical.label() + " " + critical.statement()), critical);
 
         var refusal = refusal(Guardrails.check(facts(critical, minor), copy(struck, stating(minor))));
 
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /**
+     * Each template has tildes that GitHub's renderer strikes nothing with: in code, in another table cell, of unequal
+     * length, not flanking the words they enclose, or closing on a nearer run of another length.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "`~~`%s`~~`",
+                "~~%s~ ok",
+                "a ~~ %s ~~ b",
+                "a ~~ %s~~ b",
+                "~~%s ~~ ok",
+                "~~a ~b %s~~ ok",
+                "| ~~%s | ok~~ |\n|---|---|"
+            })
+    void shouldCountARequiredProblemAsShownWhenNoStrikethroughCoversIt(String template) {
+        var stated = part(String.format(template, critical.label() + " " + critical.statement()), critical);
+
+        var verdict = Guardrails.check(facts(critical, minor), copy(stated, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
+    @Test
+    void shouldRefuseARequiredProblemWhenStruckTextSplitsItsLabel() {
+        var split = part("Secret in ~~x~~ the diff\n\n" + critical.statement(), critical);
+
+        var refusal = refusal(Guardrails.check(facts(critical, minor), copy(split, stating(minor))));
+
+        assertThat(critical.label()).isEqualTo("Secret in the diff");
         assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
     }
 
@@ -120,7 +161,11 @@ class RequiredProblemsTest extends BaseUnitTest {
             strings = {
                 "```mermaid\ngraph TD\n%%%% %s\nA[Looks good]-->B[Ship it]\n```",
                 "```math\n\\phantom{%s}\n```",
-                "Looks good. $`\\phantom{%s}`$"
+                "Looks good. $`\\phantom{%s}`$",
+                "Looks good. $\\phantom{%s}$",
+                "$$\n\\phantom{%s}\n$$",
+                "\\$\\phantom{%s}\\$",
+                "&#36;`\\phantom{%s}`&#36;"
             })
     void shouldShowARequiredProblemAsCodeWhenTheModelWritesItAsADiagramOrMath(String template) {
         var drawn = part(String.format(template, critical.label() + " " + critical.statement()), critical);
@@ -129,7 +174,8 @@ class RequiredProblemsTest extends BaseUnitTest {
 
         assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
         String shown = ((Guardrails.Verdict.Passed) verdict).parts().getFirst();
-        assertThat(shown).doesNotContain("```mermaid", "```math").doesNotContainPattern("(?<!\\\\)\\$");
+        assertThat(shown).doesNotContain("```mermaid", "```math");
+        assertThat(textOutsideCode(shown)).doesNotContain("$");
         assertThat(CopyMarkdown.visible(shown)).contains(critical.label() + " " + critical.statement());
     }
 

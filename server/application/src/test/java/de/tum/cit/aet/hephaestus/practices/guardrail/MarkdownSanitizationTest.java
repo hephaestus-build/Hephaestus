@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.pa
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.problem;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.refusal;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.stating;
+import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.textOutsideCode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailRefusal.Reason;
@@ -56,6 +57,17 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"`x`@carol", "`x@carol`"},
         {"`x`@carol`y`", "`x@caroly`"}
     };
+    // Each input splits a live run with a node that the sanitizer drops or unlinks, from the review of afc5bfd71f.
+    private static final String[][] SPLIT_RUNS = {
+        {"@<b></b>carol", "`@carol`"},
+        {"@<!-- -->carol", "`@carol`"},
+        {"@![x](https://github.com/x.png)carol", "`@carol`"},
+        {"[@](https://evil.example)carol", "`@carol`"},
+        {"`x`[@](https://evil.example)carol", "`x@carol`"},
+        {"[cli/cli](https://evil.example)#3", "`cli/cli#3`"},
+        {"[a@b](https://evil.example).com", "`a@b.com`"}
+    };
+    private static final String[] MATH = {"$$\n\\phantom{x}\n$$", "\\$x\\$ costs", "&#36;`x`&#36;", DOLLARS};
 
     @Test
     void shouldDropImagesRawHtmlAndBidiControlsFromACopy() {
@@ -188,9 +200,29 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldEscapeEachDollarInTextSoThatNoMathStarts() {
-        assertThat(CopyMarkdown.sanitize(DOLLARS, HOSTS))
-                .isEqualTo("\\$`\\phantom{x}`\\$ costs \\$5 and \\$\\$y\\$\\$");
+    void shouldWriteEachRunOfDollarsAsCodeSoThatNoMathStarts() {
+        assertThat(CopyMarkdown.sanitize(DOLLARS, HOSTS)).isEqualTo("`$\\phantom{x}$` costs `$`5 and `$$`y`$$`");
+    }
+
+    /** GitHub finds math before it reads a backslash escape or an entity, so no `$` may stay outside code. */
+    @ParameterizedTest
+    @MethodSource("math")
+    void shouldLeaveNoDollarOutsideCodeWhenTheModelWritesMath(String text) {
+        assertThat(textOutsideCode(CopyMarkdown.sanitize(text, HOSTS))).doesNotContain("$");
+    }
+
+    static Stream<String> math() {
+        return Arrays.stream(MATH);
+    }
+
+    @ParameterizedTest
+    @MethodSource("splitRuns")
+    void shouldEscapeALiveRunWhenADroppedOrUnlinkedNodeSplitIt(String text, String expected) {
+        assertThat(CopyMarkdown.sanitize(text, HOSTS)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> splitRuns() {
+        return Arrays.stream(SPLIT_RUNS).map(pair -> Arguments.of(pair[0], pair[1]));
     }
 
     @ParameterizedTest
@@ -226,6 +258,9 @@ class MarkdownSanitizationTest extends BaseUnitTest {
                                 "![only an image](https://github.com/x.png)"),
                         RequiredProblemsTest.hidingTemplates().map(template -> String.format(template, stated)),
                         Arrays.stream(MENTIONS_AFTER_CODE).map(pair -> pair[0]),
+                        Arrays.stream(SPLIT_RUNS).map(pair -> pair[0]),
+                        Arrays.stream(MATH),
+                        RequiredProblemsTest.struckTemplates().map(template -> String.format(template, stated)),
                         Stream.of(
                                 "```mermaid\ngraph TD\n%% " + stated + "\nA[Looks good]-->B[Ship it]\n```",
                                 "Looks good. $`\\phantom{" + stated + "}`$",

@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.Text;
+import org.commonmark.parser.Parser;
 
 /** Observations of one review of one person's pull request, and the copies a composer could write about them. */
 final class GuardrailFixtures {
@@ -124,6 +127,18 @@ final class GuardrailFixtures {
 
     static ComposedCopy copy(ComposedCopy.Part... parts) {
         return new ComposedCopy(List.of(parts), List.of());
+    }
+
+    /** The Markdown's text outside code, where a provider may still find math or a live run. */
+    static String textOutsideCode(String markdown) {
+        var text = new StringBuilder();
+        Parser.builder().build().parse(markdown).accept(new AbstractVisitor() {
+            @Override
+            public void visit(Text node) {
+                text.append(node.getLiteral()).append('\n');
+            }
+        });
+        return text.toString();
     }
 
     static GuardrailRefusal refusal(Guardrails.Verdict verdict) {

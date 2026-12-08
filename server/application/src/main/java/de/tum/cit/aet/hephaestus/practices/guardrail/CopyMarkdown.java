@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.commonmark.ext.gfm.tables.TableCell;
+import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
 import org.commonmark.node.CustomNode;
@@ -40,13 +42,17 @@ import org.commonmark.renderer.markdown.MarkdownRenderer;
  * links: a mention, an e-mail address, a bare address on another host or with another scheme, a reference to another
  * repository, and a GitLab quick action at the start of a line. A code span takes any mention run that directly follows
  * it, and touching code spans become one. A fence loses its info string, so no provider draws it as a diagram, math or
- * a suggestion, and each {@code $} in text is escaped, so none starts math. Only {@link #addressed} adds a mention.
- * Sanitizing sanitized Markdown gives it back unchanged.
+ * a suggestion. Each run of {@code $} in text is code, so none starts math: GitHub finds math before it reads a
+ * backslash escape. Text that a dropped or unlinked node split is joined first, so the escaping sees the run that the
+ * reader will. Only {@link #addressed} adds a mention. Sanitizing sanitized Markdown gives it back unchanged.
  *
  * <p>Delivery still writes each copy for its provider ({@code PostedText}).
  */
 public final class CopyMarkdown {
     private static final Parser PARSER = Parser.builder().build();
+    // Reads a table as GitHub does, which shows no cell past the header row's count.
+    private static final Parser READER =
+            Parser.builder().extensions(List.of(TablesExtension.create())).build();
     private static final MarkdownRenderer RENDERER =
             MarkdownRenderer.builder().nodeRendererFactory(new Raws()).build();
 
@@ -75,6 +81,8 @@ public final class CopyMarkdown {
     // A run of one or two tildes opens or closes strikethrough on GitHub; GitLab takes two.
     private static final Pattern TILDES = Pattern.compile("(?<!~)~{1,2}(?!~)");
 
+    private static final Pattern DOLLARS = Pattern.compile("\\$+");
+
     // Stands for struck text in the visible text. The parser replaces U+0000 in its input, so no literal holds it.
     private static final char STRUCK = '\u0000';
 
@@ -100,7 +108,7 @@ public final class CopyMarkdown {
      */
     static String visible(String sanitized) {
         var visible = new Visible();
-        PARSER.parse(sanitized).accept(visible);
+        READER.parse(sanitized).accept(visible);
         visible.endBlock();
         return WHITESPACE.matcher(visible.text).replaceAll(" ").strip().replace(STRUCK, '\n');
     }
@@ -111,12 +119,12 @@ public final class CopyMarkdown {
         return "@" + login + " " + sanitized;
     }
 
-    /** Collects the text of each paragraph or heading, then leaves out what strikethrough strikes. */
+    /** Collects the text of each paragraph, heading or table cell, then leaves out what strikethrough strikes. */
     private static final class Visible extends AbstractVisitor {
         private final StringBuilder text = new StringBuilder();
         private final StringBuilder block = new StringBuilder();
-        // The positions in the block that are code or a line break, where a tilde strikes nothing.
-        private final BitSet literal = new BitSet();
+        // The positions in the block that hold code, where a tilde strikes nothing.
+        private final BitSet code = new BitSet();
 
         @Override
         public void visit(Text node) {
@@ -125,17 +133,24 @@ public final class CopyMarkdown {
 
         @Override
         public void visit(Code node) {
-            inert(node.getLiteral());
+            code.set(block.length(), block.length() + node.getLiteral().length());
+            block.append(node.getLiteral());
         }
 
         @Override
         public void visit(SoftLineBreak node) {
-            inert(" ");
+            block.append(' ');
         }
 
         @Override
         public void visit(HardLineBreak node) {
-            inert(" ");
+            block.append(' ');
+        }
+
+        @Override
+        public void visit(CustomNode node) {
+            visitChildren(node);
+            if (node instanceof TableCell) endBlock();
         }
 
         @Override
@@ -160,49 +175,66 @@ public final class CopyMarkdown {
             text.append(' ').append(node.getLiteral()).append(' ');
         }
 
-        private void inert(String literalText) {
-            literal.set(block.length(), block.length() + literalText.length());
-            block.append(literalText);
-        }
-
         /**
-         * Pairs each tilde run with the next run of the same length and leaves out both and what they enclose. It may
-         * strike more than a provider does, which only refuses more.
+         * Strikes as GitHub does: a tilde run opens when it is left-flanking and closes when it is right-flanking. A
+         * closer takes the nearest open run and strikes only when the two have the same length.
          */
         private void endBlock() {
-            var runs = new ArrayList<int[]>();
+            var struck = new BitSet();
+            var openers = new ArrayList<int[]>();
             var tildes = TILDES.matcher(block);
-            while (tildes.find())
-                if (literal.nextSetBit(tildes.start()) < 0 || literal.nextSetBit(tildes.start()) >= tildes.end())
-                    runs.add(new int[] {tildes.start(), tildes.end()});
+            while (tildes.find()) {
+                int start = tildes.start();
+                int end = tildes.end();
+                if (code.get(start)) continue;
+                boolean spaceBefore = space(start - 1);
+                boolean spaceAfter = space(end);
+                boolean punctuationBefore = punctuation(start - 1);
+                boolean punctuationAfter = punctuation(end);
+                boolean opens = !spaceAfter && (!punctuationAfter || spaceBefore || punctuationBefore);
+                boolean closes = !spaceBefore && (!punctuationBefore || spaceAfter || punctuationAfter);
+                if (closes && !openers.isEmpty()) {
+                    int[] opener = openers.removeLast();
+                    if (opener[1] - opener[0] == end - start) struck.set(opener[0], end);
+                } else if (opens) openers.add(new int[] {start, end});
+            }
             int from = 0;
-            int open = 0;
-            while (open < runs.size()) {
-                int[] opening = runs.get(open);
-                int close = open + 1;
-                while (close < runs.size() && length(runs.get(close)) != length(opening)) close++;
-                if (close == runs.size()) {
-                    open++;
-                    continue;
-                }
-                text.append(block, from, opening[0]).append(' ').append(STRUCK).append(' ');
-                from = runs.get(close)[1];
-                open = close + 1;
+            for (int at = struck.nextSetBit(0); at >= 0; at = struck.nextSetBit(from)) {
+                text.append(block, from, at).append(' ').append(STRUCK).append(' ');
+                from = struck.nextClearBit(at);
             }
             text.append(block, from, block.length()).append(' ');
             block.setLength(0);
-            literal.clear();
+            code.clear();
         }
 
-        private static int length(int[] run) {
-            return run[1] - run[0];
+        /** The block's edges count as whitespace. */
+        private boolean space(int at) {
+            return at < 0 || at >= block.length() || Character.isWhitespace(block.charAt(at));
+        }
+
+        /** Code counts as punctuation, because a backtick stands next to the tilde in the Markdown. */
+        private boolean punctuation(int at) {
+            if (space(at)) return false;
+            if (code.get(at)) return true;
+            return switch (Character.getType(block.charAt(at))) {
+                case Character.CONNECTOR_PUNCTUATION,
+                        Character.DASH_PUNCTUATION,
+                        Character.START_PUNCTUATION,
+                        Character.END_PUNCTUATION,
+                        Character.INITIAL_QUOTE_PUNCTUATION,
+                        Character.FINAL_QUOTE_PUNCTUATION,
+                        Character.OTHER_PUNCTUATION,
+                        Character.MATH_SYMBOL,
+                        Character.CURRENCY_SYMBOL,
+                        Character.MODIFIER_SYMBOL,
+                        Character.OTHER_SYMBOL -> true;
+                default -> false;
+            };
         }
     }
 
-    /**
-     * Markdown written as it is, because the renderer would escape it as text: the `[ ]` or `[x]` that starts a task
-     * list item, and the escaped `$` that keeps a provider from starting math.
-     */
+    /** Markdown written as it is, because the renderer would escape it as text: a task list item's `[ ]` or `[x]`. */
     private static final class Raw extends CustomNode {
         private final String markdown;
 
@@ -294,11 +326,21 @@ public final class CopyMarkdown {
                 }
                 link.unlink();
             }
-            texts.forEach(this::escape);
+            for (Text text : texts) join(text);
+            for (Text text : texts) if (text.getParent() != null) escape(text);
+        }
+
+        /** Takes the texts that follow this one, which a dropped or unlinked node split from it, into it. */
+        private static void join(Text text) {
+            if (text.getParent() == null) return;
+            while (text.getNext() instanceof Text next) {
+                text.setLiteral(text.getLiteral() + next.getLiteral());
+                next.unlink();
+            }
         }
 
         /**
-         * Splits a text so that a task marker stays one, each `$` is escaped, and each run that a provider would make
+         * Splits a text so that a task marker stays one, and each run of `$` and each run that a provider would make
          * live is code. A code span at either end joins the code span next to it: two touching spans would render as
          * one garbled span.
          */
@@ -313,7 +355,7 @@ public final class CopyMarkdown {
             } else if (startsLine(text)) {
                 var action = QUICK_ACTION.matcher(literal);
                 if (action.find()) {
-                    pieces.add(new Code(action.group()));
+                    code(pieces, action.group());
                     from = action.end();
                 }
             }
@@ -321,11 +363,11 @@ public final class CopyMarkdown {
             while (live.find()) {
                 String run = live.group();
                 if (!run.contains("@") && allowed(run)) continue;
-                if (live.start() > from) pieces.addAll(dollars(literal.substring(from, live.start())));
-                pieces.add(new Code(run));
+                if (live.start() > from) text(pieces, literal.substring(from, live.start()));
+                code(pieces, run);
                 from = live.end();
             }
-            if (from < literal.length()) pieces.addAll(dollars(literal.substring(from)));
+            if (from < literal.length()) text(pieces, literal.substring(from));
             if (pieces.isEmpty() || (pieces.size() == 1 && pieces.getFirst() instanceof Text)) {
                 text.setLiteral(literal);
                 return;
@@ -343,17 +385,23 @@ public final class CopyMarkdown {
             text.unlink();
         }
 
-        /** The text with each `$` written as `\$`, which neither provider reads as the start or end of math. */
-        private static List<Node> dollars(String literal) {
-            var pieces = new ArrayList<Node>();
+        /** Adds the text, with each run of `$` as code. */
+        private static void text(List<Node> pieces, String literal) {
             int from = 0;
-            for (int at = literal.indexOf('$'); at >= 0; at = literal.indexOf('$', from)) {
-                if (at > from) pieces.add(new Text(literal.substring(from, at)));
-                pieces.add(new Raw("\\$"));
-                from = at + 1;
+            var dollars = DOLLARS.matcher(literal);
+            while (dollars.find()) {
+                if (dollars.start() > from) pieces.add(new Text(literal.substring(from, dollars.start())));
+                code(pieces, dollars.group());
+                from = dollars.end();
             }
-            if (from < literal.length() || pieces.isEmpty()) pieces.add(new Text(literal.substring(from)));
-            return pieces;
+            if (from < literal.length()) pieces.add(new Text(literal.substring(from)));
+        }
+
+        /** Adds the code, joined to a code piece that it touches. */
+        private static void code(List<Node> pieces, String literal) {
+            if (!pieces.isEmpty() && pieces.getLast() instanceof Code before)
+                before.setLiteral(before.getLiteral() + literal);
+            else pieces.add(new Code(literal));
         }
 
         private static boolean startsLine(Text text) {
