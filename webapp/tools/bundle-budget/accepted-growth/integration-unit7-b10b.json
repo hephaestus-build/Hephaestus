@@ -1,0 +1,28 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 405213,
+			"acceptedBy": "branch integration/unit7-b10b",
+			"reason": "The new /ask route, its Ask Hephaestus entries in the account menu and the command palette, and the place model they share (#4912)."
+		},
+		{
+			"load": "src/routes/_authenticated/ask.tsx?tsr-split=component",
+			"gzipBytes": 128125,
+			"acceptedBy": "branch integration/unit7-b10b",
+			"reason": "Ask Hephaestus outside a workspace is a new page: /ask holds the person's own conversation (#4912)."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"gzipBytes": 130315,
+			"acceptedBy": "branch integration/unit7-b10b",
+			"reason": "The conversation view serves both places and adds Delete this conversation and the server's ask and delete switches (#4912)."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"gzipBytes": 133383,
+			"acceptedBy": "branch integration/unit7-b10b",
+			"reason": "The conversation view serves both places and adds Delete this conversation and the server's ask and delete switches (#4912)."
+		}
+	]
+}
