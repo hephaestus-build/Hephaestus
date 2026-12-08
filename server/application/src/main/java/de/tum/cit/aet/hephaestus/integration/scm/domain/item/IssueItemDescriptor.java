@@ -63,7 +63,9 @@ public class IssueItemDescriptor implements ItemDescriptor {
 
     @Override
     public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.SUMMARY);
+        // ADR 0121 decision 3: an issue gets no copy on the work. Its feedback stays on the practice page and in
+        // conversation.
+        return Set.of();
     }
 
     @Override

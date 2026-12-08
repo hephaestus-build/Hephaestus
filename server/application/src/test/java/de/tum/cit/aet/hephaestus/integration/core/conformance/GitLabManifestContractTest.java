@@ -40,6 +40,15 @@ class GitLabManifestContractTest extends IntegrationManifestContractTest {
                         ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
     }
 
+    @Test
+    void shouldDeliverNothingOnAnIssueAndKeepPullRequestCopies() {
+        var delivers = manifest().reviewContribution().delivers();
+        assertThat(delivers).doesNotContainKey(ScmItemEvents.ISSUE);
+        assertThat(delivers)
+                .containsEntry(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+        assertThat(new IssueItemDescriptor().copyCapabilities()).isEmpty();
+    }
+
     @Override
     protected IntegrationManifest manifest() {
         return new GitLabManifest(true);

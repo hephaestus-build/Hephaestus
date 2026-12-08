@@ -68,8 +68,6 @@ public class GitHubManifest implements IntegrationManifest {
                 Map.of(
                         ScmItemEvents.PULL_REQUEST,
                         Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),
-                        ScmItemEvents.ISSUE,
-                        Set.of(CopyCapability.SUMMARY),
                         ScmItemEvents.PULL_REQUEST_REVIEW,
                         Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
     }
