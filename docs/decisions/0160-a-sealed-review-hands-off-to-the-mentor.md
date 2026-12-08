@@ -268,6 +268,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
    It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
    - Hephaestus sends a notice as its own message to each person who has the digest on when the notices begin. It uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
    - It sends the notice twice, at least one week apart.
+   - Once the notices begin, the digest can no longer be turned on. Its setting points to the weekly reflection.
    - Step 5 waits until both notices were sent or recorded as failed. A failed notice does not block step 5.
    - Step 5 is not reversed. The digest does not come back.
    - The person can turn the weekly reflection on or off at any time. After step 5, it is the only weekly contact.
@@ -282,4 +283,4 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
-- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. A failed notice is recorded. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
