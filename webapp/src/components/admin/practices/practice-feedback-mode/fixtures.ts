@@ -13,6 +13,8 @@ import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/
 export interface PracticeSpec {
 	name: string;
 	override?: FeedbackMode;
+	/** The override turned posting on the work off. Absent leaves it on. */
+	workCopy?: boolean;
 	reviewedBy?: PracticeDefinition["reviewedBy"]["by"];
 	whyItMatters?: string;
 	kind?: string;
@@ -22,6 +24,7 @@ export interface GroupSpec {
 	slug: string | null;
 	name: string | null;
 	override?: FeedbackMode;
+	workCopy?: boolean;
 	practices: PracticeSpec[];
 }
 
@@ -36,8 +39,9 @@ function assignment(
 	override: FeedbackMode | undefined,
 	effective: FeedbackMode,
 	source: FeedbackModeAssignment["source"],
+	workCopyEnabled = true,
 ): FeedbackModeAssignment {
-	return { effective, override: override ?? null, source };
+	return { effective, override: override ?? null, source, workCopyEnabled };
 }
 
 const CATALOG_ORIGIN = {
@@ -109,10 +113,13 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 
 export function buildFeedbackModeFixture({
 	workspaceDefault,
+	workCopy = true,
 	groups,
 }: {
 	/** Absent means this workspace has never chosen, so Automatic applies. */
 	workspaceDefault?: FeedbackMode;
+	/** Whether the workspace lets a copy appear on the work. */
+	workCopy?: boolean;
 	groups: GroupSpec[];
 }): FeedbackModeFixture {
 	const effectiveDefault: FeedbackMode = workspaceDefault ?? "AUTOMATIC";
@@ -142,6 +149,7 @@ export function buildFeedbackModeFixture({
 					group.override,
 					groupEffective,
 					group.override ? "GROUP" : "WORKSPACE",
+					group.workCopy ?? true,
 				),
 				createdAt: new Date("2026-01-01T00:00:00Z"),
 				updatedAt: null,
@@ -161,7 +169,7 @@ export function buildFeedbackModeFixture({
 					group.slug,
 					practices.length,
 				),
-				feedbackMode: assignment(spec.override, effective, source),
+				feedbackMode: assignment(spec.override, effective, source, spec.workCopy ?? true),
 			});
 		}
 	}
@@ -170,6 +178,7 @@ export function buildFeedbackModeFixture({
 		settings: reviewSettings({
 			defaultFeedbackMode: effectiveDefault,
 			defaultFeedbackModeOverride: workspaceDefault ?? null,
+			workCopyEnabled: workCopy,
 		}),
 		rollup: {
 			off: counts.OFF,

@@ -6,10 +6,13 @@ import { buildFeedbackModeFixture } from "./fixtures";
 import {
 	countOverrides,
 	groupPracticesByGroup,
+	groupWorkCopy,
 	isOverridden,
 	practiceName,
+	practiceWorkCopy,
 	reviewedByHephaestus,
 	UNASSIGNED_GROUP_KEY,
+	workspaceWorkCopy,
 } from "./practice-feedback-mode-model";
 
 const fixture = buildFeedbackModeFixture({
@@ -124,5 +127,66 @@ describe("reviewedByHephaestus", () => {
 
 		expect(others.practices.map(reviewedByHephaestus)).toStrictEqual([false, false]);
 		expect(fixture.practices.map(reviewedByHephaestus)).toStrictEqual([true, true, true, true]);
+	});
+});
+
+const build = (workCopy: boolean, groupOff: boolean, practiceOff: boolean) => {
+	const { settings, groups, practices } = buildFeedbackModeFixture({
+		workspaceDefault: "AUTOMATIC",
+		workCopy,
+		groups: [
+			{
+				slug: "hygiene",
+				name: "Hygiene",
+				override: "AUTOMATIC",
+				workCopy: !groupOff,
+				practices: [{ name: "One", override: "AUTOMATIC", workCopy: !practiceOff }],
+			},
+		],
+	});
+	const [group] = groups;
+	const [practice] = practices;
+	assert(group);
+	assert(practice);
+	const workspace = workspaceWorkCopy(settings);
+	const groupState = groupWorkCopy(group, workspace);
+	return {
+		workspace,
+		groupState,
+		practiceState: practiceWorkCopy(practice, workspace, groupState),
+	};
+};
+
+describe("work copy", () => {
+	it("allows a copy only when every level allows it", () => {
+		const open = build(true, false, false);
+		expect([
+			open.workspace.allowed,
+			open.groupState.allowed,
+			open.practiceState.allowed,
+		]).toStrictEqual([true, true, true]);
+		expect(build(true, false, true).practiceState.allowed).toBe(false);
+		expect(build(true, true, false).practiceState).toStrictEqual({ allowed: false, lock: "group" });
+	});
+
+	it("never lets an override turn on what the workspace turned off", () => {
+		const closed = build(false, false, false);
+		expect(closed.groupState).toStrictEqual({ allowed: false, lock: "workspace" });
+		expect(closed.practiceState).toStrictEqual({ allowed: false, lock: "workspace" });
+	});
+
+	it("keeps the choice of a level that follows its parent out of the answer", () => {
+		const { settings, groups } = buildFeedbackModeFixture({
+			workspaceDefault: "AUTOMATIC",
+			groups: [{ slug: "hygiene", name: "Hygiene", practices: [{ name: "One" }] }],
+		});
+		const [group] = groups;
+		assert(group);
+		expect(
+			groupWorkCopy(
+				{ ...group, feedbackMode: { ...group.feedbackMode, workCopyEnabled: false } },
+				workspaceWorkCopy(settings),
+			).allowed,
+		).toBe(true);
 	});
 });

@@ -53,7 +53,7 @@ describe("practice feedback mode messages", () => {
 		act(() => {
 			result.current.setPracticeFeedbackMode.mutate({
 				path: { workspaceSlug: "acme", practiceSlug: "one" },
-				body: { feedbackMode: "OFF" },
+				body: { feedbackMode: "OFF", workCopyEnabled: null },
 			});
 		});
 
@@ -81,7 +81,7 @@ describe("practice feedback mode messages", () => {
 		act(() => {
 			result.current.setPracticeFeedbackMode.mutate({
 				path: { workspaceSlug: "acme", practiceSlug: "single" },
-				body: { feedbackMode: "OFF" },
+				body: { feedbackMode: "OFF", workCopyEnabled: null },
 			});
 		});
 		await screen.findByText("We could not change the practice");

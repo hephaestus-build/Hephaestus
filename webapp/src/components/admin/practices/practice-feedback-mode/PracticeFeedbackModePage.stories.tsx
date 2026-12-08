@@ -52,6 +52,40 @@ const chosenByTheWorkspace = buildFeedbackModeFixture({
 	],
 });
 
+function workCopyGroups() {
+	return [
+		{
+			slug: "pull-request-hygiene",
+			name: "Pull request hygiene",
+			practices: [{ name: "States the motivation" }],
+		},
+	];
+}
+
+const workCopyOff = buildFeedbackModeFixture({
+	workCopy: false,
+	groups: [
+		{
+			slug: "pull-request-hygiene",
+			name: "Pull request hygiene",
+			override: "AUTOMATIC",
+			practices: [{ name: "States the motivation" }],
+		},
+	],
+});
+
+const groupTurnedItOff = buildFeedbackModeFixture({
+	groups: [
+		{
+			slug: "pull-request-hygiene",
+			name: "Pull request hygiene",
+			override: "AUTOMATIC",
+			workCopy: false,
+			practices: [{ name: "States the motivation" }],
+		},
+	],
+});
+
 const oneDescribedAndOneBare = buildFeedbackModeFixture({
 	groups: [
 		{
@@ -158,12 +192,15 @@ const meta = preview.meta({
 		onOverridesOnlyChange: fn(),
 		onSetWorkspaceDefault: fn(),
 		onClearWorkspaceDefault: fn(),
+		onSetWorkspaceWorkCopy: fn(),
 		onSetSending: fn(),
 		onClearDeliverToMerged: fn(),
 		onSetGroupFeedbackMode: fn(),
 		onClearGroupFeedbackMode: fn(),
+		onSetGroupWorkCopy: fn(),
 		onSetPracticeFeedbackMode: fn(),
 		onClearPracticeFeedbackMode: fn(),
+		onSetPracticeWorkCopy: fn(),
 		onBulkSetFeedbackMode: fn(),
 		onBulkSetReviewer: fn(),
 	},
@@ -226,6 +263,80 @@ export const WorkspaceDefaultSet = meta.story({
 			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
 		);
 		await expect(args.onClearWorkspaceDefault).toHaveBeenCalled();
+	},
+});
+
+/** The workspace, a group and a practice each show whether a copy may appear on the work. */
+export const PostOnTheWork = meta.story({
+	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
+	play: async ({ args, canvas, userEvent }) => {
+		const workspace = canvas.getByRole("switch", { name: "Post on the work for the workspace" });
+		await expect(workspace).toBeChecked();
+		await userEvent.click(workspace);
+		await expect(args.onSetWorkspaceWorkCopy).toHaveBeenCalledWith(false);
+		// The switch shows the saved choice until the server answers.
+		await expect(workspace).toBeChecked();
+	},
+});
+
+/** With the workspace off, no group or practice can turn it on. Each shows off, with the reason. */
+export const PostOnTheWorkOffForTheWorkspace = meta.story({
+	args: from(workCopyOff),
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(
+			canvas.getByRole("switch", { name: "Post on the work for the workspace" }),
+		).not.toBeChecked();
+		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
+		await expect(group).not.toBeChecked();
+		await expect(group).toBeDisabled();
+		await expect(
+			canvas.getAllByText("Off for the workspace. Turn it on there first.").length,
+		).toBeGreaterThan(0);
+		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		const practice = await canvas.findByRole("switch", {
+			name: "Post on the work for States the motivation",
+		});
+		await expect(practice).not.toBeChecked();
+		await expect(practice).toBeDisabled();
+		await expect(args.onSetGroupWorkCopy).not.toHaveBeenCalled();
+	},
+});
+
+/** A group that turned it off for itself keeps its practices off, whatever they choose. */
+export const PostOnTheWorkOffForTheGroup = meta.story({
+	args: from(groupTurnedItOff),
+	play: async ({ canvas, userEvent }) => {
+		await expect(
+			canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" }),
+		).not.toBeChecked();
+		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		const practice = await canvas.findByRole("switch", {
+			name: "Post on the work for States the motivation",
+		});
+		await expect(practice).toBeDisabled();
+		await expect(canvas.getByText("Off for its group. Turn it on there first.")).toBeVisible();
+	},
+});
+
+export const PostOnTheWorkSavesTheChange = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" }),
+		);
+		await expect(args.onSetGroupWorkCopy).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: "pull-request-hygiene" }),
+			false,
+		);
+		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(
+			await canvas.findByRole("switch", { name: "Post on the work for States the motivation" }),
+		);
+		await expect(args.onSetPracticeWorkCopy).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: "pull-request-hygiene-states-the-motivation" }),
+			false,
+		);
 	},
 });
 

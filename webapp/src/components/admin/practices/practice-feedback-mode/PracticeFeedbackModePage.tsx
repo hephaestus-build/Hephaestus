@@ -88,7 +88,13 @@ import {
 	isOverridden,
 	practiceName,
 	reviewedByHephaestus,
+	groupWorkCopy,
+	practiceWorkCopy,
+	WORK_COPY_LOCK_REASONS,
+	workspaceWorkCopy,
+	type WorkCopyState,
 } from "./practice-feedback-mode-model";
+import { WorkCopySwitch } from "./WorkCopySwitch";
 
 // Wide enough for "Approve first" whole in a third of it.
 const DECISION_COLUMN = "sm:w-96";
@@ -133,12 +139,16 @@ export interface PracticeFeedbackModePageProps {
 	onOverridesOnlyChange: (next: boolean) => void;
 	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
 	onClearWorkspaceDefault: () => void;
+	onSetWorkspaceWorkCopy: (enabled: boolean) => void;
 	onSetSending: (update: FeedbackSendingUpdate) => void;
 	onClearDeliverToMerged: () => void;
 	onSetGroupFeedbackMode: (groupSlug: string, feedbackMode: FeedbackMode) => void;
 	onClearGroupFeedbackMode: (groupSlug: string) => void;
+	/** Saves the mode that the group shows now, with its own choice of posting on the work. */
+	onSetGroupWorkCopy: (group: PracticeGroup, enabled: boolean) => void;
 	onSetPracticeFeedbackMode: (practiceSlug: string, feedbackMode: FeedbackMode) => void;
 	onClearPracticeFeedbackMode: (practiceSlug: string) => void;
+	onSetPracticeWorkCopy: (practice: Practice, enabled: boolean) => void;
 	/** `null` makes every selected practice inherit again. */
 	onBulkSetFeedbackMode: (practiceSlugs: string[], feedbackMode: FeedbackMode | null) => void;
 	/** Each selected practice keeps its reads, script and scan, unused unless Hephaestus reviews it. */
@@ -154,12 +164,15 @@ export function PracticeFeedbackModePage({
 	onOverridesOnlyChange,
 	onSetWorkspaceDefault,
 	onClearWorkspaceDefault,
+	onSetWorkspaceWorkCopy,
 	onSetSending,
 	onClearDeliverToMerged,
 	onSetGroupFeedbackMode,
 	onClearGroupFeedbackMode,
+	onSetGroupWorkCopy,
 	onSetPracticeFeedbackMode,
 	onClearPracticeFeedbackMode,
+	onSetPracticeWorkCopy,
 	onBulkSetFeedbackMode,
 	onBulkSetReviewer,
 }: PracticeFeedbackModePageProps) {
@@ -174,6 +187,7 @@ export function PracticeFeedbackModePage({
 		tree.status === "ready"
 			? groupPracticesByGroup(tree.groups, tree.practices, { overridesOnly })
 			: [];
+	const workspaceCopy = workspaceWorkCopy(settings);
 	const openValue = overridesOnly ? buckets.map((bucket) => bucket.key) : openGroups;
 
 	const shownSlugs = new Set(
@@ -303,6 +317,7 @@ export function PracticeFeedbackModePage({
 					onSetWorkspaceDefault(feedbackMode);
 				}}
 				onClearWorkspaceDefault={onClearWorkspaceDefault}
+				onSetWorkspaceWorkCopy={onSetWorkspaceWorkCopy}
 			/>
 			<WorkspaceFeedbackSendingSettings
 				settings={settings}
@@ -381,6 +396,9 @@ export function PracticeFeedbackModePage({
 										onSetGroupFeedbackMode(groupSlug, feedbackMode);
 									}}
 									onClearGroupFeedbackMode={onClearGroupFeedbackMode}
+									workspaceWorkCopy={workspaceCopy}
+									onSetGroupWorkCopy={onSetGroupWorkCopy}
+									onSetPracticeWorkCopy={onSetPracticeWorkCopy}
 									onSetPracticeFeedbackMode={(practice, feedbackMode) => {
 										if (feedbackMode === "AUTOMATIC") {
 											setAutomaticPromotion({
@@ -454,12 +472,15 @@ function WorkspaceDecisionCard({
 	pending,
 	onSetWorkspaceDefault,
 	onClearWorkspaceDefault,
+	onSetWorkspaceWorkCopy,
 }: {
 	settings: PracticeReviewSettings;
 	pending: boolean;
 	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
 	onClearWorkspaceDefault: () => void;
+	onSetWorkspaceWorkCopy: (enabled: boolean) => void;
 }) {
+	const workCopy = workspaceWorkCopy(settings);
 	const chosen = settings.defaultFeedbackModeOverride !== null;
 
 	return (
@@ -494,6 +515,14 @@ function WorkspaceDecisionCard({
 						resetLabel="Use the default feedback mode for the workspace"
 						disabled={pending}
 						onClear={onClearWorkspaceDefault}
+					/>
+					<WorkCopySwitch
+						label="Post on the work for the workspace"
+						confirm="Lets Hephaestus post a copy of its feedback on the work, for every practice in this workspace that does not turn it off."
+						checked={workCopy.allowed}
+						lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
+						pending={pending}
+						onChange={onSetWorkspaceWorkCopy}
 					/>
 				</div>
 			</CardContent>
@@ -626,6 +655,9 @@ function GroupSection({
 	onSelect,
 	onSetGroupFeedbackMode,
 	onClearGroupFeedbackMode,
+	workspaceWorkCopy: workspaceCopy,
+	onSetGroupWorkCopy,
+	onSetPracticeWorkCopy,
 	onSetPracticeFeedbackMode,
 	onClearPracticeFeedbackMode,
 	onResetPractices,
@@ -637,6 +669,9 @@ function GroupSection({
 	onSelect: (slugs: readonly string[], checked: boolean) => void;
 	onSetGroupFeedbackMode: (groupSlug: string, feedbackMode: FeedbackMode) => void;
 	onClearGroupFeedbackMode: (groupSlug: string) => void;
+	workspaceWorkCopy: WorkCopyState;
+	onSetGroupWorkCopy: (group: PracticeGroup, enabled: boolean) => void;
+	onSetPracticeWorkCopy: (practice: Practice, enabled: boolean) => void;
 	onSetPracticeFeedbackMode: (practice: Practice, feedbackMode: FeedbackMode) => void;
 	onClearPracticeFeedbackMode: (practiceSlug: string) => void;
 	onResetPractices: (practiceSlugs: string[]) => void;
@@ -657,6 +692,7 @@ function GroupSection({
 		/>
 	) : undefined;
 	const groupPending = group !== null && pending.groupSlugs.has(group.slug);
+	const groupCopy = group === null ? null : groupWorkCopy(group, workspaceCopy);
 	const slugs = bucket.practices.map((practice) => practice.slug);
 	const allSelected = slugs.length > 0 && slugs.every((slug) => selected.has(slug));
 
@@ -701,6 +737,18 @@ function GroupSection({
 								onClear={() => onClearGroupFeedbackMode(group.slug)}
 							/>
 						)}
+						{groupCopy !== null && (
+							<WorkCopySwitch
+								label={`Post on the work for ${bucket.name}`}
+								confirm={`Lets Hephaestus post a copy of its feedback on the work for the practices in ${bucket.name}.`}
+								checked={groupCopy.allowed}
+								lockedBecause={
+									groupCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[groupCopy.lock]
+								}
+								pending={groupPending}
+								onChange={(enabled) => onSetGroupWorkCopy(group, enabled)}
+							/>
+						)}
 						{setByHandNote}
 						{group.feedbackMode.effective === "OFF" && <OffNote />}
 					</div>
@@ -734,6 +782,8 @@ function GroupSection({
 									pending={pending.practiceSlugs.has(practice.slug)}
 									selected={selected.has(practice.slug)}
 									onSelect={onSelect}
+									workCopy={practiceWorkCopy(practice, workspaceCopy, groupCopy)}
+									onSetWorkCopy={onSetPracticeWorkCopy}
 									onSetFeedbackMode={onSetPracticeFeedbackMode}
 									onClearFeedbackMode={onClearPracticeFeedbackMode}
 								/>
@@ -752,7 +802,9 @@ function PracticeFeedbackModeRow({
 	groupName,
 	pending,
 	selected,
+	workCopy,
 	onSelect,
+	onSetWorkCopy,
 	onSetFeedbackMode,
 	onClearFeedbackMode,
 }: {
@@ -761,7 +813,9 @@ function PracticeFeedbackModeRow({
 	groupName: string | null;
 	pending: boolean;
 	selected: boolean;
+	workCopy: WorkCopyState;
 	onSelect: (slugs: readonly string[], checked: boolean) => void;
+	onSetWorkCopy: (practice: Practice, enabled: boolean) => void;
 	onSetFeedbackMode: (practice: Practice, feedbackMode: FeedbackMode) => void;
 	onClearFeedbackMode: (practiceSlug: string) => void;
 }) {
@@ -821,6 +875,14 @@ function PracticeFeedbackModeRow({
 					resetLabel={`Use the default feedback mode for ${name}`}
 					disabled={pending}
 					onClear={() => onClearFeedbackMode(practice.slug)}
+				/>
+				<WorkCopySwitch
+					label={`Post on the work for ${name}`}
+					confirm={`Lets Hephaestus post a copy of its feedback on the work for ${name}.`}
+					checked={workCopy.allowed}
+					lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
+					pending={pending}
+					onChange={(enabled) => onSetWorkCopy(practice, enabled)}
 				/>
 				{practice.feedbackMode.effective === "OFF" && <OffNote />}
 			</ItemActions>

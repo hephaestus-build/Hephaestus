@@ -39,6 +39,7 @@ const inherited = (source: FeedbackModeAssignment["source"]): FeedbackModeAssign
 	effective: "OFF",
 	override: null,
 	source,
+	workCopyEnabled: true,
 });
 
 describe("feedbackModeSourceOf", () => {
@@ -58,6 +59,7 @@ describe("feedbackModeSourceOf", () => {
 			effective: "OFF",
 			override: "OFF",
 			source: "PRACTICE",
+			workCopyEnabled: true,
 		};
 		expect(feedbackModeSourceOf(chosen, "PRACTICE", null)).toStrictEqual({
 			kind: "chosen",

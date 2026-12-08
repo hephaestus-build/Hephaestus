@@ -24,14 +24,14 @@ export function inheritedFeedbackMode(
 	effective: FeedbackMode = "AUTOMATIC",
 	source: "GROUP" | "WORKSPACE" = "WORKSPACE",
 ): FeedbackModeAssignment {
-	return { effective, override: null, source };
+	return { effective, override: null, source, workCopyEnabled: true };
 }
 
 export function chosenFeedbackMode(
 	effective: FeedbackMode,
 	source: "PRACTICE" | "GROUP" = "PRACTICE",
 ): FeedbackModeAssignment {
-	return { effective, override: effective, source };
+	return { effective, override: effective, source, workCopyEnabled: true };
 }
 
 export const OWN_ORIGIN: CatalogOrigin = {

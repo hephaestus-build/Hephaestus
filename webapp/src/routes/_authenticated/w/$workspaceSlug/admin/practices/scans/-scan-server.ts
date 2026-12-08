@@ -166,7 +166,12 @@ export function wirePractice(
 			reviewChanged: false,
 			sourceCommit: null,
 		},
-		feedbackMode: { effective: "OFF", override: "OFF", source: "WORKSPACE" },
+		feedbackMode: {
+			effective: "OFF",
+			override: "OFF",
+			source: "WORKSPACE",
+			workCopyEnabled: true,
+		},
 		catalogOrigin: { catalogSlug: null, localEdits: [], offeredDigest: null, state: "YOURS" },
 		editedIn: "HEPHAESTUS" as const,
 		identity: { key: `local/1/p-${slug}`, comparabilityClass: `sha256:${slug}` },
