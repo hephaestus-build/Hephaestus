@@ -106,17 +106,19 @@ final class MentorSlackRetraction {
     /**
      * A restore check of a retract, with the meaning of a post check inverted: an absent post is a done removal, and a
      * post that is still there makes the retract run. Without the original's receipt, a done removal would settle as
-     * unconfirmed, so the retract runs instead, reads the same absence and ends {@code ABSENT}.
+     * unconfirmed, so the retract runs instead, reads the same absence and ends {@code ABSENT}. With a receipt, a read
+     * that proves nothing lets the retract run too: it deletes at the receipt and applies its own age rules.
      */
     CheckResult check(RestoreReadback target, SlackMessageService.Matches found) {
         var ts = target.providerRef();
-        if (found.more() || found.ts().size() > 1) return unprovable();
-        if (!found.ts().isEmpty()) {
-            return ts == null || ts.equals(found.ts().getFirst()) ? new CheckResult.Absent() : unprovable();
+        if (ts == null) {
+            return found.more() || found.ts().size() > 1 ? unprovable() : new CheckResult.Absent();
         }
-        if (ts == null) return new CheckResult.Absent();
+        // A receipt that names no time names no message; the retract ends unconfirmed on it too.
         var posted = SlackTs.toInstant(ts);
-        if (posted == null || posted.plus(ABSENCE_PROVABLE).isBefore(clock.instant())) return unprovable();
+        if (posted == null || found.ts().size() > 1) return unprovable();
+        if (found.ts().size() == 1) return ts.equals(found.ts().getFirst()) ? new CheckResult.Absent() : unprovable();
+        if (found.more() || posted.plus(ABSENCE_PROVABLE).isBefore(clock.instant())) return new CheckResult.Located();
         return new CheckResult.Found(ts);
     }
 

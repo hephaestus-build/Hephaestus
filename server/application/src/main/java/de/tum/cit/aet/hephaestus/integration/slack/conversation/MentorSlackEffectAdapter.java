@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
@@ -44,6 +45,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
@@ -65,6 +68,8 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     private static final String OPEN_IN_APP = "mentor_open_in_app";
     private static final String EFFECT_GONE = "EFFECT_GONE";
     private static final String NO_CONNECTION = "NO_CONNECTION";
+    private static final String CREDENTIAL_UNREADABLE = "CREDENTIAL_UNREADABLE";
+    private static final Logger log = LoggerFactory.getLogger(MentorSlackEffectAdapter.class);
 
     private final ObjectProvider<SlackMessageService> messages;
     private final ObjectProvider<SlackHephaestusUiLinks> links;
@@ -155,7 +160,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
 
     /**
      * Reads Slack back for an action that a restore left live, by the marker of the post that the effect makes or that a
-     * retract removes. It writes nothing. A read that fails throws, so the barrier stays and reads again later.
+     * retract removes. It writes nothing. A read that can pass with time keeps the barrier and reads again later.
      */
     @Override
     public CheckResult check(ActionCheck check) {
@@ -170,17 +175,44 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         }
         // A blank marker matches no post, so its absence would prove nothing.
         if (target.marker().isBlank()) return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
-        var bound = bind(route).orElse(null);
-        // The route's connection is gone or replaced, so no credential can read this DM again.
-        if (bound == null) return new CheckResult.Unprovable(NO_CONNECTION);
-        var found = bound.readPost(target.marker(), MentorSlackWire.READBACK_PAGES);
-        if (target.kind() == EffectKind.RETRACT) return retraction.check(target, found);
+        boolean retract = target.kind() == EffectKind.RETRACT;
+        SlackMessageService.BoundRoute bound;
+        try {
+            bound = bind(route).orElse(null);
+        } catch (CredentialUnreadableException unreadable) {
+            return unread(check, unreadable, CREDENTIAL_UNREADABLE, false);
+        }
+        // The route's connection is gone or replaced, so no credential can read this DM again. A retract runs, so
+        // that it records its own refusal; a post that may exist is never reported as refused.
+        if (bound == null) return retract ? new CheckResult.Located() : new CheckResult.Unprovable(NO_CONNECTION);
+        SlackMessageService.Matches found;
+        try {
+            found = bound.readPost(target.marker(), MentorSlackWire.READBACK_PAGES);
+        } catch (SlackSendException failure) {
+            return unread(check, failure, failure.slackError(), MentorSlackWire.passes(failure));
+        }
+        if (retract) return retraction.check(target, found);
         if (found.more() || found.ts().size() > 1) {
             return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         }
         return found.ts().isEmpty()
                 ? new CheckResult.Absent()
                 : new CheckResult.Found(found.ts().getFirst());
+    }
+
+    /**
+     * A read that failed: unknown while it can pass with time, else unprovable for this reason. The log names Slack's
+     * error code, never the token or the message text.
+     */
+    private static CheckResult unread(ActionCheck check, RuntimeException failure, String reason, boolean passes) {
+        log.atWarn()
+                .addKeyValue("event.name", "restore.check.failed")
+                .addKeyValue("action.id", check.id())
+                .addKeyValue("action.kind", check.kind().name())
+                .addKeyValue("error.type", failure.getClass().getName())
+                .addKeyValue("slack.error", reason)
+                .log("Restore check could not read Slack");
+        return passes ? new CheckResult.Unknown() : new CheckResult.Unprovable(reason);
     }
 
     /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */

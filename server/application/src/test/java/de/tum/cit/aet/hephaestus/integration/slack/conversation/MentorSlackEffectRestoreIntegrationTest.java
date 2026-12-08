@@ -142,6 +142,28 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
         verify(runtime, never()).settleAction(any(), any());
     }
 
+    /** A token that the restore brought back but Slack revoked never reads again, so it holds no send. */
+    @Test
+    void shouldEndAnEffectWhoseTokenSlackRevokedAndLiftTheBarrier() {
+        workspace();
+        UUID original = live(EffectKind.ANSWER, "revoked-marker", null);
+        when(bound.readPost("revoked-marker", MentorSlackWire.READBACK_PAGES))
+                .thenThrow(new SlackSendException(WORKSPACE, "D1", "token_revoked"));
+        raise(List.of(original));
+
+        restoreChecks().runDue();
+
+        assertThat(row(original))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", "token_revoked");
+        verify(runtime).settleAction(original, new EffectOutcome.Unconfirmed());
+
+        restoreChecks().runDue();
+
+        assertThat(barrier.isUp()).isFalse();
+    }
+
     /** A live action of an effect whose source time is before any barrier, and what Slack is read for. */
     private UUID live(EffectKind kind, String marker, @Nullable String receipt) {
         var ref = new EffectRef(UUID.randomUUID());
@@ -198,7 +220,8 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.queryForMap(
-                "SELECT state, restore_outcome, readback_ref, attempts, checks FROM agent_action WHERE id = ?", id);
+                "SELECT state, restore_outcome, restore_reason, readback_ref, attempts, checks FROM agent_action WHERE id = ?",
+                id);
     }
 
     private void workspace() {

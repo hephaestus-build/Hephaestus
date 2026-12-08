@@ -976,49 +976,110 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Absent());
     }
 
+    /** The live retract deletes at the receipt without reading, so an incomplete read must not end it. */
+    @Test
+    void shouldLetARetractWithAReceiptRunWhenTheReadIsIncomplete() {
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, RECENT);
+        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
+
+        assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Located());
+    }
+
+    /** Slack hides a post after 90 days and still keeps it, so only the live retract's own delete can remove it. */
     @ParameterizedTest
-    @CsvSource({"hidden,false", "other,false", "none,true"})
-    void shouldNotProveARetractWhenSlackMayHideThePostOrShowsAnother(String post, boolean more) {
-        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, post.equals("hidden") ? HIDDEN : RECENT);
-        when(bound.readPost(ORIGINAL_MARKER, 3))
-                .thenReturn(new SlackMessageService.Matches(post.equals("other") ? List.of(OLD) : List.of(), more));
+    @CsvSource({"88,FOUND", "90,LOCATED", "100,LOCATED"})
+    void shouldLetARetractRunWhenSlackMayOnlyHideItsGonePost(long days, String result) {
+        String receipt = SlackTs.ofInstant(NOW.minus(Duration.ofDays(days)));
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt);
+        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+
+        assertThat(adapter.check(restoreCheck(7L)))
+                .isEqualTo(result.equals("FOUND") ? new CheckResult.Found(receipt) : new CheckResult.Located());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"none,false,true", "other,true,false", "two,true,false", "unparseable,false,false"})
+    void shouldNotProveARetractWhoseReadOrReceiptProvesNothing(String post, boolean receipt, boolean more) {
+        String ts = post.equals("unparseable") ? "not-a-time" : RECENT;
+        var adapter = checks(EffectKind.RETRACT, ORIGINAL_MARKER, receipt || post.equals("unparseable") ? ts : null);
+        List<String> matches = switch (post) {
+            case "other" -> List.of(OLD);
+            case "two" -> List.of(RECENT, OLD);
+            default -> List.of();
+        };
+        when(bound.readPost(ORIGINAL_MARKER, 3)).thenReturn(new SlackMessageService.Matches(matches, more));
 
         assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("WRITE_UNCONFIRMED"));
     }
 
+    @Test
+    void shouldNotProveAnEffectWhoseMarkerIsBlank() {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.restoreReadback(REF))
+                .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, " ", null)));
+
+        assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("WRITE_UNCONFIRMED"));
+        verify(messages, never()).getIfAvailable();
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"ratelimited", "unreachable", "missing-key", "unreadable-credential"})
-    void shouldThrowSoTheBarrierStaysWhenSlackCannotBeRead(String failure) {
+    @CsvSource({"ratelimited,ANSWER", "unreachable,ANSWER", "ratelimited,RETRACT"})
+    void shouldKeepTheBarrierWhileASlackReadCanPassWithTime(String failure, EffectKind kind) {
+        var adapter = checks(kind, MARKER, null);
+        when(bound.readPost(MARKER, 3))
+                .thenThrow(
+                        failure.equals("ratelimited")
+                                ? new SlackSendException(7L, "D1", "ratelimited", 30_000)
+                                : new SlackSendException(7L, "D1", "request_timeout"));
+
+        assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unknown());
+    }
+
+    /** The operator restores the key, and the same token reads again. */
+    @Test
+    void shouldThrowSoTheBarrierStaysWhileTheCredentialKeyIsMissing() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
                 .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, MARKER, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
-        switch (failure) {
-            case "ratelimited" -> {
-                when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
-                when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "ratelimited", 30_000));
-            }
-            case "unreachable" -> {
-                when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
-                when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", "request_timeout"));
-            }
-            case "missing-key" -> when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("gone"));
-            default -> when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
-        }
+        when(slack.bind(ROUTE)).thenThrow(new MissingCredentialKeyException("gone"));
 
-        assertThatExceptionOfType(RuntimeException.class)
+        assertThatExceptionOfType(MissingCredentialKeyException.class)
                 .isThrownBy(() -> adapter().check(restoreCheck(7L)));
     }
 
+    @ParameterizedTest
+    @CsvSource({"token_revoked,ANSWER", "invalid_auth,RETRACT", "channel_not_found,RECEIPT"})
+    void shouldNotProveAnEffectWhenSlackRefusesTheReadForGood(String code, EffectKind kind) {
+        var adapter = checks(kind, MARKER, null);
+        when(bound.readPost(MARKER, 3)).thenThrow(new SlackSendException(7L, "D1", code));
+
+        assertThat(adapter.check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable(code));
+    }
+
     @Test
-    void shouldNotProveAnEffectWhoseRouteHasNoConnection() {
+    void shouldNotProveAnEffectWhoseCredentialCannotBeRead() {
         when(proof.getIfAvailable()).thenReturn(runtime);
         when(runtime.restoreReadback(REF))
                 .thenReturn(Optional.of(new RestoreReadback(EffectKind.ANSWER, ROUTE, MARKER, null)));
         when(messages.getIfAvailable()).thenReturn(slack);
+        when(slack.bind(ROUTE)).thenThrow(mock(CredentialUnreadableException.class));
+
+        assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("CREDENTIAL_UNREADABLE"));
+    }
+
+    /** A retract runs instead, so that it records its own refusal; a post that may exist is never reported refused. */
+    @ParameterizedTest
+    @CsvSource({"ANSWER,false", "RETRACT,true"})
+    void shouldEndAnEffectOrRunARetractWhoseRouteHasNoConnection(EffectKind kind, boolean runs) {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.restoreReadback(REF))
+                .thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, MARKER, runs ? RECENT : null)));
+        when(messages.getIfAvailable()).thenReturn(slack);
         when(slack.bind(ROUTE)).thenReturn(Optional.empty());
 
-        assertThat(adapter().check(restoreCheck(7L))).isEqualTo(new CheckResult.Unprovable("NO_CONNECTION"));
+        assertThat(adapter().check(restoreCheck(7L)))
+                .isEqualTo(runs ? new CheckResult.Located() : new CheckResult.Unprovable("NO_CONNECTION"));
     }
 
     @Test
