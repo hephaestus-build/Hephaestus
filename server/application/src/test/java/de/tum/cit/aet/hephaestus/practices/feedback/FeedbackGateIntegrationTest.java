@@ -403,7 +403,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
         });
         assertThat(Objects.requireNonNull(denied.get(answered.getId())).facts())
-                .isEqualTo(Objects.requireNonNull(denied.get(unanswered.getId())).facts());
+                .isEqualTo(
+                        Objects.requireNonNull(denied.get(unanswered.getId())).facts());
     }
 
     @Test

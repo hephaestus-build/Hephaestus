@@ -484,8 +484,10 @@ class CompositionClosedDestinationTest {
 
         @SuppressWarnings("ImmutableEnumChecker") // assigned once from an unmodifiable Set.copyOf or Set.of
         final Set<CopyCapability> capabilities;
+
         final boolean onWork;
         final boolean published;
+
         @SuppressWarnings("ImmutableEnumChecker") // assigned once from an unmodifiable Set.copyOf or Set.of
         final Set<FeedbackDestination> privateRoutes;
 
