@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { unsubscribeEmailMutation } from "@/api/@tanstack/react-query.gen";
 import { createClient } from "@/api/client";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { EmailUnsubscribePage } from "@/components/settings/EmailUnsubscribePage";
 import environment from "@/environment";
 import { pageTitle } from "@/lib/page-title";
@@ -25,19 +26,21 @@ export const Route = createFileRoute("/unsubscribe")({
 	component: UnsubscribeRoute,
 });
 
+const HOME_BACK = <PageBack parent={HOME_BACK_PARENT} />;
+
 function UnsubscribeRoute() {
 	const { token } = Route.useSearch();
 	return token !== undefined && token.length > 0 ? (
 		<UnsubscribeConfirmation key={token} token={token} />
 	) : (
-		<EmailUnsubscribePage state={{ status: "invalid" }} />
+		<EmailUnsubscribePage back={HOME_BACK} state={{ status: "invalid" }} />
 	);
 }
 
 function UnsubscribeConfirmation({ token }: { token: string }) {
 	const unsubscribe = useMutation(unsubscribeEmailMutation({ client: anonymousClient }));
 	if (unsubscribe.isSuccess) {
-		return <EmailUnsubscribePage state={{ status: "complete" }} />;
+		return <EmailUnsubscribePage back={HOME_BACK} state={{ status: "complete" }} />;
 	}
 	let status: "confirm" | "pending" | "error" = "confirm";
 	if (unsubscribe.isPending) {
@@ -47,6 +50,7 @@ function UnsubscribeConfirmation({ token }: { token: string }) {
 	}
 	return (
 		<EmailUnsubscribePage
+			back={HOME_BACK}
 			state={{
 				status,
 				onConfirm: () => {

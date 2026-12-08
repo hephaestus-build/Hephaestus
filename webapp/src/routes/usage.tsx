@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { getPublicUsageOptions } from "@/api/@tanstack/react-query.gen";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
@@ -69,5 +70,5 @@ function PublicUsageRoute() {
 			setPublicUsagePublished(status === "ready");
 		}
 	}, [status]);
-	return <PublicUsagePage state={state} />;
+	return <PublicUsagePage back={<PageBack parent={HOME_BACK_PARENT} />} state={state} />;
 }
