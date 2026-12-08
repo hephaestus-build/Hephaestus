@@ -44,4 +44,4 @@ SELECT
   (SELECT count(*) FROM practice WHERE work_copy_enabled = false) AS practices_off;
 ```
 
-Work copies stay off until an admin turns them on again with the `workCopyEnabled` field of the review settings, or of one practice group or practice.
+Work copies stay off until an admin turns them on again with the **Post on the work** switch under **Feedback mode**, or with the `workCopyEnabled` field of the review settings API.
