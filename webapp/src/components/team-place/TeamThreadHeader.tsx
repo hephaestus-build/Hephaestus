@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 
+import { HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -33,7 +34,9 @@ export function TeamThreadHeader({
 			</h2>
 			{available && reviewedVersionLink !== undefined && (
 				<p className="text-sm text-muted-foreground">
-					<InlineLink render={reviewedVersionLink}>Open the reviewed version</InlineLink>
+					<InlineLink render={reviewedVersionLink} className={HIT_AREA_24}>
+						Open the reviewed version
+					</InlineLink>
 				</p>
 			)}
 			<p className="text-sm text-muted-foreground">

@@ -1,7 +1,7 @@
 import { type ComponentProps, Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "cn";
-import { FOCUS_RING } from "@/components/common/focus";
+import { FOCUS_RING, HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -281,7 +281,10 @@ export function FeedbackWorkTimeline({
 									<InlineLink
 										href={piece.ref.url ?? undefined}
 										external
-										className="text-xs font-medium whitespace-nowrap"
+										className={cn(
+											"text-xs font-medium whitespace-nowrap",
+											hasText(piece.ref.url) && [HIT_AREA_24, "before:-inset-y-1.5"],
+										)}
 									>
 										{piece.ref.label}
 									</InlineLink>

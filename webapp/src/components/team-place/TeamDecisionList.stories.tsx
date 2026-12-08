@@ -1,6 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow, expectReachableControls } from "@/stories/reflow";
+
 import { ACTED_ON_RECORD, DISMISSED_RECORD, OPEN_RECORD } from "./decision-fixtures";
 import { TeamDecisionList } from "./TeamDecisionList";
 
@@ -55,5 +57,18 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No team decisions yet" })).toBeVisible();
 		await expect(canvas.getByText(/only a member records it/u)).toBeVisible();
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableControls([
+			...canvas.getAllByRole("link", { name: "Question this decision" }),
+			canvas.getByRole("button", { name: "One earlier record" }),
+		]);
 	},
 });

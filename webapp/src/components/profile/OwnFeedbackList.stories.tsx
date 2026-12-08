@@ -2,6 +2,12 @@ import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import {
+	expectNoPageOverflow,
+	expectReachableControls,
+	expectReachableInlineLinks,
+} from "@/stories/reflow";
+
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -217,5 +223,25 @@ export const Empty = meta.story({
 	args: { feedback: [] },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.querySelector("ul")).toBeNull();
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableInlineLinks(
+			canvas.getAllByRole("link", { name: /^Read feedback comment/u }),
+		);
+		const response = within(
+			canvas.getByRole("group", { name: "Your response to the feedback on the work" }),
+		);
+		await expectReachableControls(
+			["Addressed", "Disagree", "Not applicable", "Clear response"].map((name) =>
+				response.getByRole("button", { name }),
+			),
+		);
 	},
 });

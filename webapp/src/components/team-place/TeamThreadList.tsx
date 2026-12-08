@@ -2,6 +2,7 @@ import { MessagesSquareIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { EmptyState } from "@/components/common/EmptyState";
+import { HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
@@ -67,7 +68,7 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 							aria-current={thread.reviewId === selectedReviewId ? "true" : undefined}
 							className="flex flex-col gap-0.5 rounded-md p-2 text-sm aria-[current=true]:bg-muted"
 						>
-							<InlineLink render={threadLink(thread)}>
+							<InlineLink render={threadLink(thread)} className={HIT_AREA_24}>
 								<bdi>{threadTitle(thread)}</bdi>
 							</InlineLink>
 							<span className="flex flex-wrap gap-x-2 text-muted-foreground">

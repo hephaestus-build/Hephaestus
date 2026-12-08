@@ -1,5 +1,11 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+
+import {
+	expectNoPageOverflow,
+	expectReachableControls,
+	expectWithinViewport,
+} from "@/stories/reflow";
 
 import type {
 	ReviewCoverageFile,
@@ -296,5 +302,28 @@ export const Error = meta.story({
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+});
+
+export const Reflow = meta.story({
+	...OpensTheObservation.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas, userEvent }) => {
+		const src = canvas.getByRole("treeitem", { name: "src" });
+		src.focus();
+		await userEvent.keyboard(
+			"{ArrowRight}{ArrowDown}{ArrowRight}{ArrowDown}{ArrowRight}{ArrowDown}",
+		);
+		await expectNoPageOverflow();
+		const tree = within(canvas.getByRole("tree", { name: "Per file" }));
+		await expectReachableControls(
+			["src", "review", "pipeline.ts", "Tests cover the change", "Docs explain it"].map((name) =>
+				tree.getByRole("treeitem", { name }),
+			),
+		);
+		const observation = tree.getByRole("link", { name: "Tests cover the change" });
+		observation.scrollIntoView({ block: "nearest", inline: "nearest" });
+		await expectWithinViewport(observation);
 	},
 });
