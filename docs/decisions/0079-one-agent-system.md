@@ -827,7 +827,7 @@ A conversation sandbox that received a repository's content through a fetch or a
 - **Cost:** a reply that comes before the new sandbox boots waits for the boot. The spike above measured that boot (see Cold start). Its p95 was 1.00 s on runc and 2.83 s on gVisor. On a loaded test host without the pre-warm, a cold start added 6.79 s at p95 on runc. Turns that fetch or load nothing keep their warm sandbox.
 - **Rejected:** copying the sources of earlier attempts onto each later attempt's basis. That needs the same mark and a list of sources. It also still trusts a sandbox that can keep content alive.
 
-## Update — 2026-12-02: a sandbox token works only from its sandbox
+## Update — 2026-12-08: a sandbox token works only from its sandbox
 
 This update adds a fifth limit to [a tool may hold the sandbox token](#update--2026-11-09-a-tool-may-hold-the-sandbox-token).
 The gateway binds the token to the address of the sandbox's first call.
