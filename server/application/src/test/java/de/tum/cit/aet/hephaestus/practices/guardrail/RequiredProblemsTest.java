@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.fa
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.part;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.problem;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.refusal;
+import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.statement;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.stating;
 import static de.tum.cit.aet.hephaestus.practices.guardrail.GuardrailFixtures.textOutsideCode;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -205,6 +207,67 @@ class RequiredProblemsTest extends BaseUnitTest {
         assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
     }
 
+    @Test
+    void shouldRefuseARequiredProblemWhenStruckTextHoldsItsOnlyLabelOutsideTheStatement() {
+        var struckLabel = part("~~" + critical.label() + "~~\n\n" + critical.statement(), critical);
+
+        var refusal = refusal(Guardrails.check(facts(critical, minor), copy(struckLabel, stating(minor))));
+
+        assertThat(critical.statement()).contains(critical.label());
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /** A stored text keeps its tildes, so the copy must keep the words between them too. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "Rotate the key in ~5 min and revoke it in ~10 min. | Rotate the key in ~5 days, no hurry, and keep it in ~10 min.",
+                "Remove ~~the key~~ from config.yml. | Remove ~~nothing~~ from config.yml."
+            })
+    void shouldRefuseARequiredProblemWhenTheCopyRewordsTheTextBetweenItsStoredTildes(String stored, String copied) {
+        var tilded = statement(critical, stored);
+        var reworded = part("**" + critical.label() + "** " + copied, tilded);
+
+        var refusal = refusal(Guardrails.check(facts(tilded, minor), copy(reworded, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /**
+     * The copy keeps the stored text, but its two tilde runs share one paragraph, so the check strikes the text between
+     * them. GitHub strikes nothing in the first one: the strike is an over-approximation on the copy, by decision.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"Rotate the key in ~5 min and revoke it in ~10 min.", "Remove ~~the key~~ from config.yml."})
+    void shouldRefuseAStoredTextWhenTheCopyKeepsTwoOfItsTildeRunsAsText(String stored) {
+        var tilded = statement(critical, stored);
+        var kept = part("**" + critical.label() + "** " + stored, tilded);
+
+        var refusal = refusal(Guardrails.check(facts(tilded, minor), copy(kept, stating(minor))));
+
+        assertThat(refusal.reason()).isEqualTo(Reason.REQUIRED_PROBLEM_NOT_VERBATIM);
+    }
+
+    /** No struck range covers the stored text: it has one tilde run, or its tilde parts are code. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "Rotate the key within ~5 min. | Rotate the key within ~5 min.",
+                "Rotate the key in ~5 min and revoke it in ~10 min. | Rotate the key in `~5 min` and revoke it in `~10 min`.",
+                "Remove ~~the key~~ from config.yml. | Remove `~~the key~~` from config.yml."
+            })
+    void shouldPassAStoredTextWithTildesWhenNoStruckRangeCoversItInTheCopy(String stored, String copied) {
+        var tilded = statement(critical, stored);
+        var kept = part("**" + critical.label() + "** " + copied, tilded);
+
+        var verdict = Guardrails.check(facts(tilded, minor), copy(kept, stating(minor)));
+
+        assertThat(verdict).isInstanceOf(Guardrails.Verdict.Passed.class);
+    }
+
     /**
      * Each template puts the label and statement where a provider would draw a diagram or math. The sanitized copy
      * shows them as code, so the check finds them where the reader does.
@@ -229,7 +292,7 @@ class RequiredProblemsTest extends BaseUnitTest {
         String shown = ((Guardrails.Verdict.Passed) verdict).parts().getFirst();
         assertThat(shown).doesNotContain("```mermaid", "```math");
         assertThat(textOutsideCode(shown)).doesNotContain("$");
-        assertThat(CopyMarkdown.visible(shown)).contains(critical.label() + " " + critical.statement());
+        assertThat(CopyMarkdown.visible(shown).text()).contains(critical.label() + " " + critical.statement());
     }
 
     @Test

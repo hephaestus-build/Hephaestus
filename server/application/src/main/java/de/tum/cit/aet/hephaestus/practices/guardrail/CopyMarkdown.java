@@ -99,9 +99,6 @@ public final class CopyMarkdown {
 
     private static final Pattern PIPE_THEN_BLANKS = Pattern.compile("\\|[ \\t]+$");
 
-    // Stands for struck text in the visible text. The parser replaces U+0000 in its input, so no literal holds it.
-    private static final char STRUCK = '\u0000';
-
     private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}");
 
     private CopyMarkdown() {}
@@ -144,11 +141,8 @@ public final class CopyMarkdown {
                     String delimiter =
                             markdown.substring(line.getInputIndex(), line.getInputIndex() + line.getLength());
                     if (headerCells(block) != columns(delimiter)) {
-                        int pipe = delimiter.indexOf('|');
-                        int first = pipe >= 0
-                                ? pipe
-                                : delimiter.length() - delimiter.stripLeading().length();
-                        escapes.add(line.getInputIndex() + first);
+                        // The parser builds no table whose delimiter row has no pipe.
+                        escapes.add(line.getInputIndex() + delimiter.indexOf('|'));
                     }
                 }
                 visitChildren(block);
@@ -182,14 +176,40 @@ public final class CopyMarkdown {
 
     /**
      * What a reader sees of sanitized Markdown: its text and code, without markup, with each run of whitespace as one
-     * space. Text that may be struck is not seen: a line break stands in its place, so no label spans it. The guardrails
-     * find a stored label or statement in it.
+     * space, and the characters of it that strikethrough may strike. The guardrails find a stored label or statement
+     * in this text, and count it only where none of its characters may be struck.
      */
-    static String visible(String sanitized) {
+    static Shown visible(String sanitized) {
         var visible = new Visible();
         READER.parse(sanitized).accept(visible);
         visible.endBlock();
-        return WHITESPACE.matcher(visible.text).replaceAll(" ").strip().replace(STRUCK, '\n');
+        String all = visible.text.toString();
+        String raw = all.strip();
+        int lead = all.length() - all.stripLeading().length();
+        var text = new StringBuilder();
+        var struck = new BitSet();
+        var blanks = WHITESPACE.matcher(raw);
+        for (int at = 0; at < raw.length(); ) {
+            boolean blank = blanks.region(at, raw.length()).lookingAt();
+            int end = blank ? blanks.end() : at + 1;
+            if (any(visible.struck, lead + at, lead + end)) struck.set(text.length());
+            text.append(blank ? ' ' : raw.charAt(at));
+            at = end;
+        }
+        return new Shown(text.toString(), struck);
+    }
+
+    /** A visible text, and the characters of it that strikethrough may strike. */
+    record Shown(String text, BitSet struck) {
+        /** Whether strikethrough may strike a character of {@code text} from {@code from} up to {@code to}. */
+        boolean strikes(int from, int to) {
+            return any(struck, from, to);
+        }
+    }
+
+    private static boolean any(BitSet bits, int from, int to) {
+        int at = bits.nextSetBit(from);
+        return at >= 0 && at < to;
     }
 
     /** A sanitized text that the server addresses to a person by their provider login. */
@@ -199,13 +219,14 @@ public final class CopyMarkdown {
     }
 
     /**
-     * Collects the text of each paragraph, heading or table cell, then leaves out what strikethrough may strike. GitHub
+     * Collects the text of each paragraph, heading or table cell, then marks what strikethrough may strike. GitHub
      * strikes only between two tilde runs of one length in one block, so the text from the first run of a length to the
      * last one holds all that it strikes. This strikes more than GitHub does, on purpose: a copy that it refuses is
      * written again, and emulating GitHub's pairing missed struck text.
      */
     private static final class Visible extends AbstractVisitor {
         private final StringBuilder text = new StringBuilder();
+        private final BitSet struck = new BitSet();
         private final StringBuilder block = new StringBuilder();
         // The tilde runs of the block, outside code, as {start, end}. A run never spans two text nodes.
         private final List<int[]> runs = new ArrayList<>();
@@ -265,7 +286,7 @@ public final class CopyMarkdown {
          * GitHub reads can be shorter: the renderer writes a line's first tilde escaped.
          */
         private void endBlock() {
-            var struck = new BitSet();
+            int base = text.length();
             for (int length = 1; length <= 2; length++) {
                 int first = -1;
                 int last = -1;
@@ -275,14 +296,9 @@ public final class CopyMarkdown {
                     if (first < 0) first = run[0];
                     else last = run[1];
                 }
-                if (last >= 0) struck.set(first, last);
+                if (last >= 0) struck.set(base + first, base + last);
             }
-            int from = 0;
-            for (int at = struck.nextSetBit(0); at >= 0; at = struck.nextSetBit(from)) {
-                text.append(block, from, at).append(' ').append(STRUCK).append(' ');
-                from = struck.nextClearBit(at);
-            }
-            text.append(block, from, block.length()).append(' ');
+            text.append(block).append(' ');
             block.setLength(0);
             runs.clear();
         }

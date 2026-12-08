@@ -41,6 +41,22 @@ final class GuardrailFixtures {
                 label + " leaves the change without a test that fails before it.");
     }
 
+    static ObservedProblem statement(ObservedProblem p, String statement) {
+        return new ObservedProblem(
+                p.problemId(),
+                p.resultId(),
+                p.reviewId(),
+                p.developerId(),
+                p.version(),
+                p.mode(),
+                p.outcome(),
+                p.readableOnWork(),
+                p.excluded(),
+                p.severity(),
+                p.label(),
+                statement);
+    }
+
     static ObservedProblem mode(ObservedProblem p, FeedbackMode mode) {
         return new ObservedProblem(
                 p.problemId(),

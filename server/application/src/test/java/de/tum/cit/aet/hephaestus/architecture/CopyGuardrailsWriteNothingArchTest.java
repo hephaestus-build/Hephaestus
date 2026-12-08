@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The copy guardrails run on each tool call of the composer and again at commit, and a refusal must leave every copy
- * as it was (ADR 0121 decision 7). So they reach no persistence, no transaction and no feedback write path, not even
- * through another class.
+ * as it was (ADR 0121 decision 7). So they reach no persistence, no transaction, no feedback write path and no
+ * provider client, not even through another class.
  */
 class CopyGuardrailsWriteNothingArchTest extends HephaestusArchitectureTest {
     @Test
@@ -24,7 +24,8 @@ class CopyGuardrailsWriteNothingArchTest extends HephaestusArchitectureTest {
                         "org.springframework.jdbc..",
                         "org.springframework.transaction..",
                         BASE_PACKAGE + ".practices.feedback..",
-                        BASE_PACKAGE + ".core.action.."))
+                        BASE_PACKAGE + ".core.action..",
+                        BASE_PACKAGE + ".integration.."))
                 .because("a guardrail returns its refusal and writes no copy state")
                 .check(classes);
     }

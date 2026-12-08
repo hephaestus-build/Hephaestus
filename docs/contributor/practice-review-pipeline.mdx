@@ -948,6 +948,9 @@ The guardrails are these:
    A table cell after the header row's last column does not count, because GitHub does not show it.
    The copy states each Critical and Major problem of the eligible set.
    The part that first cites the problem shows its stored label and statement word for word.
+   The stored text keeps its tildes and the words between them, so only the copy is struck.
+   Thus a copy that keeps two of their tilde runs in one paragraph is refused.
+   A tilde in code strikes nothing, so the model can write the tilde part as code.
    The label must also show on its own, not only inside the statement.
    In the text, that label comes before every problem of lower severity, whatever the order of the citations.
    A lower problem stands where its label first shows outside the words of the required problems.
@@ -979,6 +982,8 @@ The guardrails are these:
    A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
 
 GitHub and GitLab take a copy on the work, so the guardrails apply to them.
+On GitLab, a soft line break joins two lines, so a hard break made soft after a final pipe joins them.
+Nobody sees this today, because `PostedText` removes hard breaks before it posts.
 Slack and Outline get no copy on the work.
 `practice_copy_guardrail_checks_total` counts each check by `outcome` ([Metrics](/admin/metrics)).
 

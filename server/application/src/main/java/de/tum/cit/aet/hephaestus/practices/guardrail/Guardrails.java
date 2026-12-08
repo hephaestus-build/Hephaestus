@@ -94,7 +94,7 @@ public final class Guardrails {
     /**
      * Reads what a reader of the sanitized copy sees. The copy states every Critical and Major problem of the eligible
      * set. The part that first cites the problem shows its stored label and statement word for word, the label on its
-     * own and not only inside the statement. In the text, that label comes before every problem of lower severity,
+     * own and not only inside the statement, where strikethrough may not strike them. In the text, that label comes before every problem of lower severity,
      * whatever the order of the citations.
      *
      * <p>A problem of lower severity stands where its label first shows outside the required problems' words. When its
@@ -104,15 +104,15 @@ public final class Guardrails {
     static Optional<GuardrailRefusal> requiredProblems(
             EligibleSet eligible, ComposedCopy copy, List<String> sanitized, Set<String> linkHosts) {
         var parts = copy.parts();
-        var visible = new ArrayList<String>();
+        var visible = new ArrayList<CopyMarkdown.Shown>();
         var offsets = new ArrayList<Integer>();
         var whole = new StringBuilder();
         for (String text : sanitized) {
             if (!whole.isEmpty()) whole.append(BETWEEN_PARTS);
             offsets.add(whole.length());
-            String shown = CopyMarkdown.visible(text);
+            var shown = CopyMarkdown.visible(text);
             visible.add(shown);
-            whole.append(shown);
+            whole.append(shown.text());
         }
         var firstPart = new HashMap<UUID, Integer>();
         for (int index = 0; index < parts.size(); index++)
@@ -127,9 +127,9 @@ public final class Guardrails {
             if (part == null) return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_MISSING, id));
             String label = shown(problem.label(), linkHosts);
             String statement = shown(problem.statement(), linkHosts);
-            String text = visible.get(part);
-            var statements = occurrences(text, statement);
-            int own = firstOutside(text, label, statements);
+            var text = visible.get(part);
+            var statements = unstruck(text, statement);
+            int own = firstOutside(unstruck(text, label), statements);
             if (statements.isEmpty() || own < 0)
                 return Optional.of(new GuardrailRefusal(Reason.REQUIRED_PROBLEM_NOT_VERBATIM, id));
             int offset = offsets.get(part);
@@ -141,7 +141,8 @@ public final class Guardrails {
         int firstLower = Integer.MAX_VALUE;
         for (var problem : eligible.problems()) {
             if (EligibleSet.required(problem)) continue;
-            int shownAt = firstOutside(whole.toString(), shown(problem.label(), linkHosts), covered);
+            // Struck text counts here: GitHub may show text that the over-approximation strikes.
+            int shownAt = firstOutside(occurrences(whole.toString(), shown(problem.label(), linkHosts)), covered);
             if (shownAt >= 0) firstLower = Math.min(firstLower, shownAt);
             Integer part = firstPart.get(problem.problemId());
             if (part != null
@@ -157,9 +158,19 @@ public final class Guardrails {
         return Optional.empty();
     }
 
-    /** A stored text as a reader sees it once the copy is sanitized. */
+    /**
+     * A stored text as a reader sees it once the copy is sanitized. It keeps its tildes and every word between them:
+     * what may be struck is a property of the copy, not of the stored text.
+     */
     private static String shown(String stored, Set<String> linkHosts) {
-        return CopyMarkdown.visible(CopyMarkdown.sanitize(stored, linkHosts));
+        return CopyMarkdown.visible(CopyMarkdown.sanitize(stored, linkHosts)).text();
+    }
+
+    /** Each span of the visible text that holds {@code needle} and that strikethrough may not strike. */
+    private static List<int[]> unstruck(CopyMarkdown.Shown shown, String needle) {
+        return occurrences(shown.text(), needle).stream()
+                .filter(at -> !shown.strikes(at[0], at[1]))
+                .toList();
     }
 
     /** Each span of {@code text} that holds {@code needle}. */
@@ -171,10 +182,9 @@ public final class Guardrails {
         return spans;
     }
 
-    /** Where {@code needle} first shows in {@code text} outside every span; -1 when it does not. */
-    private static int firstOutside(String text, String needle, List<int[]> spans) {
-        for (int[] at : occurrences(text, needle))
-            if (spans.stream().noneMatch(span -> at[0] < span[1] && span[0] < at[1])) return at[0];
+    /** Where the first of {@code found} lies outside every span; -1 when none does. */
+    private static int firstOutside(List<int[]> found, List<int[]> spans) {
+        for (int[] at : found) if (spans.stream().noneMatch(span -> at[0] < span[1] && span[0] < at[1])) return at[0];
         return -1;
     }
 

@@ -90,6 +90,8 @@ class MarkdownSanitizationTest extends BaseUnitTest {
         {"a | b |&#32;\n|---|---|", "a | b |\n|---|---|"},
         {"a |&#9;\nb", "a |\nb"},
         {"a |  \nb", "a |\nb"},
+        {"a |&#8203;&#32;\nb", "a |\nb"},
+        {"a  \nb", "a  \nb"},
         {"a | *b*", "a | *b*"},
         {"```\nx |  \n```", "```\nx |  \n```"},
         {
@@ -268,22 +270,30 @@ class MarkdownSanitizationTest extends BaseUnitTest {
     }
 
     /**
-     * The text from the first tilde run of a length to the last one, runs included, is left out; a run of three or more
-     * counts for both lengths. A line break stands in its place.
+     * The text from the first tilde run of a length to the last one, runs included, may be struck; a run of three or
+     * more counts for both lengths. The visible text keeps it.
      */
     @ParameterizedTest
     @MethodSource("struck")
-    void shouldLeaveOutTheTextFromTheFirstTildeRunOfALengthToTheLast(String markdown, String visible) {
-        assertThat(CopyMarkdown.visible(markdown)).isEqualTo(visible);
+    void shouldMarkTheTextFromTheFirstTildeRunOfALengthToTheLastAsStruck(
+            String markdown, String visible, String struck) {
+        var shown = CopyMarkdown.visible(markdown);
+        var marked = new StringBuilder();
+        shown.struck().stream().forEach(at -> marked.append(shown.text().charAt(at)));
+
+        assertThat(shown.text()).isEqualTo(visible);
+        assertThat(marked).hasToString(struck);
     }
 
     static Stream<Arguments> struck() {
         return Stream.of(
-                Arguments.of("a ~~b~~ c", "a \n c"),
-                Arguments.of("a ~~~b~ c", "a \n c"),
-                Arguments.of("\\~~~b~~ c", "\n c"),
-                Arguments.of("a ~~b~ c", "a ~~b~ c"),
-                Arguments.of("`~~`b`~~`", "~~b~~"));
+                Arguments.of("a ~~b~~ c", "a ~~b~~ c", "~~b~~"),
+                Arguments.of("a ~~~b~ c", "a ~~~b~ c", "~~~b~"),
+                Arguments.of("\\~~~b~~ c", "~~~b~~ c", "~~~b~~"),
+                Arguments.of("a ~~b~ c", "a ~~b~ c", ""),
+                Arguments.of("`~~`b`~~`", "~~b~~", ""),
+                Arguments.of("~`x  y`~ c", "~x y~ c", "~x y~"),
+                Arguments.of("```\nx\n```\n\n~a~ b", "x ~a~ b", "~a~"));
     }
 
     @ParameterizedTest
