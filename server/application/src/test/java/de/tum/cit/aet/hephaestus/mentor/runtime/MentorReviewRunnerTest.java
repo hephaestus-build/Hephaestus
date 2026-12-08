@@ -57,7 +57,15 @@ class MentorReviewRunnerTest {
     private static final UUID JOB = UUID.fromString("0f8b5d0e-4b9e-4a43-8f60-6c1f2b0e9a21");
     private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
     private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
-            "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null);
+            "system",
+            "input",
+            "check_package",
+            "Check the draft",
+            "{}",
+            "digest",
+            "[]",
+            null,
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorReviewRepository reviews = mock(MentorReviewRepository.class);
@@ -104,7 +112,7 @@ class MentorReviewRunnerTest {
         when(sealed.getJobId()).thenReturn(JOB);
         when(sealed.getAdmissionDigest()).thenReturn("admission");
         when(reviews.sealedOf(ACCOUNT, lease.requestId())).thenReturn(Optional.of(sealed));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
@@ -262,6 +270,52 @@ class MentorReviewRunnerTest {
     @Test
     void shouldCommitASupersededReviewWithoutCallingTheModel() {
         when(onWork.superseded(WORKSPACE, REVIEW)).thenReturn(true);
+
+        runner.run(ACCOUNT);
+
+        verifyNoInteractions(calls);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUPERSEDED);
+    }
+
+    /**
+     * C11: the developer answered every point the work place could raise, so its session is quiet. The commit records
+     * NOTHING_TO_SAY and submits the quiet drafts as they are, and no model is called.
+     */
+    @Test
+    void shouldCommitAQuietSessionAsNothingToSayWithoutCallingTheModel() {
+        var quiet = new FeedbackDraft(
+                UUID.randomUUID(),
+                WORKSPACE,
+                REVIEW,
+                5L,
+                ACCOUNT,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.WITHHELD,
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                null,
+                List.of(),
+                List.of(),
+                Map.of(),
+                null,
+                null,
+                "sealed-job-model");
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of(quiet))));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        verifyNoInteractions(calls);
+        verify(workPlaces, never()).check(any(), any(), any());
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work()).containsExactly(quiet);
+    }
+
+    /** V6 holds for a quiet session as well: a newer review of the same work speaks for it, so nothing is submitted. */
+    @Test
+    void shouldCommitASupersededReviewEvenWhenItsSessionIsQuiet() {
+        when(onWork.superseded(WORKSPACE, REVIEW)).thenReturn(true);
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of())));
 
         runner.run(ACCOUNT);
 

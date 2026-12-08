@@ -50,7 +50,8 @@ class MentorReviewCallAdapterTest {
             "{\"type\":\"object\"}",
             "digest",
             "[]",
-            null);
+            null,
+            DEADLINE);
 
     private final LlmProxyService proxy = mock(LlmProxyService.class);
     private final MentorReviewRouteAdapter routes = mock(MentorReviewRouteAdapter.class);

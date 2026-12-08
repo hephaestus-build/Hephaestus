@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -19,15 +20,19 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -60,27 +65,33 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     private final Clock clock;
 
     @Override
-    public Optional<Prompt> prompt(SealedReviewRef review) {
+    public Optional<WorkPlaceCompositions.Session> prompt(SealedReviewRef review) {
         var handoff = handoff(review);
         var job = job(review);
         if (handoff == null || job == null) return Optional.empty();
-        ReviewHistoryContentSource.PublicHistoryRead read;
+        Opened opened;
         try {
-            read = receipts.indexLateRead(
+            opened = receipts.indexLateRead(
                     identity(job),
                     () -> Objects.requireNonNull(transactions.execute(status -> {
                         receipts.holdCopyAdmission();
-                        return history.publicSameItemFeedback(job, assignments.load(job));
+                        var publicRead = history.publicSameItemFeedback(job, assignments.load(job));
+                        // Database time, as an answer's own time is: the one cutoff of this session and its check.
+                        Instant cutoff = jobs.databaseClock();
+                        return new Opened(publicRead, cutoff, answered(job, cutoff));
                     })),
-                    result -> new AttemptCopyReceipts.LateCopies(result.copies()));
+                    result -> new AttemptCopyReceipts.LateCopies(result.read().copies()));
         } catch (ResultAdmissionService.PublicHistoryRefusedException | EvidenceReceipts.CopyUnavailableException e) {
             return Optional.empty();
         }
+        var read = opened.read();
+        var scope = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
+        if (WorkPlaceComposer.allAnswered(scope, opened.answered()))
+            return quiet(job, scope, read.response().publicationContext());
         var publicHistory = mapper.valueToTree(read.response());
-        var session = WorkPlaceComposer.session(
-                WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()), publicHistory);
+        var session = WorkPlaceComposer.session(scope, publicHistory, opened.answered());
         var tool = session.tools().getFirst();
-        return Optional.of(new Prompt(
+        return Optional.of(new WorkPlaceCompositions.Session.Open(new Prompt(
                 session.system(),
                 session.input(),
                 tool.name(),
@@ -88,7 +99,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                 tool.parameters().toString(),
                 handoff.getPayloadDigest(),
                 publicHistory.toString(),
-                read.response().publicationContext()));
+                read.response().publicationContext(),
+                opened.cutoff())));
     }
 
     @Override
@@ -97,9 +109,10 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var job = job(review);
         if (handoff == null || job == null || !handoff.getPayloadDigest().equals(prompt.handoffDigest()))
             return new Check.Refused(List.of("The review's work place is gone"));
-        var session = WorkPlaceComposer.session(
-                WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()),
-                mapper.readTree(prompt.publicHistory()));
+        // The prompt's cutoff, so the check offers what the session offered.
+        var answered = Objects.requireNonNull(transactions.execute(status -> answered(job, prompt.answerCutoff())));
+        var scope = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
+        var session = WorkPlaceComposer.session(scope, mapper.readTree(prompt.publicHistory()), answered);
         JsonNode answer;
         try {
             answer = mapper.readTree(arguments);
@@ -109,25 +122,12 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
         if (composed == null) return new Check.Refused(checked.errors());
-        var request = CompositionPackages.review(composed, prompt.publicationContext());
+        var request =
+                CompositionPackages.review(composed, prompt.publicationContext(), WorkPlaceComposer.publicBasis(scope));
         try {
-            var drafts = receipts.indexLateRead(
-                    identity(job),
-                    () -> Objects.requireNonNull(transactions.execute(status -> {
-                        receipts.holdCopyAdmission();
-                        var rows = admitted.forAttempt(
-                                job.getWorkspaceId(),
-                                job.getReviewId(),
-                                job.getId(),
-                                ResultAdmissionService.citationAttempt(job));
-                        var read = composition.readForPreparation(job, rows);
-                        var built = FeedbackDraftBuilder.build(
-                                job, request, rows, read.support(), projection.anchors(job, rows));
-                        return new Built(built, read.copies());
-                    })),
-                    built -> new AttemptCopyReceipts.LateCopies(built.copies()));
-            var refused = refusals(job, drafts.drafts(), prompt.publicationContext());
-            return refused.isEmpty() ? new Check.Checked(drafts.drafts()) : new Check.Refused(refused);
+            var drafts = build(job, request);
+            var refused = refusals(job, drafts, prompt.publicationContext());
+            return refused.isEmpty() ? new Check.Checked(drafts) : new Check.Refused(refused);
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
@@ -147,6 +147,54 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         return jobs.admittedAttempt(review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest())
                 .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
                 .isPresent();
+    }
+
+    /**
+     * The quiet review of a work place whose every point the developer answered: the withheld draft of a quiet answer.
+     * It rests on every public Not met result, as the legacy plan's quiet withholding rests on its public basis.
+     */
+    private Optional<WorkPlaceCompositions.Session> quiet(
+            ReviewJob job, WorkPlaceHandoff scope, @Nullable String publicationContext) {
+        var request = CompositionPackages.review(
+                new ReviewOnWork.ComposedReview(null, List.of(), List.of()),
+                publicationContext,
+                WorkPlaceComposer.publicBasis(scope));
+        try {
+            return Optional.of(new WorkPlaceCompositions.Session.Quiet(build(job, request)));
+        } catch (FeedbackTextRefusedException
+                | AdmissionConflictException
+                | EvidenceReceipts.CopyUnavailableException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The drafts of a package, built from the sealed attempt's admitted results under its copy admission. */
+    private List<FeedbackDraft> build(ReviewJob job, FeedbackPackage request) {
+        return receipts.indexLateRead(
+                        identity(job),
+                        () -> Objects.requireNonNull(transactions.execute(status -> {
+                            receipts.holdCopyAdmission();
+                            var rows = rows(job);
+                            var read = composition.readForPreparation(job, rows);
+                            var built = FeedbackDraftBuilder.build(
+                                    job, request, rows, read.support(), projection.anchors(job, rows));
+                            return new Built(built, read.copies());
+                        })),
+                        built -> new AttemptCopyReceipts.LateCopies(built.copies()))
+                .drafts();
+    }
+
+    /**
+     * The problems of the sealed attempt whose earlier feedback the developer answered before {@code cutoff}: the same
+     * read that the legacy plan narrows its admission with.
+     */
+    private Set<UUID> answered(ReviewJob job, Instant cutoff) {
+        return projection.answeredProblems(job, rows(job), cutoff);
+    }
+
+    private List<AdmittedResultSnapshot> rows(ReviewJob job) {
+        return admitted.forAttempt(
+                job.getWorkspaceId(), job.getReviewId(), job.getId(), ResultAdmissionService.citationAttempt(job));
     }
 
     /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
@@ -188,4 +236,6 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     private record Built(List<FeedbackDraft> drafts, List<HistoryCopy> copies) {}
+
+    private record Opened(ReviewHistoryContentSource.PublicHistoryRead read, Instant cutoff, Set<UUID> answered) {}
 }

@@ -44,7 +44,8 @@ public class AdmittedResultProjectionService {
     private final ProblemIdentityQuery problemIdentities;
     private final ObjectMapper mapper;
 
-    Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> admitted, Instant asOf) {
+    /** The problems that the legacy plan and the work place leave out: answered before {@code asOf}. */
+    public Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> admitted, Instant asOf) {
         return publicEligibility.answeredProblems(job, admitted, asOf);
     }
 

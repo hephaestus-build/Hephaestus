@@ -873,7 +873,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var sealed = composerHandoff(review);
 
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
 
             assertThat(prompt.toolName()).isEqualTo("check_package");
             assertThat(prompt.input()).isNotBlank();
@@ -895,7 +895,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     prompt.toolParameters(),
                     "0".repeat(64),
                     prompt.publicHistory(),
-                    prompt.publicationContext());
+                    prompt.publicationContext(),
+                    prompt.answerCutoff());
             assertThat(workPlaces.check(sealed, changed, "{}"))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The review's work place is gone")));
         }
@@ -937,7 +938,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldReturnOnlyWithheldDraftsForAQuietAnswerOnTheWorkPlace() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var sealed = composerHandoff(review);
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
             var resultIds = mapper.readTree(prompt.toolParameters())
                     .path("properties")
                     .path("decisions")
@@ -992,7 +993,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             try (var review = claim(earlier.work(), List.of(), false)) {
                 var sealed = composerHandoff(review);
 
-                var prompt = workPlaces.prompt(sealed).orElseThrow();
+                var prompt = opened(sealed);
 
                 assertThat(prompt.publicHistory()).contains(SUMMARY);
                 var receipt = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
@@ -1041,6 +1042,65 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 "UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE workspace_id = ? AND id = ?",
                 workspaceId,
                 feedbackId);
+    }
+
+    /**
+     * C11: on the mentor's work place, an answer leaves its point out from the session's database-time cutoff on, as
+     * on the legacy plan. A Disagree given after a session's cutoff changes nothing in that session: its check still
+     * takes a draft on the point. The next session, whose cutoff follows the answer, leaves the point out, and with
+     * every point answered the review is quiet: one withheld draft of a quiet answer, no answer's reason, no model call.
+     */
+    @Test
+    void shouldLeaveAnAnsweredPointOutOfTheMentorsWorkPlaceFromItsCutoffOn() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+            var admitted = jdbc.queryForMap("""
+                    SELECT r.id AS result, p.id AS problem FROM result r
+                      JOIN problem p ON p.result_id = r.id AND p.workspace_id = r.workspace_id
+                     WHERE r.workspace_id = ? AND r.review_id = ? AND r.outcome = 'NOT_MET'
+                    """, review.workspaceId(), review.reviewId());
+            UUID result = (UUID) Objects.requireNonNull(admitted.get("result"));
+            UUID problem = (UUID) Objects.requireNonNull(admitted.get("problem"));
+            UUID prior = earlierFeedback(review, result, problem);
+
+            var before = opened(sealed);
+            assertThat(before.input()).contains(problem.toString());
+            var response = context.getBean(FeedbackResponseService.class)
+                    .respond(
+                            review.workspaceId(), prior, review.developerId(), FeedbackResolution.DISAGREE, null, null);
+            assertThat(response.createdAt()).isAfter(before.answerCutoff());
+            var arguments = mapper.readTree("""
+                {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
+                 "summary":{"basedOn":["%2$s"],"body":"%3$s"}}
+                """.formatted(result, problem, SUMMARY));
+            assertThat(workPlaces.check(sealed, before, arguments.toString()))
+                    .as("an answer after the session's cutoff")
+                    .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+
+            assertThat(workPlaces.prompt(sealed))
+                    .as("the session after the answer")
+                    .get()
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Session.Quiet.class,
+                            quiet -> assertThat(quiet.drafts()).singleElement().satisfies(draft -> {
+                                assertThat(draft.destination()).isEqualTo(FeedbackDestination.ON_WORK);
+                                assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
+                                assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+                                assertThat(draft.copies()).isEmpty();
+                                assertThat(draft.basis())
+                                        .extracting(edge -> edge.resultId())
+                                        .containsExactly(result);
+                            }));
+        }
+    }
+
+    /** The open session of the review's work place; a quiet one fails the test. */
+    private WorkPlaceCompositions.Prompt opened(SealedReviewRef sealed) {
+        return switch (workPlaces.prompt(sealed).orElseThrow()) {
+            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) -> prompt;
+            case WorkPlaceCompositions.Session.Quiet quiet ->
+                throw new AssertionError("The work place is quiet: " + quiet.drafts());
+        };
     }
 
     /** Seals the review for the mentor, which hands its work place to the composer. */

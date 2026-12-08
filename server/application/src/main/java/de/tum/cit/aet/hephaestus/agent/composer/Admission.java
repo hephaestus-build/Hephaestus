@@ -138,28 +138,11 @@ record Admission(
     /** Narrows the covered admission to the problems this plan can use. The original rows stay at the seal. */
     Admission forComposition(Set<UUID> answered, Map<FeedbackDestination, List<UUID>> closedPrivateRoutes) {
         if (answered.isEmpty() && closedPrivateRoutes.isEmpty()) return this;
-        var excluded = answered.stream().map(UUID::toString).collect(Collectors.toSet());
-        var available = new ArrayList<ObjectNode>();
+        var available = AdmittedResults.withoutAnswered(results, answered);
         var slugsById = new LinkedHashMap<UUID, String>();
-        for (var result : results) {
-            if (!"NOT_MET".equals(string(result.path("outcome")))) {
-                available.add(result);
-                continue;
-            }
-            UUID id = resultId(result);
-            slugsById.put(id, Evidence.text(result.path("practiceSlug")));
-            var problems = listOf(result.path("problems"));
-            var remaining = problems.stream()
-                    .filter(problem -> !excluded.contains(Evidence.text(problem.path("problemId"))))
-                    .toList();
-            if (remaining.size() == problems.size()) available.add(result);
-            else if (!remaining.isEmpty()) {
-                var filtered = result.deepCopy();
-                filtered.remove(List.of("summary", "explanation"));
-                filtered.putArray("problems").addAll(remaining);
-                available.add(filtered);
-            }
-        }
+        for (var result : results)
+            if ("NOT_MET".equals(string(result.path("outcome"))))
+                slugsById.put(resultId(result), Evidence.text(result.path("practiceSlug")));
         var survivingSlugs = Set.copyOf(Evidence.notMetPractices(available));
         var survivingIds = available.stream()
                 .map(result -> Evidence.text(result.path("resultId")))
