@@ -17,9 +17,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewModelBindingsAdapter;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
@@ -156,6 +163,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewUsageSnapshot;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -167,6 +175,7 @@ import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -5308,6 +5317,21 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         ReviewJobService reviewJobs;
 
         @Autowired
+        LlmConnectionRepository llmConnections;
+
+        @Autowired
+        LlmModelRepository llmModels;
+
+        @Autowired
+        LlmModelPriceRepository modelPrices;
+
+        @Autowired
+        LlmModelResolver modelResolver;
+
+        @Autowired
+        WorkspaceModelAssignmentRepository modelAssignments;
+
+        @Autowired
         AgentRuns runs;
 
         @TestBean(name = "clock", methodName = "windowClock", enforceOverride = true)
@@ -5396,6 +5420,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertWaitingUntil(first, firstPushAt.plus(Duration.ofMinutes(30)));
 
             advance(Duration.ofMinutes(5));
+            bindPricedReviewModel(workspace);
             var requested = requestFromWeb(prepared, memberAccount(workspace));
             var manual = reviews.findByIdAndWorkspaceId(requested, workspace).orElseThrow();
             assertThat(manual.getItemVersion()).isEqualTo(first.getItemVersion());
@@ -5403,7 +5428,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var listed = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, requested);
             assertThat(listed).extracting(ReviewItem::getState).containsExactly(ReviewItemState.LISTED);
             var practice = listed.getFirst();
-            var jobId = Objects.requireNonNull(practice.getJobId());
+            // The agent is off in tests, so no ReviewJobEventListener queues the request's job before it commits.
+            var jobId = Objects.requireNonNull(transactions.execute(status -> reviewJobs.enqueue(
+                    service.find(workspace, requested).orElseThrow(),
+                    item.itemId(),
+                    assignmentQuery.executable(workspace, requested, item.itemId()))));
             var run = reviewJobs.getJob(workspace, jobId).run();
 
             if (laterPush) {
@@ -5491,6 +5520,44 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 assertThat(events.findById(newest.id()).orElseThrow().getState())
                         .isEqualTo(ItemEventState.STARTED);
             }
+        }
+
+        /**
+         * Binds the workspace's practice-review model at an open price, so a queued job is admitted. The method that a
+         * request pins must name the same model, so the planner's model bindings answer from that binding too.
+         */
+        private void bindPricedReviewModel(long workspace) {
+            transactions.executeWithoutResult(status -> {
+                AdmittedReviewJobFixtures.snapshot(
+                        workspaces.findById(workspace).orElseThrow(),
+                        llmConnections,
+                        llmModels,
+                        modelAssignments,
+                        modelResolver,
+                        mapper);
+                var price = new LlmModelPrice();
+                price.setModel(Objects.requireNonNull(reviewBinding(workspace).getInstanceModel()));
+                price.setPricingMode(PricingMode.PRICED);
+                price.setPer1mInputUsd(BigDecimal.ONE);
+                price.setPer1mOutputUsd(BigDecimal.ONE);
+                price.setPer1mCacheReadUsd(BigDecimal.ONE);
+                price.setPer1mCacheWriteUsd(BigDecimal.ONE);
+                price.setEffectiveFrom(Instant.now());
+                modelPrices.save(price);
+            });
+            var routing = mock(MemberAiRoutingAdapter.class);
+            when(routing.bindingForPeople(eq(workspace), eq(ModelPurpose.PRACTICE_REVIEW), anyList()))
+                    .thenAnswer(call -> Optional.of(reviewBinding(workspace)));
+            var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
+            when(models.models(eq(workspace), anyList()))
+                    .thenAnswer(call -> bindings.models(workspace, call.getArgument(1)));
+        }
+
+        private WorkspaceModelAssignment reviewBinding(long workspace) {
+            return modelAssignments
+                    .findByWorkspaceIdAndPurposeAndDataHandlingTier(
+                            workspace, ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
+                    .orElseThrow();
         }
 
         private UUID requestFromWeb(Prepared prepared, long requester) {
