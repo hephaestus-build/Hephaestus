@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { parseReplay } from "./lib/capacity-replay.ts";
 import { parseScript } from "./lib/capacity-script.ts";
 import { parseJson } from "./lib/json.ts";
+import { liveUpstream } from "./team-proof-live-proxy.ts";
 
 const { values } = parseArgs({
 	options: {
@@ -18,6 +19,8 @@ const { values } = parseArgs({
 		client: { type: "string", multiple: true, default: [] },
 		// Also serve the Slack Web API fake of the turn-roll drill, as the Service `slack`.
 		slack: { type: "boolean", default: false },
+		// Also serve the team proof's recording forwarder to this model gateway, as the Service `live`.
+		"live-upstream": { type: "string" },
 	},
 });
 if (
@@ -57,14 +60,22 @@ const sources = [
 if (values.slack) {
 	sources.push("slack-fake.ts");
 }
+const live = values["live-upstream"];
+if (live !== undefined) {
+	liveUpstream(live);
+	sources.push("team-proof-live-proxy.ts");
+}
 for (const file of sources) {
 	data[file.replaceAll("/", "__")] = await readFile(new URL(file, import.meta.url), "utf8");
 }
 const image =
 	"node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4";
 
-/** One Node program of the ConfigMap, as a Deployment, a Service and the policy that admits the clients. */
-function serve(name: string, command: readonly string[]) {
+/**
+ * One Node program of the ConfigMap, as a Deployment, a Service and the policy that admits the clients. Its egress is
+ * closed unless the program forwards to a gateway outside the cluster.
+ */
+function serve(name: string, command: readonly string[], egress: readonly unknown[] = []) {
 	const labels = { "app.kubernetes.io/name": `capacity-${name}` };
 	const metadata = { namespace: values.namespace, labels };
 	return [
@@ -137,7 +148,7 @@ function serve(name: string, command: readonly string[]) {
 			spec: {
 				podSelector: { matchLabels: labels },
 				policyTypes: ["Ingress", "Egress"],
-				egress: [],
+				egress,
 				ingress: [
 					{
 						from: clients.map((client) => ({
@@ -184,6 +195,22 @@ await writeFile(
 					...(scripted ? ["--script", "/app/script.json"] : []),
 				]),
 				...(values.slack ? serve("slack", ["/app/slack-fake.ts"]) : []),
+				...(live === undefined
+					? []
+					: serve(
+							"live",
+							["/app/team-proof-live-proxy.ts", "--upstream", live],
+							// DNS, and HTTPS to the gateway.
+							[
+								{
+									ports: [
+										{ protocol: "UDP", port: 53 },
+										{ protocol: "TCP", port: 53 },
+									],
+								},
+								{ ports: [{ protocol: "TCP", port: 443 }] },
+							],
+						)),
 			],
 		},
 		null,

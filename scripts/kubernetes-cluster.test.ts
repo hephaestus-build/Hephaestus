@@ -49,6 +49,10 @@ import {
 	SLACK_API_BASE_ENV,
 	slackFakeChecks,
 	evidenceChecks,
+	journeyEnv,
+	liveChecks,
+	livePass,
+	readLiveKey,
 } from "./kubernetes-cluster.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 import {
@@ -1427,4 +1431,93 @@ await test("the team proof starts the journey only when every evidence path answ
 	assert.match(sql?.failure ?? "", /read-only/u);
 	assert.match(scrape?.failure ?? "", /Prometheus/u);
 	assert.match(logs?.failure ?? "", /no Pod log/u);
+});
+
+const live = {
+	"live-journey": "./run-journey",
+	"live-base-url": "https://gateway.example/v1",
+	"live-key-file": "key",
+	"live-model": "openai/gpt-oss-120b",
+};
+
+await test("the team proof runs a LIVE pass only with all four live options", () => {
+	assert.equal(livePass({}), undefined);
+	assert.deepEqual(livePass(live), {
+		journey: "./run-journey",
+		baseUrl: "https://gateway.example/v1",
+		keyFile: path.resolve("key"),
+		model: "openai/gpt-oss-120b",
+	});
+	for (const option of Object.keys(live)) {
+		assert.throws(
+			() => livePass({ ...live, [option]: undefined }),
+			/--live-journey, --live-base-url, --live-key-file and --live-model together/u,
+			option,
+		);
+	}
+	assert.throws(
+		() => livePass({ ...live, "live-base-url": "http://gateway.example/v1" }),
+		/https/u,
+	);
+	assert.throws(() => livePass({ ...live, "live-model": "a model; rm" }), /model id/u);
+});
+
+await test("the team proof reads the live key only from a file that its owner alone can read", async () => {
+	const directory = mkdtempSync(path.join(tmpdir(), "heph-live-key-"));
+	const key = "sk-team-proof-test-0123456789";
+	try {
+		const file = path.join(directory, "key");
+		writeFileSync(file, `${key}\n`, { mode: 0o600 });
+		assert.equal(await readLiveKey(file), key);
+		const shared = path.join(directory, "shared");
+		writeFileSync(shared, key, { mode: 0o644 });
+		await assert.rejects(readLiveKey(shared), (error: Error) => {
+			assert.match(error.message, /0600/u);
+			assert.doesNotMatch(error.message, new RegExp(key, "u"));
+			return true;
+		});
+		const two = path.join(directory, "two");
+		writeFileSync(two, `${key}\n${key}\n`, { mode: 0o600 });
+		await assert.rejects(readLiveKey(two), (error: Error) => {
+			assert.match(error.message, /one key on one line/u);
+			assert.doesNotMatch(error.message, new RegExp(key, "u"));
+			return true;
+		});
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
+await test("both passes of the team proof get the same journey environment, apart from the pass and its model", () => {
+	const shared = { TEAM_PROOF_API: "http://127.0.0.1:1/api", TEAM_PROOF_WORKSPACE: "lf-proof" };
+	const replay = journeyEnv(shared, "REPLAY", "http://127.0.0.1:2");
+	const livePassEnv = journeyEnv(shared, "LIVE", "http://127.0.0.1:3");
+	assert.deepEqual(replay, {
+		...shared,
+		TEAM_PROOF_PASS: "REPLAY",
+		TEAM_PROOF_MODEL: "http://127.0.0.1:2",
+	});
+	assert.deepEqual(livePassEnv, {
+		...shared,
+		TEAM_PROOF_PASS: "LIVE",
+		TEAM_PROOF_MODEL: "http://127.0.0.1:3",
+	});
+});
+
+await test("the team proof's LIVE pass fails when no model call went through, or the cutoff refused one", () => {
+	const record = (call: number, refused: string | null) => ({
+		call,
+		sha256: "0",
+		body: "{}",
+		refused,
+	});
+	assert.deepEqual(
+		liveChecks([record(1, null), record(2, null)]).map(({ failure }) => failure),
+		[undefined, undefined],
+	);
+	assert.match(liveChecks([])[0]?.failure ?? "", /no model call/u);
+	assert.match(
+		liveChecks([record(1, null), record(2, "after the live cutoff")])[1]?.failure ?? "",
+		/call\(s\) 2 came after the live cutoff/u,
+	);
 });

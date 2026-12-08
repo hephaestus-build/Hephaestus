@@ -1,0 +1,159 @@
+/**
+ * The team proof's LIVE pass model route (learning-fund/TEAM-PROOF.md § Harness, "Live passes"). It records each
+ * model request, then forwards it unchanged to `--upstream` and streams the answer back. `/requests` serves the
+ * records in the shape of the replay fake's (scripts/capacity-provider.ts), so the drill and the journey read both
+ * alike. It holds no key: the release's server sends its own Authorization header, which this passes through and never
+ * records, logs or echoes.
+ */
+import { createHash } from "node:crypto";
+import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { parseArgs } from "node:util";
+
+/** The proof's last day for a live call (TEAM-PROOF.md, "Key rules"). */
+export const LIVE_NOT_AFTER = "2026-12-18T23:59:59Z";
+
+/** The upstream base URL: HTTPS and ending in `/v1`; plain HTTP only on loopback, for the tests' local upstream. */
+export function liveUpstream(value: string): URL {
+	const url = URL.canParse(value) ? new URL(value) : undefined;
+	const loopback = url?.hostname === "127.0.0.1" || url?.hostname === "localhost";
+	if (
+		url === undefined ||
+		!(url.protocol === "https:" || (url.protocol === "http:" && loopback)) ||
+		!url.pathname.replace(/\/$/u, "").endsWith("/v1") ||
+		url.search !== "" ||
+		url.username !== "" ||
+		url.password !== ""
+	) {
+		throw new Error("the live upstream must be an https:// base URL that ends in /v1");
+	}
+	return url;
+}
+
+/** Headers that belong to one connection, not to the request or answer that this forwards. */
+const HOP_BY_HOP = new Set([
+	"connection",
+	"keep-alive",
+	"proxy-authenticate",
+	"proxy-authorization",
+	"te",
+	"trailer",
+	"transfer-encoding",
+	"upgrade",
+	"host",
+	"content-length",
+]);
+
+function forwardable(headers: IncomingHttpHeaders): IncomingHttpHeaders {
+	return Object.fromEntries(
+		Object.entries(headers).filter(([name]) => !HOP_BY_HOP.has(name.toLowerCase())),
+	);
+}
+
+if (import.meta.main) {
+	const { values } = parseArgs({
+		options: {
+			upstream: { type: "string" },
+			"not-after": { type: "string", default: LIVE_NOT_AFTER },
+			port: { type: "string", default: "8080" },
+		},
+	});
+	const upstream = liveUpstream(values.upstream ?? "");
+	const base = upstream.pathname.replace(/\/$/u, "");
+	const notAfter = Date.parse(values["not-after"]);
+	if (Number.isNaN(notAfter)) {
+		throw new TypeError("--not-after must be an ISO 8601 time");
+	}
+	const port = Number(values.port);
+	if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+		throw new Error("--port must be 1..65535");
+	}
+	// Every model request, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
+	const records: { call: number; sha256: string; body: string; refused: string | null }[] = [];
+	const server = createServer((request, response) => {
+		const url = new URL(request.url ?? "/", "http://forwarder");
+		if (request.method === "GET" && url.pathname === "/health") {
+			response.end("ok");
+			return;
+		}
+		if (request.method === "GET" && url.pathname === "/requests") {
+			const after = Number(url.searchParams.get("after") ?? "0");
+			response
+				.writeHead(200, { "content-type": "application/json" })
+				.end(JSON.stringify(records.filter((entry) => entry.call > after)));
+			return;
+		}
+		if (!url.pathname.startsWith("/v1/")) {
+			response.writeHead(404).end();
+			return;
+		}
+		forward().catch(() => {
+			// The caller ended the request before its body arrived.
+			if (!response.headersSent) {
+				response.writeHead(400);
+			}
+			response.end();
+		});
+		async function forward() {
+			const chunks: Buffer[] = [];
+			for await (const part of request) {
+				chunks.push(Buffer.isBuffer(part) ? part : Buffer.from(String(part)));
+			}
+			const raw = Buffer.concat(chunks);
+			const refused = Date.now() > notAfter ? "after the live cutoff" : null;
+			// A model request is on the record before it can leave; a read such as the connection probe carries no body.
+			const call = request.method === "POST" ? records.length + 1 : null;
+			if (call !== null) {
+				records.push({
+					call,
+					sha256: createHash("sha256").update(raw).digest("hex"),
+					body: raw.toString("utf8"),
+					refused,
+				});
+			}
+			const log = (status: number | string) =>
+				process.stdout.write(
+					`${JSON.stringify({ call, method: request.method, status, at: new Date().toISOString() })}\n`,
+				);
+			if (refused !== null) {
+				response
+					.writeHead(403, { "content-type": "application/json" })
+					.end('{"error":{"type":"live_cutoff"}}');
+				log(403);
+				return;
+			}
+			const target = new URL(`${base}${url.pathname.slice("/v1".length)}${url.search}`, upstream);
+			const outgoing = (upstream.protocol === "https:" ? httpsRequest : httpRequest)(target, {
+				method: request.method,
+				headers: { ...forwardable(request.headers), "content-length": raw.length },
+			});
+			outgoing.once("response", (answer) => {
+				response.writeHead(answer.statusCode ?? 502, forwardable(answer.headers));
+				answer.pipe(response);
+				answer.once("end", () => {
+					log(answer.statusCode ?? 502);
+				});
+			});
+			outgoing.once("error", (error: NodeJS.ErrnoException) => {
+				if (!response.headersSent) {
+					response.writeHead(502, { "content-type": "application/json" });
+				}
+				response.end('{"error":{"type":"upstream_unreachable"}}');
+				log(error.code ?? "error");
+			});
+			// A caller that gives up ends the upstream call too.
+			response.once("close", () => {
+				outgoing.destroy();
+			});
+			outgoing.end(raw);
+		}
+	});
+	server.listen(port, "0.0.0.0", () => {
+		process.stderr.write(`team proof live forwarder listening on ${port}\n`);
+	});
+	for (const signal of ["SIGTERM", "SIGINT"] as const) {
+		process.once(signal, () => {
+			server.close();
+		});
+	}
+}

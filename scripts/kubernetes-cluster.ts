@@ -19,7 +19,9 @@
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
  *            next model request holds none of a removed thread anchor's text
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
- *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md)
+ *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
+ *            With --live-journey, --live-base-url, --live-key-file and --live-model, a LIVE pass follows on the same
+ *            release: the workspaces' model becomes that gateway's, through a forwarder that records each request.
  *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
  *   sandbox-icmp  the host firewall's sandbox ICMP table, loaded into each node of the k3d cluster
  *   render   the manifests of those values for synthetic images, with backups on and with an external
@@ -50,6 +52,7 @@ import {
 	readFile,
 	rename,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { BlockList, connect, createServer, isIP } from "node:net";
@@ -64,6 +67,7 @@ import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
 import { ROLL_ECHO, rollOutput } from "./lib/capacity-replay.ts";
 import {
+	bindLiveModel,
 	bindReplayModel,
 	releaseSilentMode,
 	syntheticApi,
@@ -89,6 +93,7 @@ import {
 import { parseResolvedImages } from "./resolve-release-images.ts";
 import { isolationGate, type Target } from "./sandbox-isolation.ts";
 import { FAKE_INSTALL_CODE, FAKE_MEMBER, FAKE_TEAM } from "./slack-fake.ts";
+import { liveUpstream } from "./team-proof-live-proxy.ts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const CHART = path.join(ROOT, "deploy", "chart", "hephaestus");
@@ -1814,6 +1819,8 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 const ROLL_PROVIDER = "capacity-bench-turn-roll";
 /** The fake model provider's Service. docs/admin/private-network.mdx § Admit a model endpoint on a private network. */
 const REPLAY_HOST = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
+/** The team proof's recording forwarder to the live gateway (scripts/team-proof-live-proxy.ts), beside the fake. */
+const LIVE_HOST = `live.${ROLL_PROVIDER}.svc.cluster.local`;
 /** The synthetic workspace and admin that `scripts/capacity-bench/seed-identities.sql` links. */
 const ROLL_WORKSPACE = "capacity-bench-course";
 /** That workspace's id and slug, as `scripts/capacity-bench/seed-identities.sql` seeds it. */
@@ -2387,6 +2394,8 @@ interface TurnDrillOptions {
 	 * which copies the Deployment's environment, so both servers decide alike.
 	 */
 	serverEnv?: Readonly<Record<string, string>>;
+	/** Also serve the recording forwarder to this gateway, and admit it as a model host. */
+	liveUpstream?: string;
 }
 
 /**
@@ -2427,6 +2436,7 @@ async function withTurnDrill(
 		"--client",
 		NAMESPACE,
 		"--slack",
+		...(options.liveUpstream === undefined ? [] : ["--live-upstream", options.liveUpstream]),
 	]);
 	// A provider of an earlier drill holds its release.
 	await kubectl(["delete", "namespace", ROLL_PROVIDER, "--ignore-not-found", "--wait=true"]);
@@ -2436,6 +2446,9 @@ async function withTurnDrill(
 	try {
 		await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/replay", "--timeout=5m"]);
 		await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/slack", "--timeout=5m"]);
+		if (options.liveUpstream !== undefined) {
+			await kubectl(["-n", ROLL_PROVIDER, "rollout", "status", "deployment/live", "--timeout=5m"]);
+		}
 		// New for this run and kept in the release's Secret, which the Pods of the install read. Both turn drills
 		// write them under one field manager, so the second drill on a release replaces the first's secrets.
 		const slackSecrets = {
@@ -2459,11 +2472,11 @@ async function withTurnDrill(
 				...extra,
 				...(await layer(work, name, {
 					config: {
-						llmPrivateHosts: [host],
+						llmPrivateHosts: [host, ...(options.liveUpstream === undefined ? [] : [LIVE_HOST])],
 						llmPrivateHostsAllowHttp: true,
 						slack: { enabled: true, clientId: "turn-roll-slack-client" },
 					},
-					// Both fakes serve on 8080, in the Pod network.
+					// Both fakes, and the team proof's forwarder, serve on 8080 in the Pod network.
 					networkPolicy: { modelEndpoints: [{ cidr: podCidr, ports: [8080] }] },
 				})),
 			],
@@ -2761,11 +2774,98 @@ export function scriptChecks(state: unknown): RollCheck[] {
 	];
 }
 
+/** The team proof's LIVE pass through a real model gateway (TEAM-PROOF.md § Harness, "Live passes"). */
+export interface LivePass {
+	journey: string;
+	/** The gateway's OpenAI-compatible base URL, ending in `/v1`. */
+	baseUrl: string;
+	/** A file that holds only the gateway's key; the drill reads it and never prints it. */
+	keyFile: string;
+	model: string;
+}
+
+/** The LIVE pass of the team-proof options: all four, or none for a REPLAY-only run. */
+export function livePass(values: {
+	"live-journey"?: string | undefined;
+	"live-base-url"?: string | undefined;
+	"live-key-file"?: string | undefined;
+	"live-model"?: string | undefined;
+}): LivePass | undefined {
+	const {
+		"live-journey": journey,
+		"live-base-url": baseUrl,
+		"live-key-file": keyFile,
+		"live-model": model,
+	} = values;
+	if ([journey, baseUrl, keyFile, model].every((value) => value === undefined)) {
+		return undefined;
+	}
+	if (
+		journey === undefined ||
+		baseUrl === undefined ||
+		keyFile === undefined ||
+		model === undefined ||
+		journey.trim() === "" ||
+		keyFile === ""
+	) {
+		throw new Error(
+			"a live pass needs --live-journey, --live-base-url, --live-key-file and --live-model together",
+		);
+	}
+	liveUpstream(baseUrl);
+	if (!/^[\w.:/@-]+$/u.test(model)) {
+		throw new Error("--live-model must be the gateway's model id");
+	}
+	return { journey, baseUrl, keyFile: path.resolve(keyFile), model };
+}
+
+/** The gateway's key, from a file that only its owner can read. No error names it. */
+export async function readLiveKey(file: string): Promise<string> {
+	if (((await stat(file)).mode & 0o077) !== 0) {
+		throw new Error("--live-key-file must be readable by its owner only (mode 0600)");
+	}
+	const key = (await readFile(file, "utf8")).trim();
+	if (key === "" || /\s/u.test(key)) {
+		throw new Error("--live-key-file must hold one key on one line");
+	}
+	return key;
+}
+
+/** One pass's journey environment: both passes get the same, apart from the pass and the model route they read. */
+export function journeyEnv(
+	shared: Readonly<Record<string, string>>,
+	pass: "REPLAY" | "LIVE",
+	model: string,
+): Record<string, string> {
+	return { ...shared, TEAM_PROOF_PASS: pass, TEAM_PROOF_MODEL: model };
+}
+
+/** The forwarder's account of the LIVE pass: model calls went through it, and the cutoff refused none. */
+export function liveChecks(records: unknown): RollCheck[] {
+	const entries = asArray(records, "live requests").map((entry) => asRecord(entry, "live request"));
+	const refused = entries.filter((entry) => entry.refused !== null);
+	return [
+		{
+			claim: `${entries.length} model call(s) went through the forwarder`,
+			failure: entries.length > 0 ? undefined : "no model call went through the forwarder",
+		},
+		{
+			claim: "the forwarder refused no model call",
+			failure:
+				refused.length === 0
+					? undefined
+					: `call(s) ${refused.map((entry) => String(entry.call)).join(", ")} came after the live cutoff`,
+		},
+	];
+}
+
 /**
  * The #5411 team proof on this release (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team
  * mentor on for lf-proof alone, binds the scripted fake model to both, and runs `journey` with the release's
  * API and the fakes on local ports. Afterwards the script must be used up, and the Slack fake must have received
  * nothing (row 9). The journey itself is the command's: the runner class over `TeamReviewDriver`.
+ * With `live`, the LIVE pass follows on the same release: both workspaces' model becomes the gateway's, through the
+ * recording forwarder, and `live.journey` runs with the same environment. Row 9 applies to it too; the script does not.
  */
 export async function teamProof(
 	work: string,
@@ -2774,7 +2874,10 @@ export async function teamProof(
 	profiles: readonly string[],
 	script: string,
 	journey: string,
+	live?: LivePass,
 ): Promise<void> {
+	// A bad key file fails the run before anything is installed.
+	const liveKey = live === undefined ? undefined : await readLiveKey(live.keyFile);
 	await withTurnDrill(
 		"team-proof",
 		work,
@@ -2940,26 +3043,61 @@ export async function teamProof(
 						},
 					);
 				};
+				const shared = {
+					...evidence,
+					TEAM_PROOF_API: `${release}/api`,
+					TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
+					TEAM_PROOF_ADMIN_TOKEN: token,
+					TEAM_PROOF_STAFF_TOKEN: staff,
+					TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
+					TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
+					TEAM_PROOF_SLACK: slack,
+					TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
+				};
 				try {
-					await run("sh", ["-c", journey], {
-						env: {
-							...evidence,
-							TEAM_PROOF_API: `${release}/api`,
-							TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
-							TEAM_PROOF_ADMIN_TOKEN: token,
-							TEAM_PROOF_STAFF_TOKEN: staff,
-							TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
-							TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
-							TEAM_PROOF_MODEL: model,
-							TEAM_PROOF_SLACK: slack,
-							TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
-						},
-					});
+					await run("sh", ["-c", journey], { env: journeyEnv(shared, "REPLAY", model) });
 				} finally {
 					await keepEvidence();
 				}
 				report(scriptChecks(parseJson(kept.state)), "team proof");
 				report(slackWriteChecks(kept.slackAfter), "team proof");
+				if (live === undefined || liveKey === undefined) {
+					return;
+				}
+				const forwarder = await lastingForward(stops, "deployment/live", 8080, ROLL_PROVIDER);
+				// The sign-in server's lasting forward: the replay journey may outlast the first one.
+				const lastingApi = syntheticApi(`${signInApi}/api`, token);
+				for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
+					await bindLiveModel(
+						lastingApi,
+						workspace.slug,
+						`http://${LIVE_HOST}:8080/v1`,
+						live.model,
+						liveKey,
+					);
+				}
+				const liveCursor = (await slackCalls(0)).length;
+				const keptLive: { requests: string; slackAfter: ReceivedCall[] } = {
+					requests: "",
+					slackAfter: [],
+				};
+				try {
+					await run("sh", ["-c", live.journey], { env: journeyEnv(shared, "LIVE", forwarder) });
+				} finally {
+					const requests = await fetch(`${forwarder}/requests?after=0`);
+					keptLive.requests = await requests.text();
+					keptLive.slackAfter = await slackCalls(liveCursor);
+					await writeFile(path.join(work, "team-proof-live-requests.json"), keptLive.requests, {
+						mode: 0o600,
+					});
+					await writeFile(
+						path.join(work, "team-proof-live-slack.json"),
+						JSON.stringify(keptLive.slackAfter),
+						{ mode: 0o600 },
+					);
+				}
+				report(liveChecks(parseJson(keptLive.requests)), "team proof LIVE");
+				report(slackWriteChecks(keptLive.slackAfter), "team proof LIVE");
 			} finally {
 				for (const stop of stops) {
 					stop();
@@ -2972,6 +3110,7 @@ export async function teamProof(
 			serverEnv: {
 				[SLACK_API_BASE_ENV]: SLACK_API_BASE,
 			},
+			...(live === undefined ? {} : { liveUpstream: live.baseUrl }),
 		},
 	);
 }
@@ -4687,6 +4826,10 @@ if (import.meta.main) {
 			receipt: { type: "string" },
 			script: { type: "string" },
 			journey: { type: "string" },
+			"live-journey": { type: "string" },
+			"live-base-url": { type: "string" },
+			"live-key-file": { type: "string" },
+			"live-model": { type: "string" },
 		},
 	});
 	const [command = ""] = positionals;
@@ -4835,6 +4978,7 @@ if (import.meta.main) {
 				values.profile,
 				path.resolve(script),
 				journey,
+				livePass(values),
 			);
 			break;
 		}
