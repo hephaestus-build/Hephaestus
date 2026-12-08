@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -50,6 +52,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @MockitoSpyBean
     protected ProductItemQuery productItems;
+
+    @MockitoSpyBean
+    protected WorkDeliveryTarget deliveryTargets;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
     protected static final Map<SourceKind, String> CURRENT_SOURCES = Map.of(CORE, "a".repeat(64));
@@ -109,6 +114,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
         reviewId = UUID.randomUUID();
         createReviewOn(fixtureItemId);
+        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspace.getId(), fixtureItemId);
     }
 
     protected void createReviewOn(long reviewedItemId) {
@@ -159,7 +165,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .state(state)
                 .stopReason(reason)
                 .writeKey(id.toString())
-                .writeMarker(FeedbackIds.writeMarker(id))
+                .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(fenced ? AT : null)
                 .externalRef(shown ? "copy-" + id : null)
                 .postedAt(shown ? AT : null)

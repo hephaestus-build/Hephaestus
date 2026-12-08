@@ -559,6 +559,13 @@ erDiagram
         SMALLINT schema_version "NOT NULL"
     }
 
+    WorkCopyGeneration {
+        BIGINT workspace_id PK,FK
+        TEXT copy_lane PK
+        BIGINT account_id FK "NOT NULL"
+        INTEGER last_generation "NOT NULL"
+    }
+
     WorkspacePracticeRepository {
         BIGINT workspace_id PK,FK
         VARCHAR(255) directory "NOT NULL"
@@ -680,6 +687,8 @@ erDiagram
     Workspace }o--o{ ReviewBatchTarget : reviewed
     Practice }o--o{ ReviewSetupPractice : reviewed
     ReviewSetup }o--o{ ReviewSetupPractice : reviewed
+    Account }o--o{ WorkCopyGeneration : has
+    Workspace }o--o{ WorkCopyGeneration : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

@@ -759,9 +759,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         changed(running);
         jdbc.update("""
             WITH old AS (DELETE FROM agent_action WHERE id=? RETURNING *)
-            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,state,payload,subject_account_id,
+            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
                 attempts,max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,ended_at)
-            SELECT id,workspace_id,kind,lane_key,idempotency_key,state,payload,subject_account_id,
+            SELECT id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
                 attempts,max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,
                 ended_at-interval '31 days' FROM old
             """, action(asked));

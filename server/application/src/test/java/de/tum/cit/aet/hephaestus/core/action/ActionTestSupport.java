@@ -108,6 +108,7 @@ public final class ActionTestSupport {
                         claim.workspaceId(),
                         claim.kind(),
                         claim.idempotencyKey(),
+                        claim.deliveryKey(),
                         mapper.readTree(claim.payload()),
                         claim.attempts(),
                         claim.epoch(),
@@ -202,7 +203,7 @@ public final class ActionTestSupport {
                                        WHERE b.lane_key = d.lane_key AND b.id <> d.id AND (b.state = 'EXECUTING'
                                          OR (d.state = 'ADMITTED' AND b.id < d.id AND b.state IN ('PROPOSED', 'ADMITTED'))))
                     ORDER BY d.id LIMIT 1)
-                RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.payload::text AS payload, c.attempts,
+                RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.delivery_key, c.payload::text AS payload, c.attempts,
                           c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.readback_ref, c.native_recipient::text AS native_recipient
                 """,
                 (rs, row) -> new ActionStore.Claim(
@@ -210,6 +211,7 @@ public final class ActionTestSupport {
                         rs.getObject("workspace_id", Long.class),
                         ActionKind.valueOf(rs.getString("kind")),
                         rs.getString("idempotency_key"),
+                        rs.getString("delivery_key"),
                         rs.getString("payload"),
                         rs.getInt("attempts"),
                         rs.getLong("lease_epoch"),

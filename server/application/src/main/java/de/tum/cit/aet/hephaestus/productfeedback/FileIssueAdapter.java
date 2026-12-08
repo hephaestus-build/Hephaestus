@@ -68,17 +68,18 @@ class FileIssueAdapter implements ActionAdapter {
     /** The action of one hand-over. Hand-overs of one report run in order, in one lane. */
     static ActionRequest request(
             ObjectMapper mapper, Payload payload, @Nullable Long accountId, Instant reportCreatedAt) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 lane(payload.feedbackId()),
                 KEY_PREFIX + payload.feedbackId() + ":" + payload.generation(),
                 mapper.valueToTree(payload),
-                accountId,
-                FilingService.MAX_ATTEMPTS,
-                null,
-                null,
-                new RestoreScope.SourceTime(reportCreatedAt));
+                new ActionRequest.Options(
+                        accountId,
+                        FilingService.MAX_ATTEMPTS,
+                        null,
+                        null,
+                        new RestoreScope.SourceTime(reportCreatedAt)));
     }
 
     @Override

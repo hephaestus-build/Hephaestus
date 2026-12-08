@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -553,7 +554,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 workspace.getId(),
                 parent.getId(),
                 id.toString(),
-                FeedbackIds.writeMarker(id),
+                FeedbackTestMarkers.copyMarker(id),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 entry.toString(),

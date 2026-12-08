@@ -56,7 +56,8 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         assertThat(target.targetCreatedAt()).isEqualTo(AT);
         UUID feedbackId =
                 piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null).getId();
-        String lane = FeedbackSendQueue.lane(feedbackId);
+        String lane = FeedbackSendQueue.lane(feedbackId) + ":"
+                + new WorkCopyDelivery(workspace.getId(), providerTarget, developerId).lane() + ":w";
         var heldSince = AT.plusSeconds(5);
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -69,16 +70,16 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
             var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspace.getId())
                     .orElseThrow();
             sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-            assertThat(outcome(lane + ":1:POST")).isEqualTo("PENDING");
+            assertThat(outcome(lane + "1:POST")).isEqualTo("PENDING");
 
             restoreChecks.recordTargetRead(workspace.getId(), providerTarget, heldSince);
             jdbc.update("""
                     UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL
                      WHERE workspace_id = ? AND idempotency_key = ?
-                    """, workspace.getId(), lane + ":1:POST");
+                    """, workspace.getId(), lane + "1:POST");
             sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
 
-            assertThat(outcome(lane + ":2:POST")).isNull();
+            assertThat(outcome(lane + "2:POST")).isNull();
             status.setRollbackOnly();
         });
     }

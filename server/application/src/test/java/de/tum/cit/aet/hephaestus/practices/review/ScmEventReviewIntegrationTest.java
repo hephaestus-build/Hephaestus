@@ -889,16 +889,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         "Check the changed branch.",
                         List.of(new FeedbackBasisInput(resultId, null, 0)),
                         List.of(new FeedbackCopyInput(
-                                copy,
-                                FeedbackCopyKind.SUMMARY,
-                                0,
-                                null,
-                                null,
-                                null,
-                                null,
-                                null,
-                                copy.toString(),
-                                FeedbackIds.writeMarker(copy))),
+                                copy, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, copy.toString())),
                         Map.of(),
                         new FeedbackCompositionTrace(
                                 List.of(new FeedbackCompositionTrace.CopySupport(

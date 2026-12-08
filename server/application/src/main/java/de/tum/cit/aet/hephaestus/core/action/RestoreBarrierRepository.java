@@ -132,6 +132,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
         String getIdempotencyKey();
 
+        String getDeliveryKey();
+
         Instant getBarrierHeldSince();
 
         String getPayload();
@@ -167,7 +169,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
                    check_leased_until = clock_timestamp() + make_interval(secs => :lease)
               FROM due WHERE c.id = due.id
             RETURNING c.id AS "id", c.workspace_id AS "workspaceId", c.kind AS "kind",
-              c.idempotency_key AS "idempotencyKey", c.payload::text AS "payload", c.readback_ref AS "readbackRef",
+              c.idempotency_key AS "idempotencyKey", c.delivery_key AS "deliveryKey",
+              c.payload::text AS "payload", c.readback_ref AS "readbackRef",
               c.native_recipient::text AS "nativeRecipient", c.restore_barrier_at AS "barrierHeldSince",
               c.check_token AS "token", c.checks AS "checks"
             """, nativeQuery = true)

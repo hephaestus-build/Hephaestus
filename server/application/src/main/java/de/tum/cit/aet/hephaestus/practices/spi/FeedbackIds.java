@@ -52,10 +52,6 @@ public final class FeedbackIds {
         return named("basis/" + feedbackId + "/" + resultId + "/" + (problemId == null ? "-" : problemId));
     }
 
-    public static String writeMarker(UUID copyId) {
-        return "<!-- hephaestus-feedback-copy:" + copyId + " -->";
-    }
-
     private static String prefix(long workspaceId, UUID reviewId, long developerId, FeedbackDestination destination) {
         if (workspaceId <= 0 || developerId <= 0) {
             throw new IllegalArgumentException("Workspace and developer ids must be positive.");

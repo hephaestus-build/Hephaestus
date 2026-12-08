@@ -321,6 +321,7 @@ public class ActionExecutor implements SmartLifecycle {
                 claim.workspaceId(),
                 claim.kind(),
                 claim.idempotencyKey(),
+                claim.deliveryKey(),
                 payload,
                 claim.attempts(),
                 claim.epoch(),

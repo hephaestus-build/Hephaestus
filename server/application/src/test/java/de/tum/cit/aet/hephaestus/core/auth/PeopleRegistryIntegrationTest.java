@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
@@ -190,15 +191,25 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var feedback =
                 fixtures.feedback(newer, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Confirmed copy words");
         UUID copyId = FeedbackIds.copy(feedback.getId(), FeedbackCopyKind.SUMMARY, 0);
-        String marker = FeedbackIds.writeMarker(copyId);
+        String marker = FeedbackTestMarkers.copyMarker(copyId);
         jdbc.update("""
             INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,
                 write_key,write_marker,external_ref,created_at,posted_at)
             VALUES (?,?,?,'SUMMARY',0,'POSTED',CURRENT_TIMESTAMP,?,?,'retained-copy',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
             """, copyId, workspace.getId(), feedback.getId(), copyId.toString(), marker);
+        jdbc.update("""
+            INSERT INTO work_copy_generation(workspace_id, account_id, copy_lane, last_generation)
+            VALUES (?, ?, 'source-lane', 12), (?, ?, 'target-lane', 4)
+            """, workspace.getId(), sourceId, workspace.getId(), targetId);
 
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
 
+        assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
+        assertThat(jdbc.queryForList("""
+            SELECT last_generation FROM work_copy_generation
+            WHERE workspace_id = ? AND account_id = ? ORDER BY copy_lane
+            """, Integer.class, workspace.getId(), targetId))
+                .containsExactly(12, 4);
         assertThat(jdbc.queryForObject("SELECT person_account_id FROM result WHERE id=?", Long.class, newer.getId()))
                 .isEqualTo(targetId);
         assertThat(jdbc.queryForObject("SELECT ended_at IS NULL FROM result WHERE id=?", Boolean.class, newer.getId()))

@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import java.sql.Timestamp;
@@ -697,7 +698,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .body("Cover the failure case.")
                 .path("src/A.java")
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(AT)
                 .postedAt(AT)
                 .externalRef("confirmed-note")
@@ -759,7 +760,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .endLine(position)
                     .side(CitationSide.NEW)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(AT)
                     .postedAt(AT)
                     .externalRef("note-" + position)
@@ -844,7 +845,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .endLine(position)
                     .side(CitationSide.NEW)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(AT)
                     .postedAt(AT)
                     .externalRef("note-" + position)
@@ -920,7 +921,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .endLine(position)
                     .side(CitationSide.NEW)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(AT)
                     .postedAt(AT)
                     .externalRef("note-" + position)
@@ -1130,7 +1131,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .endLine(1)
                 .side(CitationSide.NEW)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(postedAt)
                 .postedAt(postedAt)
                 .externalRef("note-" + copyId)

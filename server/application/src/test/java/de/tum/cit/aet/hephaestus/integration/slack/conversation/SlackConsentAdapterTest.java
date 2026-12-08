@@ -58,6 +58,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 WS,
                 ActionKind.SLACK_CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WS, 42L),
+                "v0:key",
                 mapper.valueToTree(new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", retry)),
                 started ? 2 : 1,
                 1L,

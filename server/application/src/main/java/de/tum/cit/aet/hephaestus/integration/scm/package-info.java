@@ -8,6 +8,7 @@
         allowedDependencies = {
             "config",
             "core",
+            "core::action",
             "core::auth-reference",
             "core::auth-spi",
             "core::auth-types",

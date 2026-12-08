@@ -95,6 +95,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private final List<ActionEnded> ends = new CopyOnWriteArrayList<>();
     private final List<UUID> executed = new CopyOnWriteArrayList<>();
+    private final List<String> seenDeliveryKeys = new CopyOnWriteArrayList<>();
 
     /** The variant of this build. A row whose key ends in another one belongs to a newer build. */
     private enum Variant {
@@ -124,11 +125,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         public ActionResult execute(ActionAttempt attempt) {
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             executed.add(attempt.id());
+            seenDeliveryKeys.add(attempt.deliveryKey());
             return new ActionResult.Done(null);
         }
 
         @Override
         public CheckResult check(ActionCheck check) {
+            seenDeliveryKeys.add(check.deliveryKey());
             CheckResult result = script.get(check.payload().path("n").asString());
             if (result == null) throw new IllegalStateException("provider unreadable");
             return result;
@@ -217,6 +220,35 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", absent);
         runNow(absent);
         assertThat(executed).containsExactly(absent);
+    }
+
+    @Test
+    void shouldGiveTheStoredDeliveryKeyToBothTheCheckAndTheAttempt() {
+        String identity = UUID.randomUUID().toString();
+        String key = "task:v1:" + identity;
+        UUID action = actions.enqueue(new ActionRequest(
+                ActionKind.FILE_ISSUE,
+                workspace(),
+                "lane:" + identity,
+                "restore:" + identity + ":KNOWN",
+                key,
+                payload("absent"),
+                null,
+                3,
+                null,
+                null,
+                fixtureScope(ActionKind.FILE_ISSUE)));
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(action));
+
+        restoreChecks().runDue();
+        assertThat(seenDeliveryKeys).containsExactly(key);
+
+        restoreChecks().runDue();
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", action);
+        runNow(action);
+        assertThat(executed).containsExactly(action);
+        assertThat(seenDeliveryKeys).containsExactly(key, key);
     }
 
     @Test
@@ -643,12 +675,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("UPDATE restore_barrier SET held_since = now() - interval '7 hours' WHERE id = 1");
         UUID old = UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, max_attempts,
+            INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                 next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after)
-            SELECT ?, 'FILE_ISSUE', ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
+            SELECT ?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
                    now(), held_since, 'PENDING', now() + interval '15 minutes'
               FROM restore_barrier WHERE id = 1
-            """, old, "lane:" + old, "restore:" + old + ":KNOWN");
+            """, old, "lane:" + old, "restore:" + old + ":KNOWN", "task:v1:" + old);
         UUID recent = enqueueScoped(
                 workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH), "found");
         assertThat(row(recent)).containsEntry("restore_outcome", "PENDING");
@@ -682,17 +714,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldListAnActionThatThisBuildCannotDecodeWithoutHoldingTheLift() {
         // A newer build's variant, which this build's adapter does not declare.
-        UUID id = actions.enqueue(new ActionRequest(
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":NEWER",
                 payload("found"),
-                null,
-                3,
-                null,
-                null,
-                new RestoreScope.SourceTime(Instant.EPOCH)));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", "NOT_DECODED");
@@ -781,17 +809,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private static ActionRequest scopedRequest(
             ActionKind kind, @Nullable Long workspaceId, RestoreScope scope, String n, @Nullable Instant expiresAt) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 kind,
                 workspaceId,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload(n),
-                null,
-                3,
-                expiresAt,
-                null,
-                scope);
+                new ActionRequest.Options(null, 3, expiresAt, null, scope));
     }
 
     private Instant raiseAndLift() {
@@ -826,31 +850,23 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private UUID enqueueIn(long workspaceId, ActionKind kind, String lane, String n) {
-        return actions.enqueue(new ActionRequest(
+        return actions.enqueue(ActionRequest.keyedByIdempotency(
                 kind,
                 workspaceId,
                 lane,
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload(n),
-                null,
-                3,
-                null,
-                null,
-                fixtureScope(kind)));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(kind))));
     }
 
     private ActionRequest request(ActionKind kind, String lane, String n) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 kind,
                 null,
                 lane,
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload(n),
-                null,
-                3,
-                null,
-                null,
-                fixtureScope(kind));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(kind)));
     }
 
     private static ObjectNode payload(String n) {

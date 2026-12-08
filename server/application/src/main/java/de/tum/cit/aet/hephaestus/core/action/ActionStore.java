@@ -42,6 +42,7 @@ class ActionStore {
             @Nullable Long workspaceId,
             ActionKind kind,
             String idempotencyKey,
+            String deliveryKey,
             String payload,
             int attempts,
             long epoch,
@@ -122,6 +123,7 @@ class ActionStore {
                         request.kind().name(),
                         request.laneKey(),
                         request.idempotencyKey(),
+                        request.deliveryKey(),
                         mapper.writeValueAsString(request.payload()),
                         request.subjectAccountId(),
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
@@ -179,6 +181,7 @@ class ActionStore {
                         request.kind().name(),
                         request.laneKey(),
                         request.idempotencyKey(),
+                        request.deliveryKey(),
                         mapper.writeValueAsString(request.payload()),
                         request.subjectAccountId(),
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
@@ -262,6 +265,11 @@ class ActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holds(UUID id, long epoch) {
         return actions.holds(id, epoch);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean writeStarted(long workspaceId, UUID id, long epoch) {
+        return actions.writeStarted(workspaceId, id, epoch);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -352,6 +360,7 @@ class ActionStore {
                 row.getWorkspaceId(),
                 ActionKind.valueOf(row.getKind()),
                 row.getIdempotencyKey(),
+                row.getDeliveryKey(),
                 row.getPayload(),
                 row.getAttempts(),
                 row.getEpoch(),

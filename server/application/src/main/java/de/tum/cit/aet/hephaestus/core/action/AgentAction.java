@@ -28,12 +28,15 @@ import tools.jackson.databind.JsonNode;
 @Entity
 @Table(
         name = "agent_action",
-        uniqueConstraints =
-                @UniqueConstraint(name = "uk_agent_action_idempotency_key", columnNames = "idempotency_key"),
+        uniqueConstraints = {
+            @UniqueConstraint(name = "uk_agent_action_idempotency_key", columnNames = "idempotency_key"),
+            @UniqueConstraint(
+                    name = "uk_agent_action_delivery_key",
+                    columnNames = {"workspace_id", "delivery_key"})
+        },
         indexes = {
             @Index(name = "idx_agent_action_lane", columnList = "lane_key, id"),
-            @Index(name = "idx_agent_action_subject_account", columnList = "subject_account_id"),
-            @Index(name = "idx_agent_action_workspace", columnList = "workspace_id")
+            @Index(name = "idx_agent_action_subject_account", columnList = "subject_account_id")
         })
 @Getter
 @NoArgsConstructor
@@ -59,6 +62,10 @@ public class AgentAction {
     /** Enqueuing the same effect twice yields one action. */
     @Column(name = "idempotency_key", nullable = false, length = 255)
     private String idempotencyKey;
+
+    /** The stable key recorded by a provider that supports readback. */
+    @Column(name = "delivery_key", nullable = false, columnDefinition = "TEXT", updatable = false)
+    private String deliveryKey;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 16)

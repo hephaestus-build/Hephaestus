@@ -15,6 +15,8 @@ public enum ActionStopReason {
     NOT_CONFIGURED,
     /** Nobody wants it any more: the recipient unsubscribed or lost the role, or its source is gone. */
     WITHDRAWN,
+    /** A later generation owns this work copy. */
+    SUPERSEDED,
     /** Silent Mode held it back. */
     SILENCED,
     /** Every attempt failed before a write could start. */

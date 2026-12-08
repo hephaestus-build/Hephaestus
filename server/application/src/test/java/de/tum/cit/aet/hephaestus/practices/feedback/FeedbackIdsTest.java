@@ -26,8 +26,6 @@ class FeedbackIdsTest {
         assertThat(copy.variant()).isEqualTo(2);
         assertThat(FeedbackIds.basis(feedback, RESULT, null))
                 .isEqualTo(UUID.fromString("80753e1f-1c33-56f1-998f-79dd3ce4ca8b"));
-        assertThat(FeedbackIds.writeMarker(copy))
-                .isEqualTo("<!-- hephaestus-feedback-copy:274b3fc2-4e2c-5f84-8ce3-e310ba921388 -->");
         assertThat(FeedbackIds.copy(FeedbackIds.onWork(7, REVIEW, 9), FeedbackCopyKind.SUMMARY, 0))
                 .isEqualTo(copy);
     }

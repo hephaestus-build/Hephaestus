@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +61,7 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
                 .position(0)
                 .state(FeedbackCopyState.WRITE_STARTED)
                 .writeKey(id.toString())
-                .writeMarker(FeedbackIds.writeMarker(id))
+                .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(AT)
                 .lastError("The provider did not answer")
                 .createdAt(AT)

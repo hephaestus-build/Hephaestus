@@ -46,7 +46,7 @@ public class Emails {
     <E> ActionRequest request(EmailNotice<E> notice, E event, int maxAttempts) {
         EmailNotice.Address address = notice.address(event);
         String idempotencyKey = "email:" + notice.kind().tag() + ":" + address.key();
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 address.workspaceId(),
                 idempotencyKey,
@@ -54,10 +54,11 @@ public class Emails {
                 mapper.createObjectNode()
                         .put(EmailAdapter.PAYLOAD_KIND, notice.kind().name())
                         .set(EmailAdapter.PAYLOAD_EVENT, mapper.valueToTree(event)),
-                address.recipientAccountId(),
-                maxAttempts,
-                address.expiresAt(),
-                null,
-                RestoreScope.NotNeeded.INSTANCE);
+                new ActionRequest.Options(
+                        address.recipientAccountId(),
+                        maxAttempts,
+                        address.expiresAt(),
+                        null,
+                        RestoreScope.NotNeeded.INSTANCE));
     }
 }

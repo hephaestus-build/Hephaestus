@@ -77,6 +77,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.SLACK_REPLY_DELETE,
                 PersonDataReplyDeletions.KEY_PREFIX + reply,
+                "v0:key",
                 mapper.valueToTree(new PersonDataReplyDeletions.Payload(reply)),
                 number,
                 1L,

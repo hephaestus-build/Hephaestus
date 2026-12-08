@@ -68,6 +68,11 @@ public class AgentActions {
         return store.holds(attempt.id(), attempt.epoch());
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean writeStarted(long workspaceId, ActionAttempt attempt) {
+        return store.writeStarted(workspaceId, attempt.id(), attempt.epoch());
+    }
+
     /** The newest action of a workspace's lane, read under the lock of the lane's domain row. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {

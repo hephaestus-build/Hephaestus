@@ -221,17 +221,13 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID enqueue(String lane) {
-        return actions.enqueue(new ActionRequest(
+        return actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 lane,
                 lane + ":" + UUID.randomUUID(),
                 JsonNodeFactory.instance.objectNode(),
-                null,
-                3,
-                null,
-                null,
-                new RestoreScope.SourceTime(Instant.now())));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
     }
 
     private @Nullable String state(UUID id) {

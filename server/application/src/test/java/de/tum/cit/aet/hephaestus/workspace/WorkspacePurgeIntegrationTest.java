@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -786,7 +787,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             feedbackCopyRepository.save(FeedbackCopy.builder()
                     .id(copyId)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .workspaceId(workspace.getId())
                     .feedbackId(delivered.getId())
                     .kind(FeedbackCopyKind.CHAT_TURN)

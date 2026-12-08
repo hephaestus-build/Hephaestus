@@ -96,7 +96,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 "Discuss focused regression tests.",
                 List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
                 List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)),
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
                 Map.of(),
                 null,
                 null);

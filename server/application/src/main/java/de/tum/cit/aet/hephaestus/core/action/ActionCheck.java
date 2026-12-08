@@ -15,6 +15,7 @@ public record ActionCheck(
         @Nullable Long workspaceId,
         ActionKind kind,
         String idempotencyKey,
+        String deliveryKey,
         JsonNode payload,
         @Nullable String readbackRef,
         @Nullable PersonIdentity nativeRecipient,

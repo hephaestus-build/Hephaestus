@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -29,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmFeedbackTargetResolver implements WorkRestoreTarget {
+public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliveryTarget {
     private final ScmItemAccess items;
     private final IssueRepository issues;
     private final PullRequestRepository pullRequests;
@@ -55,8 +56,9 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget {
     }
 
     private String resolveSubject(FeedbackTarget target, IntegrationKind provider) {
+        var item = target.item();
         try {
-            items.require(target.item());
+            items.require(item);
         } catch (ItemCaptureException e) {
             throw new FeedbackNotSentException("Feedback item is unavailable", e);
         }
@@ -68,7 +70,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget {
         if (provider(repository) != provider)
             throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
-                .findActive(target.item().workspaceId(), provider)
+                .findActive(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
         if ((target.integration().connectionId() != null
                         && !target.integration().connectionId().equals(connection.getId()))
@@ -90,6 +92,17 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget {
     @Override
     @Transactional(readOnly = true)
     public Optional<Target> restoreTarget(long workspaceId, long itemId) {
+        return target(workspaceId, itemId);
+    }
+
+    /** The delivery identity of the work is its restore target. */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> find(long workspaceId, long itemId) {
+        return target(workspaceId, itemId).map(Target::providerTarget);
+    }
+
+    private Optional<Target> target(long workspaceId, long itemId) {
         try {
             var item = items.find(workspaceId, itemId).orElse(null);
             if (item == null) return Optional.empty();

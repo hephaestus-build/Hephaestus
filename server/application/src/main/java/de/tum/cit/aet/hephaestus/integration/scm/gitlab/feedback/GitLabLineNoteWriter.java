@@ -314,8 +314,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     /**
-     * Deletes the token's drafts of this package: a draft whose closing markers are one of its notes' write marker and
-     * delivery tag. GitLab lists and deletes only the token's own drafts; one that a person wrote is left alone.
+     * Deletes the token's drafts that end with one of this package's note markers. GitLab lists and deletes only the
+     * token's own drafts, so a draft by another author stays in place.
      */
     private boolean discard(long workspace, Staging staging) {
         if (staging.markers().isEmpty()) return true;
@@ -327,7 +327,6 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 String marker = staging.markers().get(key);
                 if (marker != null
                         && ScmFeedbackFormatter.carries(body, marker)
-                        && ScmFeedbackFormatter.carries(body, ScmFeedbackFormatter.deliveryTag(key))
                         && draft.path("id").isIntegralNumber()
                         && !delete(workspace, staging.api(), draft.path("id").longValue())) return false;
             }
@@ -539,11 +538,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         return footer.appendLineNotePrompt(PostedText.of(item.body()))
                 + "\n"
                 + ScmFeedbackFormatter.provenanceLine(item.provenance())
-                + item.writeMarker()
-                + "\n"
                 + RANGE_PLACEMENT
                 + "\n"
-                + ScmFeedbackFormatter.deliveryTag(item.writeKey());
+                + item.writeMarker();
     }
 
     // Only GitLab's record of both ends verifies a placed range; a range it does not hold proves nothing delivered.
@@ -571,10 +568,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     private String postedBody(Footer footer, LineNote item) {
-        String body = footer.appendLineNotePrompt(PostedText.of(item.body()));
-        body = body + "\n" + ScmFeedbackFormatter.provenanceLine(item.provenance()) + item.writeMarker();
-        String key = item.writeKey();
-        return body + "\n" + ScmFeedbackFormatter.deliveryTag(key);
+        return footer.appendLineNotePrompt(PostedText.of(item.body()))
+                + "\n"
+                + ScmFeedbackFormatter.provenanceLine(item.provenance())
+                + item.writeMarker();
     }
 
     // File names stay inside the encoded URL; link text contains only line coordinates.

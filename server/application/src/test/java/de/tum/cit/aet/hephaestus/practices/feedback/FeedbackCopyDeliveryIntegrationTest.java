@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.RepeatedSummaryCheck;
@@ -94,7 +95,11 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(children()).allSatisfy(copy -> {
             assertThat(copy.getExternalRef()).isEqualTo(copy.getId().toString());
             assertThat(copy.getWriteStartedAt()).isNotNull();
-            assertThat(copy.getWriteMarker()).isEqualTo(FeedbackIds.writeMarker(copy.getId()));
+            assertThat(DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker())))
+                    .hasValueSatisfying(marker -> {
+                        assertThat(marker.gen()).isEqualTo(1);
+                        assertThat(marker.part()).isIn("summary", "line-1");
+                    });
         });
     }
 
@@ -110,7 +115,8 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(copy.getStartLine()).isEqualTo(10);
         assertThat(copy.getEndLine()).isEqualTo(12);
         assertThat(copy.getSide()).isEqualTo(CitationSide.OLD);
-        assertThat(copy.getWriteMarker()).isEqualTo(FeedbackIds.writeMarker(copy.getId()));
+        assertThat(DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker())))
+                .hasValueSatisfying(marker -> assertThat(marker.part()).isEqualTo("line-1"));
     }
 
     @Test

@@ -17,6 +17,7 @@ class ActionRequestTest extends BaseUnitTest {
                         null,
                         "lane",
                         "key",
+                        "delivery",
                         JsonNodeFactory.instance.objectNode(),
                         null,
                         3,
@@ -39,7 +40,12 @@ class ActionRequestTest extends BaseUnitTest {
     }
 
     private static ActionRequest request(ActionKind kind, RestoreScope scope) {
-        return new ActionRequest(
-                kind, 1L, "lane", "key", JsonNodeFactory.instance.objectNode(), null, 3, null, null, scope);
+        return ActionRequest.keyedByIdempotency(
+                kind,
+                1L,
+                "lane",
+                "key",
+                JsonNodeFactory.instance.objectNode(),
+                new ActionRequest.Options(null, 3, null, null, scope));
     }
 }

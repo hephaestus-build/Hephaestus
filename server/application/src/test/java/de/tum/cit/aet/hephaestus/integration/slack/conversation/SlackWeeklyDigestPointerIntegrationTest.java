@@ -214,9 +214,9 @@ class SlackWeeklyDigestPointerIntegrationTest extends AbstractWorkspaceIntegrati
     private void taken(ConversationEntry digest) {
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                   subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (uuidv7(), ?, 'SLACK_POST', ?, ?, 'ADMITTED',
+                VALUES (uuidv7(), ?, 'SLACK_POST', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
                   jsonb_build_object('entryId', ?::text, 'turnId', NULL), ?, 3, now(), now(), now())
                 """,
                 workspace.getId(),

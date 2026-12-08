@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
  * @param workspaceId the workspace the effect belongs to; NULL only for an {@link ActionKind#instanceLevel()} kind
  * @param laneKey actions with the same key run one at a time, in enqueue order, such as every write to one comment
  * @param idempotencyKey the natural key of the effect; enqueuing it again returns the existing action
+ * @param deliveryKey the stable key recorded by a provider that supports readback
  * @param payload everything the adapter needs, frozen now; email notices resolve names and addresses at send time, and
  *     any other personal data in it belongs to {@code subjectAccountId} or {@code nativeRecipient}
  * @param subjectAccountId the account the effect addresses, so its erasure cancels the action
@@ -24,6 +25,7 @@ public record ActionRequest(
         @Nullable Long workspaceId,
         String laneKey,
         String idempotencyKey,
+        String deliveryKey,
         JsonNode payload,
         @Nullable Long subjectAccountId,
         int maxAttempts,
@@ -36,6 +38,7 @@ public record ActionRequest(
             throw new IllegalArgumentException(kind + " actions belong to a workspace");
         if (laneKey.isBlank() || laneKey.length() > 255 || idempotencyKey.isBlank() || idempotencyKey.length() > 255)
             throw new IllegalArgumentException("Lane and idempotency keys are 1 to 255 characters");
+        if (deliveryKey.isBlank()) throw new IllegalArgumentException("An action needs a delivery key");
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
         if (!kind.restoreScopeRule().accepts(restoreScope))
             throw new IllegalArgumentException(kind + " actions require restore scope " + kind.restoreScopeRule());
@@ -54,4 +57,43 @@ public record ActionRequest(
     String restoreTarget() {
         return restoreScope instanceof RestoreScope.Target target ? target.providerTarget() : null;
     }
+
+    /** Enqueues an effect whose delivery identity is its existing idempotency key. */
+    public static ActionRequest keyedByIdempotency(
+            ActionKind kind,
+            @Nullable Long workspaceId,
+            String laneKey,
+            String idempotencyKey,
+            JsonNode payload,
+            Options options) {
+        String prefix = switch (kind) {
+            case EMAIL -> "email";
+            case DELIVER_FEEDBACK, EDIT_FEEDBACK -> "work";
+            case SLACK_POST, SLACK_REPLY_DELETE -> "slack";
+            case SLACK_NOTICE -> "notify";
+            case MENTOR_EFFECT, FILE_ISSUE, TRANSFER_ISSUE, CLEANUP_ISSUE, PUBLISH_REPORT, RESOLVE_FEEDBACK_THREAD ->
+                "task";
+            case SLACK_JOIN, SLACK_CONSENT -> "channel";
+            case RETRACT_FEEDBACK -> "retract";
+        };
+        return new ActionRequest(
+                kind,
+                workspaceId,
+                laneKey,
+                idempotencyKey,
+                DeliveryKeys.fromIdempotencyKey(prefix, workspaceId, idempotencyKey),
+                payload,
+                options.subjectAccountId(),
+                options.maxAttempts(),
+                options.expiresAt(),
+                options.nativeRecipient(),
+                options.restoreScope());
+    }
+
+    public record Options(
+            @Nullable Long subjectAccountId,
+            int maxAttempts,
+            @Nullable Instant expiresAt,
+            @Nullable PersonIdentity nativeRecipient,
+            RestoreScope restoreScope) {}
 }

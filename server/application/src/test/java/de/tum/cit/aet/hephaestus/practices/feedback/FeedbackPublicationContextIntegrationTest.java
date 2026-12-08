@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -554,9 +555,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         UUID secondReview = review(itemId);
         long elsewhere = otherItem();
         UUID elsewhereReview = review(elsewhere);
-        var first = publicPiece(firstReview, itemId, "Name the missing failure case.", contextFor(firstReview, itemId));
+        // A developer has one copy lane on a work, and a newer copy supersedes an unstarted older one
+        // (MonotoneCopyTest). The first fence writes, so its piece is queued last.
         var second =
                 publicPiece(secondReview, itemId, "Cover the empty input as well.", contextFor(secondReview, itemId));
+        var first = publicPiece(firstReview, itemId, "Name the missing failure case.", contextFor(firstReview, itemId));
         var unrelated = publicPiece(
                 elsewhereReview, elsewhere, "Explain the retry limit.", contextFor(elsewhereReview, elsewhere));
         for (var piece : List.of(first, second, unrelated))
@@ -1140,16 +1143,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                         body,
                         List.of(new FeedbackBasisInput(support.getId(), null, 0)),
                         List.of(new FeedbackCopyInput(
-                                copy,
-                                FeedbackCopyKind.SUMMARY,
-                                0,
-                                null,
-                                null,
-                                null,
-                                null,
-                                null,
-                                copy.toString(),
-                                FeedbackIds.writeMarker(copy))),
+                                copy, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, copy.toString())),
                         Map.of(),
                         trace,
                         null)));
@@ -1216,22 +1210,26 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
     }
 
+    /** Another pull request in the workspace, with its own provider target, as the local mirror gives it. */
     private long otherItem() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        long sourceId = 1000 + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 100_000);
+        long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),
-                1000 + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 100_000),
+                sourceId,
                 Timestamp.from(AT)));
+        doReturn(Optional.of("github:123#" + sourceId)).when(deliveryTargets).find(workspace.getId(), item);
+        return item;
     }
 
     private void settledSend(Feedback parent) {
         jdbc.update(
                 """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, stop_reason,
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, stop_reason,
                   attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
-                VALUES (uuidv7(), ?, 'DELIVER_FEEDBACK', ?, ?, 'UNCERTAIN', 'WRITE_UNCONFIRMED', 8, 8, ?, ?, ?, ?)
+                VALUES (uuidv7(), ?, 'DELIVER_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', 8, 8, ?, ?, ?, ?)
                 """,
                 workspace.getId(),
                 "feedback:" + parent.getId(),

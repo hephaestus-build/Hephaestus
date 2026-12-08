@@ -1136,7 +1136,7 @@ No adapter falls back to separate public discussions after a refused position.
 
 A send that stops before its submission deletes its drafts, for example when the check before the final write refuses the piece.
 An interrupted attempt adopts only drafts with this package's exact words, markers and positions.
-A send deletes only its own drafts: a draft whose closing markers are one of its copies' marker and delivery tag.
+A send deletes a draft only when its closing v1 marker matches one of the send's copies.
 Any other draft prevents submission and is left untouched, also a draft that a person wrote under the same account.
 
 Each copy keeps its copy marker.

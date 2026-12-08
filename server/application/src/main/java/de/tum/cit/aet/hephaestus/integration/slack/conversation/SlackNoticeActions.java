@@ -36,17 +36,18 @@ public class SlackNoticeActions {
                 teamId);
         String key = "slack_notice:" + workspaceId + ":" + recipient.teamId() + ":" + notice.channelId() + ":"
                 + notice.messageTs();
-        actions.enqueue(new ActionRequest(
+        actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_NOTICE,
                 workspaceId,
                 "slack_dm:" + workspaceId + ":" + notice.channelId(),
                 key,
                 mapper.valueToTree(notice),
-                accountId,
-                3,
-                Instant.now().plus(Duration.ofDays(1)),
-                recipient,
-                new RestoreScope.SourceTime(
-                        Objects.requireNonNullElse(SlackTs.toInstant(notice.messageTs()), Instant.EPOCH))));
+                new ActionRequest.Options(
+                        accountId,
+                        3,
+                        Instant.now().plus(Duration.ofDays(1)),
+                        recipient,
+                        new RestoreScope.SourceTime(
+                                Objects.requireNonNullElse(SlackTs.toInstant(notice.messageTs()), Instant.EPOCH)))));
     }
 }

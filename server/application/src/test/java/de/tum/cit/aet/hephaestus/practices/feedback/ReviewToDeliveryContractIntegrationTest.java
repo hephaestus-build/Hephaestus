@@ -172,6 +172,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -3482,7 +3483,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .side(CitationSide.NEW)
                     .state(FeedbackCopyState.POSTED)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(now)
                     .postedAt(now)
                     .externalRef("PRRC_" + UUID.randomUUID())

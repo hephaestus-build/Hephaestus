@@ -214,7 +214,7 @@ class PersonDataReplyDeletions {
      * key returns the action that exists.
      */
     private void enqueue(UUID request, UUID reply, long workspace) {
-        actions.enqueue(new ActionRequest(
+        actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_REPLY_DELETE,
                 workspace,
                 // One lane per reply: a reply that keeps answering "not now" holds back no other reply's delete, so
@@ -222,11 +222,7 @@ class PersonDataReplyDeletions {
                 LANE_PREFIX + request + ":" + reply,
                 KEY_PREFIX + reply,
                 mapper.valueToTree(new Payload(reply)),
-                null,
-                MAX_ATTEMPTS,
-                null,
-                null,
-                RestoreScope.NotNeeded.INSTANCE));
+                new ActionRequest.Options(null, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     /**
