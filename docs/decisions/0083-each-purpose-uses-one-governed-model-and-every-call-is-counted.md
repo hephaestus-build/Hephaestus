@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)
-**Partly replaced by (proposed):** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (decisions 5 and 9–11)
+**Partly replaced by:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (decisions 5 and 9–11)
 
 **Supersedes:** [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md)
 
@@ -54,7 +54,7 @@ A rule that main does not satisfy yet says "1.0 target" and names the pull reque
 4. **A protocol is a wire shape, not a vendor.** 1.0 has three chat protocols: `anthropic-messages`, `openai-completions` and `openai-responses`. The proxy accepts only the path of the bound model's protocol. It sets the model in the body, removes `service_tier` and sends one upstream credential header. It refuses a query string. The one exception is the fixed `beta=true` hint of the Anthropic SDK on `/internal/llm/v1/messages`, which it does not forward.
    Enforced by: `LlmProxyServiceTest#shouldRejectProtocolPathMismatchBeforeCredentialResolution`, `#shouldRejectQueryBeforeCredentialResolution`, `#shouldInjectNativeAnthropicHeadersWithoutForwardingCallerKeysOrBetas` and `ProxyRequestBodyTest#shouldForceAuthoritativeModel`.
 5. **A model serves only after its cost is declared.** A model starts disabled. It activates only when its connection is active and its price is `PRICED` or `NO_CHARGE` (**No metered API cost**). An enabled model cannot become unpriced. A bound model cannot be deleted.
-   Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (proposed).
+   Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
    Enforced by: `LlmModelServiceTest#refusesToCreateAModelThatIsAlreadyActive`, `#metadataUpdateRevalidatesAnEnabledModel`, `#enabledModelCannotBeRepricedToUnpricedAndExistingPriceStaysOpen` and `#deletingAModelStillBoundToAnAgentBindingIsRejected`.
 6. **Two purposes.** `PRACTICE_REVIEW` serves pull-request, issue and conversation reviews. `MENTOR` serves conversations with Hephaestus. Both need a chat model. A need for another model is a new purpose value, not a schema change.
    [#4075](https://github.com/hephaestus-build/Hephaestus/pull/4075) removed `PRACTICE_DECISION`, `PRACTICE_EMBEDDING` and `PRACTICE_RERANKING` and their protocols, because a stored practice script calls no model directly ([ADR 0055](0055-practice-scripts-use-one-result-contract.md), update of 2026-11-10).
@@ -63,13 +63,13 @@ A rule that main does not satisfy yet says "1.0 target" and names the pull reque
    Enforced by: `uk_workspace_agent_binding_purpose_tier`, `ck_workspace_agent_binding_single_model` and `sfk_workspace_agent_binding_workspace_model_scope` in the baseline, and `AgentBindingServiceTest#upsertRejectsWhenNotExactlyOneModelIsProvided`.
 8. **Conversations follow their model.** Hephaestus answers where a `MENTOR` binding is ready, as [ADR 0046](0046-heph-follows-its-model-not-a-workspace-switch.md) decides.
 9. **The tier comes from one declared fact.** An admin declares **Operated by** for each model. "Your organization" gives `IN_HOUSE`, and "A provider" gives `CLOUD`. Without a declaration, a model is `UNDECLARED` and outside every ceiling. Hephaestus never infers the tier from a name or a URL. A tier row holds only a model of that tier.
-   Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (proposed).
+   Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
    Enforced by: `DataHandlingFactsTest`, `AgentBindingServiceTest#upsertRejectsAModelWhoseDeclaredTierDiffersFromTheSlot` and `LlmModelResolverTest#shouldRefuseAStricterModelInALooserSlotBecauseTheSlotRuleIsExact`.
 10. **The AI choice is a ceiling on the account.** A member chooses `NO_AI`, `IN_HOUSE_ONLY` or `CLOUD` once, for every workspace on the instance. A workspace serves the loosest ready binding within the ceiling, never a looser one. `NO_AI` gets no model. The `UNDECLARED` row serves only members who have not chosen, where the choice is optional. A developer without a resolved account has not chosen.
-    Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (proposed).
+    Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
     Enforced by: `ck_account_ai_choice`, and `MemberAiRoutingAdapterTest#shouldPickTheLoosestBindingWithinTheChosenCeiling`, `#shouldNotFallBackToALooserOrUndeclaredBinding`, `#shouldNeverResolveAModelWhenMemberChoosesNoAi` and `#shouldServeTheUndeclaredSlotOnlyToMembersWhoNeverHadToChoose`.
 11. **The ceiling is checked on each model request.** A model whose declaration loosened stops serving until an admin assigns it again. A new or removed model never asks members again. A change to what a tier means ships with a migration that clears the saved choices.
-    Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (proposed).
+    Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
     Enforced by: `ProxyRequestPolicyTest#shouldRecheckTheCurrentChoiceOnEveryModelRequest` and `MemberAiRoutingAdapterTest#shouldAllowAModelWithinTheCeilingAndRejectOneThatLoosenedAfterTheChoice`. The migration rule is not enforced.
 12. **Admission freezes the price.** The admitted work keeps the model's declared rate for each token class (`LlmPriceSnapshot`). A new price adds a price row and never changes a recorded cost. Hephaestus never scrapes a price, never estimates tokens, and never counts a missing price as zero. [AI providers § Pricing a model](../admin/ai-providers.mdx#4-pricing-a-model) owns the rate fields.
     Enforced by: `LlmUsageLedgerIntegrationTest#recordAppendsOneLedgerRowUsingTheAdmissionPriceSnapshot`, `LlmModelServiceTest#repricingClosesThePriorOpenRowAndInsertsANewOne` and `LlmPriceSnapshotTest#anUnpricedModelYieldsNoCostAtAllRatherThanAZero`.

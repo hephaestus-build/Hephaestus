@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals. The [amendment of 2026-12-05](#amendment-of-2026-12-05-the-personal-space-is-retired) (accepted, Felix 12-05 call) retires the personal space and, with the ADR 0157 amendment of 2026-12-06, the leaving window. The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-personal-allowance-and-explicit-sponsorship) (accepted, Felix 12-05 call) sets the personal allowance and explicit sponsorship. ADR 0180 (accepted at the 12-05 call) adds an archived state beside the suspension of decision 7.
+**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals. The [amendment of 2026-12-05](#amendment-of-2026-12-05-the-personal-space-is-retired) (accepted, Felix 12-05 call) retires the personal space and, with the ADR 0157 amendment of 2026-12-06, the leaving window. The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-personal-allowance-and-explicit-sponsorship) (accepted, Felix 12-05 call) sets the personal allowance and explicit sponsorship. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) adds an archived state beside the suspension of decision 7.
 
 **Funding amendment (accepted):** The [funding amendment of 2026-12-05](#amendment-of-2026-12-05-a-personal-allowance-and-explicit-sponsorship) changes decision 5. The size of the allowance and the caps stay open.
 
@@ -120,7 +120,7 @@ The person chooses that payer for the purpose when they send the request.
 Workspace membership alone grants no sponsorship.
 The receipt shows which payer covered the run.
 
-The payer and processing authorization are separate facts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision), proposed, R6).
+The payer and processing authorization are separate facts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision), R6).
 Hephaestus checks each before the call.
 If the chosen payer cannot fund the run, Hephaestus stops and gives the reason.
 A new attempt with a different payer needs the person's explicit choice and the authorization and binding that R6 requires.

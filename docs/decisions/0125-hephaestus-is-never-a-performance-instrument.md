@@ -168,6 +168,10 @@ This amendment changes decision 3 for validation and states the target permissio
    - The validation view shows the finding and its evidence. It never shows private feedback text or a conversation.
    - A validation records the exact target, the admin, the time and the reason. Check current access and evidence each time the decision is used.
    - Item correction stays independent of validation.
+   - **A `TEAM` review.** A workspace admin who is a current member of that team validates it. This can be a coach who belongs to the team.
+     An admin outside the team has no validation path. To validate, the admin joins the team. Its members then see the admin as a member ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), amendment of 2026-12-07).
+     If the team has no such member, the review stays unvalidated and says so. Nobody gets another read for validation.
+     This rule is a coordinator decision of 2026-12-07, within Felix's decision of 2026-12-07 on team readers.
 4. **Attribution.** Each output says whether AI or a person wrote or checked it. When a person checked AI feedback, the output shows both.
 5. **Staff reads of observations about a person's own work (`PERSONAL` audience).** Decision 3 is the target permission.
    - A staff route returns such an observation only inside a validation that its practice requires.
