@@ -513,14 +513,6 @@ const DESIGN_SNAPSHOT = [
 	"Borrow",
 	"Return badge",
 ].join("\n");
-const BOARD_SNAPSHOT = [
-	"Section: Refill journey",
-	"Table, 3 rows × 3 columns",
-	"Row 1, column 1: Phase",
-	"Sticky note: Kiosk staff refill cups",
-	"Shape: Deposit machine",
-	"Text: (empty)",
-].join("\n");
 
 async function runTeam(
 	snapshot: string,
@@ -605,50 +597,23 @@ function labelled(citations: Record<string, unknown>[]) {
 	};
 }
 
-void test("a team citation across two elements is refused with one citation per line", async () => {
-	const refused = await runTeam(DESIGN_SNAPSHOT, labelled([teamCitation(8, 9, "Button\nBorrow")]));
-	assert.deepEqual(refused.results, [], refused.stderr);
-	assert.match(
-		refused.said,
-		/context\/snapshot\/main\.txt:8-9 spans several lines of the team's work/u,
-	);
-	const examples = /Corrected citation examples: (?<examples>.*?)\.(?:$|\n)/u.exec(refused.said)
-		?.groups?.examples;
-	assert.ok(examples !== undefined, refused.said);
-	const corrected: unknown = JSON.parse(`[${examples.replaceAll("} {", "},{")}]`);
-	assert.partialDeepStrictEqual(corrected, [
-		{ startLine: 8, endLine: 8, quote: "Button" },
-		{ startLine: 9, endLine: 9, quote: "Borrow" },
-	]);
-
-	// The finding that needs both elements cites each one on its own line.
-	const accepted = await runTeam(
+void test("a team citation across elements is kept for admission to judge", async () => {
+	// Admission decides where an element ends; the runner does not refuse a range before it asks.
+	const kept = await runTeam(
 		DESIGN_SNAPSHOT,
-		labelled([teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")]),
+		labelled([teamCitation(8, 9, "Button\nBorrow")]),
 		true,
 	);
-	assert.equal(accepted.status, 0, accepted.said);
-	assert.ok(Array.isArray(accepted.results) && accepted.results.length === 1, accepted.said);
-});
 
-void test("a citation of the whole team snapshot is refused", async () => {
-	const lines = BOARD_SNAPSHOT.split("\n");
-	const refused = await runTeam(BOARD_SNAPSHOT, {
-		outcome: "COULD_NOT_DETERMINE",
-		summary: "The captured board does not settle whether its decisions name a leading step",
-		explanation: "No element in the capture is a decision.",
-		citations: [teamCitation(1, lines.length, BOARD_SNAPSHOT)],
-		evidence: {
-			openQuestions: [
-				{
-					openQuestion: "Does the board hold a decision?",
-					wouldSettleIt: "A decision element in the submitted board",
-				},
-			],
+	assert.equal(kept.status, 0, kept.said);
+	assert.doesNotMatch(kept.said, /spans several lines/u);
+	assert.equal(kept.checks.length, 1);
+	assert.partialDeepStrictEqual(kept.results, [
+		{
+			practiceSlug: "test-practice",
+			candidate: { citations: [{ startLine: 8, endLine: 9 }] },
 		},
-	});
-	assert.deepEqual(refused.results, [], refused.stderr);
-	assert.match(refused.said, new RegExp(`main\\.txt:1-${lines.length} spans several lines`, "u"));
+	]);
 });
 
 // The b517a490e7 snapshot that the live Design reviews of drill-design-labels read (12-06 and 12-08).
@@ -735,23 +700,34 @@ const INCOMPLETE_CAPTURE = JSON.stringify([
 	{
 		reason: "met_on_incomplete_capture",
 		message:
-			"The Met speaks for all of what it judges, or says something is absent, but its capture is incomplete: team.work.elements left out HIDDEN 1, IMAGE 1, PROTOTYPE 1. Bound the claim to the cited elements, or answer Could not determine",
+			'The Met says "every" in "The design labels every interactive element with visible text", which speaks for all of what it judges or says something is absent, but its capture names what it left out: team.work.elements left out HIDDEN, IMAGE, PROTOTYPE. Claim only what the cited elements show, or answer Could not determine',
 	},
 ]);
+
+/** A Met that the correction bounds to the elements it cites. */
+const BOUNDED = {
+	outcome: "MET",
+	summary: "The Borrow button carries the visible text label Borrow",
+	explanation: "The Button on line 8 holds the text Borrow on line 9.",
+	citations: [teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")],
+	evidence: {},
+};
 
 for (const reviewId of Object.keys(live.candidates)) {
 	void test(`the live Met ${reviewId.slice(0, 8)} on an incomplete capture ends Could not determine after its one correction`, async () => {
 		const ended = await runTeam(LIVE_DESIGN_SNAPSHOT, liveCandidate(reviewId), true, {
 			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
-			// The live ranges cross elements, so the session first cites one line each, then answers the correction.
-			PI_HOST_SESSION_CORRECTION: JSON.stringify([liveCandidate(reviewId, true), UNDETERMINED]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(UNDETERMINED),
 		});
 
 		assert.equal(ended.status, 0, ended.said);
-		assert.match(ended.said, /spans several lines of the team's work/u);
 		assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
-		assert.match(ended.said, /HIDDEN 1, IMAGE 1, PROTOTYPE 1/u);
-		assert.match(ended.said, /Submit COULD_NOT_DETERMINE/u);
+		assert.match(ended.said, /left out HIDDEN, IMAGE, PROTOTYPE\./u);
+		assert.match(ended.said, /Either keep the MET, remove the words that speak for the whole/u);
+		assert.match(
+			ended.said,
+			/COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review/u,
+		);
 		assert.equal(ended.checks.length, 1, "admission checks the practice once");
 		assert.partialDeepStrictEqual(ended.checks, [
 			{ body: { results: [{ practiceSlug: "test-practice", candidate: { outcome: "MET" } }] } },
@@ -782,7 +758,7 @@ void test("a corrected result is not checked again, so a second refusal is left 
 	assert.equal(ended.checks.length, 1, "a practice has one correction");
 	assert.match(
 		ended.said,
-		/refused — admission would withhold this result[^]*test-practice: stored\./u,
+		/refused — admission would withhold this result[^]*test-practice: revised\./u,
 	);
 	// Staging admits or withholds what the session kept; the server withholds this Met as met_on_incomplete_capture.
 	assert.partialDeepStrictEqual(ended.results, [
@@ -817,7 +793,7 @@ void test("a citation that admission cannot anchor on one element is corrected o
 		ended.said,
 		/`citation_element_unresolved`: The cited lines context\/snapshot\/main\.txt:7-7/u,
 	);
-	assert.match(ended.said, /Cite each element on its own line/u);
+	assert.match(ended.said, /Cite within one element/u);
 	assert.equal(ended.checks.length, 1);
 	assert.deepEqual(ended.corrections, { "test-practice": ["citation_element_unresolved"] });
 	assert.partialDeepStrictEqual(ended.results, [
@@ -847,3 +823,116 @@ void test("a result that admission would admit is kept at once", async () => {
 	assert.equal(ended.corrections, undefined);
 	assert.ok(Array.isArray(ended.results) && ended.results.length === 1, ended.said);
 });
+
+void test("a Met that the correction bounds to its cited elements is kept", async () => {
+	const ended = await runTeam(
+		LIVE_DESIGN_SNAPSHOT,
+		liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6"),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(BOUNDED),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.deepEqual(ended.corrections, { "test-practice": ["met_on_incomplete_capture"] });
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET", summary: BOUNDED.summary } },
+	]);
+});
+
+void test("a session that sends nothing after its correction is staged with the checked result", async () => {
+	const met = liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
+	const ended = await runTeam(LIVE_DESIGN_SNAPSHOT, met, true, {
+		PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 1);
+	// Staging records admission's refusal of this Met; the practice is no runtime non-result.
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET", summary: met.summary } },
+	]);
+});
+
+void test("the same result sent again after its correction reaches staging", async () => {
+	const met = liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
+	const ended = await runTeam(LIVE_DESIGN_SNAPSHOT, met, true, {
+		PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+		PI_HOST_SESSION_CORRECTION: JSON.stringify(met),
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.doesNotMatch(ended.said, /identical to a result this turn already refused/u);
+	assert.doesNotMatch(ended.said, /were refused; no more are accepted/u);
+	assert.equal(ended.checks.length, 1);
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET", summary: met.summary } },
+	]);
+});
+
+void test("a check whose answer is lost is sent once more and keeps its correction", async () => {
+	const ended = await runTeam(
+		LIVE_DESIGN_SNAPSHOT,
+		liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6"),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+			PI_HOST_CHECK_FAILURES: "1",
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(UNDETERMINED),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 2, "the runner sends the same check once more");
+	assert.deepEqual(ended.checks[0], ended.checks[1]);
+	assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
+	assert.deepEqual(ended.corrections, { "test-practice": ["met_on_incomplete_capture"] });
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "COULD_NOT_DETERMINE" } },
+	]);
+});
+
+void test("a check that gets no answer twice leaves the result to staging", async () => {
+	const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+		PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+		PI_HOST_CHECK_FAILURES: "2",
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 2);
+	assert.doesNotMatch(ended.said, /admission would withhold/u);
+	assert.equal(ended.corrections, undefined);
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET" } },
+	]);
+});
+
+for (const [reason, ask] of [
+	[
+		"absence_not_searched",
+		/Run a search over the whole checkout for what the result says is absent/u,
+	],
+	["absence_hits_unexplained", /Say in the result what the matches of the search are/u],
+] as const) {
+	void test(`an absence refused as ${reason} gets its own correction`, async () => {
+		const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+			PI_HOST_CHECK_REFUSALS: JSON.stringify([
+				{ reason, message: "The result says the checkout lacks a handler" },
+			]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify({
+				...BOUNDED,
+				explanation: "The Button reads Borrow.",
+			}),
+		});
+
+		assert.equal(ended.status, 0, ended.said);
+		assert.match(
+			ended.said,
+			new RegExp(`\`${reason}\`: The result says the checkout lacks a handler`, "u"),
+		);
+		assert.match(ended.said, ask);
+		assert.deepEqual(ended.corrections, { "test-practice": [reason] });
+	});
+}

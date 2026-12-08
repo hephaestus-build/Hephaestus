@@ -838,6 +838,25 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("key") String key,
             @Param("diagnosis") String diagnosis);
 
+    /**
+     * Appends {@code correction}, a JSON array of one entry, to the {@code corrections} of a running attempt's capture.
+     * Unrelated capture fields remain unchanged.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = "UPDATE review_job SET capture = jsonb_set(COALESCE(capture, '{}'::jsonb), '{corrections}',"
+                    + " COALESCE(capture -> 'corrections', '[]'::jsonb) || CAST(:correction AS jsonb))"
+                    + " WHERE id = :id AND workspace_id = :workspaceId AND status = 'RUNNING' AND run_id = :runId"
+                    + " AND (SELECT " + ReviewRunKind.ATTEMPT_OF_RUN + " FROM agent_run r WHERE r.id = run_id)"
+                    + " = :attempt",
+            nativeQuery = true)
+    int recordCorrection(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("attempt") int attempt,
+            @Param("runId") UUID runId,
+            @Param("correction") String correction);
+
     /** Its own transaction: a caller may run outside one. */
     @Transactional
     @Modifying(flushAutomatically = true)

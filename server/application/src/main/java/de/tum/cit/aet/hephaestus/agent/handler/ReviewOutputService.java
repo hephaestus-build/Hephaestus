@@ -57,11 +57,13 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 public class ReviewOutputService {
-    /** The refusals that a correction can answer: what a session can fix by citing or claiming again. */
+    /** The refusals that a correction can answer: what a session can fix by citing, searching or claiming again. */
     static final Set<CandidateRefusal> CORRECTABLE = Set.of(
             CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
             CandidateRefusal.QUOTE_UNVERIFIED,
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
+            CandidateRefusal.ABSENCE_NOT_SEARCHED,
+            CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
             CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
 
     private final ReviewJobAssignments assignments;
@@ -132,8 +134,7 @@ public class ReviewOutputService {
                         Objects.requireNonNull(refusal.getMessage())));
                 continue;
             }
-            var assessed = assess(
-                    job, assignment, review.kind(), candidate, resolvedManifest, searchedAsCaptured);
+            var assessed = assess(job, assignment, review.kind(), candidate, resolvedManifest, searchedAsCaptured);
             var verified = assessed.admitted();
             if (verified != null) admitted.add(result(assignment, verified));
             else {
@@ -182,9 +183,11 @@ public class ReviewOutputService {
     }
 
     /**
-     * The refusals that staging would make of the one submitted result and that one correction can answer: a citation
-     * that names no one element or does not hold its quote, and a Met that claims more than an incomplete capture shows.
-     * It reads as staging reads and writes nothing. A refusal that no correction answers is left for staging to record.
+     * The refusals that staging would make of the one submitted result and that one correction can answer
+     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a basis that points past
+     * its citations, an absence that no search names or whose matches the result does not explain, and a Met that
+     * claims more than an incomplete capture shows. It reads as staging reads and writes nothing. A refusal that no
+     * correction answers is left for staging to record.
      */
     public List<Refused> check(ReviewJob job, AdmissionRequestDTO submission) {
         var pinned = pinned(job, submission);
@@ -195,10 +198,12 @@ public class ReviewOutputService {
         try {
             candidate = CandidateParser.parse(entry.candidate());
         } catch (CandidateRefusedException refused) {
-            return List.of();
+            return CORRECTABLE.contains(refused.refusal())
+                    ? List.of(new Refused(refused.refusal(), Objects.requireNonNull(refused.getMessage())))
+                    : List.of();
         }
-        if (candidate.coverage() instanceof HostCoverage host && !host.receipts().equals(entry.readReceipts()))
-            return List.of();
+        if (candidate.coverage() instanceof HostCoverage host
+                && !host.receipts().equals(entry.readReceipts())) return List.of();
         var capture = Objects.requireNonNull(job.getCapture());
         JobFolderIndex manifest;
         try {
@@ -255,9 +260,9 @@ public class ReviewOutputService {
     }
 
     /**
-     * Admission of one parsed result whose host coverage and read receipts already hold. The completeness check runs
-     * before the verifier and does not stop it, so a correction learns of a citation refusal too; the first refusal
-     * is the one staging records.
+     * Admission of one parsed result whose host coverage and read receipts already hold. The first refusal is the one
+     * staging records: the verifier's and the absence search's refusals come first, as they did before the completeness
+     * check, and the completeness check follows them, so a correction learns of every refusal it can answer.
      */
     private Assessed assess(
             ReviewJob job,
@@ -275,33 +280,37 @@ public class ReviewOutputService {
                     null,
                     List.of(new Refused(
                             CandidateRefusal.COVERAGE_INCONSISTENT,
-                            "A scan MET needs complete host coverage and a complete read of its assigned pinned file")));
+                            "A scan MET needs complete host coverage and a complete read of its assigned"
+                                    + " pinned file")));
         }
         var refusals = new ArrayList<Refused>();
-        var incomplete = incompleteCapture(candidate, captured);
-        if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
+        Candidate verified = null;
         try {
-            var verified = verifier.verifyCandidate(job, assignment, kind, candidate, captured);
+            verified = verifier.verifyCandidate(job, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
             requireDeclaredSources(assignment, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
             if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
-            return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals));
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
-            return new Assessed(null, List.copyOf(refusals));
         }
+        var incomplete = incompleteCapture(candidate, captured);
+        if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
+        return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals));
     }
 
     /**
      * Why a Met claims more than its capture shows, or null. A Met whose words claim every, each, all or only of what it
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
-     * the Met and its practice stays undetermined: the capture limit is never read as a claim about the work. A Not
-     * met, a Met bounded to what its citations show, and any result on a whole capture are unaffected.
+     * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
+     * left out, never how many, since the capture does not count them. A Not met, a Met bounded to what its citations
+     * show, and any result on a capture that names nothing left out are unaffected.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
-        if (!candidate.outcome().isMet() || !WholeScopeClaims.claimed(candidate)) return null;
+        if (!candidate.outcome().isMet()) return null;
+        var claim = WholeScopeClaims.claim(candidate);
+        if (claim == null) return null;
         var sources = new LinkedHashSet<SourceKind>();
         candidate.allCitations().forEach(citation -> sources.add(citation.sourceKind()));
         var search = candidate.search();
@@ -309,21 +318,13 @@ public class ReviewOutputService {
         var limits = new ArrayList<String>();
         for (var source : sources) {
             var named = captured.limits(source);
-            if (!named.isEmpty()) limits.add(source.value() + " left out " + limitCounts(named));
+            if (!named.isEmpty()) limits.add(source.value() + " left out " + String.join(", ", named));
         }
         if (limits.isEmpty()) return null;
-        return "The Met speaks for all of what it judges, or says something is absent, but its capture is incomplete: "
-                + String.join("; ", limits)
-                + ". Bound the claim to the cited elements, or answer Could not determine";
-    }
-
-    /** Each limitation kind with how many times the capture names it: {@code HIDDEN 1, IMAGE 1}. */
-    private static String limitCounts(List<String> named) {
-        var counts = new LinkedHashMap<String, Integer>();
-        named.forEach(code -> counts.merge(code, 1, Integer::sum));
-        return counts.entrySet().stream()
-                .map(entry -> entry.getKey() + " " + entry.getValue())
-                .collect(Collectors.joining(", "));
+        return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
+                + "\", which speaks for all of what it judges or says something is absent, but its capture names what"
+                + " it left out: " + String.join("; ", limits)
+                + ". Claim only what the cited elements show, or answer Could not determine";
     }
 
     public AdmissionReceipt seal(ReviewJob job, List<ResultCandidate> staged) {

@@ -63,7 +63,9 @@ public class TeamCitationVerifier implements CitationVerifier {
             var element = element(citation, elements);
             if (element == null) {
                 refusals.add(new CitationRefusal(
-                        citation.index(), CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, unresolved(citation, elements)));
+                        citation.index(),
+                        CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+                        unresolved(citation, elements)));
                 continue;
             }
             anchors.put(
@@ -110,8 +112,8 @@ public class TeamCitationVerifier implements CitationVerifier {
         if (crossed.isEmpty()) return unresolved;
         var listed = crossed.stream()
                 .limit(3)
-                .map(element ->
-                        "[" + element.getElementId() + "] lines " + element.getFirstLine() + "-" + element.getLastLine())
+                .map(element -> "[" + element.getElementId() + "] lines " + element.getFirstLine() + "-"
+                        + element.getLastLine())
                 .collect(Collectors.joining(", "));
         String more = crossed.size() > 3 ? " and " + (crossed.size() - 3) + " more" : "";
         return unresolved + ": they cross " + listed + more;

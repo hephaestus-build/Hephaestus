@@ -9,7 +9,9 @@ import org.jspecify.annotations.NonNull;
  * refusal: the runner gives the session one correction, and the staged result then goes through admission again.
  */
 public record ResultCheckResponseDTO(
-        @NonNull String practiceSlug, boolean correctable, @NonNull List<Refusal> refusals) {
+        @NonNull String practiceSlug,
+        boolean correctable,
+        @NonNull List<Refusal> refusals) {
     public ResultCheckResponseDTO {
         refusals = List.copyOf(refusals);
     }

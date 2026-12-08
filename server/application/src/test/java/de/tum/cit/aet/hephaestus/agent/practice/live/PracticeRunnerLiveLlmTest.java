@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateProgressDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.ProjectedCitationDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
@@ -333,6 +334,10 @@ class PracticeRunnerLiveLlmTest {
             server.createContext(
                     "/start-practice",
                     exchange -> respond(exchange, start(MAPPER.readTree(exchange.getRequestBody()))));
+            // Admission is the server's: the stand-in finds nothing to correct, so the runner keeps each result.
+            server.createContext(
+                    "/check-result",
+                    exchange -> respond(exchange, nothingToCorrect(MAPPER.readTree(exchange.getRequestBody()))));
             server.createContext("/stage-result", exchange -> {
                 byte[] sent = exchange.getRequestBody().readAllBytes();
                 ObjectNode receipt;
@@ -432,6 +437,13 @@ class PracticeRunnerLiveLlmTest {
                 practice.path("nonResults").forEach(nonResults::add);
             }
             return request;
+        }
+
+        /** Admission's check of one result: the stand-in finds nothing to correct. */
+        private static ObjectNode nothingToCorrect(JsonNode request) {
+            var checked = MAPPER.treeToValue(request, AdmissionRequestDTO.class);
+            return MAPPER.valueToTree(
+                    new ResultCheckResponseDTO(checked.results().getFirst().practiceSlug(), false, List.of()));
         }
 
         /** Every practice starts current: the fixture's sources never move and no other review takes it over. */

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptServerErrors;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedExceptio
 import jakarta.validation.Valid;
 import java.io.UncheckedIOException;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,13 +44,16 @@ public class ResultAdmissionController {
     private final AttemptCaptureFailures captureFailures;
     private final AttemptServerErrors serverErrors;
     private final AgentRunAuthority authority;
+    private final ResultCorrections corrections;
 
     public ResultAdmissionController(
             ResultAdmissionService admission,
             AttemptCaptureFailures captureFailures,
             AttemptServerErrors serverErrors,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            ResultCorrections corrections) {
         this.admission = admission;
+        this.corrections = corrections;
         this.captureFailures = captureFailures;
         this.serverErrors = serverErrors;
         this.authority = authority;
@@ -93,16 +98,21 @@ public class ResultAdmissionController {
         return checked(identity, Request.STAGE, () -> admission.stage(identity, request));
     }
 
-    /** Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. */
+    /**
+     * Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. The
+     * runner keeps its result when a check fails, so a failed check is no error of the attempt.
+     */
     @PostMapping("/check-result")
     @ReadsContext
     public ResultCheckResponseDTO checkResult(
             @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
-        return checked(identity, Request.CHECK, () -> admission.check(identity, request));
+        return checked(identity, null, () -> corrections.check(identity, request));
     }
 
-    private <T> T checked(ResultAdmissionService.AdmissionIdentity identity, Request kind, Supplier<T> operation) {
+    /** {@code kind} names the request that an unexpected error records on the attempt; null records none. */
+    private <T> T checked(
+            ResultAdmissionService.AdmissionIdentity identity, @Nullable Request kind, Supplier<T> operation) {
         try {
             return operation.get();
         } catch (AuthorityRefusedException | StaleRunException refused) {
@@ -130,7 +140,7 @@ public class ResultAdmissionController {
         } catch (RuntimeException unexpected) {
             // The sandbox ends the attempt on the server's error and its log is not collected: the attempt keeps
             // which request failed and why, by type. A later error of the attempt replaces it.
-            serverErrors.record(identity, kind, unexpected);
+            if (kind != null) serverErrors.record(identity, kind, unexpected);
             throw unexpected;
         }
     }

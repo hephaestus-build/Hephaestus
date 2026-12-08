@@ -796,7 +796,35 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	// first call, or for good when null.
 	const startRefusals = parseJson(process.env.PI_HOST_START_REFUSED ?? "{}");
 	const refusedSince = new Map<string, number>();
-	const checkedPractices = new Set<string>();
+	const grantedCorrections = new Map<string, string>();
+	let lostChecks = 0;
+	const checkResult = (init?: RequestInit): Response => {
+		// PI_HOST_CHECK_REFUSALS: what admission would refuse of a checked result. As on the server, the first check
+		// that finds a refusal grants the practice's one correction, and a check of the same result again answers as
+		// the grant did. PI_HOST_CHECK_FAILURES: how many checks the server answers but the runner never receives.
+		assert.ok(typeof init?.body === "string");
+		const request = parseJson(init.body);
+		capture("checked", { body: request });
+		assert.ok(isJsonObject(request));
+		const { results } = request;
+		assert.ok(Array.isArray(results) && results.length === 1);
+		const practiceSlug = String(field(results[0], "practiceSlug"));
+		const checked = JSON.stringify(field(results[0], "candidate"));
+		const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
+		const refused = Array.isArray(refusals) && refusals.length > 0;
+		if (refused && !grantedCorrections.has(practiceSlug)) {
+			grantedCorrections.set(practiceSlug, checked);
+		}
+		if (lostChecks < Number(process.env.PI_HOST_CHECK_FAILURES ?? "0")) {
+			lostChecks += 1;
+			throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+		}
+		return Response.json({
+			practiceSlug,
+			correctable: refused && grantedCorrections.get(practiceSlug) === checked,
+			refusals,
+		});
+	};
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		if (url.endsWith("/start-practice")) {
@@ -816,23 +844,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			return Response.json({ practiceSlug: request.practiceSlug, current: true });
 		}
 		if (url.endsWith("/check-result")) {
-			// PI_HOST_CHECK_REFUSALS: what admission would refuse of the first checked result; a later check of the same
-			// practice is no longer correctable, as on the server.
-			assert.ok(typeof init?.body === "string");
-			const request = parseJson(init.body);
-			capture("checked", { body: request });
-			assert.ok(isJsonObject(request));
-			const { results } = request;
-			assert.ok(Array.isArray(results) && results.length === 1);
-			const practiceSlug = field(results[0], "practiceSlug");
-			const refusals = parseJson(process.env.PI_HOST_CHECK_REFUSALS ?? "[]");
-			const first = !checkedPractices.has(String(practiceSlug));
-			checkedPractices.add(String(practiceSlug));
-			return Response.json({
-				practiceSlug,
-				correctable: first && Array.isArray(refusals) && refusals.length > 0,
-				refusals,
-			});
+			return checkResult(init);
 		}
 		if (url.endsWith("/stage-result")) {
 			assert.ok(typeof init?.body === "string");

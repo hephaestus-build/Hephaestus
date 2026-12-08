@@ -28,7 +28,6 @@ public class AttemptServerErrors {
     public enum Request {
         START("started a practice"),
         STAGE("staged a result"),
-        CHECK("checked a result"),
         ADMIT("admitted the results");
 
         private final String phrase;

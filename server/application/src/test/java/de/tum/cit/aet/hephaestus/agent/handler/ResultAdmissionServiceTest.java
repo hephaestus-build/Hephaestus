@@ -121,6 +121,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
@@ -155,6 +156,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ResultAdmissionService service;
+    private PracticeResultStaging staging;
+    private ResultCorrections corrections;
 
     @BeforeEach
     void setup() {
@@ -168,6 +171,19 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         lenient()
                 .when(feedback.privateProgress(anyLong(), any(), anyLong(), any()))
                 .thenReturn(PrivateFeedbackProgress.NONE);
+        staging = new PracticeResultStaging(
+                output,
+                stagingStore,
+                members,
+                freshness,
+                assignments,
+                reads,
+                receipts,
+                bases,
+                mapper,
+                new PracticeCatalogInjector(mapper),
+                jobs,
+                legacyProducer(events));
         service = new ResultAdmissionService(
                 jobs,
                 proof,
@@ -184,20 +200,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 manager,
                 composition,
                 writeGuard,
-                new PracticeResultStaging(
-                        output,
-                        stagingStore,
-                        members,
-                        freshness,
-                        assignments,
-                        reads,
-                        receipts,
-                        bases,
-                        mapper,
-                        new PracticeCatalogInjector(mapper),
-                        jobs,
-                        legacyProducer(events)),
+                staging,
                 runs);
+        corrections = new ResultCorrections(service, staging, jobs, receipts, mapper, manager);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -589,57 +594,80 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
     }
 
-    private AdmissionRequestDTO checked() {
+    private AdmissionRequestDTO checked(String summary) {
         return new AdmissionRequestDTO(
                 SandboxLayout.PRACTICE_CONTRACT_VERSION,
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", mapper.createObjectNode(), List.of())),
+                List.of(new SubmittedResultDTO(
+                        "clear-names",
+                        "2",
+                        "docs:one",
+                        mapper.createObjectNode().put("summary", summary),
+                        List.of())),
                 List.of());
     }
 
+    /** The repository's targeted capture write, applied to the entity as the database would apply it. */
+    private void recordCorrectionsOnTheJob() {
+        when(jobs.recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any()))
+                .thenAnswer(call -> {
+                    var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
+                    capture.withArray(ResultCorrections.CORRECTIONS)
+                            .addAll(mapper.readTree(call.<String>getArgument(4))
+                                    .valueStream()
+                                    .toList());
+                    return 1;
+                });
+    }
+
     @Test
-    void shouldGrantOneCorrectionPerPracticeAndKeepItsRefusalCodesOnTheAttempt() {
-        var request = checked();
-        when(output.check(job, request))
+    void shouldGrantOneCorrectionPerPracticeAndAnswerARepeatOfTheSameCandidateAsTheGrantDid() {
+        recordCorrectionsOnTheJob();
+        var request = checked("Every interactive element has a visible text label");
+        var other = checked("The Borrow button has a visible text label");
+        when(output.check(eq(job), any()))
                 .thenReturn(List.of(
                         new ReviewOutputService.Refused(
-                                CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN 1"),
+                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9"),
                         new ReviewOutputService.Refused(
-                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9")));
+                                CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN")));
 
-        var first = service.check(identity(), request);
-        var corrections = Objects.requireNonNull(job.getCapture()).path(ResultAdmissionService.CORRECTIONS);
-        var second = service.check(identity(), request);
+        var first = corrections.check(identity(), request);
+        // The runner lost the first answer to a timeout and asks again with the same candidate.
+        var repeat = corrections.check(identity(), request);
+        var another = corrections.check(identity(), other);
 
         assertThat(first.correctable()).isTrue();
         assertThat(first.refusals())
                 .extracting(ResultCheckResponseDTO.Refusal::reason)
-                .containsExactly("met_on_incomplete_capture", "citation_element_unresolved");
-        assertThat(second.correctable()).as("a practice gets one correction").isFalse();
-        assertThat(second.refusals()).hasSize(2);
-        assertThat(corrections.size()).isOne();
-        assertThat(corrections.get(0).path("practiceSlug").asString()).isEqualTo("clear-names");
-        assertThat(corrections.get(0).path("refusals").valueStream().map(JsonNode::asString))
-                .containsExactly("met_on_incomplete_capture", "citation_element_unresolved");
-        assertThat(Objects.requireNonNull(job.getCapture()).path(ResultAdmissionService.CORRECTIONS))
-                .isEqualTo(corrections);
+                .containsExactly("citation_element_unresolved", "met_on_incomplete_capture");
+        assertThat(repeat.correctable())
+                .as("the same candidate keeps its grant")
+                .isTrue();
+        assertThat(repeat.refusals()).isEqualTo(first.refusals());
+        assertThat(another.correctable()).as("a practice gets one correction").isFalse();
+        verify(jobs).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
+        var granted = Objects.requireNonNull(job.getCapture()).path(ResultCorrections.CORRECTIONS);
+        assertThat(granted.size()).isOne();
+        assertThat(granted.get(0).path("practiceSlug").asString()).isEqualTo("clear-names");
+        assertThat(granted.get(0).path("candidateDigest").asString()).hasSize(64);
+        assertThat(granted.get(0).path("refusals").valueStream().map(JsonNode::asString))
+                .containsExactly("citation_element_unresolved", "met_on_incomplete_capture");
         verifyNoInteractions(stagingStore, members);
-        verify(jobs).saveAndFlush(job);
+        verify(jobs, never()).saveAndFlush(any());
     }
 
     @Test
     void shouldRecordNoCorrectionWhenTheCheckFindsNothingToCorrect() {
-        var request = checked();
-        when(output.check(job, request)).thenReturn(List.of());
+        when(output.check(eq(job), any())).thenReturn(List.of());
 
-        var check = service.check(identity(), request);
+        var check = corrections.check(identity(), checked("The Borrow button has a visible text label"));
 
         assertThat(check.correctable()).isFalse();
         assertThat(check.refusals()).isEmpty();
-        assertThat(Objects.requireNonNull(job.getCapture()).has(ResultAdmissionService.CORRECTIONS))
-                .isFalse();
+        verify(jobs, never()).recordCorrection(any(), anyLong(), anyInt(), any(), any());
         verify(jobs, never()).saveAndFlush(any());
     }
 

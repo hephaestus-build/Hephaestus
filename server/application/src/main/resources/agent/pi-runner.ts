@@ -217,10 +217,6 @@ interface TaskEnvelope {
 const UNREADABLE = Symbol("unreadable");
 const TOO_LARGE = Symbol("too large");
 
-// Admission anchors a team citation on exactly one element (ADR 0090). The staged snapshot does not show where an
-// element ends, but each of its lines belongs to one element, so a single line always anchors.
-const TEAM_ELEMENTS_SOURCE = "team.work.elements";
-
 function requiredEnv(name: string): string {
 	const value = process.env[name];
 	if (!hasText(value)) {
@@ -367,11 +363,14 @@ class UnreadEvidenceError extends Error {
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
-		"The capture left part of the work out, so no result can say that every, each, all or only of it holds, or that something is absent. Submit COULD_NOT_DETERMINE: its open question names what the capture left out, and what a complete capture would settle.",
+		"The capture names what it left out of the work, so no MET can speak for all of it or say that something is absent from it. Either keep the MET, remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
-		"Cite each element on its own line, within the one element that the claim rests on.",
+		"Cite within one element: each citation stays inside the element that the claim rests on, and a claim that rests on two elements cites each in its own citation.",
 	quote_unverified: "Quote the cited lines exactly as they read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
+	absence_not_searched:
+		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
+	absence_hits_unexplained: "Say in the result what the matches of the search are.",
 };
 
 function correctionText(refusals: ResultCheck["refusals"]): string {
@@ -379,7 +378,7 @@ function correctionText(refusals: ResultCheck["refusals"]): string {
 	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
-	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses it again, the practice is withheld.`;
+	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
 }
 
 function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: boolean): string {
@@ -1460,26 +1459,6 @@ async function runReview(): Promise<void> {
 		if (citation.sourceKind === DIFF_SOURCE) {
 			requireCitationCapabilities(citation);
 		}
-		if (citation.sourceKind === TEAM_ELEMENTS_SOURCE && citation.endLine > citation.startLine) {
-			const lines = typeof content === "string" ? content.split("\n") : [];
-			const examples = [];
-			for (
-				let line = citation.startLine;
-				line <= citation.endLine && examples.length < 3;
-				line += 1
-			) {
-				examples.push({
-					...citation,
-					startLine: line,
-					endLine: line,
-					quote: lines[line - 1] ?? "",
-				});
-			}
-			throw new Error(
-				`${citation.path}:${citation.startLine}-${citation.endLine} spans several lines of the team's work, and a range can cross its elements. ` +
-					`Cite one line per citation, only the lines that decide the claim, each as its own citation. Corrected citation examples: ${examples.map((example) => JSON.stringify(example)).join(" ")}.`,
-			);
-		}
 	}
 
 	function requireCitationCapabilities(citation: Citation): void {
@@ -1976,12 +1955,13 @@ async function runReview(): Promise<void> {
 			return { kind: "duplicate", slug };
 		}
 		const correction = await correctionFor(slug, candidate);
+		review.draft = candidate;
 		if (correction !== null) {
-			countRefusal(slug);
-			sessionState().refusedItems.set(sent, { reason: correction, resent: 0 });
+			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
+			// records its refusal. The correction is admission's, not the runner's: it spends no refusal allowance and
+			// caches no answer, so the same result sent again reaches staging.
 			return { kind: "refused", slug, reason: correction };
 		}
-		review.draft = candidate;
 		return {
 			kind: previous === null ? "stored" : "revised",
 			slug,
@@ -1990,21 +1970,23 @@ async function runReview(): Promise<void> {
 		};
 	}
 
-	/** The practices whose first kept result admission already checked: each gets at most one correction. */
+	/** The practices whose kept result admission answered a check for: each gets at most one correction. */
 	const checkedPractices = new Set<string>();
+	/** The practices whose check is in flight, so a second submission does not check again meanwhile. */
+	const checkingPractices = new Set<string>();
 
 	/**
 	 * Before a practice keeps its first result, admission checks it read-only. When it would refuse the result for a
 	 * reason that a correction can answer, the session gets that one correction, with the codes and the facts the
-	 * refusal names. The corrected result is not checked again: staging admits or withholds it. A check that fails
-	 * leaves the result to staging, as before.
+	 * refusal names. A practice counts as checked only once admission answered. The corrected result is not checked
+	 * again: staging admits or withholds it. A check that fails leaves the result to staging, as before.
 	 */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
-		if (checkedPractices.has(slug) || assigned === undefined) {
+		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
 			return null;
 		}
-		checkedPractices.add(slug);
+		checkingPractices.add(slug);
 		let check: ResultCheck;
 		try {
 			check = await checkPractice(
@@ -2037,12 +2019,15 @@ async function runReview(): Promise<void> {
 						},
 						body: redactCredentials(body),
 					}),
-				AbortSignal.timeout(SUBMIT_VERIFICATION_MS),
+				SUBMIT_VERIFICATION_MS,
 			);
 		} catch (error) {
 			diagnose("practice.check_failed", { practice: practiceAt(slug), error: errorKind(error) });
 			return null;
+		} finally {
+			checkingPractices.delete(slug);
 		}
+		checkedPractices.add(slug);
 		if (!check.correctable || check.refusals.length === 0) {
 			return null;
 		}

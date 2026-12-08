@@ -220,16 +220,24 @@ const resultCheckSchema = z.object({
 export type ResultCheck = z.infer<typeof resultCheckSchema>;
 
 /**
- * Asks admission, read-only, what it would refuse of one result before the runner keeps it. One attempt and no gateway
- * wait: a check that does not answer leaves the result to staging, which admits or withholds it as before.
+ * Asks admission, read-only, what it would refuse of one result before the runner keeps it. A check that gets no answer,
+ * from a transport failure or its timeout, is sent once more: the server answers a repeat of the same result as it
+ * answered the first, so a grant that a lost answer recorded is not lost. An answer that is not ok is final. A check
+ * that does not answer leaves the result to staging, which admits or withholds it as before.
  */
 export async function checkPractice(
 	practiceSlug: string,
 	request: unknown,
 	send: AdmissionFetch,
-	signal: AbortSignal,
+	timeoutMs: number,
 ): Promise<ResultCheck> {
-	const response = await send(JSON.stringify(request), signal);
+	const body = JSON.stringify(request);
+	let response: Response;
+	try {
+		response = await send(body, AbortSignal.timeout(timeoutMs));
+	} catch {
+		response = await send(body, AbortSignal.timeout(timeoutMs));
+	}
 	if (!response.ok) {
 		throw new Error(`result check answered ${response.status}`);
 	}

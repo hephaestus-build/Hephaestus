@@ -737,28 +737,46 @@ A Met can say that every, each or all of something holds, that only one thing ex
 Such a Met speaks for the whole of what it judges.
 When a source that it cites or consults names what its capture left out, admission withholds the Met as `met_on_incomplete_capture`.
 Examples of such limitations are `HIDDEN`, `IMAGE` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
-The refusal message gives each limitation with the number of times that the capture names it.
+
+Only a limitation code that the capture names counts.
+A partial capture that names none does not, such as linked work items, which are always partial.
+The refusal message names the marker word, quotes its clause, and names the codes.
+It gives no count, because the capture keeps each code once.
 
 The rule applies to every practice.
 The words of the Met decide, not the practice's criteria. `WholeScopeClaims` holds the markers.
-A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
-A capture limitation is never a claim about the work, so the practice then reads as Could not determine.
+A clause that says what the review did not examine is a limit of the review, but only before every marker in the clause.
+Inline code and hyphen compounds such as `no-op` are not markers.
+
+A Met about only the cited elements, a Not met, and any result on a capture that names nothing left out are not affected.
+A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
-It returns the refusals that a correction can answer: `met_on_incomplete_capture`, `citation_element_unresolved`, `quote_unverified` and `basis_citation_out_of_range`.
+It returns each refusal that a correction can answer, including one from the candidate parser.
+These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained` and `met_on_incomplete_capture`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
-A check that fails leaves the result to staging.
 
-The session then gets one correction in the same turn, with the refusal codes and their messages.
-After a completeness refusal, the expected correction is Could not determine.
+When a check gets no answer, the runner sends it once more.
+A check that fails leaves the result to staging, and it is no server error of the attempt.
+
+The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
+After a completeness refusal, the session can submit a Met that claims only what the cited elements show.
+That Met leaves out the words that speak for the whole.
+Or the session can submit Could not determine, with an open question that names the left-out kinds as a limit of this review.
+
+The checked result stays the session's result until the session sends another.
+So a session that sends nothing more is staged with the checked result.
+The correction spends none of the runner's refusal allowance, and the same result sent again reaches staging.
 The runner does not check the corrected result again.
-Staging admits it, or withholds it as before.
+Staging admits it, or withholds it with its first refusal.
+
 Only a review gets the correction. A conversation answer does not use the check.
 
 The server grants one correction for each practice in an attempt.
-It records the refusal codes of that correction in the attempt's capture, under `corrections`.
-The runner also records them in `runner-debug.json`, under `corrections`.
+It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
+A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
+The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.

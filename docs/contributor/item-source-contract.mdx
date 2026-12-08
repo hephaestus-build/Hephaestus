@@ -318,9 +318,8 @@ A later version that renames the element does not change it.
 
 A cited range outside every element, or across two elements, refuses the candidate (`citation_element_unresolved`).
 The refusal names the elements that the range crosses, at most three, by id and lines.
-The staged snapshot does not show where an element ends, but each line belongs to one element.
-So the runner accepts only a one-line team work citation.
-It refuses a longer range before admission, with one corrected citation per line, and the model cites again in its turn.
+The runner does not decide where an element ends: admission does.
+Before the runner keeps a result, admission checks it, and a range across elements gets the session its one correction.
 
 A version that ended before admission refuses the candidate too (`source_unavailable`).
 Team work has no change basis.
