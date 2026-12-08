@@ -1,0 +1,220 @@
+{
+	"accepted": [
+		{
+			"load": "src/components/support-share/SupportShareDialog.tsx",
+			"gzipBytes": 33988,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
+			"gzipBytes": 84181,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"gzipBytes": 229962,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"gzipBytes": 78369,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.login-providers.tsx?tsr-split=component",
+			"gzipBytes": 51934,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"gzipBytes": 104680,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
+			"gzipBytes": 53522,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.provider-removals.tsx?tsr-split=component",
+			"gzipBytes": 18974,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.research.tsx?tsr-split=component",
+			"gzipBytes": 62040,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
+			"gzipBytes": 45474,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"gzipBytes": 50514,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
+			"gzipBytes": 66426,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
+			"gzipBytes": 30471,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
+			"gzipBytes": 68877,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"gzipBytes": 102958,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"gzipBytes": 91454,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"gzipBytes": 115928,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"gzipBytes": 111308,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
+			"gzipBytes": 23350,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"gzipBytes": 258779,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"gzipBytes": 141891,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"gzipBytes": 243417,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"gzipBytes": 116603,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"gzipBytes": 300969,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"gzipBytes": 246041,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"gzipBytes": 131208,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"gzipBytes": 127131,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"gzipBytes": 51931,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/usage.tsx?tsr-split=component",
+			"gzipBytes": 34076,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
+			"gzipBytes": 240942,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/workspace-activity.tsx?tsr-split=component",
+			"gzipBytes": 264463,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"gzipBytes": 37303,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/-KeyboardShortcutsContainer.tsx",
+			"gzipBytes": 14690,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/-ProductFeedbackComposer.tsx",
+			"gzipBytes": 20819,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/consent.tsx?tsr-split=component",
+			"gzipBytes": 30357,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"gzipBytes": 249026,
+			"acceptedBy": "branch fix/field-errors-described",
+			"reason": "UI SDK Field parts connect form controls to their labels, hints, and errors so screen readers can read them together."
+		}
+	]
+}

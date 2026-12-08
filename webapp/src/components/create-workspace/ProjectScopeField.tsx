@@ -118,7 +118,6 @@ function ProjectChoiceList({
 	onPreviousPage,
 	onNextPage,
 }: Omit<ProjectScopeFieldProps, "scope" | "onScopeChange">) {
-	const id = useId();
 	// The search being typed; the list shows the last one sent. It starts from the search the shown
 	// page answers, so returning to selected projects does not show a filtered list under an empty box.
 	const [draft, setDraft] = useState(() => (choices.status === "ready" ? choices.search : ""));
@@ -192,12 +191,11 @@ function ProjectChoiceList({
 					{choices.projects.map((project) => (
 						<Field key={project.id} orientation="horizontal">
 							<Checkbox
-								id={`${id}-${project.id}`}
 								checked={selectedIds.includes(project.id)}
 								onCheckedChange={(checked) => onSelectedChange(project.id, checked)}
 							/>
 							<FieldContent className="min-w-0">
-								<FieldLabel htmlFor={`${id}-${project.id}`}>{project.name}</FieldLabel>
+								<FieldLabel>{project.name}</FieldLabel>
 								<FieldDescription>
 									<span className="break-all">{project.fullPath}</span>
 								</FieldDescription>

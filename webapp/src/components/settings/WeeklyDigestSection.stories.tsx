@@ -68,6 +68,8 @@ export const TimeZoneListOpen = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
 		const body = within(canvas.getByRole("button", { name: "Time zone" }).ownerDocument.body);
 		const list = await body.findByRole("listbox", { name: "Time zones" });
+		const labelId = list.getAttribute("aria-labelledby") ?? "";
+		await expect(list.ownerDocument.getElementById(labelId)?.textContent).toBe("Time zones");
 		const search = body.getByRole("combobox", { name: "Search time zones" });
 		await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
 

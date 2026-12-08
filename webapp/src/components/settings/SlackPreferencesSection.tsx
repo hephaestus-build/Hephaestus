@@ -230,7 +230,7 @@ function WorkspacePreferenceRow({
 
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor={switchId}>Use your new channel messages</FieldLabel>
+					<FieldLabel>Use your new channel messages</FieldLabel>
 					<FieldDescription>
 						When this is on, new messages you send in monitored Slack channels can be used as
 						context for your private conversations with Hephaestus. Turning it off deletes the

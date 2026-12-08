@@ -203,13 +203,12 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 							<FactList facts={TERMS_FACTS} />
 							<Field orientation="horizontal">
 								<Checkbox
-									id={`${id}-terms`}
 									checked={termsAccepted}
 									disabled={submitting}
 									onCheckedChange={(checked) => setDraft({ ...draft, termsAccepted: checked })}
 								/>
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-terms`}>{TERMS_LABEL}</FieldLabel>
+									<FieldLabel>{TERMS_LABEL}</FieldLabel>
 									<FieldDescription>{TERMS_OBLIGATIONS}</FieldDescription>
 								</FieldContent>
 							</Field>
@@ -248,15 +247,12 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 												<Field orientation="horizontal">
 													<FieldContent>
 														<FieldTitle id={`${id}-${value}-title`}>{title}</FieldTitle>
-														<FieldDescription id={`${id}-${value}-detail`}>
-															{detail}
-														</FieldDescription>
+														<FieldDescription>{detail}</FieldDescription>
 													</FieldContent>
 													<RadioGroupItem
 														id={`${id}-${value}`}
 														value={value}
 														aria-labelledby={`${id}-${value}-title`}
-														aria-describedby={`${id}-${value}-detail`}
 													/>
 												</Field>
 											</FieldLabel>

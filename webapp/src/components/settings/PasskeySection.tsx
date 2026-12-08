@@ -346,11 +346,10 @@ export function PasskeySection({
 						</div>
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel htmlFor={`${id}-protection`}>Personal admin protection</FieldLabel>
+								<FieldLabel>Personal admin protection</FieldLabel>
 								<FieldDescription>{policyCopy.protection}</FieldDescription>
 							</FieldContent>
 							<Switch
-								id={`${id}-protection`}
 								checked={status.protectionEnabled}
 								disabled={unavailable}
 								aria-describedby={lockedReasonId}

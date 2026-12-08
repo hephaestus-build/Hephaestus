@@ -189,7 +189,8 @@ export const WorkspaceDefaultUnset = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
 		await expect(canvas.getByText("Not chosen yet, so Approve first applies.")).toBeVisible();
-		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
+		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
+		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
 		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
 		await expectNoPageOverflow();
 	},

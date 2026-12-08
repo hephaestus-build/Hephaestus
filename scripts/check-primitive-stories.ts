@@ -28,7 +28,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"command",
 	"dialog",
 	"drawer",
-	"field",
 	"hover-card",
 	"input-group",
 	"label",

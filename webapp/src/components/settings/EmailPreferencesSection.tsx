@@ -153,14 +153,10 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 						{visibleChoices.map((choice) => (
 							<Field key={choice.key} orientation="horizontal">
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-${choice.key}`}>{choice.label}</FieldLabel>
-									<FieldDescription id={`${id}-${choice.key}-description`}>
-										{choice.description}
-									</FieldDescription>
+									<FieldLabel>{choice.label}</FieldLabel>
+									<FieldDescription>{choice.description}</FieldDescription>
 								</FieldContent>
 								<Switch
-									id={`${id}-${choice.key}`}
-									aria-describedby={`${id}-${choice.key}-description`}
 									checked={state.preferences[choice.key]}
 									disabled={
 										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])

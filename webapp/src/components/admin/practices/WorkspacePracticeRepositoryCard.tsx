@@ -313,11 +313,6 @@ function PracticeRepositoryForm({
 	request: PracticeRepositoryRequest | undefined;
 	setting: PracticeRepositorySettingControl;
 }) {
-	const repositoryId = useId();
-	const repositoryErrorId = useId();
-	const directoryId = useId();
-	const directoryHintId = useId();
-	const directoryErrorId = useId();
 	const unchangedId = useId();
 	const { current, rememberSubmitted } = useSettingAsSubmitted(live, request);
 	const [chosen, setChosen] = useState(current?.repositoryItemId ?? "");
@@ -376,12 +371,12 @@ function PracticeRepositoryForm({
 			</DialogHeader>
 			<DialogBody className="space-y-4 py-1">
 				<FieldGroup>
-					<Field data-invalid={missingRepository}>
+					<Field invalid={missingRepository}>
 						{repositories.status === "error" ? (
 							// No control to label while the list cannot load.
 							<FieldTitle>Repository</FieldTitle>
 						) : (
-							<FieldLabel htmlFor={repositoryId}>Repository</FieldLabel>
+							<FieldLabel>Repository</FieldLabel>
 						)}
 						{repositories.status === "error" ? (
 							<QueryErrorAlert
@@ -396,12 +391,7 @@ function PracticeRepositoryForm({
 								disabled={pending || repositories.status !== "ready" || options.length === 0}
 								onValueChange={setChosen}
 							>
-								<SelectTrigger
-									id={repositoryId}
-									className="w-full"
-									aria-invalid={missingRepository}
-									aria-describedby={missingRepository ? repositoryErrorId : undefined}
-								>
+								<SelectTrigger className="w-full">
 									<SelectValue
 										placeholder={
 											repositories.status === "loading"
@@ -432,37 +422,26 @@ function PracticeRepositoryForm({
 								first.
 							</FieldDescription>
 						)}
-						{missingRepository && (
-							<FieldError id={repositoryErrorId}>Choose a repository.</FieldError>
-						)}
+						{missingRepository && <FieldError match>Choose a repository.</FieldError>}
 					</Field>
-					<Field data-invalid={directoryError !== undefined}>
-						<FieldLabel htmlFor={directoryId}>Directory</FieldLabel>
+					<Field invalid={directoryError !== undefined}>
+						<FieldLabel>Directory</FieldLabel>
 						<Input
-							id={directoryId}
 							value={directory}
 							placeholder={DEFAULT_PRACTICE_DIRECTORY}
 							autoComplete="off"
 							spellCheck={false}
 							disabled={pending}
-							aria-invalid={directoryError !== undefined}
-							aria-describedby={
-								directoryError === undefined
-									? directoryHintId
-									: `${directoryHintId} ${directoryErrorId}`
-							}
 							onChange={(event) => {
 								setDirectory(event.target.value);
 								setEditedSinceSubmit(true);
 							}}
 						/>
-						<FieldDescription id={directoryHintId}>
+						<FieldDescription>
 							A path from the repository root. Each practice is a folder in it, named after its
 							slug. Leave it empty for <code>{DEFAULT_PRACTICE_DIRECTORY}</code>.
 						</FieldDescription>
-						{directoryError !== undefined && (
-							<FieldError id={directoryErrorId}>{directoryError}</FieldError>
-						)}
+						{directoryError !== undefined && <FieldError match>{directoryError}</FieldError>}
 					</Field>
 				</FieldGroup>
 				{changing && (

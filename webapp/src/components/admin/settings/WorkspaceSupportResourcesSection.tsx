@@ -77,7 +77,7 @@ function ResourcesForm({
 	return (
 		<form onSubmit={submit} className="space-y-3">
 			<Field>
-				<FieldLabel htmlFor={`${id}-text`}>This workspace’s support resources</FieldLabel>
+				<FieldLabel>This workspace’s support resources</FieldLabel>
 				<Textarea
 					id={`${id}-text`}
 					value={text}

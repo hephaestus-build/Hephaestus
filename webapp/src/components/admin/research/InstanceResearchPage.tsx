@@ -335,15 +335,15 @@ function ReleaseForm({
 	return (
 		<form onSubmit={submit}>
 			<FieldGroup>
-				<Field orientation="responsive" data-invalid={missingWorkspace}>
-					<FieldLabel htmlFor={`${id}-workspace`}>Workspace</FieldLabel>
+				<Field orientation="responsive" invalid={missingWorkspace}>
+					<FieldLabel>Workspace</FieldLabel>
 					<Select
 						items={options.map((option) => ({ value: option.id, label: option.label }))}
 						value={hasText(draft.workspaceId) ? draft.workspaceId : null}
 						disabled={release.pending}
 						onValueChange={(value) => setDraft({ ...draft, workspaceId: value })}
 					>
-						<SelectTrigger id={`${id}-workspace`} className="w-full @md/field-group:w-56">
+						<SelectTrigger className="w-full @md/field-group:w-56">
 							<SelectValue placeholder="Select a workspace" />
 						</SelectTrigger>
 						<SelectContent aria-label="Workspace">
@@ -354,14 +354,13 @@ function ReleaseForm({
 							))}
 						</SelectContent>
 					</Select>
-					{missingWorkspace && <FieldError>Choose a workspace.</FieldError>}
+					{missingWorkspace && <FieldError match>Choose a workspace.</FieldError>}
 				</Field>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-first`}>First day (UTC)</FieldLabel>
+						<FieldLabel>First day (UTC)</FieldLabel>
 					</FieldContent>
 					<Input
-						id={`${id}-first`}
 						type="date"
 						required
 						disabled={release.pending}
@@ -370,11 +369,13 @@ function ReleaseForm({
 						onChange={(event) => setDraft({ ...draft, firstDay: event.target.value })}
 					/>
 				</Field>
-				<Field orientation="responsive" data-invalid={reversed}>
+				<Field orientation="responsive" invalid={reversed}>
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-last`}>Last day (UTC)</FieldLabel>
+						<FieldLabel>Last day (UTC)</FieldLabel>
 						<FieldDescription>Included. The window can span up to 400 days.</FieldDescription>
-						{reversed && <FieldError>The last day cannot come before the first day.</FieldError>}
+						{reversed && (
+							<FieldError match>The last day cannot come before the first day.</FieldError>
+						)}
 					</FieldContent>
 					<Input
 						id={`${id}-last`}
@@ -388,13 +389,12 @@ function ReleaseForm({
 				</Field>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-use`}>Use allowed through (UTC)</FieldLabel>
+						<FieldLabel>Use allowed through (UTC)</FieldLabel>
 						<FieldDescription>
 							From the study protocol. After this day the dataset must be deleted or anonymized.
 						</FieldDescription>
 					</FieldContent>
 					<Input
-						id={`${id}-use`}
 						type="date"
 						required
 						disabled={release.pending}
@@ -403,24 +403,19 @@ function ReleaseForm({
 						onChange={(event) => setDraft({ ...draft, usePermittedThrough: event.target.value })}
 					/>
 				</Field>
-				<Field orientation="horizontal" data-invalid={missingAcknowledgement}>
+				<Field orientation="horizontal" invalid={missingAcknowledgement}>
 					<Checkbox
-						id={`${id}-acknowledge`}
 						checked={acknowledged}
 						disabled={release.pending}
 						onCheckedChange={setAcknowledged}
-						aria-invalid={missingAcknowledgement}
-						aria-describedby={missingAcknowledgement ? `${id}-acknowledge-error` : undefined}
 					/>
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-acknowledge`}>
+						<FieldLabel>
 							I give this file only to the research team, and I will check removals before it is
 							used again.
 						</FieldLabel>
 						{missingAcknowledgement && (
-							<FieldError id={`${id}-acknowledge-error`}>
-								Confirm this before you export.
-							</FieldError>
+							<FieldError match>Confirm this before you export.</FieldError>
 						)}
 					</FieldContent>
 				</Field>

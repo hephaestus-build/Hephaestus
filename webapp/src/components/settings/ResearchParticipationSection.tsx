@@ -46,9 +46,7 @@ export function ResearchParticipationSection({
 					<ResearchDetails organization={organization} />
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor="research-participation">
-								Allow research use of my data
-							</FieldLabel>
+							<FieldLabel>Allow research use of my data</FieldLabel>
 							<FieldDescription>
 								Turn this off to withdraw. Hephaestus records your answer with the date and the
 								version of the text you saw.

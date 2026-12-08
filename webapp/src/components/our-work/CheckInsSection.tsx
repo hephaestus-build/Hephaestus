@@ -359,13 +359,8 @@ function NewCheckInForm({ id, state }: { id: string; state: Ready }) {
 		>
 			{state.hasGoal && (
 				<Field orientation="horizontal">
-					<Checkbox
-						id={`${id}-goal`}
-						checked={aboutGoal}
-						disabled={creating}
-						onCheckedChange={setAboutGoal}
-					/>
-					<FieldLabel htmlFor={`${id}-goal`}>Follow up on your goal</FieldLabel>
+					<Checkbox checked={aboutGoal} disabled={creating} onCheckedChange={setAboutGoal} />
+					<FieldLabel>Follow up on your goal</FieldLabel>
 				</Field>
 			)}
 		</ScheduleForm>
@@ -419,9 +414,7 @@ function ScheduleForm({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-weekday`} id={`${id}-weekday-label`}>
-							Day
-						</FieldLabel>
+						<FieldLabel id={`${id}-weekday-label`}>Day</FieldLabel>
 					</FieldContent>
 					<Select items={weekdays} value={weekday} disabled={disabled} onValueChange={setWeekday}>
 						<SelectTrigger id={`${id}-weekday`} className="w-full @md/field-group:w-56">
@@ -438,10 +431,9 @@ function ScheduleForm({
 				</Field>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
+						<FieldLabel>Time</FieldLabel>
 					</FieldContent>
 					<Input
-						id={`${id}-time`}
 						type="time"
 						required
 						value={localTime}

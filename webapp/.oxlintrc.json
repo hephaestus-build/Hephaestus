@@ -9,7 +9,8 @@
 	"env": { "browser": true, "es2022": true },
 	"settings": {
 		"react": { "version": "19.2" },
-		"jsx-a11y": { "components": { "Label": "label", "FieldLabel": "label" } }
+		// FieldLabel associates through UI SDK context, which the JSX rule cannot see.
+		"jsx-a11y": { "components": { "Label": "label" } }
 	},
 
 	"ignorePatterns": [

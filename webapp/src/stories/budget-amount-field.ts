@@ -19,6 +19,7 @@ export async function expectAmountRejected(options: {
 	}
 	await userEvent.click(dialog.getByRole("button", { name: options.submitLabel }));
 
-	await expect(dialog.getByRole("alert")).toHaveTextContent(options.reason);
+	await expect(input).toHaveAttribute("aria-invalid", "true");
+	await expect(input).toHaveAccessibleDescription(options.reason);
 	await expect(options.onSubmit).not.toHaveBeenCalled();
 }

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -40,7 +40,6 @@ export function CorrectionReasonPopover({
 }) {
 	const [open, setOpen] = useState(false);
 	const [reason, setReason] = useState("");
-	const reasonId = useId();
 	const submit = async () => {
 		try {
 			await onSubmit(reason.trim());
@@ -62,9 +61,8 @@ export function CorrectionReasonPopover({
 					<PopoverDescription>{copy.description}</PopoverDescription>
 				</PopoverHeader>
 				<Field>
-					<FieldLabel htmlFor={reasonId}>Reason</FieldLabel>
+					<FieldLabel>Reason</FieldLabel>
 					<Textarea
-						id={reasonId}
 						name={name}
 						autoComplete="off"
 						value={reason}

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { MailIcon, SendIcon } from "lucide-react";
-import { type SubmitEvent, useId, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
 import type { EmailTestResponse } from "@/api/types.gen";
@@ -34,7 +34,6 @@ export interface InstanceEmailCardProps {
 
 export function InstanceEmailCard({ pending, result, onSendTest }: InstanceEmailCardProps) {
 	const [to, setTo] = useState("");
-	const recipientId = useId();
 
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -66,15 +65,13 @@ export function InstanceEmailCard({ pending, result, onSendTest }: InstanceEmail
 					<FieldGroup>
 						<Field orientation="responsive">
 							<FieldContent>
-								<FieldLabel htmlFor={recipientId}>Recipient</FieldLabel>
-								<FieldDescription id={`${recipientId}-description`}>
+								<FieldLabel>Recipient</FieldLabel>
+								<FieldDescription>
 									Leave empty to send to the verified address on your own account.
 								</FieldDescription>
 							</FieldContent>
 							<Input
 								className="w-full @md/field-group:w-56"
-								id={recipientId}
-								aria-describedby={`${recipientId}-description`}
 								type="email"
 								value={to}
 								onChange={(event) => setTo(event.target.value)}

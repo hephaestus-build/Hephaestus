@@ -158,7 +158,7 @@ export function AddChannelDialog({
 							<Skeleton className="h-9 w-full" />
 						)}
 						{hasCandidates && (
-							<Field data-invalid={submitError != null}>
+							<Field invalid={submitError != null}>
 								<FieldLabel htmlFor="add-slack-channel">Channel</FieldLabel>
 								<SlackChannelCombobox
 									id="add-slack-channel"
@@ -188,7 +188,7 @@ export function AddChannelDialog({
 								<FieldDescription>
 									Private channels appear here after someone invites Hephaestus to them in Slack.
 								</FieldDescription>
-								{hasText(submitError) && <FieldError>{submitError}</FieldError>}
+								{hasText(submitError) && <FieldError match>{submitError}</FieldError>}
 							</Field>
 						)}
 
@@ -219,13 +219,16 @@ export function AddChannelDialog({
 							</Button>
 						)}
 
-						{!hasCandidates && hasText(submitError) && <FieldError>{submitError}</FieldError>}
+						{!hasCandidates && hasText(submitError) && (
+							<div role="alert" className="text-sm font-normal text-destructive">
+								{submitError}
+							</div>
+						)}
 
 						{parsedReference && !selectedCandidate && (
 							<Field>
-								<FieldLabel htmlFor="add-slack-channel-name">Channel name (optional)</FieldLabel>
+								<FieldLabel>Channel name (optional)</FieldLabel>
 								<Input
-									id="add-slack-channel-name"
 									value={channelName}
 									disabled={submitting}
 									onChange={(e) => setChannelName(e.target.value)}

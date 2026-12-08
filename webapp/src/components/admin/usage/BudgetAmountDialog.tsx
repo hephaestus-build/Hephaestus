@@ -1,4 +1,4 @@
-import { type ReactNode, type SubmitEvent, useId, useState } from "react";
+import { type ReactNode, type SubmitEvent, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -77,9 +77,6 @@ function BudgetAmountDialogContent({
 	isCurrentMonth = false,
 	onSubmit,
 }: BudgetAmountDialogContentProps) {
-	const fieldId = useId();
-	const fxHintId = useId();
-	const errorId = useId();
 	const [value, setValue] = useState(currentValueUsd == null ? "" : String(currentValueUsd));
 	// Withheld until the first submit so the field isn't red before anything was attempted.
 	const [showError, setShowError] = useState(false);
@@ -126,22 +123,15 @@ function BudgetAmountDialogContent({
 				{/* The footer stacks on a narrow viewport, so the body scrolls rather than the dialog. */}
 				<DialogBody className="py-1">
 					<FieldGroup>
-						<Field data-invalid={isInvalid}>
-							<FieldLabel htmlFor={fieldId}>{fieldLabel}</FieldLabel>
+						<Field invalid={isInvalid}>
+							<FieldLabel>{fieldLabel}</FieldLabel>
 							<Input
-								id={fieldId}
 								type="number"
 								inputMode="decimal"
 								min={0}
 								step={0.01}
 								placeholder="e.g. 25.00"
 								value={value}
-								aria-invalid={isInvalid}
-								aria-describedby={
-									[fxHint == null ? null : fxHintId, isInvalid ? errorId : null]
-										.filter(Boolean)
-										.join(" ") || undefined
-								}
 								onChange={(event) => {
 									setValue(event.target.value);
 									setShowError(false);
@@ -152,12 +142,12 @@ function BudgetAmountDialogContent({
 								autoFocus
 							/>
 							{fxHint != null && (
-								<FieldDescription id={fxHintId}>
+								<FieldDescription>
 									<FxApprox conversion={fxHint.conversion} />
 									{fxHint.tail}
 								</FieldDescription>
 							)}
-							{errorMessage != null && <FieldError id={errorId}>{errorMessage}</FieldError>}
+							{errorMessage != null && <FieldError match>{errorMessage}</FieldError>}
 						</Field>
 					</FieldGroup>
 				</DialogBody>

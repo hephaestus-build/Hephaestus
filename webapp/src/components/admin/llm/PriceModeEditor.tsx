@@ -51,7 +51,6 @@ export function PriceModeEditor({
 		required: boolean,
 	) => {
 		const id = `${idPrefix}-${key}`;
-		const errorId = `${id}-error`;
 		let error: string | undefined;
 		if (key === "per1mInputUsd") {
 			error = errors?.per1mInputUsd;
@@ -59,8 +58,8 @@ export function PriceModeEditor({
 			error = errors?.per1mOutputUsd;
 		}
 		return (
-			<Field data-invalid={Boolean(error)} key={key}>
-				<FieldLabel htmlFor={id}>
+			<Field invalid={Boolean(error)} key={key}>
+				<FieldLabel>
 					{label}
 					{required && (
 						<span className="text-destructive" aria-hidden="true">
@@ -80,10 +79,8 @@ export function PriceModeEditor({
 						set(key, raw === "" ? undefined : Number(raw));
 					}}
 					aria-required={required}
-					aria-invalid={Boolean(error)}
-					aria-describedby={hasText(error) ? errorId : undefined}
 				/>
-				{hasText(error) && <FieldError id={errorId}>{error}</FieldError>}
+				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
 		);
 	};
@@ -129,28 +126,23 @@ export function PriceModeEditor({
 			)}
 
 			{value.pricingMode === "NO_CHARGE" && (
-				<Field data-invalid={Boolean(errors?.note)} className="mt-3">
-					<FieldLabel htmlFor={`${idPrefix}-note`}>
+				<Field invalid={Boolean(errors?.note)} className="mt-3">
+					<FieldLabel>
 						Note
 						<span className="text-destructive" aria-hidden="true">
 							{" *"}
 						</span>
 					</FieldLabel>
 					<Input
-						id={`${idPrefix}-note`}
 						value={value.note ?? ""}
 						onChange={(e) => set("note", e.target.value)}
 						placeholder="e.g. internal endpoint, infrastructure billed separately"
 						aria-required="true"
-						aria-invalid={Boolean(errors?.note)}
-						aria-describedby={`${idPrefix}-note-hint${hasText(errors?.note) ? ` ${idPrefix}-note-error` : ""}`}
 					/>
-					<FieldDescription id={`${idPrefix}-note-hint`}>
+					<FieldDescription>
 						Explain why no per-token API rate applies. Infrastructure cost may still apply.
 					</FieldDescription>
-					{hasText(errors?.note) && (
-						<FieldError id={`${idPrefix}-note-error`}>{errors.note}</FieldError>
-					)}
+					{hasText(errors?.note) && <FieldError match>{errors.note}</FieldError>}
 				</Field>
 			)}
 		</FieldSet>

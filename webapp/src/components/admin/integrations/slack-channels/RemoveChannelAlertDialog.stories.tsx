@@ -72,7 +72,7 @@ export const ConfirmMismatch = meta.story({
 		// Correcting the value clears the invalid state — the error is not sticky.
 		await userEvent.clear(input);
 		await userEvent.type(input, active.slackChannelId);
-		await expect(input).toHaveAttribute("aria-invalid", "false");
+		await expect(input).toBeValid();
 		await expect(dialog.queryByText(/that does not match/iu)).not.toBeInTheDocument();
 	},
 });

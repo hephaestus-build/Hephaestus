@@ -200,9 +200,7 @@ function EstimateSection({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id="batch-kind-label" htmlFor="batch-kind">
-							Kind of work
-						</FieldLabel>
+						<FieldLabel id="batch-kind-label">Kind of work</FieldLabel>
 						<FieldDescription>
 							One kind at a time, so the estimate means one thing.
 						</FieldDescription>
@@ -225,9 +223,7 @@ function EstimateSection({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id="batch-window-label" htmlFor="batch-window">
-							How far back
-						</FieldLabel>
+						<FieldLabel id="batch-window-label">How far back</FieldLabel>
 						<FieldDescription>Counted from when the work was opened.</FieldDescription>
 					</FieldContent>
 					<Select items={WINDOWS} value={days} onValueChange={setDays}>

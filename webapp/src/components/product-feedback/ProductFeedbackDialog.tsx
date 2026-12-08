@@ -265,8 +265,8 @@ export function ProductFeedbackDialog({
 								{destinationCopy(sharing)}
 							</DialogDescription>
 							<FieldSet disabled={pending} className="gap-6">
-								<Field data-invalid={messageInvalid || undefined}>
-									<FieldLabel htmlFor={`${id}-message`}>Your feedback</FieldLabel>
+								<Field invalid={messageInvalid}>
+									<FieldLabel>Your feedback</FieldLabel>
 									<Textarea
 										ref={messageField}
 										id={`${id}-message`}
@@ -276,8 +276,6 @@ export function ProductFeedbackDialog({
 										value={message}
 										maxLength={MESSAGE_MAX_LENGTH}
 										className="min-h-32"
-										aria-invalid={messageInvalid || undefined}
-										aria-describedby={`${id}-hint${messageInvalid ? ` ${id}-message-error` : ""}`}
 										placeholder="What happened, or what would you change?"
 										onChange={(event) => {
 											const next = event.target.value;
@@ -287,7 +285,7 @@ export function ProductFeedbackDialog({
 											setMessage(next);
 										}}
 									/>
-									<FieldDescription id={`${id}-hint`}>
+									<FieldDescription>
 										Leave out passwords and other people’s personal details.
 										{attachedPage !== undefined &&
 											" Hephaestus includes the page where you started this report and the app version."}
@@ -299,32 +297,25 @@ export function ProductFeedbackDialog({
 										{remaining <= COUNTER_THRESHOLD && `${formatNumber(remaining)} characters left`}
 									</span>
 									{messageInvalid && (
-										<FieldError id={`${id}-message-error`}>
-											Write your feedback before sending.
-										</FieldError>
+										<FieldError match>Write your feedback before sending.</FieldError>
 									)}
 								</Field>
 								{sharing.status === "loading" && <SharingSkeleton />}
 								{sharing.status === "public" && (
 									<Field orientation="horizontal">
-										<Checkbox
-											id={`${id}-share`}
-											checked={share}
-											onCheckedChange={setShareChoice}
-											aria-describedby={`${id}-share-detail`}
-										/>
+										<Checkbox checked={share} onCheckedChange={setShareChoice} />
 										<FieldContent>
-											<FieldLabel htmlFor={`${id}-share`}>{SHARING_COPY.label}</FieldLabel>
-											<FieldDescription id={`${id}-share-detail`}>
-												{SHARING_COPY.detail}
-											</FieldDescription>
+											<FieldLabel>{SHARING_COPY.label}</FieldLabel>
+											<FieldDescription>{SHARING_COPY.detail}</FieldDescription>
 										</FieldContent>
 									</Field>
 								)}
 							</FieldSet>
 							{hasText(error) && (
 								<div className="flex flex-col items-start gap-2">
-									<FieldError>{error}</FieldError>
+									<div role="alert" className="text-sm font-normal text-destructive">
+										{error}
+									</div>
 									{reportsLink}
 								</div>
 							)}

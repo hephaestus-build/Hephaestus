@@ -61,7 +61,6 @@ function GroupDetailsForm({
 	onOpenChange,
 	onSubmit,
 }: Omit<WorkspaceGroupDetailsDialogProps, "open">) {
-	const fieldId = useId();
 	const helpId = useId();
 	const editing = group !== null;
 	const [name, setName] = useState(group?.name ?? "");
@@ -106,16 +105,14 @@ function GroupDetailsForm({
 				)}
 				<FieldGroup>
 					<Field>
-						<FieldLabel htmlFor={fieldId}>Name</FieldLabel>
+						<FieldLabel>Name</FieldLabel>
 						<div className="flex items-center gap-2">
 							<Input
-								id={fieldId}
 								value={name}
 								onChange={(event) => setName(event.target.value)}
 								placeholder={editing ? undefined : "New group name…"}
 								autoComplete="off"
 								disabled={pending}
-								aria-describedby={helpId}
 							/>
 							<GroupVisualPicker
 								describedBy={helpId}

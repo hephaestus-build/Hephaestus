@@ -100,14 +100,12 @@ export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 					)}
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-switch`}>Weekly digest</FieldLabel>
-							<FieldDescription id={`${id}-switch-description`}>
+							<FieldLabel>Weekly digest</FieldLabel>
+							<FieldDescription>
 								Off until you turn it on. You can also turn it off from its Slack note or email.
 							</FieldDescription>
 						</FieldContent>
 						<Switch
-							id={`${id}-switch`}
-							aria-describedby={`${id}-switch-description`}
 							checked={state.enabled}
 							disabled={busy || (!state.available && !state.enabled)}
 							aria-busy={state.pending}
@@ -122,13 +120,12 @@ export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 					<Field orientation="responsive">
 						<FieldContent>
 							<FieldLabel htmlFor={`${id}-zone`}>Time zone</FieldLabel>
-							<FieldDescription id={`${id}-zone-description`}>
+							<FieldDescription>
 								Your weekly digest arrives on Monday at 09:00 in this time zone.
 							</FieldDescription>
 						</FieldContent>
 						<TimeZoneCombobox
 							id={`${id}-zone`}
-							aria-describedby={`${id}-zone-description`}
 							value={state.timeZone ?? "UTC"}
 							zones={state.zones}
 							savesOnChange

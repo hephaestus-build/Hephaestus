@@ -41,7 +41,9 @@ export function ReviewOnEditor({
 			<FieldSet
 				id={reviewOnFieldId("events")}
 				data-invalid={invalid || undefined}
-				aria-describedby={eventsErrorId}
+				render={
+					eventsErrorId === undefined ? undefined : <fieldset aria-describedby={eventsErrorId} />
+				}
 				// Focusable only programmatically: a form-level error sends focus here so the author lands on
 				// the strip it names, but the group stays out of the tab order.
 				tabIndex={-1}
@@ -104,7 +106,9 @@ export function ReviewOnEditor({
 				<FieldSet
 					id={reviewOnFieldId("state")}
 					disabled={disabled}
-					aria-describedby={stateErrorId}
+					render={
+						stateErrorId === undefined ? undefined : <fieldset aria-describedby={stateErrorId} />
+					}
 					data-invalid={stateErrorId !== undefined || undefined}
 					tabIndex={-1}
 				>
@@ -149,7 +153,7 @@ export function ReviewOnEditor({
 													onChange(normalizeReviewOn({ ...reviewOn, state }));
 												}}
 											/>
-											<FieldLabel htmlFor={controlId}>{option.label}</FieldLabel>
+											<FieldLabel>{option.label}</FieldLabel>
 										</Field>
 									);
 								})}

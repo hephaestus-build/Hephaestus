@@ -224,9 +224,8 @@ export const SlugTooShortAfterCreate = meta.story({
 	decorators: [shortName],
 	play: async ({ canvas }) => {
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
-		await expect(slug).toBeInvalid();
+		await expect(slug).toHaveAttribute("aria-invalid", "true");
 		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/qa ${shortSlug}`);
-		await expect(canvas.getByRole("alert")).toHaveTextContent(shortSlug);
 		await expect(canvas.getByRole("textbox", { name: "Display name" })).toBeValid();
 	},
 });

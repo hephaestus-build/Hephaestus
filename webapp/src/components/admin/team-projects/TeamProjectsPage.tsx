@@ -50,12 +50,8 @@ function CreateTeamProject({
 	return (
 		<form onSubmit={submit} className="flex flex-wrap items-end gap-2">
 			<Field className="w-full sm:w-64">
-				<FieldLabel htmlFor="team-project-name">Team project name</FieldLabel>
-				<Input
-					id="team-project-name"
-					value={name}
-					onChange={(event) => setName(event.target.value)}
-				/>
+				<FieldLabel>Team project name</FieldLabel>
+				<Input value={name} onChange={(event) => setName(event.target.value)} />
 			</Field>
 			<Button type="submit" pending={creating} disabled={!hasText(name.trim())}>
 				{creating === true ? "Creating…" : "Create team project"}

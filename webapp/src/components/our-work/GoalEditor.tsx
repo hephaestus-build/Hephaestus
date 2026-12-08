@@ -1,5 +1,5 @@
 import { InfoIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { PersonalGoal } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -86,7 +86,6 @@ function GoalForm({
 	onSave,
 	onForget,
 }: Omit<GoalEditorProps, "state"> & { state: Extract<GoalEditorState, { status: "ready" }> }) {
-	const fieldId = useId();
 	const { goal, pending, stale, failed } = state;
 	const savedWords = goal.words ?? "";
 	const [words, setWords] = useState(savedWords);
@@ -154,9 +153,8 @@ function GoalForm({
 					)}
 				</AlertRegion>
 				<Field>
-					<FieldLabel htmlFor={fieldId}>What do you want to get better at?</FieldLabel>
+					<FieldLabel>What do you want to get better at?</FieldLabel>
 					<Textarea
-						id={fieldId}
 						value={words}
 						onChange={(event) => {
 							setWords(event.target.value);

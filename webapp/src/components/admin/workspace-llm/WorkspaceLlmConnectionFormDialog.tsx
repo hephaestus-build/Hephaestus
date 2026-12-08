@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type {
 	CreateWorkspaceLlmConnectionRequest,
@@ -82,7 +82,6 @@ function WorkspaceLlmConnectionFormDialogContent({
 	);
 	const [enabled, setEnabled] = useState(editing?.enabled ?? false);
 	const [errors, setErrors] = useState<FieldErrors<LlmConnectionFormField>>({});
-	const enabledId = useId();
 
 	const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -123,19 +122,14 @@ function WorkspaceLlmConnectionFormDialogContent({
 
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor={enabledId}>Active</FieldLabel>
+							<FieldLabel>Active</FieldLabel>
 							<FieldDescription>
 								{isEdit
 									? "Turn off to stop new requests using this connection."
 									: "Starts inactive. Turn it on after you add a priced model."}
 							</FieldDescription>
 						</FieldContent>
-						<Switch
-							id={enabledId}
-							checked={enabled}
-							disabled={!isEdit}
-							onCheckedChange={setEnabled}
-						/>
+						<Switch checked={enabled} disabled={!isEdit} onCheckedChange={setEnabled} />
 					</Field>
 					<AlertRegion>
 						{editing?.enabled === true && !enabled && (
