@@ -15,17 +15,25 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -36,6 +44,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -51,6 +60,7 @@ import org.junit.jupiter.api.Test;
  * Only the Mentor's decision and the delivery path behind the gate call a door that composes or sends learner feedback.
  * A legacy path may still call a door until its removal checkpoint. Each such path is an entry in {@link
  * #LEGACY_SENDERS} or {@link #LEGACY_SURFACES}. The work-place producer has no entry: it goes through the Mentor's inbox.
+ * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String COMPOSER = BASE_PACKAGE + ".agent.composer.";
@@ -144,7 +154,34 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("postPackage", "restore", "editOwn"),
                     Set.of(DELIVERY)),
             new Door(INTEGRATION + "core.spi.SummaryWriter", Set.of("postSummary", "updateSummary"), Set.of(DELIVERY)),
-            new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of()));
+            new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of()),
+            new Door(INTEGRATION + "slack.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
+            new Door(
+                    INTEGRATION + "slack.messaging.SlackInteractiveReplyAdapter",
+                    Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
+                    Set.of()));
+
+    private static final String ACTION_KIND = BASE_PACKAGE + ".core.action.ActionKind";
+
+    /**
+     * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. A class that
+     * queues one of these actions names its kind, so no other class can queue it.
+     */
+    static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
+            "SLACK_NOTICE",
+            Set.of(
+                    INTEGRATION + "slack.conversation.SlackNoticeActions",
+                    INTEGRATION + "slack.conversation.SlackNoticeAdapter",
+                    INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"),
+            "SLACK_POST",
+            Set.of(
+                    BASE_PACKAGE + ".conversation.ConversationSlackReplies",
+                    INTEGRATION + "slack.conversation.SlackPostAdapter"),
+            "MENTOR_EFFECT",
+            Set.of(
+                    MENTOR + "runtime.MentorEffects",
+                    INTEGRATION + "slack.conversation.MentorSlackEffectAdapter",
+                    INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -185,9 +222,19 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     /** A caller that sends fixed product text, with no practice content. It is not learner feedback. */
     record StatusText(String caller, String text) {}
 
-    static final List<StatusText> STATUS_TEXT = List.of(new StatusText(
-            BASE_PACKAGE + ".practices.review.ReviewCommandListener",
-            "the answer to a review command that judged nothing"));
+    static final List<StatusText> STATUS_TEXT = List.of(
+            new StatusText(
+                    BASE_PACKAGE + ".practices.review.ReviewCommandListener",
+                    "the answer to a review command that judged nothing"),
+            new StatusText(
+                    INTEGRATION + "slack.events.SlackConversationService",
+                    "the refusals of a Slack direct message and the account-link notice"),
+            new StatusText(
+                    INTEGRATION + "slack.events.SlackChannelJoinNoticeHandler",
+                    "the consent notice to a person who joins a read channel"),
+            new StatusText(
+                    INTEGRATION + "slack.interactivity.SlackInteractivityHandler",
+                    "the confirmations of a Slack opt-out and of a weekly digest turned off"));
 
     /** The item kinds of the work place: their copy on the work is the Mentor's to decide after the cutover. */
     private static final Set<String> WORK_PLACE_SURFACES = Set.of(
@@ -282,13 +329,29 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldNameALearnerVisibleSlackActionOnlyInItsOwners() {
+        assertThat(actionReaders(classes, LEARNER_ACTIONS))
+                .as("classes that name an action kind that posts learner-visible text on Slack")
+                .isEqualTo(new TreeMap<>(LEARNER_ACTIONS));
+    }
+
+    @Test
     void flagsADoorCallerThatIsNotOnTheList() {
         assertThat(unlisted(doorCallers(FIXTURES), listedSenders()))
                 .containsOnlyKeys(
                         UnlistedSender.class.getName(),
                         MentorDoorFromOutside.class.getName(),
                         LegacyRelay.class.getName(),
-                        WorkPlaceShortcut.class.getName());
+                        WorkPlaceShortcut.class.getName(),
+                        SendsThroughAnImplementation.class.getName(),
+                        PassesAMethodReference.class.getName(),
+                        FindingsToSlack.class.getName());
+    }
+
+    @Test
+    void flagsALearnerVisibleSlackActionOutsideItsOwners() {
+        assertThat(actionReaders(FIXTURES, LEARNER_ACTIONS))
+                .isEqualTo(Map.of("SLACK_NOTICE", Set.of(QueuesASlackNotice.class.getName())));
     }
 
     @Test
@@ -362,6 +425,27 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                         || exemption.checkpoint().contains(NO_CHECKPOINT))
                 .map(Exemption::caller)
                 .toList();
+    }
+
+    /**
+     * The classes that read each guarded action kind, by kind. A nested class counts as the listed class that encloses
+     * it, so the result equals the owners exactly when no other class names a kind and every owner still does.
+     */
+    static Map<String, Set<String>> actionReaders(JavaClasses scope, Map<String, Set<String>> owners) {
+        var readers = new TreeMap<String, Set<String>>();
+        for (var type : scope) {
+            if (type.getName().equals(ACTION_KIND)) continue;
+            for (var access : type.getFieldAccessesFromSelf()) {
+                var kind = access.getName();
+                if (!access.getTargetOwner().getName().equals(ACTION_KIND) || !owners.containsKey(kind)) continue;
+                var reader = owners.get(kind).stream()
+                        .filter(owner -> covers(Set.of(owner), type.getName()))
+                        .findFirst()
+                        .orElse(type.getName());
+                readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(reader);
+            }
+        }
+        return readers;
     }
 
     /** The classes whose declared copy capabilities include a copy on the work. */
@@ -454,7 +538,49 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     MentorDoorFromOutside.class,
                     LegacyRelay.class,
                     WorkPlaceShortcut.class,
-                    IssueLikeSurface.class);
+                    IssueLikeSurface.class,
+                    FixtureWriter.class,
+                    SendsThroughAnImplementation.class,
+                    PassesAMethodReference.class,
+                    FindingsToSlack.class,
+                    QueuesASlackNotice.class);
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    abstract static class FixtureWriter implements SummaryWriter {}
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class SendsThroughAnImplementation {
+        SummaryHandle post(FixtureWriter writer, FeedbackTarget target, SummaryContent content) {
+            return writer.postSummary(target, content);
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class PassesAMethodReference {
+        BiConsumer<Long, UUID> deliverLater(TeamFeedbackPort port) {
+            return port::delivered;
+        }
+    }
+
+    /** A practice review listener that sends its findings as a Slack direct message. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class FindingsToSlack {
+        void on(ReviewCompleted completed, SlackNoticeActions notices) {
+            notices.reply(
+                    completed.workspaceId(),
+                    "team",
+                    "learner",
+                    null,
+                    new SlackNotice("direct", null, "1", "the review's findings", false));
+        }
+    }
+
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class QueuesASlackNotice {
+        ActionKind kind() {
+            return ActionKind.SLACK_NOTICE;
+        }
+    }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class UnlistedSender {
