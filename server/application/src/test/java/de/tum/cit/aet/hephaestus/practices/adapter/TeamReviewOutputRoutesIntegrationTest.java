@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The observations and the comparison of a team review on its member routes (ADR 0167 decision 3; REVIEWS-CONTRACT
  * W1, W5 and W6). The team reviewed version 1 and then version 2 of one board, with one Not met observation each. A
- * is a member of the team; C is a member of the workspace only. Course staff, a workspace owner or admin, read as A.
+ * is a member of the team; C is a member of the workspace only. Workspace administrators also need team membership.
  * The rows are written with SQL, because nothing writes team reviews yet; the cleanup after a withdrawal is the hourly
  * job itself.
  */
@@ -212,13 +212,16 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(ended.observations()).isEmpty();
     }
 
-    /** Course staff outside the team read the observations and the comparison as a member does. */
     @Test
-    void shouldShowTheObservationsAndTheComparisonToStaffOutsideTheTeam() {
+    void shouldShowObservationsAndComparisonsToWorkspaceAdministratorsOnlyAsTeamMembers() {
         pair(secondReview, second, "JUDGED");
 
         for (var role : List.of(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)) {
             long staff = account(role);
+            results(staff, secondReview).expectStatus().isNotFound().expectBody(Void.class);
+            compareRequest(staff, secondReview).expectStatus().isNotFound().expectBody(Void.class);
+
+            join(staff, JOINED);
             assertThat(ids(results(staff, secondReview).expectStatus().isOk()))
                     .as(role.name())
                     .containsExactly(second.toString());

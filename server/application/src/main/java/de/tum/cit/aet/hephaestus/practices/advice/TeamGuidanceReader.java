@@ -22,8 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * last one hands out the text:
  *
  * <ol>
- *   <li>a reader who may not read the team ({@link ContentAudienceGuard#mayReadTeam}: a current member or the
- *       workspace's staff) finds nothing;
+ *   <li>a reader whom {@link ContentAudienceGuard#mayReadTeam} refuses finds nothing;
  *   <li>a revision whose text is gone, whose sources are not all there, or that rests on a version that ended or is past
  *       its expiry date is stale;
  *   <li>a revision that rests on a review with neither a seal nor a close is unavailable to every reader, before the
@@ -32,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>a retired entry, or an older revision than the latest, reads as such.
  * </ol>
  *
- * A current member and the staff read the team's whole history, also the revisions written before a member joined.
+ * A current member reads the team's whole history, including revisions written before they joined.
  * Stale comes before unavailable, so a reader who may not read a source review learns no more than that the guidance
  * went stale.
  */

@@ -15,17 +15,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * What a read shows of each review's content (ADR 0167 decision 3; REVIEWS-CONTRACT W1 and W5). A review of a submitted
- * version that no longer reads {@code AVAILABLE} is {@code UNAVAILABLE} on every route. Otherwise a team review is
- * {@code SHOWN} to a reader whom the content audience guard lets read its team, such as the workspace's staff, and
- * {@code HIDDEN} to anyone else; the coverage by file asks the guard itself. Unavailable comes first: once the ended
- * version's rows are deleted, a hidden row would show zero coverage. The reader is the signed-in account of the
- * request; a read without one shows no team content.
+ * What a read shows of each review's content (ADR 0167 decision 3; REVIEWS-CONTRACT W1 and W5). A team review is
+ * {@code HIDDEN} to a reader outside the team. An admitted reader sees {@code UNAVAILABLE} when the submitted version
+ * is unavailable and {@code SHOWN} otherwise. Coverage by file asks the guard itself. The reader is the signed-in
+ * account of the request.
  */
 @Component
 @ConditionalOnServerRole
@@ -47,23 +46,22 @@ public class ReviewContentStates {
     }
 
     Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page, @Nullable TeamContent content) {
-        // Every review of the page is read again here, also one that the request's team content already checked: the
-        // counts were read in between, and a version that ended then, and whose rows the job deleted, must not read as
-        // shown with zero counts.
-        var unavailable = unavailable(workspaceId, page);
         Set<UUID> teams =
                 content == null && page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
                         ? readers.readableTeams(workspaceId)
                         : Set.of();
+        Predicate<Review> admits = content == null ? review -> TeamReaders.readable(review, teams) : content::admits;
+        // Recheck the admitted reviews after reading the counts. A version that ended in between can lose its rows.
+        var unavailable = unavailable(workspaceId, page.stream().filter(admits).toList());
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
-        for (var review : page)
-            states.put(
-                    review.getId(),
-                    unavailable.contains(review.getId()) || (content != null && content.ended(review))
-                            ? ReviewContentState.UNAVAILABLE
-                            : (content == null ? TeamReaders.readable(review, teams) : content.admits(review))
-                                    ? ReviewContentState.SHOWN
-                                    : ReviewContentState.HIDDEN);
+        for (var review : page) {
+            var state = ReviewContentState.HIDDEN;
+            if (admits.test(review))
+                state = unavailable.contains(review.getId()) || (content != null && content.ended(review))
+                        ? ReviewContentState.UNAVAILABLE
+                        : ReviewContentState.SHOWN;
+            states.put(review.getId(), state);
+        }
         return states;
     }
 

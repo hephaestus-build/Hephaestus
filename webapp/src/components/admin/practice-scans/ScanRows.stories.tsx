@@ -63,7 +63,7 @@ export const Default = meta.story({
 	},
 });
 
-/** A team scan names the repository by its kind only and shows no counts, never zeros. */
+/** A team scan shows its status and leaves its version and counts private. */
 export const TeamScan = meta.story({
 	args: { scans: [teamScan(COMPLETE_SCAN), COMPLETE_SCAN] },
 	play: async ({ canvas }) => {
@@ -73,7 +73,9 @@ export const TeamScan = meta.story({
 		}
 		await expect(within(team).getByRole("link", { name: "Team work" })).toBeVisible();
 		await expect(within(team).getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
+		await expect(within(team).getAllByRole("cell")[1]).toBeEmptyDOMElement();
 		await expect(within(team).getAllByText("Not counted")).toHaveLength(3);
+		await expect(within(shown).getAllByRole("cell")[1]).toHaveTextContent("main · 4f2a9c1");
 		await expect(within(shown).queryByText("Not counted")).not.toBeInTheDocument();
 	},
 });

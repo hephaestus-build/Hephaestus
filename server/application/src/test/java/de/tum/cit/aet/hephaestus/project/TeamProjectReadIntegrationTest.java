@@ -111,7 +111,11 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void aWorkspaceAdminReadsAnyStandingTeam() {
+    void aWorkspaceAdminReadsATeamOnlyAsItsMember() {
+        // ADR 0167 (amended 12-07): membership is the only gate. The admin console lists the teams for administration.
+        assertThat(refusal(read(admin, mugs))).isEqualTo(refusal(read(admin, UUID.randomUUID())));
+
+        teamProjects.addMember(workspace, mugs, admin);
         var view = Objects.requireNonNull(read(admin, mugs)
                 .expectStatus()
                 .isOk()
@@ -119,7 +123,9 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .returnResult()
                 .getResponseBody());
 
-        assertThat(view.members()).containsExactly(new TeamProjectViewMemberDTO("Alan Turing"));
+        assertThat(view.members())
+                .containsExactlyInAnyOrder(
+                        new TeamProjectViewMemberDTO("Alan Turing"), new TeamProjectViewMemberDTO("Ada Admin"));
     }
 
     @Test
@@ -179,7 +185,7 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var before = snapshot();
 
         read(ada, cups).expectStatus().isOk();
-        read(admin, mugs).expectStatus().isOk();
+        read(admin, mugs).expectStatus().isNotFound();
         read(alan, cups).expectStatus().isNotFound();
         mine(ada);
         mine(admin);

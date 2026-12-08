@@ -10,8 +10,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -45,6 +47,41 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> registry.requireSourcesFor("scm.unknown"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * A workspace admin who is a member of a team reads the team's results on the admin routes, which read sources for
+     * operator evidence review, and reads as a member (ADR 0165, ADR 0167 amendment of 2026-12-06). That holds while
+     * every source permits both purposes alike; a source that differs needs its own decision for those routes.
+     */
+    @Test
+    void shouldPermitOperatorEvidenceReviewWherePracticeFeedbackDeliveryIsPermitted() {
+        var shipped = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var sources = shipped.current().sources();
+        // A permission changes only where a decision starts or expires, so these instants cover every period.
+        var instants = new TreeSet<Instant>();
+        for (var source : sources)
+            for (var id : source.useDecisionIds()) {
+                var decision = shipped.requireUseDecision(id);
+                var decidedAt = Objects.requireNonNull(decision.decidedAt());
+                instants.add(decidedAt.isAfter(decision.recordedAt()) ? decidedAt : decision.recordedAt());
+                instants.add(Objects.requireNonNull(decision.expiresAt()));
+            }
+        var delivered = new HashSet<SourceKind>();
+        for (var instant : instants) {
+            var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.fixed(instant, ZoneOffset.UTC));
+            for (var source : sources) {
+                boolean delivery =
+                        registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                if (delivery) delivered.add(source.kind());
+                assertThat(registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                        .as("%s at %s", source.kind(), instant)
+                        .isEqualTo(delivery);
+            }
+        }
+        assertThat(delivered)
+                .containsExactlyInAnyOrderElementsOf(
+                        sources.stream().map(SourceContract::kind).toList());
     }
 
     @Test

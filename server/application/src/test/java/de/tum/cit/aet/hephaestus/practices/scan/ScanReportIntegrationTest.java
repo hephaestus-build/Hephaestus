@@ -311,24 +311,33 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0167 decision 3: staff read a team scan as its team does. Once the guard no longer lets them read the team,
-     * here because the team was removed, the scan shows its metadata only, and its report and cancel read as an unknown
-     * scan's.
+     * Scan setup and progress are visible to workspace administrators. Reading its report requires team membership.
      */
     @Test
-    void shouldShowATeamScanToStaffAndOnlyItsMetadataWithAnUnknownReportOnceTheTeamIsRemoved() {
+    void shouldShowTeamScanMetadataToAdministratorsAndTheReportToTeamMembers() {
+        var baseline = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(180));
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, scan);
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
-        for (var ofTeam : List.of(scan.getId(), running.getId()))
+        for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        data.result(scenario, scan);
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+
+        var outsideDetail = scanJson(root + scan.getId());
+        assertThat(outsideDetail.path("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
+            assertThat(outsideDetail.hasNonNull(field)).as(field).isFalse();
+        assertThat(outsideDetail.path("practices")).isEmpty();
+        assertThat(outsideDetail.path("progress").path("terminalPairs").asInt()).isOne();
+        for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
+            ownerGet(root + scan.getId() + path).expectStatus().isNotFound().expectBody(Void.class);
+        rows.join(ws, team, scenarioAccountId);
 
         var staffDetail = scanJson(root + scan.getId());
         assertThat(staffDetail.get("contentState").asString()).isEqualTo("SHOWN");
@@ -344,6 +353,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(staffRow.get("contentState").asString()).isEqualTo("SHOWN");
         assertThat(staffRow.get("requestedBy").isNull()).isFalse();
+        for (var shown : List.of(staffDetail, staffRow)) {
+            assertThat(shown.path("ref").asString()).isEqualTo("main");
+            assertThat(shown.path("itemVersion").asString()).isEqualTo(scan.getItemVersion());
+            assertThat(shown.path("baselineScanId").asString())
+                    .isEqualTo(baseline.getId().toString());
+        }
         assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
                 .as("the team scan's items")
                 .isNotEmpty();
@@ -366,6 +381,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(row.get("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
+            assertThat(row.hasNonNull(field)).as(field).isFalse();
         assertThat(row.path("counts").isMissingNode() || row.get("counts").isNull())
                 .isTrue();
         assertThat(row.get("repository").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
@@ -414,11 +431,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Staff export a team scan whose repository has a source as its team does: the SARIF names the repository, the
-     * pinned commit and each problem. Once the team is removed, the export reads as an unknown scan's.
+     * The team's administrators can export a scan while they are current members.
      */
     @Test
-    void shouldExportATeamScanAsSarifToStaffWhileTheGuardLetsThemReadTheTeam() {
+    void shouldExportATeamScanAsSarifToAdministratorsOnlyAsTeamMembers() {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
@@ -428,6 +444,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
                 + scan.getId() + "/report/sarif";
+
+        ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
+        rows.join(ws, team, Objects.requireNonNull(scenario.owner().account().getId()));
 
         var run = scanJson(sarif).path("runs").path(0);
         var provenance = run.path("versionControlProvenance").path(0);

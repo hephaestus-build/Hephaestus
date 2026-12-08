@@ -630,7 +630,7 @@ export const RefreshFailed = meta.story({
 	},
 });
 
-/** A team scan: where it stands and who started it, and no report, problems, files or export. */
+/** A team scan shows its status and progress. */
 export const TeamScan = meta.story({
 	args: {
 		state: { status: "withheld", scan: scanDetail(teamScan(COMPLETE_SCAN), { practices: [] }) },
@@ -641,6 +641,8 @@ export const TeamScan = meta.story({
 		await expect(canvas.getByText(/practice and file pairs finished/u)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
 		await expect(canvas.queryByText(/Ada Lovelace/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText("main")).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/4f2a9c1/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("tab", { name: "Problems" })).not.toBeInTheDocument();
 	},

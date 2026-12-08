@@ -120,6 +120,8 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
         var ids = seed(scenario, AT);
         long ws = scenario.workspace().getId();
         var team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
+        // The reader is the workspace owner; only a current member reads a team review's content (ADR 0167).
+        rows.join(ws, team, Objects.requireNonNull(scenario.account().getId()));
         rows.readBy(UUID.fromString(ids.getFirst()), team);
         var scope = "reviewId=" + ids.getFirst();
         assertParity(scope, ONE_EACH);

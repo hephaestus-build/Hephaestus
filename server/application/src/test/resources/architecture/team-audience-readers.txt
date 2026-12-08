@@ -164,7 +164,7 @@ ReviewLineageRepository#findResultsOfReview ONE_REVIEW the results of a review t
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same setup and team (findScansOfSetupAndTeam)
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
-ReviewRepository#feedbackCounts ALL_ROWS AGGREGATE_NO_TEXT the review summary's feedback counts per state, which a HIDDEN review keeps with its status, times and cost (ReviewContentState); no text and no practice
+ReviewRepository#feedbackCounts CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts only for a review with SHOWN content
 ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only the id, item and version of submitted team reviews for the shared read's version check
 ReviewRepository#itemResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#items ONE_REVIEW ScanReportItemsService.items reads the pairs of one scan after ScanReportService.requireShown
@@ -176,7 +176,6 @@ ReviewResultListRepository#feedbackCounts CHECKED_IN_JAVA ReviewResultQueryServi
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted, and whose sources are permitted
 ReviewStagedPayloadRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED the staging job reads the payload it staged for the review being run
-ReviewTimingRepository#timelines ALL_ROWS AGGREGATE_NO_TEXT staff timing reads when each review started, completed and first delivered; times, which a HIDDEN review keeps (ReviewContentState)
 ScanReportRepository#affectedReviewCounts ALL_ROWS NEVER_SERVED retention and erasure count the reviews that hold results being erased
 ScanReportRepository#childCount CHECKED_IN_JAVA counts of one scan, shown only when the scan's content state is SHOWN for the reader (ScanQueryService, requireShown)
 ScanReportRepository#counts CHECKED_IN_JAVA counts of one scan, shown only when the scan's content state is SHOWN for the reader (ScanQueryService, requireShown)

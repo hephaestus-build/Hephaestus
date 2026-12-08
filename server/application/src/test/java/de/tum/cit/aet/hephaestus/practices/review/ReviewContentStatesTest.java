@@ -69,13 +69,22 @@ class ReviewContentStatesTest extends BaseUnitTest {
         var again = submitted(10L, available.toString());
         var endedReview = submitted(11L, ended.toString());
 
-        var read =
-                states.forReader(WORKSPACE, List.of(first, again, endedReview, repository(ReviewAudience.OPERATIONAL)));
+        var page = List.of(first, again, endedReview, repository(ReviewAudience.OPERATIONAL));
 
-        assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.HIDDEN);
-        assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        var hidden = states.forReader(WORKSPACE, page);
+        assertThat(hidden.get(first.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        assertThat(hidden.get(again.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        assertThat(hidden.get(endedReview.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        verify(audience).readableTeams(WORKSPACE, READER);
+        verify(items, never()).findAll(anyLong(), anyCollection());
+        verify(versions, never()).states(anyLong(), anyCollection());
+
+        when(audience.readableTeams(WORKSPACE, READER)).thenReturn(Set.of(TEAM));
+        var read = states.forReader(WORKSPACE, page);
+        assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.SHOWN);
+        assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.SHOWN);
         assertThat(read.get(endedReview.getId())).isEqualTo(ReviewContentState.UNAVAILABLE);
-        verify(audience, times(1)).readableTeams(WORKSPACE, READER);
+        verify(audience, times(2)).readableTeams(WORKSPACE, READER);
         verify(items, times(1)).findAll(eq(WORKSPACE), anyCollection());
         @SuppressWarnings("unchecked") // Mockito's captor cannot name a generic type.
         ArgumentCaptor<Collection<SubmittedVersions.Ref>> asked = ArgumentCaptor.forClass(Collection.class);
@@ -117,7 +126,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
                         notAVersion.getId(), noSuchVersion.getId(), gone.getId(), notTeamWork.getId());
     }
 
-    /** Staff and the team's current members read its reviews through the guard; anyone else reads their metadata. */
+    /** Current team members read its reviews through the guard. Other readers see review metadata. */
     @Test
     void shouldShowATeamReviewOnlyToAReaderWhomTheGuardLetsReadItsTeam() {
         var team = repository(ReviewAudience.TEAM);

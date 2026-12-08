@@ -364,11 +364,13 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowATeamReviewToACurrentMemberAndTheWorkspacesOwnerAndAdmins() {
+    void shouldShowATeamReviewToCurrentMembersRegardlessOfWorkspaceRole() {
         long member = account(WorkspaceRole.MEMBER);
-        var scan = teamScan(member);
+        long admin = account(WorkspaceRole.ADMIN);
+        var scan = teamScan(member, admin);
+        assertUnknown(() -> coverage.coverage(id(), scan.getId(), owner));
 
-        for (long reader : List.of(member, owner, account(WorkspaceRole.ADMIN))) {
+        for (long reader : List.of(member, admin)) {
             var read = coverage.coverage(id(), scan.getId(), reader);
             assertThat(read.contentState()).isEqualTo(ReviewContentState.SHOWN);
             assertThat(read.files()).extracting(ReviewCoverageFileDTO::path).containsExactly("src/Main.java");
@@ -398,9 +400,9 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerTheMembersAndTheStaffOfARemovedTeamAsForAnUnknownReview() {
+    void shouldAnswerMembersOfARemovedTeamAsForAnUnknownReview() {
         long member = account(WorkspaceRole.MEMBER);
-        var scan = teamScan(member);
+        var scan = teamScan(member, owner);
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
                 .param("team", Objects.requireNonNull(scan.getAudienceTeamId()))
                 .update();
@@ -426,8 +428,11 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         var reusable = scans.result(scenario, earlier);
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         reuse(scan, Objects.requireNonNull(scenario.file().getId()), reusable.getId());
-        UUID team = new TeamReviewRows(jdbc).team(id(), member);
+        var rows = new TeamReviewRows(jdbc);
+        UUID team = rows.team(id(), member);
         audience(scan, team);
+        assertUnknown(() -> coverage.coverage(id(), scan.getId(), owner));
+        rows.join(id(), team, owner);
 
         // The reused observation is of a review without a team, which the guard never admits for a team review.
         for (long reader : List.of(member, owner))
@@ -446,9 +451,15 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         long member = account(WorkspaceRole.MEMBER);
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         var judged = scans.result(scenario, scan);
-        audience(scan, new TeamReviewRows(jdbc).team(id(), member));
+        var rows = new TeamReviewRows(jdbc);
+        UUID team = rows.team(id(), member);
+        audience(scan, team);
+        long admin = account(WorkspaceRole.ADMIN);
+        assertUnknown(() -> coverage.coverage(id(), scan.getId(), owner));
+        assertUnknown(() -> coverage.coverage(id(), scan.getId(), admin));
+        rows.join(id(), team, admin);
 
-        for (long reader : List.of(member, owner, account(WorkspaceRole.ADMIN)))
+        for (long reader : List.of(member, admin))
             assertThat(coverage.coverage(id(), scan.getId(), reader).files())
                     .containsExactly(file("src/Main.java", ReviewPairStatus.JUDGED, null, judged.getId()));
     }
@@ -471,6 +482,8 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("src/Main.java")
                 .jsonPath("$.files[0].pairs[0].status")
                 .isEqualTo("LISTED");
+        route(team.getId(), owner).expectStatus().isNotFound().expectBody(Void.class);
+        new TeamReviewRows(jdbc).join(id(), Objects.requireNonNull(team.getAudienceTeamId()), owner);
         route(team.getId(), owner).expectStatus().isOk().expectBody(Void.class);
         // The route is for the workspace's staff; a member reads a team review through the member routes.
         for (var review : List.of(shown.getId(), team.getId(), UUID.randomUUID()))

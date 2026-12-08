@@ -9,14 +9,20 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Which files a review covered, practice by practice. Only {@code SHOWN} carries rows: {@code UNAVAILABLE} carries empty
- * lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never
- * answers {@code HIDDEN}. Files and excluded files each list at most 10,000 entries in path order.
+ * lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files
+ * each list at most 10,000 entries in path order.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewFileCoverageDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID reviewId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatus status,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewContentState contentState,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description =
+                        "Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.")
+        ReviewContentState contentState,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoveragePracticeDTO> practices,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The files with pairs, sorted by path")

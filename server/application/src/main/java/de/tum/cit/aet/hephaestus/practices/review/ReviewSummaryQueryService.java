@@ -189,17 +189,15 @@ public class ReviewSummaryQueryService {
             // The page references read the versions again after the counts: a version that ended in between, and whose
             // rows the job deleted, must not read as shown with zero counts.
             var later = Objects.requireNonNull(reads.refs.states().get(review.getId()));
-            var state = view == null || later == ReviewContentState.UNAVAILABLE
+            var state = view == null || later != ReviewContentState.SHOWN
                     ? later
                     : Objects.requireNonNull(view.states().get(review.getId()));
             boolean shown = state == ReviewContentState.SHOWN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
-            var feedback = state == ReviewContentState.UNAVAILABLE
-                    ? Map.<FeedbackState, Integer>of()
-                    : reads.feedback.getOrDefault(review.getId(), Map.of());
-            // A team member learns only of the feedback states that a developer may learn of: staff read the rest on
-            // their own routes.
+            var feedback =
+                    shown ? reads.feedback.getOrDefault(review.getId(), Map.of()) : Map.<FeedbackState, Integer>of();
+            // The member routes show the feedback states that a developer can see.
             if (view != null) feedback = visibleToDeveloper(feedback);
             summaries.put(
                     review.getId(),
@@ -233,9 +231,11 @@ public class ReviewSummaryQueryService {
                                     .orElse(null),
                             review.getVersionKind(),
                             audience(review),
-                            view == null ? null : view.versions().get(review.getId()),
-                            // An admin outside the team reads a team review's coverage (ADR 0167 decision 3); once
-                            // the version ended, its rows go, and coverage would read as zero.
+                            // A later check that denies the reader withholds the version too.
+                            view == null || state == ReviewContentState.HIDDEN
+                                    ? null
+                                    : view.versions().get(review.getId()),
+                            // Planned and processed pairs describe the run. The rows go when the version ends.
                             state == ReviewContentState.UNAVAILABLE ? List.of() : coverage(practices),
                             // How a review differs from its baseline is a comparison of content.
                             shown ? reads.changes.get(review.getId()) : null));

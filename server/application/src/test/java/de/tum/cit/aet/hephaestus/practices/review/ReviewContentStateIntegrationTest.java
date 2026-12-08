@@ -41,10 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The admin review routes show a team review's content to the readers whom the content audience guard lets read its
- * team, and its metadata only to anyone else; no route shows the content of a review whose submitted version ended (ADR
- * 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner outside the team: staff, for whom the
- * aggregates also count the team's results. Once the team is removed, the guard no longer lets staff read it. Each case
- * keeps a person's review as its control.
+ * team. Other workspace administrators can read run metadata. A review of an ended submitted version has no content.
+ * Each case keeps a person's review as its control.
  */
 class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
@@ -111,9 +109,13 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListATeamReviewInFullForStaffAndAsMetadataOnceTheTeamIsRemoved() {
+    void shouldListATeamReviewAsMetadataUntilTheAdministratorJoinsTheTeam() {
+        withheld(ofTeam);
+        assertHidden(row(body("/practices/reviews?size=100"), ofTeam.getReviewId()));
+        joinTeam();
         var teamRow = row(body("/practices/reviews?size=100"), ofTeam.getReviewId());
         assertShown(teamRow);
+        assertThat(teamRow.path("feedback").path("withheld").asInt()).isOne();
 
         removeTeam();
         var page = body("/practices/reviews?size=100");
@@ -130,9 +132,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindATeamReviewByThePracticeOfItsResultsForStaffAndNotOnceTheTeamIsRemoved() {
+    void shouldFindATeamReviewByThePracticeOfItsResultsOnlyForTeamMembers() {
         var byPractice =
                 "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug();
+        assertThat(ids(body(byPractice)))
+                .contains(shown.getReviewId().toString())
+                .doesNotContain(ofTeam.getReviewId().toString());
+
+        joinTeam();
         assertThat(ids(body(byPractice)))
                 .contains(shown.getReviewId().toString(), ofTeam.getReviewId().toString());
 
@@ -143,8 +150,18 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowATeamReviewsDetailToStaffAndItsMetadataOnlyOnceTheTeamIsRemoved() {
-        assertShown(body("/practices/reviews/" + ofTeam.getReviewId()));
+    void shouldShowATeamReviewsRunMetadataToAnAdministratorOutsideTheTeam() {
+        withheld(ofTeam);
+        data.job(ofTeam);
+        var path = "/practices/reviews/" + ofTeam.getReviewId();
+        var hidden = body(path);
+        assertHidden(hidden);
+        assertThat(hidden.path("usage").isObject()).isTrue();
+        assertThat(hidden.path("runtime").path("jobs").get(0).path("status").asString())
+                .isEqualTo("COMPLETED");
+
+        joinTeam();
+        assertShown(body(path));
 
         removeTeam();
         var detail = body("/practices/reviews/" + ofTeam.getReviewId());
@@ -164,11 +181,19 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /** A job's error text can quote the reviewed work, so a hidden team review's job shows its status only. */
     @Test
-    void shouldShowATeamReviewsJobErrorTextToStaffAndNoneOnceTheTeamIsRemoved() {
+    void shouldShowATeamReviewsJobStatusOutsideTheTeamAndErrorTextToTeamMembers() {
         for (var review : new Result[] {ofTeam, shown})
             jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
                     .param("id", data.job(review))
                     .update();
+        var hiddenJob = body("/practices/reviews/" + ofTeam.getReviewId())
+                .path("runtime")
+                .path("jobs")
+                .get(0);
+        assertThat(hiddenJob.path("errorMessage").isNull()).isTrue();
+        assertThat(hiddenJob.path("status").asString()).isEqualTo("COMPLETED");
+
+        joinTeam();
         assertThat(body("/practices/reviews/" + ofTeam.getReviewId())
                         .get("runtime")
                         .get("jobs")
@@ -193,11 +218,13 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLetStaffCancelATeamReviewAndAnswerItAsUnknownOnceTheTeamIsRemoved() {
+    void shouldLetAnAdministratorCancelATeamReviewOnlyAsATeamMember() {
         var cancelled = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
         rows.readBy(cancelled.getId(), team);
         var active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
         rows.readBy(active.getId(), team);
+        cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);
+        joinTeam();
         cancel(cancelled.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
 
         removeTeam();
@@ -214,10 +241,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameATeamReviewsQueuedWorkForStaffAndNotOnceTheTeamIsRemoved() {
+    void shouldShowTheQueueStatusOutsideTheTeamAndNameTheWorkForMembers() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.readBy(queued.getId(), team);
         var twin = data.queuedReviewOfOnePerson(scm, developer);
+        var outside = byReview(body("/practices/reviews/queue").get("head"), queued.getId());
+        assertThat(outside.path("item").path("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+
+        joinTeam();
         assertThat(byReview(body("/practices/reviews/queue").get("head"), queued.getId())
                         .get("item")
                         .get("label")
@@ -266,26 +297,30 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .as(teams)
                     .singleElement()
                     .satisfies(bucket -> {
+                        assertThat(bucket.getReviews()).isEqualTo(2);
                         assertThat(bucket.getResults()).isEqualTo(expected);
                         assertThat(bucket.getFeedback()).isEqualTo(expected);
                     });
         }
     }
 
-    /** The overview route asks the guard for the reader: staff count a team's marks until the team is removed. */
     @Test
-    void shouldCountATeamResultMarkedIncorrectOnTheOverviewForStaffAndNotOnceTheTeamIsRemoved() {
+    void shouldCountTeamRunsInTheOverviewAndLimitTheirOutcomesToMembers() {
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
-        assertThat(body("/practices/reviews/overview?allTime=true")
-                        .get("resultsMarkedIncorrect")
-                        .asInt())
-                .isOne();
+        withheld(ofTeam);
+        var path = "/practices/reviews/overview?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
+        var outside = body(path);
+        assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(2);
+        assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();
+        assertThat(outside.path("results").path("notMet").asInt()).isOne();
+        assertThat(outside.path("feedback").path("withheld").asInt()).isZero();
 
-        removeTeam();
-        assertThat(body("/practices/reviews/overview?allTime=true")
-                        .get("resultsMarkedIncorrect")
-                        .asInt())
-                .isZero();
+        joinTeam();
+        var inside = body(path);
+        assertThat(inside.path("reviews")).isEqualTo(outside.path("reviews"));
+        assertThat(inside.path("resultsMarkedIncorrect").asInt()).isOne();
+        assertThat(inside.path("results").path("notMet").asInt()).isEqualTo(2);
+        assertThat(inside.path("feedback").path("withheld").asInt()).isOne();
     }
 
     @Test
@@ -301,12 +336,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The timing route asks the guard for the reader: staff count a team's withheld feedback until the team is removed.
-     * Both reviews are on one merged pull request, and the range leaves out the setup's reviews, whose work has no
-     * merge facts.
+     * Both reviews are on one merged pull request. The range leaves out the setup's reviews.
      */
     @Test
-    void shouldCountTeamFeedbackWithheldAfterMergeOnTheTimingRouteForStaffAndNotOnceTheTeamIsRemoved() {
+    void shouldCountTeamFeedbackWithheldAfterMergeOnlyWhenTheAdministratorIsATeamMember() {
         var recent = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
         // One pull request: the fixture names each repository alike, and a workspace monitors a name once.
         var merged = onMergedPullRequest(recent);
@@ -322,10 +355,36 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var range = "/practices/reviews/timing?from=" + recent.minusSeconds(600) + "&to="
                 + Instant.now().plusSeconds(60);
 
-        assertThat(body(range).get("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
+        var outside = body(range);
+        assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isOne();
+        assertThat(outside.path("finishedAfterMerge").asLong()).isEqualTo(2);
 
-        removeTeam();
-        assertThat(body(range).get("feedbackWithheldAsMerged").asLong()).isOne();
+        joinTeam();
+        var inside = body(range);
+        assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
+        assertThat(inside.path("finishedAfterMerge")).isEqualTo(outside.path("finishedAfterMerge"));
+    }
+
+    @Test
+    void shouldCountReviewCompletionTimesForAdministratorsAndTeamFeedbackTimingForMembers() {
+        for (var result : List.of(shown, ofTeam)) {
+            jdbc.sql("UPDATE review SET public_review_at = completed_at WHERE id = :id")
+                    .param("id", result.getReviewId())
+                    .update();
+            rows.postedCopy(result, rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));
+            rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "DELIVERED", null, true);
+        }
+        var range = "/practices/reviews/timing?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
+        var outside = body(range);
+        assertThat(outside.path("finished").path("count").asInt()).isEqualTo(2);
+        for (var stage : List.of("posted", "read", "total"))
+            assertThat(outside.path(stage).path("count").asInt()).as(stage).isOne();
+
+        joinTeam();
+        var inside = body(range);
+        assertThat(inside.path("finished")).isEqualTo(outside.path("finished"));
+        for (var stage : List.of("posted", "read", "total"))
+            assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(2);
     }
 
     @Test
@@ -356,6 +415,34 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(row(page, shown.getReviewId()).get("contentState").asString())
                 .isEqualTo("SHOWN");
+    }
+
+    @Test
+    void shouldKeepAnEndedTeamReviewHiddenUntilTheAdministratorJoinsTheTeam() {
+        var work = teamWork();
+        var version = version(work, 1);
+        var review = submitted(work, version);
+        jdbc.sql("DELETE FROM project_team_member WHERE team_id = :team AND account_id = :account")
+                .param("team", work.team())
+                .param("account", developer)
+                .update();
+        var list = "/practices/reviews?size=100";
+        var detail = "/practices/reviews/" + review.getReviewId();
+        var before = row(body(list), review.getReviewId());
+        assertHidden(before);
+        var coverage = before.get("coverage");
+        assertThat(coverage).isNotEmpty();
+
+        end(version);
+
+        for (var hidden : List.of(row(body(list), review.getReviewId()), body(detail))) {
+            assertHidden(hidden);
+            assertThat(hidden.get("coverage")).isEqualTo(coverage);
+        }
+
+        rows.join(ws, work.team(), developer);
+        assertUnavailable(row(body(list), review.getReviewId()));
+        assertUnavailable(body(detail));
     }
 
     @Test
@@ -406,7 +493,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPageOverOnlyTheResultsAndFeedbackThatStaffCanRead() {
+    void shouldPageOverOnlyTheResultsAndFeedbackThatTeamMembersCanRead() {
+        joinTeam();
         var work = teamWork();
         var available = submitted(work, version(work, 1).toString(), at.plusSeconds(120));
         var version = version(work, 2);
@@ -629,6 +717,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSkipTheVersionPortWhenReadableTeamsHaveNoSubmittedReviews() {
+        joinTeam();
         var request = requests.measure(
                 http,
                 client -> get(client, "/practices/reviews/results?size=32")
@@ -737,6 +826,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(review.get("item").get("label").asString()).isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
     }
 
+    private void joinTeam() {
+        rows.join(ws, team, developer);
+    }
+
     private void removeTeam() {
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
                 .param("team", team)
@@ -746,6 +839,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private static void assertHidden(JsonNode review) {
         assertThat(review.get("contentState").asString()).isEqualTo("HIDDEN");
         assertWithheld(review);
+        assertThat(review.path("feedback"))
+                .isNotEmpty()
+                .allSatisfy(count -> assertThat(count.asInt()).isZero());
     }
 
     private static void assertUnavailable(JsonNode review) {

@@ -34,7 +34,6 @@ export const RUNNING_COUNTS: ScanCounts = {
 	openProblems: 0,
 };
 export const SCAN_ID = scanSummary().id;
-export const COMMIT = scanSummary().itemVersion;
 export const COUNTS: ScanCounts = { ...COMPLETE_COUNTS, openProblems: 3 };
 export function wireRepository(id = "300", name = "hephaestus") {
 	return toWire(repositoryRef(id, name));
