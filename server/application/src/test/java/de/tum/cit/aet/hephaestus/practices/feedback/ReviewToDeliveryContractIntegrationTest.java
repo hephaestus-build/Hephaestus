@@ -1546,15 +1546,136 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * ADR 0160, amendment of 2026-12-08, confirmation 1: a work place's seal writes one reference to the inbox of the
+     * reviewed item's work place, with no account, and no row that an account owns.
+     */
     @Test
-    void shouldPinTheWorkPlaceWhenTheAuthorMadeNoAiChoice() {
+    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorMadeNoAiChoice() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
             jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
+            withMentorSelected(review, () -> {
+                seal(review);
+                seal(review);
+            });
             assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_NOT_CONSENTING", "WORK_PLACE");
-            assertThat(mentorEvents(review)).isEmpty();
+            assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
+                assertThat(event.get("owner_kind")).isEqualTo("WORK_PLACE");
+                assertThat(event.get("work_place_id")).isEqualTo(review.item().itemId());
+                assertThat(event.get("account_id")).isNull();
+                assertThat(event.get("team_id")).isNull();
+                assertThat(event.get("kind")).isEqualTo("REVIEW_SEALED");
+                assertThat(event.get("disposition")).isEqualTo("PENDING");
+                assertThat(event.get("job_id")).isEqualTo(review.identity().jobId());
+                assertThat(event.get("admission_digest")).isEqualTo(job.getAdmissionDigest());
+            });
+            var otherPlace = transactions.execute(status -> {
+                owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId() + 1);
+                return jdbc.queryForList(
+                        "SELECT id FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                        review.workspaceId(),
+                        review.reviewId());
+            });
+            assertThat(otherPlace).as("another work place's binding").isEmpty();
+            // One transaction binds one owner: a work place never shares it with an account or a team.
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        owners.ofWorkPlaceJob(
+                                review.workspaceId(), review.item().itemId());
+                        owners.ofJob(review.developerId());
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        owners.ofJob(review.developerId());
+                        owners.ofWorkPlaceJob(
+                                review.workspaceId(), review.item().itemId());
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        owners.ofWorkPlaceJob(
+                                review.workspaceId(), review.item().itemId());
+                        owners.ofTeamJob(review.workspaceId(), UUID.randomUUID());
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                            Integer.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .as("one event of the review, for any owner")
+                    .isOne();
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_owner WHERE account_id=?",
+                            Integer.class,
+                            review.developerId()))
+                    .as("no account-owned row")
+                    .isZero();
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_request WHERE workspace_id=? AND review_id=?",
+                            Integer.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .as("the seal opens no request: only the mentor's intake does")
+                    .isZero();
+
+            transactions.executeWithoutResult(status -> lifecycle.purgeAgain(review.workspaceId()));
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                            Integer.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .as("the workspace's purge erases the work place's inbox")
+                    .isZero();
         }
+    }
+
+    /**
+     * Confirmation 5: a refused reference records the stop reason on the job, writes nothing to the work place's inbox,
+     * and starts no composition.
+     */
+    @Test
+    void shouldRecordTheStopReasonAndWriteNoReferenceWhenTheWorkPlacesInboxRefusesIt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            unpinnedAndStaged(review);
+            // Another admission's event of the review already exists, so the work place's insert meets it.
+            assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
+            assertThat(workPlaceEvents(review)).isEmpty();
+            assertThat(mentorEvents(review))
+                    .singleElement()
+                    .satisfies(
+                            event -> assertThat(event.get("admission_digest")).isEqualTo("f".repeat(64)));
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT count(*) FROM mentor_request WHERE workspace_id=? AND review_id=?",
+                                    Integer.class,
+                                    review.workspaceId(),
+                                    review.reviewId()))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM agent_run r JOIN review_job j ON j.run_id = r.id"
+                                    + " WHERE j.review_id = ? AND r.kind = 'REVIEW_COMPOSE'",
+                            Integer.class,
+                            review.reviewId()))
+                    .as("no composition starts")
+                    .isZero();
+        }
+    }
+
+    /** The review's inbox reference, read as its work place: row-level security hides it from everyone else. */
+    private List<Map<String, @Nullable Object>> workPlaceEvents(ClaimedReview review) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
+            return jdbc.queryForList(
+                    "SELECT * FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+        }));
     }
 
     @Test

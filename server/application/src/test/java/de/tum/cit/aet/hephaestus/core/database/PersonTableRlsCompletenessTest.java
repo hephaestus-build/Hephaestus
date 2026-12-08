@@ -23,6 +23,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String TEAM_POLICY = "(((owner_kind)::text = 'TEAM'::text)"
             + " AND (workspace_id = current_owner_workspace()) AND (team_id = current_owner_team()))";
 
+    private static final String WORK_PLACE_POLICY = "(((owner_kind)::text = 'WORK_PLACE'::text)"
+            + " AND (workspace_id = current_owner_workspace()) AND (work_place_id = current_owner_work_place()))";
+
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
     /**
@@ -43,6 +46,18 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "mentor_event",
             "mentor_request",
             "mentor_source");
+
+    /**
+     * A sealed review's event, request and attempts may also be a work place's (ADR 0160, amendment of 2026-12-08):
+     * they answer to the bound workspace and work place, and no person's or team's binding shows them.
+     */
+    private static final List<Policy> PERSON_TEAM_OR_WORK_PLACE_POLICIES = List.of(
+            new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
+            new Policy("*", TEAM_POLICY, TEAM_POLICY),
+            new Policy("*", WORK_PLACE_POLICY, WORK_PLACE_POLICY),
+            new Policy("d", OWNER_POLICY, null));
+
+    private static final Set<String> WORK_PLACE_TABLES = Set.of("mentor_attempt", "mentor_event", "mentor_request");
 
     @Autowired
     private EntityManagerFactory entities;
@@ -124,7 +139,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertSecurity(String table) {
-        var expected = PERSON_OR_TEAM_TABLES.contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
+        var expected = WORK_PLACE_TABLES.contains(table)
+                ? PERSON_TEAM_OR_WORK_PLACE_POLICIES
+                : PERSON_OR_TEAM_TABLES.contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
         // A policy that is not the application role's permissive policy, or that a table without enabled and unforced
         // row-level security carries, never matches an expected one.
         assertThat(jdbc.query(

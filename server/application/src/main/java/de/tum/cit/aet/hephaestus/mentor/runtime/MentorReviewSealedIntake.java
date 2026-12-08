@@ -29,6 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>For a team's review (ADR 0165), it locks the team's members before the seal holds the submitted version, then
  * binds the event to the team. The workspace is held before any team or member row, as a purge, a removal and a leave
  * lock them. It reads no member's AI choice: whether team work may reach a model is the workspace's rule.
+ *
+ * <p>For a work place's review (ADR 0160, amendment of 2026-12-08), it binds the event to the workspace and the reviewed
+ * item, and to no account. It reads no person's row: the event holds IDs only, and the mentor that decides on it reads
+ * only the review's scoped handoff.
  */
 @Component
 @ConditionalOnServerRole
@@ -95,5 +99,20 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
         return events.findTeamReviewSealed(sealed)
                 .<TeamAdmission>map(existing -> new TeamAdmission.Admitted(UUID.fromString(existing)))
                 .orElse(new TeamAdmission.Mismatched());
+    }
+
+    @Override
+    public WorkPlaceAdmission admitWorkPlace(SealedWorkPlaceReview sealed) {
+        if (!copies.heldForCapture())
+            throw new IllegalStateException("A work place's review event needs the seal's copy fence");
+        owners.ofWorkPlaceJob(sealed.workspaceId(), sealed.workPlaceId());
+        // A random id keeps the review key the only unique key that two seals of one review can meet.
+        UUID id = UUID.randomUUID();
+        if (events.insertWorkPlaceReviewSealed(id, sealed, Instant.now()) == 1)
+            return new WorkPlaceAdmission.Admitted(id);
+        // Row-level security hides another owner's event, so a person's or a team's event of the review mismatches.
+        return events.findWorkPlaceReviewSealed(sealed)
+                .<WorkPlaceAdmission>map(existing -> new WorkPlaceAdmission.Admitted(UUID.fromString(existing)))
+                .orElse(new WorkPlaceAdmission.Mismatched());
     }
 }

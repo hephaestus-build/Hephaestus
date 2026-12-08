@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The model route of a sealed review's mentor work: the workspace's practice review model, as it routes for the scope
  * now. A person's review routes as that person's own review job does, within their AI choice. A team's review routes
  * only to the course-approved model, the workspace's team model ({@link MemberAiRoutingAdapter#isTeamModel}); any other
- * model is refused, so no call is made. Both are refused when the team AI rule keeps the review from every model.
+ * model is refused, so no call is made. A work place's review routes to the workspace's practice review model with no
+ * member. All are refused when the team AI rule keeps the review from every model.
  */
 @Component
 @ConditionalOnServerRole
@@ -82,6 +83,11 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
                         ? Optional.<WorkspaceModelAssignment>empty()
                         : routing.binding(workspace, ModelPurpose.PRACTICE_REVIEW, null)
                                 .filter(found -> routing.isTeamModel(workspace, found));
+            // A work place has no member whose AI choice could narrow the route: it takes the workspace's own model.
+            case ReviewScope.WorkPlace(long placeWorkspace, var ignored) ->
+                placeWorkspace != workspace
+                        ? Optional.<WorkspaceModelAssignment>empty()
+                        : routing.binding(workspace, ModelPurpose.PRACTICE_REVIEW, null);
         };
         return binding.flatMap(found -> {
             var ref = models.connectionRef(found);

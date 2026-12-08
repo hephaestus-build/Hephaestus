@@ -22,7 +22,10 @@ public enum FeedbackProducerReason {
     AUTHOR_NOT_CONSENTING,
     /** The write fence refused the mailbox row: a processing restriction, or a blocked or deleting author. */
     OWNER_REFUSED,
-    /** The review already has a mailbox row for another owner or another admission. */
+    /**
+     * The review already has a mailbox row for another owner or another admission. A work place's review then has no
+     * reference in its inbox, so nothing reaches the work.
+     */
     EVENT_MISMATCH,
     /** The mailbox row for the author is written. */
     OWNER_BOUND,

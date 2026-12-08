@@ -90,6 +90,8 @@ class ProxyRequestPolicy {
                 Objects.equals(workspaceId, team.workspaceId()) && !teamAi.permits(team.workspaceId(), team.reviewId())
                         ? ProxyRefusal.TEAM_AI_NOT_PERMITTED
                         : ProxyRefusal.AI_CHOICE;
+            // A work place's call has no runner yet and is refused.
+            case MentorCallSources.Source.WorkPlace ignored -> ProxyRefusal.AI_CHOICE;
             case MentorCallSources.Source.Personal personal -> {
                 UUID review = personal.reviewId();
                 if (workspaceId == null || review == null || !workspaceId.equals(personal.workspaceId()))

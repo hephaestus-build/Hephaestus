@@ -49,7 +49,10 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"account_id", "owner_kind", "id"}),
             @UniqueConstraint(
                     name = "uk_mentor_request_team",
-                    columnNames = {"team_id", "workspace_id", "id"})
+                    columnNames = {"team_id", "workspace_id", "id"}),
+            @UniqueConstraint(
+                    name = "uk_mentor_request_work_place",
+                    columnNames = {"work_place_id", "workspace_id", "id"})
         },
         indexes = {
             @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"),
@@ -71,6 +74,9 @@ public class MentorRequest {
 
     /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
     private @Nullable UUID teamId;
+
+    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
+    private @Nullable Long workPlaceId;
 
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
@@ -185,6 +191,10 @@ public class MentorRequest {
                 new ReviewScope.Team(
                         Objects.requireNonNull(workspaceId, "A team request names its workspace"),
                         Objects.requireNonNull(teamId, "A team request names its team"));
+            case WORK_PLACE ->
+                new ReviewScope.WorkPlace(
+                        Objects.requireNonNull(workspaceId, "A work place's request names its workspace"),
+                        Objects.requireNonNull(workPlaceId, "A work place's request names its work place"));
         };
     }
 
