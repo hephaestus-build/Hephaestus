@@ -1849,6 +1849,30 @@ A `STAGED` card shows the deadline that its send stored, and only until the firs
 An approved copy and the send of a repair have no deadline.
 A copy whose notes say everything has no summary in its words.
 
+#### Commands on the card
+
+The person confirms a command on the card with `sendCardCommand`, and reads it back with `getCardCommand`.
+Only this endpoint, called from the person's own session, confirms a command.
+
+The card states a `revision`, which is a SHA-256 digest of the rows that the card read.
+A command names the revision that the person checked.
+If the revision changed, the card refuses the command with `stale-revision`.
+`allowedCommands` is empty while a send of the copy is pending or running, or while a command is open.
+A `POSTED` card allows `WITHDRAW`, unless the feedback is withdrawn already or replaced.
+
+A refused command writes nothing.
+`card-command-rejected` in `api-error-handling.mdx` names each reason.
+The same `operationId` again returns the stored command, in its current state.
+
+`WITHDRAW` records the person's withdrawal decision through `FeedbackDecisionService`, with the person as the actor.
+It is the same decision and the same `RETRACT` send as an admin's withdrawal.
+No model takes part, so `WITHDRAW` also works while the model connection is down.
+
+The command stays `PENDING` until the sends of the copy end.
+`CardCommandSettlement` then settles it in the transaction that ends the last send.
+`WITHDRAW` is `DONE` when no copy is posted, and `REFUSED` otherwise.
+`practice_card_commands_total` counts each settled command.
+
 ## Correct results and feedback
 
 An incorrect mark prevents its result from supporting new feedback.

@@ -57,6 +57,7 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores({
     "practice_version",
     "feedback_response",
+    "card_command",
     "feedback_thread_resolution",
     "feedback_thread_resolution_actor",
     "feedback_copy",
@@ -270,6 +271,17 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -220),
+                        // A command the person confirmed on the card of their practice feedback.
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "card_command",
+                                "card_command",
+                                "t.feedback_id IN(" + FEEDBACK_IDS + ") OR t.copy_feedback_id IN(" + FEEDBACK_IDS + ")",
+                                "operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,reason,confirmed_at,settled_at",
+                                "operation_id,workspace_id",
+                                "",
+                                -221),
                         // A thread resolution goes with the developer's copy.
                         new CopyingPersonDataStore(
                                 jdbc,

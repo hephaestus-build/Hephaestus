@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMeters;
@@ -213,7 +214,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     executor,
                     jdbc,
                     executionLane(feedbackId),
-                    new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, null));
+                    new FeedbackSendAdapter(
+                            ActionKind.DELIVER_FEEDBACK,
+                            service,
+                            transactions,
+                            context.getBean(CardCommandSettlement.class),
+                            null));
         }
     }
 

@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -47,7 +49,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands");
         assertThat(card.path("copyState").asString()).isEqualTo("NONE");
         assertThat(card.path("item").path("id").asString()).isEqualTo(Long.toString(itemId));
         var after =
@@ -70,7 +72,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "deadlineAt", "words", "problems");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder(
+                        "copyState", "item", "revision", "allowedCommands", "deadlineAt", "words", "problems");
         assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
         assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
         assertWords(card.path("words"));
@@ -85,7 +89,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "words", "problems");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "words", "problems");
         assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
         assertThat(card.path("problems").isEmpty()).isTrue();
     }
@@ -99,7 +104,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "startedAt");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
     }
@@ -113,7 +119,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "startedAt");
         assertThat(card.path("copyState").asString()).isEqualTo("READBACK_FAILED");
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
     }
@@ -130,6 +137,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertPosted(card, AT, summary);
         assertStatedProblem(card.path("problems"), result.getId());
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
     @Test
@@ -139,7 +147,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
         withdraw(onWork, AT.plusSeconds(60), secondAccount());
 
-        assertPosted(read(page), AT, summary);
+        var card = read(page);
+        assertPosted(card, AT, summary);
+        assertThat(allowed(card)).isEmpty();
     }
 
     @Test
@@ -191,7 +201,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "words", "withdrawnAt", "withdrawnBy");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder(
+                        "copyState", "item", "revision", "allowedCommands", "words", "withdrawnAt", "withdrawnBy");
         assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
         assertThat(Instant.parse(card.path("withdrawnAt").asString())).isEqualTo(withdrawnAt);
         assertThat(card.path("withdrawnBy").asString()).isEqualTo("PERSON");
@@ -225,7 +237,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "startedAt");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
         // Not the retracted copy's own first write at AT: the restore states only its own time.
         assertThat(Instant.parse(card.path("startedAt").asString()))
@@ -303,7 +316,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "words", "withdrawnAt", "withdrawnBy");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder(
+                        "copyState", "item", "revision", "allowedCommands", "words", "withdrawnAt", "withdrawnBy");
         assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
         assertThat(Instant.parse(card.path("withdrawnAt").asString())).isEqualTo(withdrawnAt);
         assertThat(card.path("withdrawnBy").asString()).isEqualTo("PERSON");
@@ -331,7 +346,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "words");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "words");
         assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
         assertWords(card.path("words"));
     }
@@ -567,7 +582,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var newer = save(onWorkRow(newerReview, FeedbackState.READY, null).createdAt(AT.plusSeconds(60)));
         generation(copy(newer, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
 
-        assertPosted(read(page), AT, summary);
+        var card = read(page);
+        assertPosted(card, AT, summary);
+        assertThat(allowed(card)).isEmpty();
     }
 
     /** A repair chain of two edits reads the second (F7). */
@@ -718,12 +735,13 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void assertHidden(JsonNode card, String copyState) {
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands");
         assertThat(card.path("copyState").asString()).isEqualTo(copyState);
     }
 
     private void assertWithheld(JsonNode card, String reason) {
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "reason");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "reason");
         assertThat(card.path("copyState").asString()).isEqualTo("WITHHELD");
         assertThat(card.path("reason").asString()).isEqualTo(reason);
     }
@@ -734,7 +752,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void assertPosted(JsonNode card, Instant postedAt, FeedbackCopy copy) {
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "postedAt", "copies", "problems");
+        assertThat(fields(card))
+                .containsExactlyInAnyOrder(
+                        "copyState", "item", "revision", "allowedCommands", "postedAt", "copies", "problems");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
         assertThat(Instant.parse(card.path("postedAt").asString())).isEqualTo(postedAt);
         assertThat(card.path("copies").size()).isEqualTo(1);
@@ -782,7 +802,17 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .getResponseBody();
         var card = mapper.readTree(Objects.requireNonNull(body));
         assertNoNull(card);
+        assertThat(card.path("revision").asString()).matches("[0-9a-f]{64}");
+        // Only a posted copy allows a command before the person's POST_EXACT.
+        if (!card.path("copyState").asString().equals("POSTED"))
+            assertThat(allowed(card)).isEmpty();
         return card;
+    }
+
+    private static List<String> allowed(JsonNode card) {
+        var allowed = new ArrayList<String>();
+        card.path("allowedCommands").forEach(command -> allowed.add(command.asString()));
+        return allowed;
     }
 
     private static void assertNoNull(JsonNode node) {

@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.CardCommandDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CopyNoteDTO;
@@ -22,9 +25,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,6 +61,7 @@ public class FeedbackCardService {
     private final ItemDescriptorRegistry catalog;
     private final CurrentDeveloperLookup currentDeveloper;
     private final FeedbackGate gate;
+    private final CardCommandRepository commands;
 
     /**
      * The card of a practice-page feedback that the page shows its person. Anything else, including an item that takes
@@ -61,6 +69,17 @@ public class FeedbackCardService {
      */
     @Transactional(readOnly = true)
     public FeedbackCardDTO card(long workspaceId, UUID feedbackId) {
+        return read(workspaceId, feedbackId).card();
+    }
+
+    /** A card with the on-work feedback that it reads, which a command acts on. */
+    public record Read(
+            FeedbackCardDTO card,
+            long developerId,
+            @Nullable Feedback row) {}
+
+    /** {@link #card}, for a caller that already runs in a transaction and acts on the row the card read. */
+    public Read read(long workspaceId, UUID feedbackId) {
         long developerId = currentDeveloper.currentDeveloperId().orElseThrow(() -> unknown(feedbackId));
         // The predicate of the practice page's own read (findReadablePracticePage), so the card exists for its cards.
         var page = feedback.findShown(feedbackId, workspaceId)
@@ -72,10 +91,54 @@ public class FeedbackCardService {
         long itemId = feedback.findReviewItemId(workspaceId, page.getReviewId()).orElseThrow(() -> unknown(feedbackId));
         var item = items.referenced(workspaceId, List.of(itemId)).get(itemId);
         if (item == null || !takesCopyOnWork(item.ref().kind())) throw unknown(feedbackId);
-        return onWork(workspaceId, page.getReviewId(), developerId)
+        var row = onWork(workspaceId, page.getReviewId(), developerId)
                 .flatMap(this::current)
-                .map(row -> card(row, item.reference(), developerId))
-                .orElseGet(() -> new FeedbackCardDTO.NoCopy(item.reference()));
+                .orElse(null);
+        FeedbackCardDTO card =
+                row == null ? new FeedbackCardDTO.NoCopy(item.reference()) : card(row, item.reference(), developerId);
+        return new Read(withCommands(card, row), developerId, row);
+    }
+
+    /**
+     * The card's revision and what the person can command now (CARD-COMMANDS § 11 G16). Nothing is allowed while a send
+     * of the copy is pending or running, or a command is open; {@code POSTED} allows {@code WITHDRAW} unless the
+     * feedback is withdrawn already or replaced.
+     */
+    private FeedbackCardDTO withCommands(FeedbackCardDTO card, @Nullable Feedback row) {
+        if (row == null) return card.withCommands(revision(card.toString()), List.of(), null);
+        var pending = commands.findPending(row.getWorkspaceId(), row.getId());
+        var send = sends.current(row.getWorkspaceId(), row.getId());
+        boolean withdrawn = visibility.withdrawn(row.getWorkspaceId(), row.getId());
+        boolean idle = pending.isEmpty()
+                && send.filter(current -> current.getState() != FeedbackSendState.DONE)
+                        .isEmpty();
+        // A replaced row's posted copy belongs to the revision that replaced it, which takes its decisions.
+        var allowed =
+                idle && !withdrawn && row.getState() != FeedbackState.REPLACED && card instanceof FeedbackCardDTO.Posted
+                        ? List.of(CardCommandKind.WITHDRAW)
+                        : List.<CardCommandKind>of();
+        // The card's words and states, and the rows that decide a command but that the card does not show.
+        String revision = revision(String.join(
+                "|",
+                card.toString(),
+                row.getId().toString(),
+                String.valueOf(row.getState()),
+                String.valueOf(row.getStopReason()),
+                String.valueOf(withdrawn),
+                send.map(current -> current.getAction() + ":" + current.getState() + ":" + current.getCreatedAt())
+                        .orElse(""),
+                pending.map(command -> command.getOperationId().toString()).orElse("")));
+        return card.withCommands(
+                revision, allowed, pending.map(CardCommandDTO::of).orElse(null));
+    }
+
+    private static String revision(String facts) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(facts.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required", e);
+        }
     }
 
     /** The review's on-work feedback: its composed copy, or the one that composition withheld under its own ID. */

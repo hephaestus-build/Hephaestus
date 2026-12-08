@@ -1,0 +1,116 @@
+package de.tum.cit.aet.hephaestus.practices.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+
+/** A person's practice feedback whose copy is on the work, and the card's command endpoints. */
+@WithAdminUser
+abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+
+    @Autowired
+    WebTestClient client;
+
+    /** The practice-page feedback of the review whose copy {@link #prepare} composed; the card takes the work from it. */
+    UUID page() {
+        var page = Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.PRACTICE_PAGE)
+                .state(FeedbackState.DELIVERED)
+                .body("Add a focused regression test.")
+                .createdAt(AT)
+                .deliveredAt(AT)
+                .build();
+        return feedback.saveAndFlush(page).getId();
+    }
+
+    /** A copy with a summary and a line note, both posted on the work. */
+    UUID posted() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        return page();
+    }
+
+    JsonNode card(UUID page) {
+        return json(client.get()
+                .uri(path(page) + "/card")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+    }
+
+    JsonNode command(UUID page, UUID operationId) {
+        return json(client.get()
+                .uri(path(page) + "/card/commands/" + operationId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+    }
+
+    WebTestClient.ResponseSpec send(UUID page, UUID operationId, String revision, String command) {
+        return send(page, operationId, revision, command, null);
+    }
+
+    WebTestClient.ResponseSpec send(
+            UUID page, UUID operationId, String revision, String command, @Nullable UUID problemId) {
+        var body = new HashMap<String, Object>(
+                Map.of("operationId", operationId, "revision", revision, "command", command));
+        if (problemId != null) body.put("problemId", problemId);
+        return client.post()
+                .uri(path(page) + "/card/commands")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(body)
+                .exchange();
+    }
+
+    /** The command that the card accepted. */
+    JsonNode accepted(WebTestClient.ResponseSpec response) {
+        return json(response.expectStatus().isAccepted());
+    }
+
+    /** The label code of a command that the card refused. */
+    String rejected(WebTestClient.ResponseSpec response) {
+        var problem = json(response.expectStatus().isEqualTo(409));
+        assertThat(problem.path("type").asString()).endsWith("#card-command-rejected");
+        return problem.path("label").path("code").asString();
+    }
+
+    JsonNode json(WebTestClient.ResponseSpec response) {
+        String body = response.expectBody(String.class).returnResult().getResponseBody();
+        return mapper.readTree(Objects.requireNonNull(body));
+    }
+
+    /** The rows that a refused command must leave as they were. */
+    long writes() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT (SELECT count(*) FROM card_command WHERE workspace_id=?)"
+                        + " + (SELECT count(*) FROM feedback_decision WHERE workspace_id=?)"
+                        + " + (SELECT count(*) FROM agent_action WHERE workspace_id=?)",
+                Long.class,
+                workspace.getId(),
+                workspace.getId(),
+                workspace.getId()));
+    }
+
+    private String path(UUID page) {
+        return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + page;
+    }
+}
