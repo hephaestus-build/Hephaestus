@@ -24283,10 +24283,15 @@ components:
           - type: "null"
         source:
           $ref: "#/components/schemas/FeedbackModeSource"
+        workCopyEnabled:
+          type: boolean
+          description: Whether the override lets a copy appear on the work. False
+            drops only that place.
       required:
       - effective
       - override
       - source
+      - workCopyEnabled
     FeedbackModeRollup:
       type: object
       properties:
@@ -24501,6 +24506,8 @@ components:
       - OUTSIDE_CURRENT_SCOPE
       - APPROVAL_STALE
       - PRACTICE_REQUIRES_APPROVAL
+      - APPROVAL_RETIRED
+      - WORK_COPY_OFF
       - BACKFILL_QUIET
       - RESULT_MARKED_INCORRECT
       - REVIEWED_VERSION_CHANGED
@@ -28898,9 +28905,10 @@ components:
         defaultFeedbackModeOverride:
           anyOf:
           - $ref: "#/components/schemas/FeedbackMode"
-            description: Raw override; null inherits APPROVE_FIRST
+            description: Raw override; null inherits AUTOMATIC with no copy on the
+              work
           - type: "null"
-          description: Raw override; null inherits APPROVE_FIRST
+          description: Raw override; null inherits AUTOMATIC with no copy on the work
         deliverToMerged:
           type: boolean
           description: "Effective: deliver feedback to merged PRs/MRs"
@@ -28933,6 +28941,11 @@ components:
             review jobs
         scopeSummary:
           $ref: "#/components/schemas/PracticeReviewScopeSummary"
+        workCopyEnabled:
+          type: boolean
+          description: Whether the default lets a copy appear on the work. False keeps
+            Results and the private destinations. A default with no stored mode has
+            it off.
       required:
       - cooldownMinutes
       - cooldownMinutesOverride
@@ -28946,6 +28959,7 @@ components:
       - reviewScope
       - revision
       - scopeSummary
+      - workCopyEnabled
     PracticeScriptRun:
       type: object
       properties:
@@ -34872,8 +34886,16 @@ components:
           anyOf:
           - $ref: "#/components/schemas/FeedbackMode"
           - type: "null"
+        workCopyEnabled:
+          type:
+          - boolean
+          - "null"
+          description: "Whether this override lets a copy appear on the work. Null\
+            \ leaves it as it is. An override only narrows: it cannot turn on what\
+            \ the workspace turned off."
       required:
       - feedbackMode
+      - workCopyEnabled
     SetMemberHiddenRequest:
       type: object
       properties:
@@ -36918,6 +36940,11 @@ components:
           $ref: "#/components/schemas/WorkspaceReviewScope"
           description: Replaces repository and person coverage wholesale. Null leaves
             it unchanged.
+        workCopyEnabled:
+          type: boolean
+          description: "Whether the workspace default lets a copy appear on the work.\
+            \ Null leaves it unchanged. Turning it on with no stored default mode\
+            \ stores Automatic, the mode a default without a choice already has."
     UpdateProductFeedbackDestinations:
       type: object
       properties:

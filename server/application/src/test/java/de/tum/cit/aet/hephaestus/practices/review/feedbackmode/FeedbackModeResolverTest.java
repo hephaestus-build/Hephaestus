@@ -45,7 +45,8 @@ class FeedbackModeResolverTest extends BaseUnitTest {
         // An override of false wins over a workspace that turned it on, for the practice and for its group.
         var practiceOff = practice(FeedbackMode.AUTOMATIC, false, null, true);
         var groupOff = practice(null, true, FeedbackMode.AUTOMATIC, false);
-        assertThat(FeedbackModeResolver.workCopyOn(practiceOff, workspace, true)).isFalse();
+        assertThat(FeedbackModeResolver.workCopyOn(practiceOff, workspace, true))
+                .isFalse();
         assertThat(FeedbackModeResolver.workCopyOn(groupOff, workspace, true)).isFalse();
     }
 

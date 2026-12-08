@@ -17,8 +17,7 @@ public interface FeedbackModeQuery {
 
     default Map<Long, FeedbackMode> effectiveModes(long workspaceId, Collection<Long> practiceIds) {
         Map<Long, FeedbackMode> modes = new LinkedHashMap<>();
-        effectivePlaces(workspaceId, practiceIds)
-                .forEach((practiceId, places) -> modes.put(practiceId, places.mode()));
+        effectivePlaces(workspaceId, practiceIds).forEach((practiceId, places) -> modes.put(practiceId, places.mode()));
         return modes;
     }
 }

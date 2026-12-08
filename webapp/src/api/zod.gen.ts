@@ -1159,6 +1159,7 @@ export const zFeedbackModeAssignment = z.object({
 	effective: zFeedbackMode,
 	override: zFeedbackMode.nullable(),
 	source: zFeedbackModeSource,
+	workCopyEnabled: z.boolean(),
 });
 
 /**
@@ -1235,6 +1236,8 @@ export const zFeedbackStopReason = z.enum([
 	"OUTSIDE_CURRENT_SCOPE",
 	"APPROVAL_STALE",
 	"PRACTICE_REQUIRES_APPROVAL",
+	"APPROVAL_RETIRED",
+	"WORK_COPY_OFF",
 	"BACKFILL_QUIET",
 	"RESULT_MARKED_INCORRECT",
 	"REVIEWED_VERSION_CHANGED",
@@ -5520,6 +5523,7 @@ export const zSetCatalogStatusRequest = z.object({
 
 export const zSetFeedbackModeRequest = z.object({
 	feedbackMode: zFeedbackMode.nullable(),
+	workCopyEnabled: z.boolean().nullable(),
 });
 
 export const zSetMemberHiddenRequest = z.object({
@@ -7907,6 +7911,7 @@ export const zPracticeReviewSettings = z.object({
 	reviewScope: zWorkspaceReviewScope,
 	revision: z.string(),
 	scopeSummary: zPracticeReviewScopeSummary,
+	workCopyEnabled: z.boolean(),
 });
 
 /**
@@ -7920,6 +7925,7 @@ export const zUpdatePracticeReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+	workCopyEnabled: z.boolean().optional(),
 });
 
 export const zWorkspaceSplitsVerdict = z.enum(["DEVELOPING", "MIXED", "STRENGTH"]);

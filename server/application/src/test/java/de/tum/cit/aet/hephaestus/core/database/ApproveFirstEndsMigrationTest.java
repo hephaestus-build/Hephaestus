@@ -66,8 +66,7 @@ class ApproveFirstEndsMigrationTest {
             // Overrides: only an Approve first override changes.
             assertThat(rows(database, """
                     SELECT id || ' ' || feedback_mode || ' ' || work_copy_enabled
-                    FROM practice_group WHERE workspace_id BETWEEN 981001 AND 981004 ORDER BY id"""))
-                    .containsExactly("981011 AUTOMATIC false", "981012 OFF true");
+                    FROM practice_group WHERE workspace_id BETWEEN 981001 AND 981004 ORDER BY id""")).containsExactly("981011 AUTOMATIC false", "981012 OFF true");
             assertThat(rows(database, """
                     SELECT id || ' ' || coalesce(feedback_mode, 'inherit') || ' ' || work_copy_enabled
                     FROM practice WHERE workspace_id BETWEEN 981001 AND 981004 ORDER BY id"""))
@@ -80,8 +79,10 @@ class ApproveFirstEndsMigrationTest {
 
             // A write that started keeps its state, its receipt and its readback, and gets no new reason.
             assertThat(rows(database, feedback("981c02"))).containsExactly("AWAITING_APPROVAL null");
-            assertThat(rows(database, "SELECT state || ' ' || readback || ' ' || (write_started_at IS NOT NULL)"
-                            + " FROM feedback_copy WHERE id = " + uuid("981d02")))
+            assertThat(rows(
+                            database,
+                            "SELECT state || ' ' || readback || ' ' || (write_started_at IS NOT NULL)"
+                                    + " FROM feedback_copy WHERE id = " + uuid("981d02")))
                     .containsExactly("WRITE_STARTED UNKNOWN true");
             assertThat(rows(database, send("981c02"))).containsExactly("PENDING");
 

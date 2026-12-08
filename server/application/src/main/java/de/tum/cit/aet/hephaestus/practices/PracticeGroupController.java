@@ -97,7 +97,8 @@ public class PracticeGroupController {
     @Operation(operationId = "setGroupFeedbackMode")
     public PracticeGroupDTO mode(
             WorkspaceContext ctx, @PathVariable String groupSlug, @RequestBody @Valid SetFeedbackModeRequestDTO input) {
-        return presenter.present(ctx.id(), groups.setFeedbackMode(ctx, groupSlug, input.feedbackMode(), input.workCopyEnabled()));
+        return presenter.present(
+                ctx.id(), groups.setFeedbackMode(ctx, groupSlug, input.feedbackMode(), input.workCopyEnabled()));
     }
 
     @PatchMapping("/reorder")

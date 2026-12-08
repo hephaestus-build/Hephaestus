@@ -139,8 +139,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         supportOnWorkFeedback();
         jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
         jdbc.update(
-                "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?",
-                supportedPracticeId);
+                "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?", supportedPracticeId);
 
         assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
     }

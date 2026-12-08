@@ -13,5 +13,6 @@ public record FeedbackModeAssignmentDTO(
 
         FeedbackMode effective,
         FeedbackModeSource source,
+
         @Schema(description = "Whether the override lets a copy appear on the work. False drops only that place.")
         boolean workCopyEnabled) {}

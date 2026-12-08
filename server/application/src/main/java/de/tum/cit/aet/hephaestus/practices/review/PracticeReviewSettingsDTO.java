@@ -55,9 +55,8 @@ public record PracticeReviewSettingsDTO(
 
         @NonNull
         @Schema(
-                description =
-                        "Whether the default lets a copy appear on the work. False keeps Results and the private"
-                                + " destinations. A default with no stored mode has it off.")
+                description = "Whether the default lets a copy appear on the work. False keeps Results and the private"
+                        + " destinations. A default with no stored mode has it off.")
         Boolean workCopyEnabled,
 
         @NonNull

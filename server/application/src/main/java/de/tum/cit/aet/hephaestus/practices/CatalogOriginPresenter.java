@@ -122,10 +122,7 @@ public class CatalogOriginPresenter {
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
                 new FeedbackModeAssignmentDTO(
-                        practice.getFeedbackMode(),
-                        effective.mode(),
-                        effective.source(),
-                        practice.isWorkCopyEnabled()),
+                        practice.getFeedbackMode(), effective.mode(), effective.source(), practice.isWorkCopyEnabled()),
                 origin(practice, effectiveCatalog),
                 practice.getEditedIn(),
                 identity,
