@@ -47,7 +47,8 @@ const ROW_END_TOP = "[&_tbody_td:last-child]:align-top";
  * phone. Each row is its own grid, so the time's track has a floor that fits a status icon and any
  * time of day: the second column then starts at the same x in every row. The head is kept for a
  * screen reader; a cell whose value needs its column's name to be read
- * carries it in `data-label`, which is drawn before the value.
+ * carries it in `data-label`, which is drawn before the value. The row's own link wraps there: its
+ * words can be wider than the second column, and on one line they would push the row past the frame.
  */
 const STACKED = [
 	"@max-2xl:block @max-2xl:min-w-0",
@@ -56,6 +57,7 @@ const STACKED = [
 	"@max-2xl:[&_tr:has(th)]:p-0 @max-2xl:[&_th[scope=rowgroup]]:col-span-2",
 	"@max-2xl:[&_tr[data-separator]]:p-0 @max-2xl:[&_tr[data-separator]_td]:pb-0",
 	"@max-2xl:[&_td]:col-start-2 @max-2xl:[&_td]:block @max-2xl:[&_td]:p-0 @max-2xl:[&_td]:pb-1.5 @max-2xl:[&_td]:text-left @max-2xl:[&_td]:whitespace-normal",
+	"@max-2xl:[&_[data-row-link]]:whitespace-normal",
 	"@max-2xl:[&_td:first-child]:col-start-1 @max-2xl:[&_td:first-child]:row-span-12",
 	"@max-2xl:[&_td[colspan]]:col-span-2! @max-2xl:[&_td[colspan]]:col-start-1!",
 	"@max-2xl:[&_td[data-label]]:before:text-muted-foreground @max-2xl:[&_td[data-label]]:before:content-[attr(data-label)_':_']",
