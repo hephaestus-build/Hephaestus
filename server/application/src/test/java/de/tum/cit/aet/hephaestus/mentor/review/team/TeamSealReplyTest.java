@@ -212,6 +212,28 @@ class TeamSealReplyTest {
         else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
     }
 
+    /**
+     * A word in a script without case has no ordinary lower-case form, so each word of the name refuses as written.
+     * The "will" of "Will Turner" stays an ordinary word.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "The entrance check that 山田 proposed is still open.|false",
+                "太郎 left the route open.|false",
+                "The team will add a fallback route.|true",
+                "Will left the route open.|false"
+            })
+    void shouldMatchEachWordOfANameInAScriptWithoutCase(String body, boolean accepted) {
+        var names = new TeamSealReply.MemberNames(Set.of("山田 太郎", "Will Turner"), Set.of());
+
+        var checked = TeamSealReply.check(mapper, reply(body, observation), packet, List.of(), names);
+
+        if (accepted) assertThat(checked).isInstanceOf(Accepted.class);
+        else assertThat(checked).isEqualTo(new Refused(Reason.MEMBER_NAME));
+    }
+
     private TeamSealReply.Checked check(String output) {
         return TeamSealReply.check(mapper, output, packet, List.of(), MEMBERS);
     }

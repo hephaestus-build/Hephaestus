@@ -87,12 +87,14 @@ public class TeamSealHandler implements TeamReviewWork {
     /**
      * Calls the model at most {@link #CALLS} times. A reply that fails its check, or no reply, gets one more call
      * (V25). So does an accepted reply whose due revisits were missing or failed their own check (V53): the reply with
-     * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason.
+     * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason. A second call
+     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
         TeamSealReply.@Nullable Accepted best = null;
+        asking:
         for (int call = 0; call < CALLS; call++) {
             var answer = calls.ask(new ReviewModelCalls.Call(
                     lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt));
@@ -100,6 +102,7 @@ public class TeamSealHandler implements TeamReviewWork {
             deadline = clock.instant().plus(RENEWAL);
             switch (answer) {
                 case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> {
+                    if (!ended && best != null) break asking;
                     // A refusal that did not end the attempt leaves it to a later claim, as the personal runner does.
                     @Nullable Refusal refusal = ended ? callRefusal(reason) : null;
                     return refusal == null
@@ -111,15 +114,11 @@ public class TeamSealHandler implements TeamReviewWork {
                     if (TeamSealReply.check(
                                     mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
                             instanceof TeamSealReply.Accepted accepted) {
-                        if (best == null
-                                || accepted.refusedRevisits().size()
-                                        < best.refusedRevisits().size()) {
-                            best = accepted;
-                        }
+                        if (best == null || missed(accepted) < missed(best)) best = accepted;
                     }
                 }
             }
-            if (best != null && best.refusedRevisits().isEmpty()) break;
+            if (best != null && missed(best) == 0) break;
         }
         if (best == null) {
             return counted(
@@ -140,6 +139,13 @@ public class TeamSealHandler implements TeamReviewWork {
             }
         }
         return committed;
+    }
+
+    /** The due revisits that another call could still write: one the budget left out stays out on every call. */
+    private static long missed(TeamSealReply.Accepted reply) {
+        return reply.refusedRevisits().stream()
+                .filter(refused -> refused.reason() != TeamSealReply.Reason.LEFT_OUT)
+                .count();
     }
 
     /** Counts what became of the post once the commit settled the request; a lost lease counts nothing. */

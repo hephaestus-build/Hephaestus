@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -40,10 +41,12 @@ public final class TeamSealLoop {
 
     /** A claim that the decision's matter is settled, which only a fully evidenced revisit may make (V52). */
     private static final Pattern SETTLED = Pattern.compile(
-            "(?<![\\p{L}\\p{N}])(?:resolved?|resolves|solved|fixed|settled)(?![\\p{L}\\p{N}])",
+            "(?<![\\p{L}\\p{N}])(?:resolv(?:e|ed|es)|solv(?:e|ed|es)|fix(?:ed|es)|settl(?:e|ed|es))(?![\\p{L}\\p{N}])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?])\\s+");
+
+    private static final Pattern SPACES = Pattern.compile("\\s+");
 
     private TeamSealLoop() {}
 
@@ -169,9 +172,15 @@ public final class TeamSealLoop {
         for (var decision : packet.usable()) {
             if (!decision.versionId().equals(version)) due.put(decision.id(), decision);
         }
+        var refused = new ArrayList<RevisitRefusal>();
+        // A due decision that the budget dropped was never read, so no reply can revisit it.
+        for (var decision : packet.unread()) {
+            if (!decision.versionId().equals(version)) {
+                refused.add(new RevisitRefusal(decision.id(), Reason.LEFT_OUT));
+            }
+        }
         var seen = new HashSet<UUID>();
         var revisits = new ArrayList<Revisit>();
-        var refused = new ArrayList<RevisitRefusal>();
         for (var entry : node) {
             if (!entry.isObject()) return new RevisitsRefused(Reason.MALFORMED);
             var decisionId = TeamSealReply.id(entry.get("decision"));
@@ -235,9 +244,10 @@ public final class TeamSealLoop {
     }
 
     /**
-     * Evidence for every part of the note (TEAM-MENTOR § 11 rule 3): each part is an exact piece of the note and
-     * cites a met result of the new version, every sentence of the note holds a part, and the decision's own practice
-     * is met on the new version. A note with no sentence has nothing to evidence.
+     * Evidence for every part of the note (TEAM-MENTOR § 11 rule 3): each part quotes one whole sentence of the note
+     * and cites a met result of the new version, every sentence of the note is quoted, and the decision's own practice
+     * is met on the new version. A fragment would let one short phrase that recurs in each sentence stand for the whole
+     * note. A note with no sentence has nothing to evidence.
      */
     private static boolean fullyEvidenced(
             JsonNode parts,
@@ -247,18 +257,25 @@ public final class TeamSealLoop {
         var note = decision.note();
         if (note == null || note.isBlank() || parts.isEmpty()) return false;
         if (!metPractices.getOrDefault(decision.practiceId(), false)) return false;
-        var pieces = new ArrayList<String>();
+        var sentences = SENTENCE_END
+                .splitAsStream(note.strip())
+                .map(TeamSealLoop::normalized)
+                .filter(sentence -> !sentence.isEmpty())
+                .collect(Collectors.toSet());
+        var quoted = new HashSet<String>();
         for (var part : parts) {
             if (!part.isObject() || !PART_FIELDS.equals(Set.copyOf(part.propertyNames()))) return false;
             var text = part.get("text");
             var citation = TeamSealReply.id(part.get("citation"));
-            if (!text.isString() || text.asString().isBlank() || !note.contains(text.asString())) return false;
+            if (!text.isString() || !sentences.contains(normalized(text.asString()))) return false;
             if (citation == null || outcomes.get(citation) != ResultOutcome.MET) return false;
-            pieces.add(text.asString());
+            quoted.add(normalized(text.asString()));
         }
-        return SENTENCE_END
-                .splitAsStream(note.strip())
-                .filter(sentence -> !sentence.isBlank())
-                .allMatch(sentence -> pieces.stream().anyMatch(sentence::contains));
+        return quoted.equals(sentences);
+    }
+
+    /** The sentence with its outer space dropped and each run of space read as one, so a line break still quotes. */
+    private static String normalized(String sentence) {
+        return SPACES.matcher(sentence.strip()).replaceAll(" ");
     }
 }

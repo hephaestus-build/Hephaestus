@@ -106,6 +106,8 @@ public final class TeamSealReply {
         GRADE_WORD,
         /** A due revisit that the reply did not write. */
         MISSING,
+        /** A due revisit of a decision that the budget dropped, so the call never read it. */
+        LEFT_OUT,
         /** A settled claim without evidence for every part of the note (V52). */
         UNEARNED_CONCLUSION
     }
@@ -197,7 +199,8 @@ public final class TeamSealReply {
      *       Smith", "alice-smith", "AliceSmith", "ALICE SMITH");
      *   <li>each word of a longer display name, written as a name is: capitalized or in capitals, whatever case the
      *       name is stored in ("Alice's section", "SMITH's map"). The same word in lower case is an ordinary word, so
-     *       a member named "Will Turner" does not refuse every "will". A login is never split, so a login such as
+     *       a member named "Will Turner" does not refuse every "will". A word in a script without case refuses as
+     *       it is written ("山田 太郎" refuses "山田"). A login is never split, so a login such as
      *       {@code the-coder} does not refuse every "The".
      * </ul>
      *
@@ -221,8 +224,9 @@ public final class TeamSealReply {
             for (String word : words) {
                 if (word.codePointCount(0, word.length()) < 2) continue;
                 for (String form : List.of(word, capitalized(word), word.toUpperCase(Locale.ROOT))) {
-                    // A form that starts in lower case is an ordinary word: only the whole name refuses it.
-                    if (!Character.isUpperCase(form.codePointAt(0))) continue;
+                    // A form that starts in lower case is an ordinary word: only the whole name refuses it. A word
+                    // in a script without case ("山田") has no ordinary form, so it always refuses.
+                    if (Character.isLowerCase(form.codePointAt(0))) continue;
                     if (wholeWord(Pattern.quote(form), 0).matcher(body).find()) return true;
                 }
             }

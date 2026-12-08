@@ -310,6 +310,43 @@ class TeamSealPacketTest {
         });
     }
 
+    /** The cause offers a bounded number of problems, so it cannot grow past its section when many leave a choice. */
+    @Test
+    void shouldOfferAtMostTheMostChoiceProblemsInTheCause() {
+        var rows = new ArrayList<SealedTeamResult>();
+        for (int practice = 1; practice <= 2 * TeamSealPacket.MAX_CHOICE_PROBLEMS; practice++) {
+            rows.add(result(practice, ResultOutcome.NOT_MET, "Open " + practice, v2, sealed));
+        }
+
+        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+
+        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
+            assertThat(fitted.candidates())
+                    .hasSize(TeamSealPacket.MAX_CHOICE_PROBLEMS)
+                    .extracting(TeamChoices.Candidate::problemId)
+                    .isSubsetOf(rows.stream()
+                            .map(row -> row.result().problems().getFirst().id())
+                            .toList());
+            var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
+                    .path("CAUSE")
+                    .path(0)
+                    .path("text")
+                    .asString());
+            assertThat(cause.path("choiceProblems").size()).isEqualTo(TeamSealPacket.MAX_CHOICE_PROBLEMS);
+        });
+    }
+
+    /** A summary is cut by code points, so a character outside the basic plane is never split in two. */
+    @Test
+    void shouldCutALeftOutSummaryWithoutSplittingACharacter() {
+        var summary = "s".repeat(TeamSealPacket.NOT_SHOWN_SUMMARY - 1) + "😀😀";
+
+        var shortened = TeamSealPacket.shortened(summary);
+
+        assertThat(shortened).isEqualTo("s".repeat(TeamSealPacket.NOT_SHOWN_SUMMARY - 1) + "😀");
+        assertThat(shortened.codePointCount(0, shortened.length())).isEqualTo(TeamSealPacket.NOT_SHOWN_SUMMARY);
+    }
+
     /** Must include (12-08): when not one of the review's own observations fits, the post has nothing to rest on. */
     @Test
     void shouldBeTooLargeWhenNotOneObservationFits() {

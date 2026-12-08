@@ -170,15 +170,28 @@ class TeamJourneyLoopTest {
     void shouldRefuseAResolvedOrFullyEvidencedRevisitOnV2() {
         var packet = packet(onV2, List.of(decision));
 
-        var resolved = revisits(revisit("CHANGE_SHOWN", "The route question is resolved.", v2Result));
-        assertThat(refusals(packet, resolved)).containsExactly(Reason.UNEARNED_CONCLUSION);
+        for (var settled : List.of(
+                "The route question is resolved.",
+                "The new version fixes the route problem.",
+                "This solves the entrance question.",
+                "That settles the route.")) {
+            assertThat(refusals(packet, revisits(revisit("CHANGE_SHOWN", settled, v2Result))))
+                    .as(settled)
+                    .containsExactly(Reason.UNEARNED_CONCLUSION);
+        }
 
+        // Every sentence is quoted whole, but v2's result is not met.
         var full = revisit("FULLY_EVIDENCED", "The route is documented.", v2Result);
         var parts = full.putArray("parts");
         parts.addObject()
-                .put("text", "check the step-free route to the return point")
+                .put(
+                        "text",
+                        "We will check the step-free route to the return point, because the map currently assumes it"
+                                + " exists.")
                 .put("citation", v2Result.toString());
-        parts.addObject().put("text", "look for a route observation").put("citation", v2Result.toString());
+        parts.addObject()
+                .put("text", "Next review: look for a route observation or an explicit unknown.")
+                .put("citation", v2Result.toString());
         assertThat(refusals(packet, revisits(full))).containsExactly(Reason.UNEARNED_CONCLUSION);
     }
 

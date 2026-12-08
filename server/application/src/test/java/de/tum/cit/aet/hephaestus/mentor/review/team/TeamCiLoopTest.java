@@ -142,8 +142,12 @@ class TeamCiLoopTest {
         // The "required" part cites the passing runs: passing runs are never branch enforcement.
         var passingRuns = revisit("FULLY_EVIDENCED", "The job is now required.", observedV2);
         var parts = passingRuns.putArray("parts");
-        parts.addObject().put("text", "make the test job required before merge").put("citation", observedV2.toString());
-        parts.addObject().put("text", "look for the branch rule").put("citation", configuredV2.toString());
+        parts.addObject()
+                .put("text", "We will make the test job required before merge, because tests run only after merge.")
+                .put("citation", observedV2.toString());
+        parts.addObject()
+                .put("text", "Next review: look for the branch rule or an explicit unknown.")
+                .put("citation", configuredV2.toString());
         assertThat(refusals(packet, passingRuns)).containsExactly(Reason.UNEARNED_CONCLUSION);
 
         var resolved =

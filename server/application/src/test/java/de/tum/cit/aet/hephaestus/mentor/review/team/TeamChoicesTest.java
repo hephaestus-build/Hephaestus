@@ -78,27 +78,83 @@ class TeamChoicesTest {
                 .containsExactly(sameIdentityElsewhere.id());
     }
 
-    /** Evidence for every sentence of the note, each part from a met result, and the practice met on the new version. */
+    /**
+     * Evidence for every sentence of the note: each part quotes a whole sentence from a met result, every sentence is
+     * quoted, and the practice is met on the new version. The statement claims the matter is resolved, so a fragment
+     * that would let one recurring phrase stand for the whole note is refused.
+     */
     @Test
-    void shouldAcceptAFullyEvidencedRevisitOnlyWithEvidenceForEverySentence() {
+    void shouldAcceptAFullyEvidencedRevisitOnlyWhenEverySentenceIsQuotedWhole() {
         var met = row(1, ResultOutcome.MET);
         var decision = head(1, "key:route", "We will document the route. Next review: look for a route note.");
         var packet = packet(List.of(met), null, List.of(decision));
 
-        assertThat(check(packet, decision, "the route", "look for a route note", met))
-                .as("every sentence holds a part")
+        assertThat(check(packet, decision, "We will document the route.", "Next review: look for a route note.", met))
+                .as("every sentence is quoted whole")
                 .isInstanceOfSatisfying(
                         Accepted.class,
                         accepted -> assertThat(accepted.revisits())
                                 .singleElement()
                                 .extracting(TeamSealLoop.Revisit::conclusion)
                                 .isEqualTo(TeamPost.Conclusion.FULLY_EVIDENCED));
-        assertThat(refusal(check(packet, decision, "the route", null, met)))
-                .as("the second sentence has no part")
+        assertThat(check(packet, decision, " We will  document the route.", "Next review: look for a route note.", met))
+                .as("space around and inside a sentence does not change it")
+                .isInstanceOf(Accepted.class);
+        assertThat(refusal(check(packet, decision, "We will document the route.", null, met)))
+                .as("the second sentence is not quoted")
                 .isEqualTo(Reason.UNEARNED_CONCLUSION);
-        assertThat(refusal(check(packet, decision, "the route", "a route NOTE", met)))
-                .as("a part is an exact piece of the note")
+        assertThat(refusal(check(packet, decision, "route", null, met)))
+                .as("a word in every sentence is no evidence for the note")
                 .isEqualTo(Reason.UNEARNED_CONCLUSION);
+        assertThat(refusal(check(packet, decision, "the route", "look for a route note", met)))
+                .as("a fragment of each sentence is no evidence for it")
+                .isEqualTo(Reason.UNEARNED_CONCLUSION);
+        assertThat(refusal(check(
+                        packet, decision, "We will document the route.", "Next review: look for a route NOTE.", met)))
+                .as("a part quotes the note exactly")
+                .isEqualTo(Reason.UNEARNED_CONCLUSION);
+    }
+
+    /** A due decision that the budget dropped is not revisited: the post leaves it out, never as a missing revisit. */
+    @Test
+    void shouldLeaveOutADueDecisionThatTheBudgetDropped() {
+        var met = row(1, ResultOutcome.MET);
+        var read = head(1, "key:route", "We will check the route.");
+        var dropped = head(2, "key:labels", "We will keep the labels. " + "x".repeat(10_000));
+        var fit = TeamSealPacket.fit(
+                mapper,
+                new TeamSealPacket.Input(
+                        41,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        SEALED,
+                        List.of(met),
+                        null,
+                        List.of(read, dropped),
+                        Set.of(),
+                        List.of()),
+                List.of());
+
+        assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
+            assertThat(fitted.packet().usable()).containsExactly(read);
+            assertThat(fitted.packet().unread()).containsExactly(dropped);
+            var reply = mapper.createObjectNode().put("body", "The route is documented.");
+            reply.putArray("citations").add(met.result().id().toString());
+            reply.putNull("choice");
+            reply.putArray("revisits");
+            assertThat(TeamSealReply.check(
+                            mapper,
+                            mapper.writeValueAsString(reply),
+                            fitted.packet(),
+                            List.of(),
+                            new TeamSealReply.MemberNames(Set.of(), Set.of())))
+                    .isInstanceOfSatisfying(
+                            Accepted.class,
+                            accepted -> assertThat(accepted.refusedRevisits())
+                                    .containsExactlyInAnyOrder(
+                                            new TeamSealLoop.RevisitRefusal(read.id(), Reason.MISSING),
+                                            new TeamSealLoop.RevisitRefusal(dropped.id(), Reason.LEFT_OUT)));
+        });
     }
 
     /** A note with no sentence, as the stored column allows, has nothing to evidence. */
@@ -178,7 +234,7 @@ class TeamChoicesTest {
                 .addObject()
                 .put("decision", decision.id().toString())
                 .put("conclusion", "FULLY_EVIDENCED")
-                .put("statement", "The route is documented and a route note is there.");
+                .put("statement", "Resolved: the route is documented and a route note is there.");
         revisit.putArray("citations").add(evidence.result().id().toString());
         var parts = revisit.putArray("parts");
         parts.addObject()

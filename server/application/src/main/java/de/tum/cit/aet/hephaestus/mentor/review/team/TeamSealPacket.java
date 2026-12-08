@@ -38,13 +38,16 @@ import tools.jackson.databind.node.ObjectNode;
  * @param results each result that the call read once, the current review's first
  * @param decisions every current decision of the item: chain heads with the team's note, which name no one (RV3-N1)
  * @param usable the decisions whose version is still available, which the call read and which a revisit may revisit
+ * @param unread the decisions whose version is still available but which the budget dropped: the call cannot revisit
+ *     them, so the post leaves their revisit out
  */
 public record TeamSealPacket(
         List<Item> items,
         List<Source> sources,
         List<ReadResult> results,
         List<TeamDecisionReads.Head> decisions,
-        List<TeamDecisionReads.Head> usable) {
+        List<TeamDecisionReads.Head> usable,
+        List<TeamDecisionReads.Head> unread) {
 
     /**
      * Rows of immutable records name a constant revision. Such a row changes only by a delete or a redaction, which
@@ -58,6 +61,7 @@ public record TeamSealPacket(
         results = List.copyOf(results);
         decisions = List.copyOf(decisions);
         usable = List.copyOf(usable);
+        unread = List.copyOf(unread);
     }
 
     /** @param earlier whether the result is the previous review's */
@@ -128,14 +132,23 @@ public record TeamSealPacket(
                         .toList(),
                 results.stream().filter(result -> kept.contains(result.id())).toList(),
                 decisions,
-                usable.stream().filter(decision -> kept.contains(decision.id())).toList());
+                usable.stream().filter(decision -> kept.contains(decision.id())).toList(),
+                usable.stream()
+                        .filter(decision -> !kept.contains(decision.id()))
+                        .toList());
     }
 
     /** The most observations that the cause names as left out; it counts the rest. */
     static final int MAX_NOT_SHOWN = 10;
 
-    /** The most characters of a left-out observation's summary that the cause quotes. */
+    /** The most characters (code points) of a left-out observation's summary that the cause quotes. */
     static final int NOT_SHOWN_SUMMARY = 120;
+
+    /**
+     * The most problems that the cause offers for a choice. With the most left-out observations, the cause then stays
+     * well within its own section, so naming them never makes a review that fits too large.
+     */
+    static final int MAX_CHOICE_PROBLEMS = 10;
 
     /** What the budget made of the packet. */
     public sealed interface Fit permits Fitted, TooLarge {}
@@ -173,13 +186,25 @@ public record TeamSealPacket(
                 .toList();
         if (notShown.size() == input.results().size()) return new TooLarge();
         var read = first.read(ready);
-        var candidates = TeamChoices.of(read, earlier);
+        var candidates = choosable(read, earlier);
         if (notShown.isEmpty() && candidates.isEmpty()) return new Fitted(read, ready, candidates);
         // The cause is its own section, so naming these changes nothing else that the budget keeps.
         var named = of(mapper, input, notShown, candidates);
         if (!(assemble(mapper, named) instanceof ContextPacket.Ready again)) return new TooLarge();
         var called = named.read(again);
-        return new Fitted(called, again, TeamChoices.of(called, earlier));
+        return new Fitted(called, again, choosable(called, earlier));
+    }
+
+    /** The first problems that leave the team a choice, in the order of the observations that hold them. */
+    private static List<TeamChoices.Candidate> choosable(TeamSealPacket read, Collection<TeamChoices.Earlier> earlier) {
+        return TeamChoices.of(read, earlier).stream().limit(MAX_CHOICE_PROBLEMS).toList();
+    }
+
+    /** The summary cut to {@link #NOT_SHOWN_SUMMARY} code points, so a cut never splits a surrogate pair. */
+    static String shortened(String summary) {
+        return summary.codePointCount(0, summary.length()) <= NOT_SHOWN_SUMMARY
+                ? summary
+                : summary.substring(0, summary.offsetByCodePoints(0, NOT_SHOWN_SUMMARY));
     }
 
     private static ContextPacket.Result assemble(ObjectMapper mapper, TeamSealPacket packet) {
@@ -211,15 +236,10 @@ public record TeamSealPacket(
         if (!notShown.isEmpty()) {
             var named = cause.putArray("notShown");
             for (var row : notShown.subList(0, Math.min(notShown.size(), MAX_NOT_SHOWN))) {
-                var summary = row.result().candidate().summary();
                 named.addObject()
                         .put("practice", row.result().candidate().practiceId())
                         .put("outcome", row.result().candidate().outcome().name())
-                        .put(
-                                "summary",
-                                summary.length() <= NOT_SHOWN_SUMMARY
-                                        ? summary
-                                        : summary.substring(0, NOT_SHOWN_SUMMARY));
+                        .put("summary", shortened(row.result().candidate().summary()));
             }
             cause.put("moreNotShown", Math.max(0, notShown.size() - MAX_NOT_SHOWN));
         }
@@ -274,7 +294,8 @@ public record TeamSealPacket(
             builder.add(
                     Section.COMMITMENTS, false, BasisKind.ADVICE, revision.revisionId(), revision.writtenAt(), text);
         }
-        return new TeamSealPacket(builder.items, builder.sources(), builder.results, input.decisions(), usable);
+        return new TeamSealPacket(
+                builder.items, builder.sources(), builder.results, input.decisions(), usable, List.of());
     }
 
     private static final class Builder {

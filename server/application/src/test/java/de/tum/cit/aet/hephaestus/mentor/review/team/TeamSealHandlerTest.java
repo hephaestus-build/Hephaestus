@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 /** One leased attempt of a team review, from prepare to its commit (RV3 § 2; V24, V25). */
@@ -299,6 +300,57 @@ class TeamSealHandlerTest {
                 .isEqualTo(1);
     }
 
+    /**
+     * V53: a second call that fails without ending the attempt (a provider error, a rate limit, a spent budget, an
+     * answer too large) does not discard the accepted first reply. It is posted, and its missing revisit is counted.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"STATUS_502", "STATUS_429", "BUDGET", "RESPONSE_TOO_LARGE"})
+    void shouldPostTheAcceptedReplyWhenTheRevisitCallFails(String reason) {
+        prepared();
+        packet(List.of(dueDecision()));
+        when(calls.ask(any())).thenReturn(valid(), new ReviewModelCalls.Answer.Refused(reason, false));
+
+        handler.run(lease);
+
+        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
+                        .count())
+                .isEqualTo(1);
+    }
+
+    /** A second call that ends the attempt still ends it: the first reply was answered on a route that is gone. */
+    @Test
+    void shouldFailWhenTheRevisitCallEndsTheAttempt() {
+        prepared();
+        packet(List.of(dueDecision()));
+        when(calls.ask(any())).thenReturn(valid(), new ReviewModelCalls.Answer.Refused("ROUTE_CHANGED", true));
+
+        handler.run(lease);
+
+        verify(attempts).commit(lease, new Outcome.Failed(Refusal.NOT_ADMITTED));
+    }
+
+    /**
+     * A due decision that the budget dropped was never read: the post goes without its revisit, counted as left out,
+     * and no second call is made for it, since no call could write it.
+     */
+    @Test
+    void shouldCountADueDecisionThatTheBudgetDroppedWithoutAnotherCall() {
+        prepared();
+        packet(List.of(dueDecision("We will check the route. " + "x".repeat(10_000))));
+        when(calls.ask(any())).thenReturn(valid());
+
+        handler.run(lease);
+
+        verify(calls, times(1)).ask(any());
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "LEFT_OUT")
+                        .count())
+                .isEqualTo(1);
+    }
+
     /** Must include (12-08): a review too large for the budget ends with its own code, and the code is counted. */
     @Test
     void shouldCommitAndCountATooLargeReviewWithItsOwnCode() {
@@ -320,6 +372,23 @@ class TeamSealHandlerTest {
 
     private void packet() {
         packet(List.of());
+    }
+
+    /** A current decision recorded on an earlier version, so this review owes it one revisit. */
+    private static TeamDecisionReads.Head dueDecision() {
+        return dueDecision("We will check the route.");
+    }
+
+    private static TeamDecisionReads.Head dueDecision(String note) {
+        return new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                3,
+                "key:route",
+                UUID.randomUUID(),
+                TeamDecisionReads.State.OPEN,
+                note,
+                SEALED.minusSeconds(3600));
     }
 
     /** The packet of the review, with these current decisions of the team. */
