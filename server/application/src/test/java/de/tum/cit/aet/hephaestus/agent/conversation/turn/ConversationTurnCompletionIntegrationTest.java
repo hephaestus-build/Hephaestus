@@ -725,8 +725,8 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getWorkspaceId(), turn.getId(), turn.getAttempt(), null, now.minusSeconds(60), now);
     }
 
-    /** Deletes the turn as a workspace purge does: entries and copies that name it are unlinked, usage rows stay. */
-    private void purge(ConversationTurn turn) {
+    /** Deletes only the turn row: entries and copies that name it are unlinked, its usage rows stay. */
+    private void deleteTurnRow(ConversationTurn turn) {
         ConversationReceipts.awaitSettled(jdbc);
         assertThat(schemaOwner.update("DELETE FROM conversation_turn WHERE id = ?", turn.getId()))
                 .isEqualTo(1);
@@ -734,7 +734,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     /** Deletes the turn as a person's erasure does, which also re-points its usage rows (AgentPersonDataCatalog). */
     private void erase(ConversationTurn turn) {
-        purge(turn);
+        deleteTurnRow(turn);
         schemaOwner.update(
                 "UPDATE llm_usage_event SET source_id = gen_random_uuid(), review_id = NULL WHERE source_id = ?",
                 turn.getId());
@@ -755,11 +755,11 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldStillRecordTheCostOfATakenBackAttemptWhoseTurnWasPurgedWithItsWorkspaceAndKeepItsUsageRows() {
-        // A workspace purge deletes the turns and leaves the usage rows linked until the usage retention sweeps them.
+    void shouldRecordTheCostOfATakenBackAttemptWhoseTurnIsGoneWhileItsUsageRowsStillNameIt() {
+        // Only the turn row goes; its usage rows keep naming it, so their cost is still recorded.
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         proxyCall(turn, 30_000);
-        purge(turn);
+        deleteTurnRow(turn);
         Costs before = costs();
 
         completion.billTakenBack(takenBack(turn));
@@ -817,7 +817,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         UUID called = claimed(turn);
         // No read finds the unlinked claim, so this proves the early return; the unit test covers the answer read.
-        purge(turn);
+        deleteTurnRow(turn);
         Instant now = Instant.now();
 
         completion.settle(new ConversationReceiptsDue(
