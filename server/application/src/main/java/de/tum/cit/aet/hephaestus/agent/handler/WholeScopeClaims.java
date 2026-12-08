@@ -14,9 +14,13 @@ import org.jspecify.annotations.Nullable;
  * label Borrow" speaks for one element and stays bounded to what its citation shows. This is a short list of markers,
  * not a reading of the prose, as {@link AbsenceClaims} is.
  *
- * <p>A clause that states what the review did not establish is a limit of the review, not a claim, but only when that
- * statement comes before every marker in the clause: "all tests pass, not that the review ran them" still claims all
- * tests. Inline code ({@code `None`}) and hyphen compounds ("no-op", "all-in-one") are not markers.
+ * <p>A marker is a word between characters that are not letters or digits, so emphasis ("_every_"), inline code
+ * ("`all`") and a hyphen ("fully-labelled") do not hide it. Only the compounds "no-op" and "all-in-…", such as "all-in-one", are not
+ * markers. A false refusal is the safe side: the correction can bound the claim.
+ *
+ * <p>A statement of what the review did not establish is a limit of the review, not a claim. It skips only its own
+ * comma-separated segment of a clause, and only a marker that comes after it there: "the review did not inspect the
+ * footer, every other button is labelled" still claims every other button.
  *
  * <p>The markers read the words, not the practice's criterion. A Met worded only about the elements it cites is not a
  * claim about the rest, so it stays admissible on a partial capture; the review prompt asks for that wording or for
@@ -26,21 +30,27 @@ final class WholeScopeClaims {
 
     private static final String SPACE = "[ \\t\\r\\n\\u00A0]+";
 
-    static final String UNIVERSAL =
-            words("every|everything|everywhere|everyone|everybody|each|all|always|any|anything|anywhere|anyone|"
-                            + "anybody|throughout|consistently|whole|entire|entirely|completely|fully|only|sole|solely")
-                    + "|(?:(?<![-\\w])(?:the|its|their)|['\\u2019]s)" + SPACE + "(?:one|single)(?![-\\w])(?!" + SPACE
-                    + "of\\b)";
+    /** Not a letter or a digit before or after a marker word. */
+    private static final String BEFORE = "(?<![\\p{L}\\p{N}])";
 
-    static final String ABSENCE =
-            words("no|none|nothing|nowhere|nobody|never|neither|nor|without|lacks?|lacking|missing|absent|zero|"
-                    + "free" + SPACE + "of|not" + SPACE + "(?:a" + SPACE + "single|any|one)");
+    private static final String AFTER = "(?![\\p{L}\\p{N}])";
 
-    /** Where a clause ends, as for absences, and before a ", which" that comments on what came before it. */
-    private static final Pattern CLAUSES =
-            Pattern.compile(AbsenceClaims.CLAUSE_END + "|," + SPACE + "(?=which" + SPACE + ")");
+    static final String UNIVERSAL = words("every|everything|everywhere|everyone|everybody|each|all(?!-in-)|always|any"
+                    + "|anything|anywhere|anyone|anybody|throughout|consistently|whole|entire|entirely|completely|fully"
+                    + "|only|sole|solely")
+            + "|(?:" + BEFORE + "(?:the|its|their)|'s)" + SPACE + "(?:one|single)" + AFTER + "(?!" + SPACE + "of"
+            + AFTER + ")";
 
-    private static final Pattern CODE = Pattern.compile("`[^`\\r\\n]*`");
+    static final String ABSENCE = words("no(?!-op" + AFTER + ")|none|nothing|nowhere|nobody|never|neither|nor|without"
+            + "|lacks?|lacking|missing|absent|zero|free" + SPACE + "of|not" + SPACE + "(?:a" + SPACE
+            + "single|any|one)");
+
+    /** Where a clause ends, as for absences, and at every comma, so a disclaimer reaches no further than its segment. */
+    private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*");
+
+    /** Typographic apostrophes, read as the plain one: "didn’t" disclaims as "didn't" does. */
+    private static final Pattern APOSTROPHES = Pattern.compile("[\\u2018\\u2019\\u02BC]");
+
     private static final Pattern UNIVERSALS = compile(UNIVERSAL);
     private static final Pattern ABSENCES = compile(ABSENCE);
     private static final Pattern DISCLAIMS = compile(AbsenceClaims.DISCLAIMER);
@@ -50,19 +60,19 @@ final class WholeScopeClaims {
 
     private WholeScopeClaims() {}
 
-    /** A marker word, never part of a hyphen compound or of a longer word. */
+    /** A marker word, never part of a longer word or number. */
     private static String words(String alternatives) {
-        return "(?<![-\\w])(?:" + alternatives + ")(?![-\\w])";
+        return BEFORE + "(?:" + alternatives + ")" + AFTER;
     }
 
     private static Pattern compile(String marker) {
         return Pattern.compile(marker, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
-    /** The marker word with which a Met speaks for the whole, and its clause, quoted to about {@link #QUOTED} chars. */
+    /** The marker word with which a Met speaks for the whole, and its segment, quoted to about {@link #QUOTED} chars. */
     record Claim(String marker, String clause) {}
 
-    /** The first clause of the texts that a Met shows a reader that speaks for the whole of what it judges, or null. */
+    /** The first segment of the texts that a Met shows a reader that speaks for the whole of what it judges, or null. */
     static @Nullable Claim claim(Candidate candidate) {
         for (var text : texts(candidate)) {
             var claim = claim(text);
@@ -72,18 +82,18 @@ final class WholeScopeClaims {
     }
 
     static @Nullable Claim claim(String text) {
-        for (var clause : CLAUSES.split(CODE.matcher(text).replaceAll("`…`"))) {
-            var disclaimer = DISCLAIMS.matcher(clause);
-            int limit = disclaimer.find() ? disclaimer.start() : clause.length();
-            var marker = earlier(first(UNIVERSALS, clause, limit), first(ABSENCES, clause, limit));
-            if (marker != null) return new Claim(marker.group(), quoted(clause, marker.start()));
+        for (var segment : SEGMENTS.split(APOSTROPHES.matcher(text).replaceAll("'"))) {
+            var disclaimer = DISCLAIMS.matcher(segment);
+            int limit = disclaimer.find() ? disclaimer.start() : segment.length();
+            var marker = earlier(first(UNIVERSALS, segment, limit), first(ABSENCES, segment, limit));
+            if (marker != null) return new Claim(marker.group(), quoted(segment, marker.start(), marker.end()));
         }
         return null;
     }
 
     /** The first match of {@code marker} that starts before {@code limit}, or null. */
-    private static @Nullable MatchResult first(Pattern marker, String clause, int limit) {
-        var matcher = marker.matcher(clause);
+    private static @Nullable MatchResult first(Pattern marker, String segment, int limit) {
+        var matcher = marker.matcher(segment);
         return matcher.find() && matcher.start() < limit ? matcher.toMatchResult() : null;
     }
 
@@ -92,12 +102,29 @@ final class WholeScopeClaims {
         return other != null && other.start() < one.start() ? other : one;
     }
 
-    /** The clause, or about {@link #QUOTED} characters of it around the marker at {@code at}. */
-    private static String quoted(String clause, int at) {
-        if (clause.strip().length() <= QUOTED) return clause.strip();
-        int from = Math.max(0, Math.min(at - QUOTED / 3, clause.length() - QUOTED));
-        int to = Math.min(clause.length(), from + QUOTED);
-        return (from > 0 ? "…" : "") + clause.substring(from, to).strip() + (to < clause.length() ? "…" : "");
+    /**
+     * The segment, or about {@link #QUOTED} characters of it around the marker from {@code at} to {@code end}. A cut
+     * falls on whitespace, or else at the marker itself, so it never splits a word or a surrogate pair.
+     */
+    private static String quoted(String segment, int at, int end) {
+        if (segment.strip().length() <= QUOTED) return segment.strip();
+        int from = Math.max(0, Math.min(at - QUOTED / 3, segment.length() - QUOTED));
+        int to = Math.min(segment.length(), Math.max(end, from + QUOTED));
+        if (from > 0 && !blank(segment.charAt(from - 1))) {
+            int space = from;
+            while (space < at && !blank(segment.charAt(space))) space += 1;
+            from = space < at ? space + 1 : at;
+        }
+        if (to < segment.length() && !blank(segment.charAt(to))) {
+            int space = to - 1;
+            while (space >= end && !blank(segment.charAt(space))) space -= 1;
+            to = space >= end ? space : end;
+        }
+        return (from > 0 ? "…" : "") + segment.substring(from, to).strip() + (to < segment.length() ? "…" : "");
+    }
+
+    private static boolean blank(char character) {
+        return Character.isWhitespace(character) || character == ' ';
     }
 
     private static List<String> texts(Candidate candidate) {

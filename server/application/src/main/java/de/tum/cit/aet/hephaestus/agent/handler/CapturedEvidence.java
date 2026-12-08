@@ -102,15 +102,26 @@ final class CapturedEvidence {
     }
 
     /**
-     * What the capture of {@code kind} names as left out: its distinct limitation codes. A partial or unknown capture
-     * that names nothing, such as linked work items, which are always partial, has none, so a claim about what it holds
-     * stays admissible. Empty also for a source the capture does not hold.
+     * What the capture of {@code kind} did not hold, in words, or null for a whole capture and for a source the capture
+     * does not hold: the limitation codes it names, or that it is partial or of unknown completeness when it names none.
+     * A truncated thread or a cut list of checks can be partial with no code, so a capture without codes still counts.
      */
-    List<String> limits(SourceKind kind) {
+    @Nullable
+    String gap(SourceKind kind) {
         for (var source : manifest.sources())
-            if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available)
-                return available.limitations().stream().distinct().toList();
-        return List.of();
+            if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available) {
+                if (!available.limitations().isEmpty())
+                    return kind.value() + " left out "
+                            + String.join(
+                                    ", ",
+                                    available.limitations().stream().distinct().toList());
+                return switch (available.completeness()) {
+                    case COMPLETE -> null;
+                    case PARTIAL -> "the capture of " + kind.value() + " is partial";
+                    case UNKNOWN -> "the capture of " + kind.value() + " is of unknown completeness";
+                };
+            }
+        return null;
     }
 
     private SourceCaptureState.@Nullable Available whole(SourceKind kind) {

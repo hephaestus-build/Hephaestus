@@ -735,20 +735,22 @@ When a search that names the claim found matches, the result must say what they 
 
 A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
 Such a Met speaks for the whole of what it judges.
-When a source that it cites or consults names what its capture left out, admission withholds the Met as `met_on_incomplete_capture`.
+When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
 Examples of such limitations are `HIDDEN`, `IMAGE` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
 
-Only a limitation code that the capture names counts.
-A partial capture that names none does not, such as linked work items, which are always partial.
-The refusal message names the marker word, quotes its clause, and names the codes.
+A partial capture or one of unknown completeness counts even when it names no code.
+A truncated Slack thread and a cut list of checks are partial without a code, and linked work items are always partial.
+The refusal message names the marker word, quotes its segment, and names the codes, or says that the capture is partial.
 It gives no count, because the capture keeps each code once.
 
 The rule applies to every practice.
 The words of the Met decide, not the practice's criteria. `WholeScopeClaims` holds the markers.
-A clause that says what the review did not examine is a limit of the review, but only before every marker in the clause.
-Inline code and hyphen compounds such as `no-op` are not markers.
 
-A Met about only the cited elements, a Not met, and any result on a capture that names nothing left out are not affected.
+A statement of what the review did not examine is a limit of the review.
+It skips only its own comma-separated segment, and only the markers after it there.
+Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
+
+A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
@@ -759,6 +761,8 @@ A team citation refusal names the elements that the cited range crosses, at most
 
 When a check gets no answer, the runner sends it once more.
 A check that fails leaves the result to staging, and it is no server error of the attempt.
+If the server granted the correction but neither answer arrived, the grant is spent.
+Staging then admits or withholds the original result, as it would without the check.
 
 The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
 After a completeness refusal, the session can submit a Met that claims only what the cited elements show.

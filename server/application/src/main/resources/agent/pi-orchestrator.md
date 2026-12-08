@@ -43,8 +43,8 @@ something, or that the repository lacks it, is an absence claim over `scm.reposi
 by `|`. If the search is cut, raise `limit` or use a longer word of the claim. Name the tree in
 `consulted`, and write the searched word in `lookedFor`, or in `prerequisite` for DOES_NOT_APPLY: a search backs only a claim that holds a word it searched for. Otherwise state only what the cited lines show. A MET claim based on absence requires exhaustive evidence coverage; failure to
 find a problem is not proof that the standard is met. A MET that says every, each or all X, the only X, or
-no X, needs every X in the capture. When the capture names what it left out, admission refuses such a
-MET. Claim only what the cited elements show, without the words that speak for the whole; or submit
+no X, needs every X in the capture. When the capture names what it left out, or is partial, admission
+refuses such a MET. Claim only what the cited elements show, without the words that speak for the whole; or submit
 COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never
 as a fact about the work. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires

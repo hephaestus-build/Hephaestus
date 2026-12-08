@@ -304,8 +304,8 @@ public class ReviewOutputService {
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
-     * left out, never how many, since the capture does not count them. A Not met, a Met bounded to what its citations
-     * show, and any result on a capture that names nothing left out are unaffected.
+     * left out, or that the capture is partial, never how many, since the capture does not count them. A Not met, a Met
+     * bounded to what its citations show, and any result on a whole capture are unaffected.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
         if (!candidate.outcome().isMet()) return null;
@@ -315,15 +315,15 @@ public class ReviewOutputService {
         candidate.allCitations().forEach(citation -> sources.add(citation.sourceKind()));
         var search = candidate.search();
         if (search != null) sources.addAll(search.consulted());
-        var limits = new ArrayList<String>();
+        var gaps = new ArrayList<String>();
         for (var source : sources) {
-            var named = captured.limits(source);
-            if (!named.isEmpty()) limits.add(source.value() + " left out " + String.join(", ", named));
+            var gap = captured.gap(source);
+            if (gap != null) gaps.add(gap);
         }
-        if (limits.isEmpty()) return null;
+        if (gaps.isEmpty()) return null;
         return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
-                + "\", which speaks for all of what it judges or says something is absent, but its capture names what"
-                + " it left out: " + String.join("; ", limits)
+                + "\", which speaks for all of what it judges or says something is absent, but its capture is"
+                + " incomplete: " + String.join("; ", gaps)
                 + ". Claim only what the cited elements show, or answer Could not determine";
     }
 

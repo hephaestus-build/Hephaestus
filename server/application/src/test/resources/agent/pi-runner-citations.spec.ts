@@ -700,7 +700,7 @@ const INCOMPLETE_CAPTURE = JSON.stringify([
 	{
 		reason: "met_on_incomplete_capture",
 		message:
-			'The Met says "every" in "The design labels every interactive element with visible text", which speaks for all of what it judges or says something is absent, but its capture names what it left out: team.work.elements left out HIDDEN, IMAGE, PROTOTYPE. Claim only what the cited elements show, or answer Could not determine',
+			'The Met says "every" in "The design labels every interactive element with visible text", which speaks for all of what it judges or says something is absent, but its capture is incomplete: team.work.elements left out HIDDEN, IMAGE, PROTOTYPE. Claim only what the cited elements show, or answer Could not determine',
 	},
 ]);
 

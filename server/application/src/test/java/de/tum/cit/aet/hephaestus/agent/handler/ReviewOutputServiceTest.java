@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.agent.handler.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedResults;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.ResultsRefusedException;
@@ -1444,8 +1445,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     /**
      * The default holds for a practice with no special definition. The words decide: a universal ("every", "only", "the
      * one", "fully") or an absence ("no", "nobody", "free of") speaks for the whole capture; a claim about the cited
-     * element does not. A disclaimer counts only before every marker of its clause, and inline code and hyphen compounds
-     * are no markers. The refusal names the marker and quotes its clause. {@code -} marks a Met that is admitted.
+     * element does not. A disclaimer skips only its own comma segment, and only a marker after it there. Emphasis, inline
+     * code and a hyphen do not hide a marker; only "no-op" and "all-in-…" are no markers. A typographic apostrophe reads
+     * as a plain one. The refusal names the marker and quotes its segment. {@code -} marks a Met that is admitted.
      */
     @ParameterizedTest
     @CsvSource(
@@ -1462,9 +1464,15 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 "The review did not examine any hidden layer | - | -",
                 "Every control has a label, which was not examined for the hidden layers | Every"
                         + " | Every control has a label",
-                "All tests pass, not that the review ran them | All | All tests pass, not that the review ran them",
-                "The handler returns `None` when the `any` flag is `never` set | - | -",
+                "All tests pass, not that the review ran them | All | All tests pass",
+                "`all` buttons are labelled | all | `all` buttons are labelled",
+                "_every_ button is labelled | every | _every_ button is labelled",
+                "The buttons are fully-labelled | fully | The buttons are fully-labelled",
                 "The step is a no-op on the all-in-one layout | - | -",
+                "The review did not inspect the footer, every other button is labelled | every"
+                        + " | every other button is labelled",
+                "Without searching, no element lacks a label | no | no element lacks a label",
+                "The review didn’t establish every file | - | -",
                 "The button is free-standing and labelled | - | -",
                 "The form is completely labelled | completely | The form is completely labelled",
                 "The screens are fully labelled | fully | The screens are fully labelled",
@@ -1499,16 +1507,28 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldQuoteAboutAHundredAndTwentyCharactersOfALongClauseAroundItsMarker() {
-        var clause = "The design shows its primary navigation at the top of the screen with the Borrow, Return and"
-                + " Search buttons in a row, and the header of each screen carries a visible text label that matches"
-                + " what it does";
+    void shouldQuoteAboutAHundredAndTwentyCharactersOfALongSegmentCutOnlyBetweenWords() {
+        var segment = "The design shows its primary navigation at the top of the screen with the Borrow and Return and"
+                + " Search buttons in a row and the header of each screen carries a visible text label that matches"
+                + " what it does and more words follow to make it long";
 
-        var claim = Objects.requireNonNull(WholeScopeClaims.claim(clause));
+        var claim = Objects.requireNonNull(WholeScopeClaims.claim(segment));
 
         assertThat(claim.marker()).isEqualTo("each");
         assertThat(claim.clause()).contains("each screen").startsWith("…").endsWith("…");
         assertThat(claim.clause().length()).isLessThanOrEqualTo(WholeScopeClaims.QUOTED + 2);
+        var words = claim.clause().substring(1, claim.clause().length() - 1);
+        assertThat(" " + segment + " ").contains(" " + words + " ");
+    }
+
+    @Test
+    void shouldNeverCutASurrogatePairWhenNoWhitespaceIsNearTheCut() {
+        var emoji = new String(Character.toChars(0x1F600));
+        var segment = emoji.repeat(60) + " and every control " + emoji.repeat(60);
+
+        var claim = Objects.requireNonNull(WholeScopeClaims.claim(segment));
+
+        assertThat(claim.clause()).isEqualTo("…and every control…");
     }
 
     @Test
@@ -1530,32 +1550,62 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertWithheldAs(CandidateRefusal.QUOTE_UNVERIFIED, "The cited lines do not hold the quote");
     }
 
-    /**
-     * Only codes that the capture names count. Linked work items are always partial and name nothing, so a Met that
-     * speaks for every linked issue the capture holds stays admissible; the same Met on a capture that names what it
-     * left out does not.
-     */
-    @Test
-    void shouldCountOnlyTheLimitationsThatACaptureNames() {
-        var linked = new SourceKind("scm.linked-work-items");
-        var candidate = CandidateParser.parse(mapper.readTree("""
-            {"outcome":"MET","summary":"Every linked issue states its acceptance criteria",
-             "explanation":"The linked issue on line 1 lists its criteria.",
-             "citations":[{"sourceKind":"scm.linked-work-items","sourcePath":"context/linked/42.md",
-               "path":"linked/42.md","startLine":1,"endLine":1,"quote":"Acceptance criteria"}],
+    private Candidate universalMet(SourceKind source, String summary) {
+        return CandidateParser.parse(mapper.readTree("""
+            {"outcome":"MET","summary":"%s",
+             "explanation":"The record on line 1 shows it.",
+             "citations":[{"sourceKind":"%s","sourcePath":"context/record.md",
+               "path":"record.md","startLine":1,"endLine":1,"quote":"Done"}],
              "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],
                "complete":true}}
-            """));
+            """.formatted(summary, source.value())));
+    }
+
+    /**
+     * A partial or unknown capture counts even when it names no code: a truncated Slack thread and a cut list of checks
+     * are partial without one. The message then says that the capture is partial, never "left out PARTIAL". Linked work
+     * items are always partial, so a universal Met about them is refused and the correction bounds it.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "scm.linked-work-items | Every linked issue states its acceptance criteria | PARTIAL"
+                        + " | the capture of scm.linked-work-items is partial.",
+                "scm.linked-work-items | Every linked issue states its acceptance criteria | UNKNOWN"
+                        + " | the capture of scm.linked-work-items is of unknown completeness.",
+                "slack.conversation.thread | Every message is resolved | PARTIAL"
+                        + " | the capture of slack.conversation.thread is partial.",
+                "scm.pull-request.checks | All checks pass | PARTIAL | the capture of scm.pull-request.checks is partial."
+            })
+    void shouldRefuseAUniversalMetOnAPartialCaptureThatNamesNoCode(
+            String source, String summary, SourceCompleteness completeness, String gap) {
+        var kind = new SourceKind(source);
+
+        var refused = ReviewOutputService.incompleteCapture(
+                universalMet(kind, summary), CapturedEvidence.of(manifestOf(kind, completeness, List.of())));
+
+        assertThat(refused).contains(gap).doesNotContain("left out PARTIAL").doesNotContain("left out UNKNOWN");
+        assertThat(ReviewOutputService.incompleteCapture(
+                        universalMet(kind, summary),
+                        CapturedEvidence.of(manifestOf(kind, SourceCompleteness.COMPLETE, List.of()))))
+                .as("a whole capture shows a universal")
+                .isNull();
+        assertThat(ReviewOutputService.incompleteCapture(
+                        universalMet(kind, "The record on line 1 is done"),
+                        CapturedEvidence.of(manifestOf(kind, completeness, List.of()))))
+                .as("a Met bounded to its citation")
+                .isNull();
+    }
+
+    @Test
+    void shouldNameTheCodesThatACaptureLeftOut() {
+        var linked = new SourceKind("scm.linked-work-items");
 
         assertThat(ReviewOutputService.incompleteCapture(
-                        candidate, CapturedEvidence.of(manifestOf(linked, SourceCompleteness.PARTIAL, List.of()))))
-                .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(
-                        candidate, CapturedEvidence.of(manifestOf(linked, SourceCompleteness.UNKNOWN, List.of()))))
-                .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(
-                        candidate,
-                        CapturedEvidence.of(manifestOf(linked, SourceCompleteness.PARTIAL, List.of("BODY_TRUNCATED")))))
+                        universalMet(linked, "Every linked issue states its acceptance criteria"),
+                        CapturedEvidence.of(manifestOf(
+                                linked, SourceCompleteness.PARTIAL, List.of("BODY_TRUNCATED", "BODY_TRUNCATED")))))
                 .contains("scm.linked-work-items left out BODY_TRUNCATED.");
     }
 
