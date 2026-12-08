@@ -25,7 +25,7 @@ import { cadenceText, type FirstAgreementItem } from "@/lib/first-agreement";
 
 export type FirstAgreementCardState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; onRetry: () => void; pending: boolean }
 	| {
 			status: "ready";
 			/** Only the items whose condition holds. `[]` says that nothing fits now. */
@@ -70,6 +70,7 @@ export function FirstAgreementCard({ state, onSave, onDecline }: FirstAgreementC
 						title="We could not load your choices"
 						error={state.error}
 						onRetry={state.onRetry}
+						pending={state.pending}
 					/>
 				</CardContent>
 			)}

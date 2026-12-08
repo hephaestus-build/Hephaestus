@@ -8,6 +8,7 @@ import {
 	listCheckInsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FirstAgreementAnswer } from "@/api/types.gen";
+import { combineReadFailures } from "@/components/common/panel-state";
 import type { FirstAgreementCardState } from "@/components/conversation/FirstAgreementCard";
 import { browserTimeZone } from "@/lib/dates";
 import {
@@ -82,14 +83,7 @@ export function useFirstAgreement({
 	if (!enabled || answer.isPending || checkIns.isPending) {
 		state = { status: "loading" };
 	} else if (answer.isError || checkIns.isError) {
-		state = {
-			status: "error",
-			error: answer.error ?? checkIns.error,
-			onRetry: () => {
-				void answer.refetch();
-				void checkIns.refetch();
-			},
-		};
+		state = combineReadFailures([answer, checkIns]) ?? { status: "loading" };
 	} else {
 		let pending: "save" | "decline" | undefined;
 		if (write.isPending) {
