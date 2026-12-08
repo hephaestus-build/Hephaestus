@@ -904,6 +904,41 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * P2-2: a quiet answer on the real work place withholds every result it must decide. The check then returns only
+     * drafts that the composer withheld, which the mentor's runner records as NOTHING_TO_SAY, not as SUBMITTED.
+     */
+    @Test
+    void shouldReturnOnlyWithheldDraftsForAQuietAnswerOnTheWorkPlace() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var resultIds = mapper.readTree(prompt.toolParameters())
+                    .path("properties")
+                    .path("decisions")
+                    .path("items")
+                    .path("properties")
+                    .path("resultId")
+                    .path("enum");
+            assertThat(resultIds.size()).isPositive();
+            var decisions = mapper.createArrayNode();
+            for (var id : resultIds)
+                decisions.addObject().put("resultId", id.asString()).put("disposition", "BELOW_BAR");
+            var quiet = mapper.createObjectNode();
+            quiet.set("decisions", decisions);
+            quiet.putNull("summary");
+            quiet.putArray("inline");
+
+            assertThat(workPlaces.check(sealed, prompt, quiet.toString()))
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Checked.class,
+                            checked -> assertThat(checked.drafts()).isNotEmpty().allSatisfy(draft -> {
+                                assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
+                                assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+                            }));
+        }
+    }
+
     /** Seals the review for the mentor, which hands its work place to the composer. */
     private SealedReviewRef composerHandoff(ClaimedReview review) {
         unpinnedAndStaged(review);

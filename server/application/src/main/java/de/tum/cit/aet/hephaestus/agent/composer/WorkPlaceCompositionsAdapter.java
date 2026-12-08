@@ -145,9 +145,11 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         return refused;
     }
 
+    /** The review's live handoff, only when the job that the event names wrote it: a later job's is not this seal's. */
     private @Nullable WorkPlaceHandoffRow handoff(SealedReviewRef review) {
         return transactions.execute(status -> handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
                         review.workspaceId(), review.reviewId(), WorkPlaceHandoffRow.Producer.COMPOSER, clock.instant())
+                .filter(found -> found.getJobId().equals(review.jobId()))
                 .orElse(null));
     }
 

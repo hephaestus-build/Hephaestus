@@ -8,5 +8,11 @@ public final class MentorMetrics {
      */
     public static final String AUTHORITY_BUSY = "mentor.authority.busy";
 
+    /**
+     * A step of the mentor's review pass that failed for one owner, by {@code step}: {@code intake}, {@code timeouts},
+     * {@code run} or {@code team}. The next pass runs the step again.
+     */
+    public static final String REVIEW_PASS_FAILURES = "mentor.review.pass.failures";
+
     private MentorMetrics() {}
 }

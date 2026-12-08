@@ -45,6 +45,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.work_class = :workClass AND a.deadline > clock_timestamp()
+                AND (CAST(:kind AS varchar) IS NULL OR r.kind = CAST(:kind AS varchar))
                 AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version
@@ -55,6 +56,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     List<Due> due(
             @Param("account") long account,
             @Param("workClass") String workClass,
+            @Param("kind") @Nullable String kind,
             @Param("maxClaims") int maxClaims,
             @Param("limit") int limit);
 
@@ -395,13 +397,6 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             FOR UPDATE
             """, nativeQuery = true)
     Optional<UUID> lockRequest(@Param("account") long account, @Param("request") UUID request);
-
-    /** The request, whatever its state, held against a settle while the caller checks it. */
-    @Query(value = """
-            SELECT id FROM mentor_request WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request
-            FOR SHARE
-            """, nativeQuery = true)
-    Optional<UUID> shareRequest(@Param("account") long account, @Param("request") UUID request);
 
     /** The attempt, whatever its state; the caller already holds its request. */
     @Query(value = """

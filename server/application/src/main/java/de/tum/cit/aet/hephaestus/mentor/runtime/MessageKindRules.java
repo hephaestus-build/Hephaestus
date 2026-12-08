@@ -43,6 +43,10 @@ class MessageKindRules implements MentorRequestKindRules {
         return MentorRequest.Kind.MESSAGE;
     }
 
+    /** A question's source is locked by the paths that read it; its commit locks nothing before the request. */
+    @Override
+    public void holdSources(long account, UUID request) {}
+
     /**
      * A question runs on the asker's personal route, paid from the personal purse with no workspace, and only on the
      * revision that intake admitted. The prepare holds the account's write fence, so admission takes no new wait.

@@ -3317,6 +3317,27 @@ tests:
               summary: A writer held one mentor authority guard through every read at least ten times in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: ten failures of one mentor review pass step in 15 minutes fire, fewer and spread steps do not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_pass_failures_total{job="hephaestus",instance="server:9090",step="run"}'
+        values: "0 0 0 0 0 0+1x30"
+      - series: 'mentor_review_pass_failures_total{job="hephaestus",instance="server:9090",step="intake"}'
+        values: "0+0.5x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusMentorReviewPassFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewPassFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              step: run
+            exp_annotations:
+              summary: One step of the mentor's review pass failed at least ten times in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: reviews whose first feedback mostly came after 30 minutes fire
     interval: 1m
     input_series:

@@ -612,6 +612,54 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat((BigDecimal) row(expired).get("cost_usd")).isEqualByComparingTo("2.80");
     }
 
+    /**
+     * A mentor attempt's call has no run whose end settles it. A replica that stopped during the call leaves the row
+     * open, and recovery settles it unverifiable at its bound once its deadline passed.
+     */
+    @Test
+    void shouldSettleAnAbandonedMentorCallAfterItsDeadline() {
+        long workspaceId = leasedRun("mentor-crash").workspaceId();
+        UUID expired = openMentorCall(workspaceId, Instant.now().minusSeconds(1));
+        UUID live = openMentorCall(workspaceId, Instant.now().plusSeconds(60));
+
+        recorder.recoverInstanceCalls();
+
+        assertThat(row(expired))
+                .containsEntry("call_state", "SETTLED")
+                .containsEntry("measurement_verification", "UNVERIFIABLE")
+                .containsEntry("cost_usd", null);
+        assertThat((BigDecimal) row(expired).get("cost_bound_usd")).isEqualByComparingTo("0.25");
+        assertThat(row(live)).containsEntry("call_state", "OPEN");
+    }
+
+    private UUID openMentorCall(long workspaceId, Instant deadline) {
+        var price = new LlmPriceSnapshot(
+                UsageFundingSource.WORKSPACE,
+                PRICED.pricingState(),
+                null,
+                null,
+                PRICED.per1mInputUsd(),
+                PRICED.per1mOutputUsd(),
+                null,
+                null);
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+                workspaceId,
+                null,
+                null,
+                UsageSourceType.MENTOR_ATTEMPT.name(),
+                UsageSourceType.MENTOR_ATTEMPT,
+                UUID.randomUUID(),
+                3,
+                null,
+                ModelKind.CHAT,
+                null,
+                "mentor-model",
+                price,
+                new BigDecimal("0.25"),
+                null,
+                deadline))));
+    }
+
     @Test
     void shouldRejectFictionalScopeOrMissingRecoveryOwnershipForAProbe() {
         UUID call = openProbe(null, Instant.now().plusSeconds(60));

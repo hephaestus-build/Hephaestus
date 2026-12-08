@@ -326,8 +326,8 @@ public class LlmUsageRecorder {
     }
 
     /**
-     * Recovers abandoned model capability probes and personal AI calls after their deadline. Late measurement stays
-     * possible.
+     * Recovers the abandoned calls that no run's end settles after their deadline: capability probes, personal AI calls
+     * and mentor attempts' calls. Late measurement stays possible.
      */
     @Transactional
     public void recoverInstanceCalls() {

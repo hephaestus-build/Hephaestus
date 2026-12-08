@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -69,7 +71,8 @@ public final class SandboxModelProxy {
                 budgets,
                 mapper,
                 meters,
-                context.getBean(PlatformTransactionManager.class));
+                context.getBean(PlatformTransactionManager.class),
+                context.getBean(MentorCallSources.class));
         var accounting = new ProxyAccounting(budgets, ledger, meters, mapper);
         var service = new LlmProxyService(
                 Tracer.NOOP,
@@ -89,7 +92,9 @@ public final class SandboxModelProxy {
                         mock(ProductFeedbackDraftCalls.class),
                         context.getBean(LlmModelResolver.class),
                         context.getBean(AgentRunAuthority.class),
-                        context.getBean(ConversationSandboxRevocations.class)),
+                        context.getBean(ConversationSandboxRevocations.class),
+                        context.getBean(MentorCallSources.class),
+                        context.getBean(MentorDispatchFence.class)),
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,

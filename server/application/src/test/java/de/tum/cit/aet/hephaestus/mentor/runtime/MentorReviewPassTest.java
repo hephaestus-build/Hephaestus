@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -15,8 +18,9 @@ class MentorReviewPassTest {
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorReviewPass pass =
-            new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts);
+            new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts, meters);
 
     @Test
     void shouldStillEndAnAccountsOverdueWorkWhenItsIntakeFails() {
@@ -26,6 +30,7 @@ class MentorReviewPassTest {
         pass.run();
 
         verify(attempts).control(7L, MentorRequest.Kind.REVIEW, MentorReviewPass.EVENTS_PER_ACCOUNT);
+        assertThat(failures("intake")).isEqualTo(1.0);
     }
 
     @Test
@@ -38,5 +43,14 @@ class MentorReviewPassTest {
 
         verify(intake).admit(8L, MentorReviewPass.EVENTS_PER_ACCOUNT);
         verify(attempts).control(8L, MentorRequest.Kind.REVIEW, MentorReviewPass.EVENTS_PER_ACCOUNT);
+        assertThat(failures("timeouts")).isEqualTo(1.0);
+        assertThat(failures("intake")).isZero();
+    }
+
+    private double failures(String step) {
+        var counter = meters.find(MentorMetrics.REVIEW_PASS_FAILURES)
+                .tag("step", step)
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 }

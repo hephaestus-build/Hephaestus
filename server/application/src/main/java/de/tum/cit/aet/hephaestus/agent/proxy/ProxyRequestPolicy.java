@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,7 +39,7 @@ class ProxyRequestPolicy {
     private final MemberAiRoutingAdapter routing;
     private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
-    private final ObjectProvider<MentorCallSources> mentorCalls;
+    private final MentorCallSources mentorCalls;
 
     void validateTarget(String baseUrl) {
         egress.validate(baseUrl);
@@ -77,19 +77,29 @@ class ProxyRequestPolicy {
     }
 
     /**
-     * A mentor attempt's call. Team work that no team AI rule permits is refused as a review's is, whatever else holds.
-     * No mentor call is admitted yet: the attempt's dispatch fence and route admission come with its first caller.
+     * A mentor attempt's call, while its lease holds at the call's epoch. Team work that no team AI rule permits is
+     * refused as a review's is, whatever else holds. A person's review call is sent on the workspace that the review
+     * belongs to, on a model that the person's own AI choice permits there, as their review job's is. A team's call has
+     * no runner yet and is refused. The attempt's dispatch fence decides again around the send.
      */
-    private ProxyRefusal mentorRefusal(ProxyRouting request) {
-        @Nullable MentorCallSources sources = mentorCalls.getIfAvailable();
+    private @Nullable ProxyRefusal mentorRefusal(ProxyRouting request) {
         var attempt = request.attempt();
-        var source = sources == null
-                ? null
-                : sources.source(attempt.sourceId(), attempt.number()).orElse(null);
-        if (source instanceof MentorCallSources.Source.Team team
-                && Objects.equals(request.workspaceId(), team.workspaceId())
-                && !teamAi.permits(team.workspaceId(), team.reviewId())) return ProxyRefusal.TEAM_AI_NOT_PERMITTED;
-        return ProxyRefusal.AI_CHOICE;
+        var source = mentorCalls.source(attempt.sourceId(), attempt.number()).orElse(null);
+        Long workspaceId = request.workspaceId();
+        return switch (source) {
+            case null -> ProxyRefusal.AI_CHOICE;
+            case MentorCallSources.Source.Team team ->
+                Objects.equals(workspaceId, team.workspaceId()) && !teamAi.permits(team.workspaceId(), team.reviewId())
+                        ? ProxyRefusal.TEAM_AI_NOT_PERMITTED
+                        : ProxyRefusal.AI_CHOICE;
+            case MentorCallSources.Source.Personal personal -> {
+                UUID review = personal.reviewId();
+                if (workspaceId == null || review == null || !workspaceId.equals(personal.workspaceId()))
+                    yield ProxyRefusal.AI_CHOICE;
+                if (!teamAi.permits(workspaceId, review)) yield ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+                yield routing.allows(workspaceId, personal.accountId(), model(request)) ? null : ProxyRefusal.AI_CHOICE;
+            }
+        };
     }
 
     private @Nullable ProxyRefusal reviewRefusal(long workspaceId, ProxyRouting request) {
