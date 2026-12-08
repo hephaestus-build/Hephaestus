@@ -17,7 +17,7 @@ import java.util.Locale;
  *
  * <p>Applied where captured provider text enters a job's evidence ({@code JobFolderIndexBuilder}) and a
  * conversation's context ({@code WorkspaceContextBuilder}). On output, {@code FeedbackTextPolicy} refuses the same
- * characters and {@code PostedText} strips them.
+ * characters, {@code PostedText} strips them, and the copy guardrails ({@code CopyMarkdown}) drop them.
  */
 public final class HiddenCharacters {
 
@@ -42,6 +42,16 @@ public final class HiddenCharacters {
             if (hiddenAt(codePoints, index)) out.append(String.format(Locale.ROOT, "⟦U+%04X⟧", codePoints[index]));
             else out.appendCodePoint(codePoints[index]);
         }
+        return out.toString();
+    }
+
+    /** The text without the characters that {@link #mark} marks; the same instance when it has none. */
+    public static String strip(String text) {
+        if (!hides(text)) return text;
+        int[] codePoints = text.codePoints().toArray();
+        var out = new StringBuilder(text.length());
+        for (int index = 0; index < codePoints.length; index++)
+            if (!hiddenAt(codePoints, index)) out.appendCodePoint(codePoints[index]);
         return out.toString();
     }
 

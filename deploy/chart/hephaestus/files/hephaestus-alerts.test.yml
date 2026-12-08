@@ -3379,6 +3379,38 @@ tests:
               summary: A copy on the work was withheld because its first write did not start within two hours of its review
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: guardrails that refuse most copies for an hour fire
+    interval: 1m
+    input_series:
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
+        values: "0x60"
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="required_problem"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The guardrails refused most copies on the work of the last hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: guardrails that refuse a third of the copies stay silent
+    interval: 1m
+    input_series:
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
+        values: "0+2x60"
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="reference"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts: []
+
   - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
     input_series:

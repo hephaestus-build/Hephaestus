@@ -1221,6 +1221,19 @@ groups:
         annotations:
           summary: A copy on the work was withheld because its first write did not start within two hours of its review
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A guardrail refusal returns its reason and the composer writes the copy again once, so some refusals are normal.
+      # When most checks refuse for an hour, the composer cannot write a copy that passes.
+      - alert: HephaestusCopyGuardrailRefusing
+        expr: >-
+          sum(increase(practice_copy_guardrail_checks_total{job="hephaestus",outcome!="passed"}[1h]))
+            > 0.5 * sum(increase(practice_copy_guardrail_checks_total{job="hephaestus"}[1h]))
+          and sum(increase(practice_copy_guardrail_checks_total{job="hephaestus"}[1h])) >= 10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The guardrails refused most copies on the work of the last hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
   # The exporter target itself. When its Pod cannot be created, discovery drops the target and no up series
   # remains, so the rules below stay silent. The chart renders this group only with postgresql.metrics.enabled,
   # where the target must exist, and adds the release's namespace to the selector. Load it yourself only where

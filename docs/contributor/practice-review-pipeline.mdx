@@ -916,6 +916,42 @@ No production code calls the composer yet.
 It also fails when any class other than the scope builds a handoff.
 The cutover gate is in ADR 0121 § Update — 2026-11-26.
 
+### Copy guardrails
+
+The four guardrails of [ADR 0121](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) decision 7 check each copy on the work.
+`Guardrails.check` runs them in this order, and the first refusal decides.
+Each refusal has a `GuardrailRefusal.Reason`, and `toModel()` gives its text for the model.
+The guardrails read only their arguments. They write no copy state. `CopyGuardrailsWriteNothingArchTest` keeps them away from every write path.
+
+No production code calls them yet. The planned work-place composer calls `CopyGuardrailCheck` on each tool call and again at commit.
+After a refusal, the model writes the copy once more. The composer settles a second refusal.
+
+The **eligible set** of a copy holds the problems of one review, account and version that pass all of these conditions:
+
+- The result of the problem is Not met. A capture failure gives no Not met result, so it adds no problem.
+- The feedback mode of its practice lets the work show it unasked (`FeedbackPlaces`).
+- Every reader of the work may read its result (`PublicReviewEligibility`).
+- No confirmed exclusion leaves it out.
+
+The guardrails are these:
+
+1. **Destination rules.** Main's check of the prepared rows must let the work take a copy now.
+   That check is `FeedbackGate` through `checkPackage`: author only, open, not a draft and no repeat.
+   The eligible set must hold at least one problem.
+2. **Observation references.** Each cited problem must be in the eligible set.
+   A cited problem that the work's readers cannot read is refused with its own reason. The model reads the same text as for an unknown problem. So a refusal does not show that a private problem exists.
+   Each outcome or delivery statement must equal the server's rows. The public history must still hold (`publicationRefusal`).
+3. **Required problems.** The copy states each Critical and Major problem of the eligible set before any problem of lower severity.
+   The part that first cites it holds its stored label and statement word for word. Severity orders the required problems, then the server's order, so equal observations give equal required problems.
+4. **Markdown sanitization.** `CopyMarkdown` keeps text, emphasis, code, lists, task lists, and links to the work's host and to the instance.
+   It drops images, raw HTML, HTML comments, tag characters and bidirectional and other hidden characters.
+   A link to another host keeps its text. A mention, and a bare address on another host, become code. Only `CopyMarkdown.addressed` adds a mention.
+   A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
+
+GitHub and GitLab take a copy on the work, so the guardrails apply to them.
+Slack and Outline get no copy on the work.
+`practice_copy_guardrail_checks_total` counts each check by `outcome` ([Metrics](/admin/metrics)).
+
 ### Feedback producer at seal
 
 [ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) gives each sealed review one producer: `LEGACY`, `MENTOR`, `WORK_PLACE`, `TEAM` or `OBSERVATIONS`.
