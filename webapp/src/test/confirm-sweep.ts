@@ -270,10 +270,13 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				current = `going back to ${href}`;
 				router.history.push(href);
 				await settle(queryClient, router);
+				return [];
 			}
+			return opened;
 		};
 
 		for (const entry of entries) {
+			let sections: Entry[] = [];
 			for (const action of entry.actions) {
 				// A press is refused before it reaches the control (decision 1), so it cannot write.
 				if (action === "press") {
@@ -283,11 +286,21 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				if (args === undefined) {
 					continue;
 				}
+				// The last step found the collapsibles that reveal this control. Reopen them by ref
+				// so the bridge can reach the same control without searching the other sections.
+				for (const section of sections) {
+					current = `reopening ${section.component} "${section.label ?? section.ref}"`;
+					await agent.act({ steps: [{ ref: section.ref, action: "setOpen", args: [true] }] });
+					await settle(queryClient, router);
+				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
 				await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				await settle(queryClient, router);
-				await putBack();
+				const restored = await putBack();
+				if (entry.offPage === true) {
+					sections = restored.filter((each) => each.component === "collapsible");
+				}
 			}
 		}
 		return {
