@@ -4,15 +4,13 @@
  * records in the shape of the replay fake's (scripts/capacity-provider.ts), so the drill and the journey read both
  * alike. It holds no key: the release's server sends its own Authorization header, which this passes through and never
  * records, logs or echoes. A record keeps only the allowlisted headers. The drill starts one forwarder for each LIVE
- * pass, so its records and call numbers are that pass's.
+ * pass, so its records and call numbers are that pass's. Once the gateway answers 401 or 403, the key is bad or
+ * revoked: the forwarder refuses every further call of the pass, so a bad key stops the pass at its first call.
  */
 import { createHash } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { parseArgs } from "node:util";
-
-/** The proof's last day for a live call (TEAM-PROOF.md, "Key rules"). */
-export const LIVE_NOT_AFTER = "2026-12-18T23:59:59Z";
 
 /** The upstream base URL: HTTPS and ending in `/v1`; plain HTTP only on loopback, for the tests' local upstream. */
 export function liveUpstream(value: string): URL {
@@ -71,7 +69,6 @@ if (import.meta.main) {
 	const { values } = parseArgs({
 		options: {
 			upstream: { type: "string" },
-			"not-after": { type: "string", default: LIVE_NOT_AFTER },
 			// The model calls of the pass; without it, the pass has no limit.
 			"max-calls": { type: "string" },
 			port: { type: "string", default: "8080" },
@@ -79,10 +76,6 @@ if (import.meta.main) {
 	});
 	const upstream = liveUpstream(values.upstream ?? "");
 	const base = upstream.pathname.replace(/\/$/u, "");
-	const notAfter = Date.parse(values["not-after"]);
-	if (Number.isNaN(notAfter)) {
-		throw new TypeError("--not-after must be an ISO 8601 time");
-	}
 	const limit = values["max-calls"];
 	if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) {
 		throw new Error("--max-calls must be a positive number");
@@ -102,6 +95,8 @@ if (import.meta.main) {
 		// The answer's HTTP status, so a pass whose calls failed upstream cannot read as a pass; null until it arrives.
 		status: number | null;
 	}[] = [];
+	// The gateway's first 401 or 403: the key no longer works, and no later call goes out with it.
+	let keyRefused: number | null = null;
 	const server = createServer((request, response) => {
 		const url = new URL(request.url ?? "/", "http://forwarder");
 		if (request.method === "GET" && url.pathname === "/health") {
@@ -139,8 +134,8 @@ if (import.meta.main) {
 			// A model request is on the record before it can leave; a read such as the connection probe carries no body.
 			const call = request.method === "POST" ? records.length + 1 : null;
 			let refused: string | null = null;
-			if (Date.now() > notAfter) {
-				refused = "after the live cutoff";
+			if (keyRefused !== null) {
+				refused = `the gateway refused the key (${String(keyRefused)})`;
 			} else if (call !== null && call > maxCalls) {
 				refused = "over the call limit";
 			}
@@ -177,6 +172,9 @@ if (import.meta.main) {
 			outgoing.once("response", (answer) => {
 				if (record !== undefined) {
 					record.status = answer.statusCode ?? 502;
+				}
+				if (answer.statusCode === 401 || answer.statusCode === 403) {
+					keyRefused ??= answer.statusCode;
 				}
 				response.writeHead(answer.statusCode ?? 502, forwardable(answer.headers));
 				answer.pipe(response);

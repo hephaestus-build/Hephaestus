@@ -92,20 +92,11 @@ async function withUpstream(
 }
 
 /** Starts the forwarder and returns its base URL and everything it printed so far. */
-async function startForwarder(upstream: string, notAfter: string, extra: readonly string[] = []) {
+async function startForwarder(upstream: string, extra: readonly string[] = []) {
 	const port = await freePort();
 	const child = spawn(
 		process.execPath,
-		[
-			"scripts/team-proof-live-proxy.ts",
-			"--upstream",
-			upstream,
-			"--not-after",
-			notAfter,
-			"--port",
-			String(port),
-			...extra,
-		],
+		["scripts/team-proof-live-proxy.ts", "--upstream", upstream, "--port", String(port), ...extra],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
 	let printed = "";
@@ -130,7 +121,7 @@ await test("the forwarder records a model request before it leaves, passes the h
 	let base = "";
 	await withUpstream(
 		async (upstream, received, release) => {
-			const forwarder = await startForwarder(upstream, "2999-01-01T00:00:00Z");
+			const forwarder = await startForwarder(upstream);
 			base = forwarder.base;
 			try {
 				const answer = await fetch(`${base}/v1/chat/completions?api-version=1`, {
@@ -201,39 +192,69 @@ await test("the forwarder records a model request before it leaves, passes the h
 	);
 });
 
-await test("the forwarder refuses every call after its cutoff, records it, and forwards nothing", async () => {
-	let base = "";
-	await withUpstream(
-		async (upstream, received) => {
-			const forwarder = await startForwarder(upstream, "2000-01-01T00:00:00Z");
-			base = forwarder.base;
+/** A local gateway that refuses every key with `status`, and counts what reached it. */
+async function withRefusingUpstream(
+	status: 401 | 403,
+	body: (upstream: string, reached: () => number) => Promise<void>,
+) {
+	let reached = 0;
+	const server = createServer((_request, response) => {
+		reached += 1;
+		response
+			.writeHead(status, { "content-type": "application/json" })
+			.end('{"error":{"type":"auth"}}');
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	if (address === null || typeof address === "string") {
+		throw new TypeError("no port");
+	}
+	try {
+		await body(`http://127.0.0.1:${address.port}/v1`, () => reached);
+	} finally {
+		server.closeAllConnections();
+		server.close();
+	}
+}
+
+await test("after the gateway refuses the key, the forwarder refuses every further call and forwards nothing", async () => {
+	for (const status of [401, 403] as const) {
+		await withRefusingUpstream(status, async (upstream, reached) => {
+			const forwarder = await startForwarder(upstream);
 			try {
-				const answer = await fetch(`${base}/v1/chat/completions`, {
-					method: "POST",
-					headers: { authorization: `Bearer ${KEY}` },
-					body: request,
-				});
-				assert.equal(answer.status, 403);
-				const answered = await answer.text();
-				const probe = await fetch(`${base}/v1/models`);
-				assert.equal(probe.status, 403);
-				await probe.arrayBuffer();
-				assert.deepEqual(received, []);
-				const listed = await fetch(`${base}/requests`);
-				const records = asArray(await listed.json(), "records").map((entry) =>
-					asRecord(entry, "record"),
-				);
+				const ask = async (method: string) => {
+					const answer = await fetch(`${forwarder.base}/v1/chat/completions`, {
+						method,
+						headers: { authorization: `Bearer ${KEY}` },
+						...(method === "POST" ? { body: request } : {}),
+					});
+					const text = await answer.text();
+					assert.doesNotMatch(text, new RegExp(KEY, "u"));
+					return answer.status;
+				};
 				assert.deepEqual(
-					records.map(({ call, refused }) => [call, refused]),
-					[[1, "after the live cutoff"]],
+					[await ask("POST"), await ask("POST"), await ask("GET")],
+					[status, 403, 403],
 				);
-				assert.doesNotMatch(answered + forwarder.printed(), new RegExp(KEY, "u"));
+				assert.equal(reached(), 1, String(status));
+				const listed = await fetch(`${forwarder.base}/requests`);
+				assert.deepEqual(
+					asArray(await listed.json(), "records").map((entry) => {
+						const { call, refused, status: answered } = asRecord(entry, "record");
+						return [call, refused, answered];
+					}),
+					[
+						[1, null, status],
+						[2, `the gateway refused the key (${String(status)})`, 403],
+					],
+				);
+				assert.doesNotMatch(forwarder.printed(), new RegExp(KEY, "u"));
 			} finally {
 				forwarder.stop();
 			}
-		},
-		() => base,
-	);
+		});
+	}
 });
 
 await test("the live upstream is an https base URL that ends in /v1", () => {
@@ -326,12 +347,12 @@ await test("no credential reaches a record, /requests, the output or an error an
 		"x-request-id": "req-1",
 	};
 	const leaks = (text: string) => text.includes(KEY) || text.includes(other);
-	// Forwarded, then refused at the cutoff, then with no upstream to reach.
+	// Forwarded, then refused by the gateway and by the forwarder, then with no upstream to reach.
 	let base = "";
 	await withUpstream(
 		async (upstream, received, release) => {
 			release();
-			const forwarder = await startForwarder(upstream, "2999-01-01T00:00:00Z");
+			const forwarder = await startForwarder(upstream);
 			base = forwarder.base;
 			try {
 				const answer = await fetch(`${base}/v1/chat/completions`, {
@@ -356,25 +377,41 @@ await test("no credential reaches a record, /requests, the output or an error an
 		},
 		() => base,
 	);
-	for (const [upstream, notAfter, status] of [
-		["http://127.0.0.1:9/v1", "2000-01-01T00:00:00Z", 403],
-		[`http://127.0.0.1:${await freePort()}/v1`, "2999-01-01T00:00:00Z", 502],
-	] as const) {
-		const forwarder = await startForwarder(upstream, notAfter);
+	// The gateway refuses the key (401), then the forwarder refuses the next call itself (403).
+	await withRefusingUpstream(401, async (upstream) => {
+		const forwarder = await startForwarder(upstream);
 		try {
-			const answer = await fetch(`${forwarder.base}/v1/chat/completions`, {
-				method: "POST",
-				headers,
-				body: request,
-			});
-			assert.equal(answer.status, status);
-			const answered = await answer.text();
+			let answered = "";
+			for (const status of [401, 403]) {
+				const answer = await fetch(`${forwarder.base}/v1/chat/completions`, {
+					method: "POST",
+					headers,
+					body: request,
+				});
+				assert.equal(answer.status, status);
+				answered += await answer.text();
+			}
 			const listed = await fetch(`${forwarder.base}/requests`);
 			const served = await listed.text();
-			assert.equal(leaks(answered + served + forwarder.printed()), false, String(status));
+			assert.equal(leaks(answered + served + forwarder.printed()), false, "401 and 403");
 		} finally {
 			forwarder.stop();
 		}
+	});
+	const unreachable = await startForwarder(`http://127.0.0.1:${await freePort()}/v1`);
+	try {
+		const answer = await fetch(`${unreachable.base}/v1/chat/completions`, {
+			method: "POST",
+			headers,
+			body: request,
+		});
+		assert.equal(answer.status, 502);
+		const answered = await answer.text();
+		const listed = await fetch(`${unreachable.base}/requests`);
+		const served = await listed.text();
+		assert.equal(leaks(answered + served + unreachable.printed()), false, "502");
+	} finally {
+		unreachable.stop();
 	}
 });
 
@@ -383,10 +420,7 @@ await test("a call limit, when given, refuses the calls over it and forwards non
 	await withUpstream(
 		async (upstream, received, release) => {
 			release();
-			const forwarder = await startForwarder(upstream, "2999-01-01T00:00:00Z", [
-				"--max-calls",
-				"1",
-			]);
+			const forwarder = await startForwarder(upstream, ["--max-calls", "1"]);
 			base = forwarder.base;
 			const ask = async () => {
 				const answer = await fetch(`${base}/v1/chat/completions`, {

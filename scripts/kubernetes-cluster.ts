@@ -2940,7 +2940,10 @@ export function liveChecks(records: unknown, slackAfter: readonly ReceivedCall[]
 	const unanswered = entries
 		.filter((entry) => entry.refused === null)
 		.filter((entry) => typeof entry.status !== "number" || entry.status < 200 || entry.status > 299)
-		.map((entry) => `call ${String(entry.call)}: ${String(entry.status ?? "no answer")}`);
+		.map(
+			(entry) =>
+				`call ${String(entry.call)}: ${typeof entry.status === "number" ? String(entry.status) : "no answer"}`,
+		);
 	return [
 		{
 			claim: `${entries.length} model call(s) went through the forwarder`,

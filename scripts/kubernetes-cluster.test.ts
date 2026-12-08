@@ -1512,7 +1512,11 @@ await test("every journey reads its model at TEAM_PROOF_MODEL: the replay fake i
 	});
 });
 
-const liveRecord = (call: number, refused: string | null, status: number | null = refused === null ? 200 : 403) => ({
+const liveRecord = (
+	call: number,
+	refused: string | null,
+	status: number | null = refused === null ? 200 : 403,
+) => ({
 	call,
 	sha256: "0",
 	body: "{}",
@@ -1529,11 +1533,13 @@ await test("a LIVE pass fails on no model call, a refused call, a non-2xx answer
 	);
 	assert.match(liveChecks([], [])[0]?.failure ?? "", /no model call/u);
 	assert.equal(
-		liveChecks([liveRecord(1, null), liveRecord(2, "after the live cutoff")], [])[1]?.failure,
-		"call 2: after the live cutoff",
+		liveChecks([liveRecord(1, null), liveRecord(2, "the gateway refused the key (401)")], [])[1]
+			?.failure,
+		"call 2: the gateway refused the key (401)",
 	);
 	assert.equal(
-		liveChecks([liveRecord(1, null, 429), liveRecord(2, null, null), liveRecord(3, null)], [])[2]?.failure,
+		liveChecks([liveRecord(1, null, 429), liveRecord(2, null, null), liveRecord(3, null)], [])[2]
+			?.failure,
 		"call 1: 429, call 2: no answer",
 	);
 	assert.equal(liveChecks(calls, [slackCall("chat.postMessage")])[3]?.failure, "chat.postMessage");
