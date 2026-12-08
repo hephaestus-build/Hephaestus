@@ -1497,7 +1497,7 @@ await test("the team proof reads the live key only from a file that its owner al
 	}
 });
 
-await test("every pass of the team proof gets the same journey environment, apart from the pass and its model", () => {
+await test("every journey reads its model at TEAM_PROOF_MODEL: the replay fake in REPLAY, the forwarder in LIVE", () => {
 	const shared = { TEAM_PROOF_API: "http://127.0.0.1:1/api", TEAM_PROOF_WORKSPACE: "lf-proof" };
 	assert.deepEqual(journeyEnv(shared, "http://127.0.0.1:2"), {
 		...shared,

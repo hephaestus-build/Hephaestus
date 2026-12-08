@@ -186,6 +186,10 @@ await test("the forwarder records a model request before it leaves, passes the h
 				]);
 				const after = await fetch(`${base}/requests?after=1`);
 				assert.deepEqual(await after.json(), []);
+				// The journey reads the forwarder as it reads the replay fake, but there is no script to read.
+				const script = await fetch(`${base}/script`);
+				assert.equal(script.status, 404);
+				await script.arrayBuffer();
 				assert.doesNotMatch(text, new RegExp(KEY, "u"));
 				assert.doesNotMatch(forwarder.printed(), new RegExp(KEY, "u"));
 			} finally {
