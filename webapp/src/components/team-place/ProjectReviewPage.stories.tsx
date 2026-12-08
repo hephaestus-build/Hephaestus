@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
@@ -125,7 +125,7 @@ export const Loading = meta.story({
 	},
 });
 
-/** The review loaded, and its observations are still loading. */
+/** The review loaded, and its observations are still loading. The comparison loads on its own, so it shows its changes. */
 export const SectionsLoading = meta.story({
 	args: {
 		state: { ...READY, observations: { status: "loading" } },
@@ -134,7 +134,11 @@ export const SectionsLoading = meta.story({
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "Journey map, version 2" }),
 		).toBeVisible();
-		await expect(canvas.queryByText(/caregiver/u)).toBeNull();
+		const observations = canvas.getByRole("region", { name: "Observations" });
+		await expect(within(observations).queryByRole("listitem")).toBeNull();
+		await expect(observations).not.toHaveTextContent(/caregiver/u);
+		const comparison = canvas.getByRole("region", { name: "What changed since the last review" });
+		await expect(comparison).toHaveTextContent("The caregiver from the brief has no lane.");
 	},
 });
 
