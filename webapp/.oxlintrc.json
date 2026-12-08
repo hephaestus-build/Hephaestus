@@ -90,7 +90,7 @@
 					{ "pattern": "^Card$", "allow": ["layout", "effects", "outline-none"] },
 					// A box the caller fills: its padding and gap are the caller's.
 					{
-						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationList|PopoverContent|SidebarGroup|Tabs|TabsList|ToggleGroup)$",
+						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationList|PopoverContent|SidebarGroup|Tabs|TabsList|TimelineItem|ToggleGroup)$",
 						"allow": ["layout", "spacing"]
 					},
 					// A layout root — a grid, a flex column, a bare trigger — has nothing to restyle;
@@ -102,7 +102,7 @@
 					// A text slot: its type, tone, and the padding or gap around what it holds follow the
 					// text around it.
 					{
-						"pattern": "^(AccordionContent|ButtonGroupText|CardTitle|DialogTitle|DrawerTitle|DropdownMenuLabel|FieldDescription|FieldLegend|ItemDescription|ItemTitle|Label|PopoverTitle|TableCell|TableHead)$",
+						"pattern": "^(AccordionContent|ButtonGroupText|CardTitle|DialogTitle|DrawerTitle|DropdownMenuLabel|FieldDescription|FieldLegend|ItemDescription|ItemTitle|Label|PopoverTitle|TableCell|TableHead|TimelineTime|TimelineTitle)$",
 						"allow": ["layout", "typography", "color", "spacing"]
 					},
 					// A label that wraps its control takes that control's surface, dimming and easing, and

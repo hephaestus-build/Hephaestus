@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Timeline } from "@/components/ui/timeline";
 import { daysBefore } from "@/stories/story-clock";
 
 import { TimelineItem, TimelineItemSkeleton } from "./TimelineItem";
@@ -11,12 +12,15 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	decorators: [
 		(Story) => (
-			<ol className="flex flex-col">
+			<Timeline aria-label="Reviews">
 				<Story />
-			</ol>
+			</Timeline>
 		),
 	],
 });
+
+/** A timeline row: an event, or a placeholder row while the next page loads. */
+const ROWS = "[data-slot=timeline-item], [data-loading-row]";
 
 const row = (text: string) => <div className="rounded-lg border p-3 text-sm">{text}</div>;
 
@@ -57,7 +61,7 @@ export const OneLineThroughEveryDot = meta.story({
 		</>
 	),
 	play: async ({ canvasElement }) => {
-		const rows = [...canvasElement.querySelectorAll("li")];
+		const rows = [...canvasElement.querySelectorAll(ROWS)];
 		const railsIn = rows.map((item) => item.querySelector("[data-timeline-rail-in]"));
 		const dots = rows.map((item) => item.querySelector("[data-timeline-dot]"));
 		await expect(rows).toHaveLength(3);
@@ -165,7 +169,7 @@ export const LoadingRows = meta.story({
 		</>
 	),
 	play: async ({ canvasElement }) => {
-		const rows = [...canvasElement.querySelectorAll("li")];
+		const rows = [...canvasElement.querySelectorAll(ROWS)];
 		await expect(rows).toHaveLength(3);
 		for (const index of [1, 2]) {
 			const item = rows[index];
