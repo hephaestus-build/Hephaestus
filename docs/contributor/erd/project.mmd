@@ -41,17 +41,6 @@ erDiagram
         UUID request_key
     }
 
-    ProjectTeamAssignment {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID team_id FK "NOT NULL"
-        VARCHAR(64) provider_registration_id FK,UK "NOT NULL"
-        VARCHAR(64) identifier UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ applied_at
-        BIGINT applied_account_id FK
-    }
-
     ProjectTeamJoinLink {
         UUID team_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -65,6 +54,17 @@ erDiagram
         UUID team_id FK,UK "NOT NULL"
         BIGINT account_id FK,UK "NOT NULL"
         TIMESTAMPTZ joined_at "NOT NULL"
+    }
+
+    ProjectTeamPlacement {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        VARCHAR(64) provider_registration_id FK,UK "NOT NULL"
+        VARCHAR(64) identifier UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ applied_at
+        BIGINT applied_account_id FK
     }
 
     ProjectTeamRepository {
@@ -105,12 +105,12 @@ erDiagram
     ProjectTeam ||--o{ HostGrant : has
     Account ||--o{ HostPairing : has
     Workspace ||--o{ ProjectTeam : has
-    Account ||--o{ ProjectTeamAssignment : has
-    LoginProvider ||--o{ ProjectTeamAssignment : references
-    ProjectTeam ||--o{ ProjectTeamAssignment : has
-    Workspace ||--o{ ProjectTeamAssignment : has
     Membership ||--o{ ProjectTeamMember : belongs_to
     ProjectTeam ||--o{ ProjectTeamMember : belongs_to
+    Account ||--o{ ProjectTeamPlacement : has
+    LoginProvider ||--o{ ProjectTeamPlacement : references
+    ProjectTeam ||--o{ ProjectTeamPlacement : has
+    Workspace ||--o{ ProjectTeamPlacement : has
     ProjectTeam ||--o{ ProjectTeamRepository : has
     Account ||--o{ TeamDecision : references
     ProjectTeam ||--o{ TeamDecision : has

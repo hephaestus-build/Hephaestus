@@ -11,14 +11,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 @ConditionalOnServerRole
-interface ProjectTeamAssignmentRepository extends Repository<ProjectTeamAssignment, UUID> {
+interface ProjectTeamPlacementRepository extends Repository<ProjectTeamPlacement, UUID> {
 
     record Match(UUID id, UUID teamId, @Nullable Instant appliedAt) {}
 
     @Transactional(readOnly = true)
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamAssignmentRepository$Match(a.id, a.teamId, a.appliedAt)
-        FROM ProjectTeamAssignment a
+        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamPlacementRepository$Match(a.id, a.teamId, a.appliedAt)
+        FROM ProjectTeamPlacement a
         WHERE a.workspaceId = :workspaceId AND a.providerRegistrationId = :provider AND a.identifier = :identifier
         """)
     Optional<Match> findByKey(

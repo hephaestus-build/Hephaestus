@@ -35,9 +35,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest {
+class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest {
 
-    private static final String STORE = "project_team_assignment";
+    private static final String STORE = "project_team_placement";
     private static final String IDENTIFIER = "sample-001";
 
     @Autowired
@@ -53,7 +53,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     private AccountService accountService;
 
     @Autowired
-    private ProjectTeamAssignmentRepository assignments;
+    private ProjectTeamPlacementRepository placements;
 
     @Autowired
     private PersonDataRegistry registry;
@@ -81,7 +81,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    void shouldExportAndEraseAssignmentsOfAccountBeforeIdentity() {
+    void shouldExportAndErasePlacementsOfAccountBeforeIdentity() {
         long subject = account();
         long identity = identity(subject, provider, IDENTIFIER);
         UUID applied = insert(course, provider, "sample-002", subject, true);
@@ -142,7 +142,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    void shouldKeepAssignmentsWhenTheirProviderOrAccountDiffers() {
+    void shouldKeepPlacementsWhenTheirProviderOrAccountDiffers() {
         long subject = account();
         long otherAccount = account();
         String otherProvider = provider();
@@ -150,8 +150,8 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         identity(otherAccount, otherProvider, IDENTIFIER);
         identity(otherAccount, provider, "sample-003");
         UUID pending = insert(course, provider, IDENTIFIER, null, false);
-        UUID otherProviderAssignment = insert(course, otherProvider, IDENTIFIER, null, false);
-        UUID otherAccountAssignment = insert(course, provider, "sample-003", null, false);
+        UUID otherProviderPlacement = insert(course, otherProvider, IDENTIFIER, null, false);
+        UUID otherAccountPlacement = insert(course, provider, "sample-003", null, false);
         UUID otherApplied = insert(otherCourse, provider, IDENTIFIER, otherAccount, true);
 
         var store = store(STORE);
@@ -166,13 +166,13 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         personData.eraseForAccount(subject);
 
         assertThat(exists(pending)).isFalse();
-        assertThat(exists(otherProviderAssignment)).isTrue();
-        assertThat(exists(otherAccountAssignment)).isTrue();
+        assertThat(exists(otherProviderPlacement)).isTrue();
+        assertThat(exists(otherAccountPlacement)).isTrue();
         assertThat(exists(otherApplied)).isTrue();
     }
 
     @Test
-    void shouldKeepPendingAssignmentWhenTheSignInIsDisconnected() {
+    void shouldKeepPendingPlacementWhenTheSignInIsDisconnected() {
         long subject = account();
         long disconnected = identity(subject, provider, IDENTIFIER);
         identity(subject, provider(), "sample-004");
@@ -219,16 +219,16 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     void shouldRefuseATeamFromAnotherWorkspace() {
         var crossed = new Place(course.workspace(), course.slug(), otherCourse.team());
         assertRefused(
-                () -> insert(crossed, provider, IDENTIFIER, null, false), "23503", "sfk_project_team_assignment_team");
+                () -> insert(crossed, provider, IDENTIFIER, null, false), "23503", "sfk_project_team_placement_team");
     }
 
     @Test
     void shouldFindTheKeyOnlyInItsWorkspace() {
         UUID local = insert(course, provider, IDENTIFIER, null, false);
 
-        assertThat(assignments.findByKey(otherCourse.workspace(), provider, IDENTIFIER))
+        assertThat(placements.findByKey(otherCourse.workspace(), provider, IDENTIFIER))
                 .isEmpty();
-        assertThat(assignments.findByKey(course.workspace(), provider, IDENTIFIER))
+        assertThat(placements.findByKey(course.workspace(), provider, IDENTIFIER))
                 .hasValueSatisfying(row -> {
                     assertThat(row.id()).isEqualTo(local);
                     assertThat(row.teamId()).isEqualTo(course.team());
@@ -242,7 +242,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         assertRefused(
                 () -> insert(course, provider, identifier, null, false),
                 "23514",
-                "ck_project_team_assignment_identifier");
+                "ck_project_team_placement_identifier");
     }
 
     @Test
@@ -258,9 +258,9 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         assertRefused(
                 () -> insert(course, provider, IDENTIFIER, subject, false),
                 "23514",
-                "ck_project_team_assignment_applied");
+                "ck_project_team_placement_applied");
         assertRefused(
-                () -> insert(course, provider, IDENTIFIER, null, true), "23514", "ck_project_team_assignment_applied");
+                () -> insert(course, provider, IDENTIFIER, null, true), "23514", "ck_project_team_placement_applied");
     }
 
     @Test
@@ -270,7 +270,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
         assertRefused(
                 () -> insert(sameWorkspace, provider, IDENTIFIER, null, false),
                 "23505",
-                "uk_project_team_assignment_key");
+                "uk_project_team_placement_key");
 
         UUID separateProvider = insert(sameWorkspace, provider(), IDENTIFIER, null, false);
         assertThat(exists(original)).isTrue();
@@ -321,7 +321,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
     }
 
     private Place place() {
-        String slug = "assignment-" + UUID.randomUUID().toString().substring(0, 8);
+        String slug = "placement-" + UUID.randomUUID().toString().substring(0, 8);
         long workspace = Objects.requireNonNull(
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug)).getId());
         return new Place(workspace, slug, team(workspace));
@@ -378,7 +378,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
             Place place, String provider, String identifier, @Nullable Long appliedAccount, boolean applied) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO project_team_assignment(id, workspace_id, team_id, provider_registration_id, identifier,
+            INSERT INTO project_team_placement(id, workspace_id, team_id, provider_registration_id, identifier,
                                                 applied_at, applied_account_id)
             VALUES (?, ?, ?, ?, ?, CASE WHEN ? THEN clock_timestamp() END, ?)
             """, id, place.workspace(), place.team(), provider, identifier, applied, appliedAccount);
@@ -387,7 +387,7 @@ class ProjectTeamAssignmentPersonDataIntegrationTest extends BaseIntegrationTest
 
     private boolean exists(UUID id) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM project_team_assignment WHERE id = ?)", Boolean.class, id));
+                "SELECT EXISTS (SELECT 1 FROM project_team_placement WHERE id = ?)", Boolean.class, id));
     }
 
     private static void assertRefused(ThrowingCallable insert, String sqlState, String detail) {

@@ -924,7 +924,7 @@ final class PersonErasureAllStoresFixture {
             VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
             """, registrationId, "https://example.invalid/" + registrationId);
         row(
-                "project_team_assignment",
+                "project_team_placement",
                 "workspace_id",
                 workspace,
                 "team_id",

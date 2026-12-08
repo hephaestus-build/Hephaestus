@@ -25,9 +25,9 @@ import tools.jackson.databind.ObjectMapper;
  * stay with their teams, and their notes are gone by then. A decision is the team's record: it keeps its note and
  * loses its author.
  *
- * <p>Export and erasure reach assignments that applied to the account. They also reach pending assignments that match
- * the account's stored identifier for the same login registration. The assignment store runs before the identity
- * store. If a disconnect clears the identifier, a pending assignment no longer matches, even if it appeared in an
+ * <p>Export and erasure reach placements that applied to the account. They also reach pending placements that match
+ * the account's stored identifier for the same login registration. The placement store runs before the identity
+ * store. If a disconnect clears the identifier, a pending placement no longer matches, even if it appeared in an
  * earlier preview.
  *
  * <p>Each store takes the workspace rows of the person's rows first, so it cannot deadlock with a workspace purge.
@@ -38,10 +38,10 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"project_team_member", "project_team_assignment", "team_decision"})
+@PersonDataStores({"project_team_member", "project_team_placement", "team_decision"})
 public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
 
-    private static final String ASSIGNMENT_PREDICATE = """
+    private static final String PLACEMENT_PREDICATE = """
         t.applied_account_id = :account OR (
             t.applied_at IS NULL AND EXISTS (
                 SELECT 1 FROM jsonb_to_recordset(CAST(:loginIdentifiers AS jsonb))
@@ -61,7 +61,7 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
         return List.of(
                 new HeldStore(
                         "project_team_member", "t.account_id=:account", "id,workspace_id,team_id,joined_at", "", -134),
-                new AssignmentStore(),
+                new PlacementStore(),
                 new HeldStore(
                         "team_decision",
                         "t.decided_by=:account",
@@ -90,11 +90,11 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
         }
     }
 
-    private final class AssignmentStore extends HeldStore {
-        AssignmentStore() {
+    private final class PlacementStore extends HeldStore {
+        PlacementStore() {
             super(
-                    "project_team_assignment",
-                    ASSIGNMENT_PREDICATE,
+                    "project_team_placement",
+                    PLACEMENT_PREDICATE,
                     "id,workspace_id,team_id,provider_registration_id,identifier,created_at,applied_at",
                     "",
                     -133);
@@ -114,8 +114,8 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             var bindings = bindings(frozenScope);
             holdWorkspaces(bindings);
-            // A preview key can outlast the account's link to a pending assignment.
-            return jdbc.update(eraseStatement(ASSIGNMENT_PREDICATE), bindings);
+            // A preview key can outlast the account's link to a pending placement.
+            return jdbc.update(eraseStatement(PLACEMENT_PREDICATE), bindings);
         }
 
         private Map<String, Object> bindings(PersonScope scope) {

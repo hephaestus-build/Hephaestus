@@ -1,4 +1,4 @@
-#### 🔴 Stop every role before person-data requests list a team roster store
+#### 🔴 Stop every role before person-data requests list a team placement store
 
 - **When:** in the window
 - **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.

@@ -15,18 +15,18 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
-        name = "project_team_assignment",
+        name = "project_team_placement",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uk_project_team_assignment_key",
+                        name = "uk_project_team_placement_key",
                         columnNames = {"workspace_id", "provider_registration_id", "identifier"}),
         indexes = {
-            @Index(name = "idx_project_team_assignment_team", columnList = "team_id, workspace_id"),
-            @Index(name = "idx_project_team_assignment_pending", columnList = "provider_registration_id, identifier"),
-            @Index(name = "idx_project_team_assignment_applied", columnList = "applied_account_id")
+            @Index(name = "idx_project_team_placement_team", columnList = "team_id, workspace_id"),
+            @Index(name = "idx_project_team_placement_pending", columnList = "provider_registration_id, identifier"),
+            @Index(name = "idx_project_team_placement_applied", columnList = "applied_account_id")
         })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ProjectTeamAssignment {
+public class ProjectTeamPlacement {
 
     @Id
     @Column(name = "id", nullable = false, columnDefinition = "UUID")

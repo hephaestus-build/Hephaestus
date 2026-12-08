@@ -105,7 +105,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
             VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
             """, registrationId, "https://example.invalid/" + registrationId);
         jdbc.update("""
-            INSERT INTO project_team_assignment(id, workspace_id, team_id, provider_registration_id, identifier,
+            INSERT INTO project_team_placement(id, workspace_id, team_id, provider_registration_id, identifier,
                                                 applied_at, applied_account_id)
             VALUES (gen_random_uuid(), ?, ?, ?, 'sample-001', now(), ?)
             """, workspace, team, registrationId, student);
@@ -143,7 +143,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
             strings = {
                 "team_item_version",
                 "project_team_member",
-                "project_team_assignment",
+                "project_team_placement",
                 "team_decision",
                 "membership"
             })
