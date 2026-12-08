@@ -74,7 +74,12 @@ class FileIssueAdapter implements ActionAdapter {
                 lane(payload.feedbackId()),
                 KEY_PREFIX + payload.feedbackId() + ":" + payload.generation(),
                 mapper.valueToTree(payload),
-                new ActionRequest.Options(accountId, FilingService.MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(reportCreatedAt)));
+                new ActionRequest.Options(
+                        accountId,
+                        FilingService.MAX_ATTEMPTS,
+                        null,
+                        null,
+                        new RestoreScope.SourceTime(reportCreatedAt)));
     }
 
     @Override

@@ -49,7 +49,8 @@ class PublishReportAdapter implements ActionAdapter {
                 FileIssueAdapter.lane(feedbackId),
                 KEY_PREFIX + feedbackId + ":" + requestedAt.toEpochMilli(),
                 mapper.valueToTree(new Payload(feedbackId)),
-                new ActionRequest.Options(accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(reportCreatedAt)));
+                new ActionRequest.Options(
+                        accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(reportCreatedAt)));
     }
 
     @Override

@@ -158,6 +158,7 @@ public class ConversationSlackReplies {
                 key,
                 key,
                 mapper.valueToTree(payload),
-                new ActionRequest.Options(accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(sourceTime)));
+                new ActionRequest.Options(
+                        accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(sourceTime)));
     }
 }

@@ -54,6 +54,11 @@ public class Emails {
                 mapper.createObjectNode()
                         .put(EmailAdapter.PAYLOAD_KIND, notice.kind().name())
                         .set(EmailAdapter.PAYLOAD_EVENT, mapper.valueToTree(event)),
-                new ActionRequest.Options(address.recipientAccountId(), maxAttempts, address.expiresAt(), null, RestoreScope.NotNeeded.INSTANCE));
+                new ActionRequest.Options(
+                        address.recipientAccountId(),
+                        maxAttempts,
+                        address.expiresAt(),
+                        null,
+                        RestoreScope.NotNeeded.INSTANCE));
     }
 }

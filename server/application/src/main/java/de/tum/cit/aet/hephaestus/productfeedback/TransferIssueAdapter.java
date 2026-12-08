@@ -92,7 +92,8 @@ class TransferIssueAdapter implements ActionAdapter {
                 "transfer_issue:" + payload.feedbackId() + ":" + payload.nodeId() + ":"
                         + payload.requestedAt().toEpochMilli(),
                 mapper.valueToTree(payload),
-                new ActionRequest.Options(payload.accountId(), MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE));
+                new ActionRequest.Options(
+                        payload.accountId(), MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE));
     }
 
     @Override

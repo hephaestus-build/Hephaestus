@@ -92,6 +92,17 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
     @Override
     @Transactional(readOnly = true)
     public Optional<Target> restoreTarget(long workspaceId, long itemId) {
+        return target(workspaceId, itemId);
+    }
+
+    /** The delivery identity of the work is its restore target. */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> find(long workspaceId, long itemId) {
+        return target(workspaceId, itemId).map(Target::providerTarget);
+    }
+
+    private Optional<Target> target(long workspaceId, long itemId) {
         try {
             var item = items.find(workspaceId, itemId).orElse(null);
             if (item == null) return Optional.empty();
@@ -115,13 +126,6 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         } catch (FeedbackNotSentException | ItemCaptureException unavailable) {
             return Optional.empty();
         }
-    }
-
-    /** The delivery identity of the work is its restore target. */
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<String> find(long workspaceId, long itemId) {
-        return restoreTarget(workspaceId, itemId).map(Target::providerTarget);
     }
 
     private Issue work(ItemRef item) {

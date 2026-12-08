@@ -215,7 +215,12 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     private UUID emailTo(long accountId, JsonNode payload) {
         String key = "email-to:" + UUID.randomUUID();
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL, null, key, key, payload, new ActionRequest.Options(accountId, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
+                ActionKind.EMAIL,
+                null,
+                key,
+                key,
+                payload,
+                new ActionRequest.Options(accountId, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     /** A role-change notice to {@code recipient} that names {@code named} as the subject or the actor. */

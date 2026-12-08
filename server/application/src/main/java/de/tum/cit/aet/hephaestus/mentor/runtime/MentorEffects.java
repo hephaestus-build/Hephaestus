@@ -281,7 +281,12 @@ class MentorEffects {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", effect.id().toString()),
-                new ActionRequest.Options(effect.account(), MAX_ATTEMPTS, effect.deadline(), null, new RestoreScope.SourceTime(sourceTime)));
+                new ActionRequest.Options(
+                        effect.account(),
+                        MAX_ATTEMPTS,
+                        effect.deadline(),
+                        null,
+                        new RestoreScope.SourceTime(sourceTime)));
         // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
         UUID action = actions.enqueueNew(request, delay)
                 .orElseThrow(() -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));

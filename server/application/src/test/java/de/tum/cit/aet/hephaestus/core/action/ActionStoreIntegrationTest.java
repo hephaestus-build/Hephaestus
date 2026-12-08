@@ -556,7 +556,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 key,
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                new ActionRequest.Options(null, 3, Instant.now().minusSeconds(1), null, RestoreScope.NotNeeded.INSTANCE)));
+                new ActionRequest.Options(
+                        null, 3, Instant.now().minusSeconds(1), null, RestoreScope.NotNeeded.INSTANCE)));
 
         assertThat(endStale(ActionStoreIntegrationTest::ignore))
                 .filteredOn(settled -> settled.id().equals(id))
@@ -692,7 +693,12 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             var payload = JsonNodeFactory.instance.objectNode().put("kind", "ROLE_CHANGED");
             payload.putObject("event").putObject("change").put(field, accountId);
             mentioned.add(actions.enqueue(ActionRequest.keyedByIdempotency(
-                    ActionKind.EMAIL, null, key, key, payload, new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE))));
+                    ActionKind.EMAIL,
+                    null,
+                    key,
+                    key,
+                    payload,
+                    new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE))));
         }
         UUID unrelated =
                 actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), recipient, 3));
@@ -779,7 +785,12 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .put("role", "ADMIN");
         String key = "role-immutable:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL, null, key, key, payload, new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
+                ActionKind.EMAIL,
+                null,
+                key,
+                key,
+                payload,
+                new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
 
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,role}', '\"OWNER\"'::jsonb) WHERE id = ?",
