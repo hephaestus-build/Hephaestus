@@ -92,7 +92,7 @@ export const Pending = meta.story({
 export const NotConnected = meta.story({
 	args: { problem: { kind: "notConnected" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack is not connected here")).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Slack is not connected here");
 	},
 });
 
@@ -100,7 +100,7 @@ export const NotConnected = meta.story({
 export const TermsChanged = meta.story({
 	args: { problem: { kind: "termsChanged" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The terms changed")).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("The terms changed");
 		await expect(canvas.getByRole("switch", SWITCH)).toHaveAttribute("aria-disabled", "true");
 	},
 });

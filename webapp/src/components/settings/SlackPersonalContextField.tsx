@@ -120,7 +120,7 @@ export function SlackPersonalContextField({
 				</Alert>
 			)}
 			{termsChanged && (
-				<Alert>
+				<Alert urgent={problem?.kind === "termsChanged"}>
 					<AlertTitle>The terms changed</AlertTitle>
 					<AlertDescription>
 						Reload Hephaestus to read the new terms. Then you can turn this on.
@@ -128,7 +128,8 @@ export function SlackPersonalContextField({
 				</Alert>
 			)}
 			{problem?.kind === "notConnected" && (
-				<Alert>
+				// A failed turn-on reports here, so the alert speaks when it appears.
+				<Alert urgent>
 					<AlertTitle>Slack is not connected here</AlertTitle>
 					<AlertDescription>
 						Your Slack account is not linked to {slackWorkspaceName}, or Hephaestus is no longer
