@@ -1665,6 +1665,34 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
             assertThat(replayed.getBaseRefOid()).isNull();
         }
 
+        @Test
+        void shouldFillOnlyTheMissingDiffBaseFromTheWebhookVersionsSecond() {
+            syncPage(page(FIRST_HEAD, "2026-01-31T18:10:00Z", null, "mergeable", List.of(approverNode())), List.of());
+            long id = mr2().getId();
+            jdbcTemplate.update("UPDATE issue SET updated_at = '2026-01-31T18:10:00.450Z' WHERE id = ?", id);
+            var before = mr2();
+            assertThat(before.getBaseRefOid()).isNull();
+
+            var read = paired(FIRST_HEAD, FIRST_HEAD, "b".repeat(40));
+            read.put("updatedAt", "2026-01-31T18:09:59Z");
+            syncPage(read, List.of());
+            assertThat(mr2().getBaseRefOid()).isNull();
+
+            read.put("updatedAt", "2026-01-31T18:10:00Z");
+            read.put("targetBranch", "another-target");
+            syncPage(read, List.of());
+            assertThat(mr2().getBaseRefOid()).isNull();
+
+            read.put("targetBranch", "main");
+            read.put("title", "An earlier title within the same second");
+            syncPage(read, List.of());
+            var after = mr2();
+            assertThat(after.getBaseRefOid()).isEqualTo("b".repeat(40));
+            assertThat(after.getTitle()).isEqualTo(before.getTitle());
+            assertThat(after.getUpdatedAt()).isEqualTo(before.getUpdatedAt());
+            assertThat(after.getReviewersObservedAt()).isEqualTo(before.getReviewersObservedAt());
+        }
+
         private Map<String, @Nullable Object> paired(@Nullable String head, String pairedHead, String base) {
             Map<String, @Nullable Object> node =
                     page(head, "2026-01-31T18:10:00Z", null, "mergeable", List.of(approverNode()));

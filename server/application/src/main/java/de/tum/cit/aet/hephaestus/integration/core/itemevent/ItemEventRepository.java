@@ -56,8 +56,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, state, decided_at, evidence, evidence_expires_at) "
-                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, 'RECORDED', :now, CAST(:evidence AS jsonb), "
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, state, decided_at, retry_at, evidence, evidence_expires_at) "
+                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, 'RECORDED', :now, :retryAt, CAST(:evidence AS jsonb), "
                             + RECORD_EXPIRY + " "
                             + "WHERE NOT EXISTS (SELECT 1 FROM item_event e WHERE e.workspace_id = :workspaceId AND e.item_id = :itemId AND e.name = :name "
                             + "AND e.item_version IS NULL AND e.pending_fence = :fence) ON CONFLICT DO NOTHING",
@@ -73,6 +73,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("foundBy") String foundBy,
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("now") Instant now,
+            @Param("retryAt") Instant retryAt,
             @Param("evidence") @Nullable String evidence,
             @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
 
@@ -179,17 +180,18 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
      */
     @Modifying
     @Query(
-            value =
-                    "UPDATE item_event SET item_version = :itemVersion, "
-                            + "evidence = CASE WHEN evidence IS NULL OR evidence -> 'unretained' IS NOT NULL "
-                            + "THEN evidence ELSE CAST(:evidence AS jsonb) END "
-                            + "WHERE workspace_id = :workspaceId AND id = :id AND item_version IS NULL AND state IN ('RECORDED','WAITING')",
+            value = "UPDATE item_event SET item_version = :itemVersion, "
+                    + "evidence = CASE WHEN evidence IS NULL OR evidence -> 'unretained' IS NOT NULL "
+                    + "THEN evidence ELSE CAST(:evidence AS jsonb) END "
+                    + "WHERE workspace_id = :workspaceId AND id = :id AND item_version IS NULL "
+                    + "AND state IN ('RECORDED','WAITING') AND occurred_at > :deadlineCutoff",
             nativeQuery = true)
     int pin(
             @Param("workspaceId") long workspaceId,
             @Param("id") UUID id,
             @Param("itemVersion") String itemVersion,
-            @Param("evidence") @Nullable String evidence);
+            @Param("evidence") @Nullable String evidence,
+            @Param("deadlineCutoff") Instant deadlineCutoff);
 
     /** The retained record of an occasion that waits for its version, as stored, with its expiry. */
     @Query(
@@ -198,14 +200,19 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             nativeQuery = true)
     Optional<EvidenceRow> findPendingEvidence(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    // An occasion with no pinned version waits for the source to store one, not for a retry. A retry offers the
-    // occasion by its key; the claim reads no retained record.
-    @Query(
-            value =
-                    "SELECT id, workspace_id AS workspaceId, item_id AS itemId FROM item_event WHERE state IN ('RECORDED','WAITING') AND item_version IS NOT NULL AND (retry_at IS NULL OR retry_at <= :now) ORDER BY occurred_at, id FOR UPDATE SKIP LOCKED LIMIT :limit",
-            nativeQuery = true)
+    // A null retry time is due now, including on unresolved occasions that an earlier release recorded.
+    @Query(value = """
+        SELECT id, workspace_id AS workspaceId, item_id AS itemId, item_version IS NULL AS unpinned
+        FROM item_event
+        WHERE state IN ('RECORDED', 'WAITING') AND (retry_at IS NULL OR retry_at <= :now)
+        ORDER BY occurred_at, id FOR UPDATE SKIP LOCKED LIMIT :limit
+        """, nativeQuery = true)
     @WorkspaceAgnostic("Background reaper claims due events across workspaces and preserves each event workspace")
-    List<DueEvent> claimDue(@Param("now") Instant now, @Param("limit") int limit);
+    List<RetryableEvent> claimDue(@Param("now") Instant now, @Param("limit") int limit);
+
+    interface RetryableEvent extends DueEvent {
+        boolean getUnpinned();
+    }
 
     interface DueEvent {
         UUID getId();
@@ -326,7 +333,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(value = """
         WITH due AS MATERIALIZED (
-            SELECT id FROM item_event WHERE state IN ('RECORDED', 'WAITING') AND occurred_at < :before
+            SELECT id FROM item_event WHERE state IN ('RECORDED', 'WAITING') AND occurred_at <= :before
             FOR UPDATE SKIP LOCKED
         )
         UPDATE item_event SET state = 'EXPIRED', reason = :#{#reason.name()}, decided_at = :now, retry_at = NULL
@@ -345,7 +352,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
 
     @Query(value = """
         SELECT CAST(id AS text) AS id, COALESCE(reason, state) AS state, CASE
-            WHEN NOT :reviewsEnabled OR item_version IS NULL
+            WHEN NOT :reviewsEnabled
             THEN occurred_at + make_interval(secs => :lapseSeconds)
             WHEN retry_at IS NOT NULL
             THEN LEAST(retry_at, occurred_at + make_interval(secs => :lapseSeconds))

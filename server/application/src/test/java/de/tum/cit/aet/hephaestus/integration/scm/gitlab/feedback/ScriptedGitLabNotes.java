@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient.Request;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -53,6 +55,10 @@ public final class ScriptedGitLabNotes {
     private static final Map<String, Object> UNPOSITIONED = unpositioned();
     private int draftCalls;
     private int failDraft;
+
+    private record MergeRequest(String project, int iid) {}
+
+    private final Map<MergeRequest, Map<String, Object>> readiness = new ConcurrentHashMap<>();
     private final Map<Integer, String> heads = new ConcurrentHashMap<>();
     private final Set<Integer> merged = ConcurrentHashMap.newKeySet();
     private final Set<Integer> deletedBranches = ConcurrentHashMap.newKeySet();
@@ -74,6 +80,27 @@ public final class ScriptedGitLabNotes {
         branches.remove(iid);
         if (sha == null) heads.remove(iid);
         else heads.put(iid, sha);
+    }
+
+    public void readiness(
+            String project,
+            int iid,
+            long projectId,
+            long mergeRequestId,
+            Instant updatedAt,
+            String head,
+            String targetBranch,
+            @Nullable String base) {
+        Map<String, Object> mergeRequest = new HashMap<>();
+        mergeRequest.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId);
+        mergeRequest.put("state", "opened");
+        mergeRequest.put("updatedAt", updatedAt.toString());
+        mergeRequest.put("diffHeadSha", head);
+        mergeRequest.put("targetBranch", targetBranch);
+        if (base != null) mergeRequest.put("diffRefs", Map.of("headSha", head, "baseSha", base));
+        readiness.put(
+                new MergeRequest(project, iid),
+                Map.of("project", Map.of("id", "gid://gitlab/Project/" + projectId, "mergeRequest", mergeRequest)));
     }
 
     /** Moves only the source branch, as a push does before GitLab refreshes the merge request's diff. */
@@ -413,6 +440,10 @@ public final class ScriptedGitLabNotes {
                         ? Mono.error(new IllegalStateException("GitLab did not answer"))
                         : threads.resolve(Map.of("project.repository.commit.sha", head));
             }
+            case "GetMergeRequestReadiness" ->
+                Mono.just(GraphQlResponses.of(
+                        readiness.getOrDefault(new MergeRequest(request.text("fullPath"), iid(request)), Map.of()),
+                        List.of()));
             case "GetMergeRequestGlobalId" ->
                 threads.resolve(Map.of("project.mergeRequest.id", mergeRequest(iid(request))));
             case "GetMergeRequestDiscussions" ->

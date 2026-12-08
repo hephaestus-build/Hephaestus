@@ -709,7 +709,9 @@ public class GitLabMergeRequestSyncService {
                 ? null
                 : (Boolean) node.get("discussionLocked");
         String sourceBranch = (String) node.get("sourceBranch");
-        String targetBranch = (String) node.get("targetBranch");
+        String targetBranch = GitLabMergeRequestFields.failed(response, nodePath + ".targetBranch")
+                ? null
+                : (String) node.get("targetBranch");
         String diffHeadSha = GitLabMergeRequestFields.failed(response, nodePath + ".diffHeadSha")
                 ? null
                 : (String) node.get("diffHeadSha");

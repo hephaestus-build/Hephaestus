@@ -594,8 +594,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
 
         // Locked before the users below, in the order the webhook path takes the same locks.
+        long repositoryId = repository.getId();
         Optional<PullRequest> existingOpt =
-                pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repository.getId(), mrNumber);
+                pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repositoryId, mrNumber);
         boolean isNew = existingOpt.isEmpty();
         // A page that describes an older version than the one stored changes nothing: a later
         // webhook or read stored it, and the page's head, checks and approvals would take it back.
@@ -611,9 +612,18 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 && fetchedUpdatedAt != null
                 && fetchedUpdatedAt.isBefore(existingOpt.get().getUpdatedAt())) {
             PullRequest stored = existingOpt.get();
-            // Nothing that can still change, such as the title or description, is taken from an
-            // older page; only the facts of the completed merge it reports, when it is the stored
-            // merge, fill what is unknown (see GitLabMergeRequestReadiness#mergeMismatch).
+            if (data.diffHeadSha() != null && data.baseSha() != null)
+                readiness.fillMissingDiffBase(
+                        repositoryId,
+                        mrNumber,
+                        nativeId,
+                        convertState(data.state()),
+                        fetchedUpdatedAt,
+                        new GitLabMergeRequestReadinessReader.DiffRefs(
+                                data.diffHeadSha(), data.baseSha(), data.targetBranch()),
+                        context);
+            // An older read can also fill unknown facts of the stored merge
+            // (see GitLabMergeRequestReadiness#mergeMismatch).
             if (mergeMismatch(stored, nativeId, data.state(), data.diffHeadSha(), data.mergeCommitSha()) == null) {
                 readiness.fillUnknownMerge(
                         stored,

@@ -54,8 +54,8 @@ class PendingItemEventReaperTest {
         }
     }
 
-    private static ItemEventRepository.DueEvent event() {
-        var event = mock(ItemEventRepository.DueEvent.class);
+    private static ItemEventRepository.RetryableEvent event() {
+        var event = mock(ItemEventRepository.RetryableEvent.class);
         when(event.getId()).thenReturn(UUID.randomUUID());
         when(event.getWorkspaceId()).thenReturn(1L);
         when(event.getItemId()).thenReturn(2L);
