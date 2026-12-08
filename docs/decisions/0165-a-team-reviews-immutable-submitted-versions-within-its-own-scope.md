@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow).
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow). The [amendment of 2026-12-02](#amendment-of-2026-12-02-a-private-answer-from-team-evidence) (accepted, Felix 2026-12-02): when a private answer from team evidence is deleted.
 The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-work) (accepted, Felix 2026-12-07, voice): only current team members read team work.
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
@@ -180,7 +180,6 @@ These rows now apply in the table of decision 13:
 - A decision that an erased member recorded stays without their name.
 - A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them. The versions that they submitted stay with the team.
 - Each new store ships in three releases: tables and deleters, then erasure registration, then the first writer.
-- A private answer that uses team evidence is deleted only in two cases. The version ends (withdrawn or expired), or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels. The maintainer decided this on 2026-12-02. The control that asks privately about a team review does not ship in 1.0.
 
 ### Open until the maintainer and the course owner decide
 
@@ -233,3 +232,9 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
   - § The team place: "The workspace's staff also read it" and "or the staff role".
   - § Open until the maintainer and the course owner decide: "Staff" is replaced by these rules. "New members" (the full history) is decided as written.
   - § Confirmation of this update: staff who are not members are outsiders.
+
+## Amendment of 2026-12-02: a private answer from team evidence
+
+**Status of this amendment:** Accepted (Felix, 2026-12-02). It adds one row to the table of decision 13.
+
+- A private answer that uses team evidence is deleted only in two cases. The version ends (withdrawn or expired), or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels. The maintainer decided this on 2026-12-02. The control that asks privately about a team review does not ship in 1.0.
