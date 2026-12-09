@@ -91,6 +91,7 @@ CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
 DutyBasis.event
+ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
 ExportCreatedDTO.id  # identifier

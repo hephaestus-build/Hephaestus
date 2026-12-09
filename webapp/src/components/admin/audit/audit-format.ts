@@ -88,6 +88,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	PERSON_DATA_PREVIEWED: "Person data previewed",
 	PERSON_DATA_EXPORTED: "Person data exported",
 	PERSON_DATA_ERASURE_REQUESTED: "Person data erasure requested",
+	PERSON_DATA_NAMESPACE_REMEDIED: "Login removed from a purged personal workspace",
 };
 
 export function eventLabel(eventType: string): string {

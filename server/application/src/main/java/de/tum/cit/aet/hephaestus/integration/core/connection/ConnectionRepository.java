@@ -406,4 +406,17 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                     + " AND (display_name IS DISTINCT FROM :label OR config->'orgLogin' IS NOT NULL)",
             nativeQuery = true)
     int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
+
+    @Query(
+            value = "SELECT count(*) FROM connection WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[])) AND kind IN ('GITHUB', 'GITLAB')",
+            nativeQuery = true)
+    long countScmConnections(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    /** Whether any connection of the workspace, also an uninstalled one, belongs to a GitLab group. */
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM connection WHERE workspace_id = :workspaceId AND kind = 'GITLAB'"
+                    + " AND config->>'gitlabGroupId' IS NOT NULL)",
+            nativeQuery = true)
+    boolean hasGitLabGroupConnection(@Param("workspaceId") long workspaceId);
 }

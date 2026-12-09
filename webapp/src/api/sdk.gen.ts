@@ -40,6 +40,7 @@ export { adminDeleteLlmConnection } from "./sdk/adminDeleteLlmConnection.gen.js"
 export { adminDeleteLlmModel } from "./sdk/adminDeleteLlmModel.gen.js";
 export { adminDeleteLoginProvider } from "./sdk/adminDeleteLoginProvider.gen.js";
 export { adminDeliverPersonData } from "./sdk/adminDeliverPersonData.gen.js";
+export { adminEraseNamespace } from "./sdk/adminEraseNamespace.gen.js";
 export { adminErasePersonData } from "./sdk/adminErasePersonData.gen.js";
 export { adminExportAuthEvents } from "./sdk/adminExportAuthEvents.gen.js";
 export { adminGetConfigurationReadiness } from "./sdk/adminGetConfigurationReadiness.gen.js";

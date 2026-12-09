@@ -102,6 +102,7 @@ export { adminDeleteLlmConnectionMutation } from "./react-query/adminDeleteLlmCo
 export { adminDeleteLlmModelMutation } from "./react-query/adminDeleteLlmModel.gen.js";
 export { adminDeleteLoginProviderMutation } from "./react-query/adminDeleteLoginProvider.gen.js";
 export { adminDeliverPersonDataMutation } from "./react-query/adminDeliverPersonData.gen.js";
+export { adminEraseNamespaceMutation } from "./react-query/adminEraseNamespace.gen.js";
 export { adminErasePersonDataMutation } from "./react-query/adminErasePersonData.gen.js";
 export {
 	adminExportAuthEventsOptions,

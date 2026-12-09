@@ -1917,6 +1917,45 @@ paths:
       summary: Update a login provider
       tags:
       - Admin
+  /admin/person-data/erased-namespaces:
+    post:
+      operationId: adminEraseNamespace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ErasedNamespace"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErasedNamespaceResult"
+          description: OK
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace is not a purged personal workspace with this\
+            \ namespace left, or a connection is not one of its GitHub or GitLab connections"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Erase a purged personal workspace's provider login that an earlier
+        erasure left
+      tags:
+      - Person Data
   /admin/person-data/preview:
     post:
       operationId: adminPreviewPersonData
@@ -20358,6 +20397,7 @@ components:
       - LOGIN_PROVIDER_DELETED
       - SILENT_MODE_CHANGED
       - OPERATOR_STATEMENT_CHANGED
+      - PERSON_DATA_NAMESPACE_REMEDIED
       - PUBLIC_ACTIVITY_CHANGED
       - PUBLIC_USAGE_CHANGED
       - PUBLIC_USAGE_WITHDRAWN
@@ -23133,6 +23173,30 @@ components:
             \ no recipient to resolve"
       required:
       - outcome
+    ErasedNamespace:
+      type: object
+      properties:
+        connectionIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 0
+        workspaceId:
+          type: integer
+          format: int64
+      required:
+      - connectionIds
+      - workspaceId
+    ErasedNamespaceResult:
+      type: object
+      properties:
+        erasedConnections:
+          type: integer
+          format: int32
+      required:
+      - erasedConnections
     ErasureRequest:
       type: object
       properties:

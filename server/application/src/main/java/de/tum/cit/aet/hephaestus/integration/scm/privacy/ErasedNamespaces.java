@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.ErasedNamespaceRemedyAudit;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionLoginErasure;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -14,9 +16,11 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Erases the provider namespace of a person's purged personal workspace (#6172): its login, slug and display name give
@@ -38,6 +42,7 @@ class ErasedNamespaces {
     private final WorkspaceNamespaceErasure workspaces;
     private final ConnectionLoginErasure connections;
     private final WorkspaceSlugService slugs;
+    private final ErasedNamespaceRemedyAudit audit;
 
     /**
      * The installation step, in its store transaction, after the request lock: each workspace in id order, locked and
@@ -72,6 +77,36 @@ class ErasedNamespaces {
         if (awaiting.isEmpty()) return;
         eraseWorkspace(locked.get(), awaiting);
         connections.erase(workspaceId, awaiting, ERASED_CONNECTION_NAME);
+    }
+
+    /**
+     * The instance admin's remedy for a person erasure that completed before a purge could erase the namespace: erases
+     * the namespace of this purged personal workspace and the given connections. Under the workspace lock it checks
+     * again that the workspace is purged, personal, not erased yet and no GitLab group's, and that every id is a GitHub
+     * or GitLab connection of it. A failed check changes nothing, and neither does an erasure that cannot be audited
+     * (#6172).
+     */
+    @Transactional
+    public int eraseConfirmed(long actingAccountId, long workspaceId, Collection<Long> connectionIds) {
+        List<Long> confirmed = connectionIds.stream().distinct().sorted().toList();
+        var workspace = workspaces.lock(workspaceId).orElseThrow(() -> refused("The workspace does not exist."));
+        if (!workspace.purged() || !workspace.personal())
+            throw refused("Only a purged personal workspace's namespace can be erased.");
+        if (workspace.erased()) throw refused("This workspace's namespace is erased already.");
+        if (connections.belongsToGitLabGroup(workspaceId))
+            throw refused("The workspace belongs to a GitLab group, so its namespace is not a person's.");
+        if (!connections.allScm(workspaceId, confirmed))
+            throw refused("Every connection must be a GitHub or GitLab connection of this workspace.");
+        eraseWorkspace(workspace, confirmed);
+        int erased = confirmed.isEmpty() ? 0 : connections.erase(workspaceId, confirmed, ERASED_CONNECTION_NAME);
+        if (!audit.remedied(actingAccountId, workspaceId, erased)) {
+            throw new IllegalStateException("The audit event of a namespace remedy could not be recorded");
+        }
+        return erased;
+    }
+
+    private static ResponseStatusException refused(String reason) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
     }
 
     /** The workspace still uses its login as its namespace, so its purge erases these connections later. */

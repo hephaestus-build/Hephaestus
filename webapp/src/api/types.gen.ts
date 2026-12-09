@@ -418,6 +418,7 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
 	| "OPERATOR_STATEMENT_CHANGED"
+	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
 	| "PUBLIC_USAGE_CHANGED"
 	| "PUBLIC_USAGE_WITHDRAWN"
@@ -2181,6 +2182,15 @@ export type EmailTestResponse = {
 	 * the address it went to, or <code>null</code> when there was no recipient to resolve
 	 */
 	to?: string;
+};
+
+export type ErasedNamespace = {
+	connectionIds: Array<number>;
+	workspaceId: number;
+};
+
+export type ErasedNamespaceResult = {
+	erasedConnections: number;
 };
 
 export type ErasureRequest = {
@@ -11773,6 +11783,40 @@ export type AdminUpdateLoginProviderResponses = {
 
 export type AdminUpdateLoginProviderResponse =
 	AdminUpdateLoginProviderResponses[keyof AdminUpdateLoginProviderResponses];
+
+export type AdminEraseNamespaceData = {
+	body: ErasedNamespace;
+	path?: never;
+	query?: never;
+	url: "/admin/person-data/erased-namespaces";
+};
+
+export type AdminEraseNamespaceErrors = {
+	/**
+	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its GitHub or GitLab connections
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminEraseNamespaceError = AdminEraseNamespaceErrors[keyof AdminEraseNamespaceErrors];
+
+export type AdminEraseNamespaceResponses = {
+	/**
+	 * OK
+	 */
+	200: ErasedNamespaceResult;
+};
+
+export type AdminEraseNamespaceResponse =
+	AdminEraseNamespaceResponses[keyof AdminEraseNamespaceResponses];
 
 export type AdminPreviewPersonDataData = {
 	body: PreviewRequest;
