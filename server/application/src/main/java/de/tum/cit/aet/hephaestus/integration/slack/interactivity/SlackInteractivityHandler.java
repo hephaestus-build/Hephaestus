@@ -241,6 +241,8 @@ public class SlackInteractivityHandler {
     /** Tells only the person who pressed an old digest note's turn-off button that the digest has ended. */
     private void answerWeeklyDigestEnded(long workspaceId, String slackUserId, String channelId) {
         if (channelId.isBlank()) {
+            // Slack cannot post an ephemeral message without a channel.
+            log.debug("slack.interactivity: weekly digest ended answer could not be shown: no channel");
             return;
         }
         followUpExecutor.execute(() -> {

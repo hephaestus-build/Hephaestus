@@ -403,6 +403,7 @@ public class AgentRuns {
             offered.removeIf(AgentRunKind::conversation);
             if (offered.isEmpty()) return Optional.empty();
         }
+        // Only a digest run that an older release left behind can match; no release creates one.
         if (offered.contains(AgentRunKind.DIGEST)) {
             UUID conversationId = AgentRunTiming.conversationId(concurrencyKey);
             if (conversationId != null) cancelErasedDigests(List.of(workspaceId), conversationId);
@@ -417,7 +418,10 @@ public class AgentRuns {
                 .map(this::leased);
     }
 
-    /** Takes a batch of queued runs that an earlier replica left behind during erasure. */
+    /**
+     * Takes a batch of queued digest runs that an earlier release left behind during erasure. No release creates a
+     * digest run now, so this finds rows only in a database that an older release wrote.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelErasedDigests() {
         cancelErasedDigests(timing.workspaceIds(), null);

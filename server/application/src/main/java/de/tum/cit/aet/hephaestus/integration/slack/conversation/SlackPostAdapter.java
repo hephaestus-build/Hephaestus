@@ -94,8 +94,12 @@ class SlackPostAdapter implements ActionAdapter {
     public ActionResult execute(ActionAttempt attempt) {
         if (slack.getIfAvailable() == null) return unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         var payload = replies.payload(attempt.payload());
-        // A post without a turn is a retired weekly digest note: it is never sent.
-        if (payload.turnId() == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        // A post without a turn is a retired weekly digest note: it is never sent. A write that already started may
+        // have reached Slack, so it ends as uncertain.
+        if (payload.turnId() == null)
+            return attempt.writeStarted()
+                    ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                    : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var found = messages.slackTurn(workspace, payload.turnId());
         if (found.isEmpty()) return unavailable(attempt, ActionStopReason.WITHDRAWN);

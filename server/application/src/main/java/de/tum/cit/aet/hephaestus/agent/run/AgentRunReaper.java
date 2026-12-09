@@ -90,6 +90,7 @@ public class AgentRunReaper {
         for (AgentRunHandler handler : handlers.values()) {
             String kind = handler.kind().name();
             drain(skipped -> runs.findExpired(kind, skipped, timing.read()), row -> takeBack(handler, row));
+            // Only a digest run that an older release left behind can match; no release creates one.
             if (handler.kind() == AgentRunKind.DIGEST) {
                 transactions.executeWithoutResult(_ -> lifecycle.cancelErasedDigests());
             }

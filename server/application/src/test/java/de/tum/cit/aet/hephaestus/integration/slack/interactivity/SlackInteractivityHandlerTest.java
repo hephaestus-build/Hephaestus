@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -290,6 +291,16 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                         eq(USER),
                         anyList(),
                         eq(SlackInteractivityHandler.WEEKLY_DIGEST_ENDED));
+    }
+
+    @Test
+    void shouldSendNothingAndNotThrowWhenAnOldDigestNotesTurnOffHasNoChannel() {
+        ObjectNode payload = blockActions(SlackInteractivityHandler.RETIRED_WEEKLY_DIGEST_TURN_OFF, "");
+        ((ObjectNode) payload.get("channel")).put("id", "");
+
+        assertThatCode(() -> handleBlockActions(payload)).doesNotThrowAnyException();
+
+        verifyNoInteractions(messageService);
     }
 
     @Test
