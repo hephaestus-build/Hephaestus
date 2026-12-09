@@ -19,6 +19,7 @@ const ready: WorkspaceSetupFacts = {
 		approveFirst: 0,
 		onRequest: 0,
 		automatic: 3,
+		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
 	},
@@ -102,12 +103,49 @@ describe("workspace setup summary", () => {
 				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
+				automaticWorkCopyOff: 0,
 				off: 0,
 				defaultMode: "AUTOMATIC",
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.summary).toMatch(/^Automatic\. /u);
 		expect(row?.status).toBe("done");
+	});
+
+	it("marks Automatic with the work copy off as incomplete and says nothing is posted", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				approveFirst: 0,
+				onRequest: 0,
+				automatic: 0,
+				automaticWorkCopyOff: 3,
+				off: 0,
+				defaultMode: "AUTOMATIC",
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.status).toBe("incomplete");
+		expect(row?.summary).toMatch(/nothing is posted on the work\.$/u);
+	});
+
+	it("counts Automatic with and without the work copy apart", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				approveFirst: 0,
+				onRequest: 0,
+				automatic: 2,
+				automaticWorkCopyOff: 1,
+				off: 0,
+				defaultMode: "AUTOMATIC",
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.status).toBe("done");
+		expect(row?.summary).toBe(
+			"Automatic for 2 practices and automatic with no copy on the work for 1 practice.",
+		);
 	});
 
 	it("marks feedback off for every practice as incomplete", () => {
@@ -118,6 +156,7 @@ describe("workspace setup summary", () => {
 				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
+				automaticWorkCopyOff: 0,
 				off: 3,
 				defaultMode: "OFF",
 			},

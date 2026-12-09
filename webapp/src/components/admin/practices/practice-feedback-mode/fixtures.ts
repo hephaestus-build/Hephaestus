@@ -185,6 +185,7 @@ export function buildFeedbackModeFixture({
 			onRequest: counts.ON_REQUEST,
 			approveFirst: counts.APPROVE_FIRST,
 			automatic: counts.AUTOMATIC,
+			automaticWorkCopyOff: 0,
 			defaultMode: effectiveDefault,
 		},
 		groups: practiceGroups,

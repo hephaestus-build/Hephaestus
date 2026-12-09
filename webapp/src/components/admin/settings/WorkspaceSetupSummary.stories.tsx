@@ -16,6 +16,7 @@ const ready: WorkspaceSetupFacts = {
 		approveFirst: 0,
 		onRequest: 0,
 		automatic: 9,
+		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
 	},
@@ -36,6 +37,7 @@ const fresh: WorkspaceSetupFacts = {
 		approveFirst: 0,
 		onRequest: 0,
 		automatic: 0,
+		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
 	},
@@ -195,6 +197,7 @@ export const MixedFeedbackModes = meta.story({
 					approveFirst: 0,
 					onRequest: 6,
 					automatic: 2,
+					automaticWorkCopyOff: 0,
 					off: 1,
 					defaultMode: "AUTOMATIC",
 				},
@@ -250,6 +253,7 @@ export const FeedbackOff = meta.story({
 					approveFirst: 0,
 					onRequest: 0,
 					automatic: 0,
+					automaticWorkCopyOff: 0,
 					off: 9,
 					defaultMode: "OFF",
 				},
@@ -264,7 +268,7 @@ export const FeedbackOff = meta.story({
 	},
 });
 
-/** Every practice sends feedback without waiting for approval. */
+/** Every practice is Automatic and posts on the work. */
 export const FeedbackAutomatic = meta.story({
 	args: {
 		state: {
@@ -276,6 +280,7 @@ export const FeedbackAutomatic = meta.story({
 					approveFirst: 0,
 					onRequest: 0,
 					automatic: 9,
+					automaticWorkCopyOff: 0,
 					off: 0,
 					defaultMode: "AUTOMATIC",
 				},
@@ -287,8 +292,37 @@ export const FeedbackAutomatic = meta.story({
 			"Done",
 		);
 		await expect(
-			canvas.getByText("Automatic. Feedback is sent without waiting for approval."),
+			canvas.getByText(
+				"Automatic. Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on.",
+			),
 		).toBeVisible();
+	},
+});
+
+/** Every practice is Automatic, but the work copy is off: the row says nothing is posted on the work. */
+export const FeedbackAutomaticWorkCopyOff = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				feedbackMode: {
+					status: "known",
+					approveFirst: 0,
+					onRequest: 0,
+					automatic: 0,
+					automaticWorkCopyOff: 9,
+					off: 0,
+					defaultMode: "AUTOMATIC",
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
+			"Incomplete",
+		);
+		await expect(canvas.getByText(/so nothing is posted on the work\.$/u)).toBeVisible();
 	},
 });
 

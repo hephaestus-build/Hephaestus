@@ -322,9 +322,12 @@ export const PostOnTheWorkSavesTheChange = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	args: from(buildFeedbackModeFixture({ groups: workCopyGroups() })),
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" }),
+		const group = canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" });
+		// A group that follows the workspace default saves today's mode as its own with the switch.
+		await expect(group).toHaveAccessibleDescription(
+			"This also sets Pull request hygiene to Automatic, so it stops following the workspace default.",
 		);
+		await userEvent.click(group);
 		await expect(args.onSetGroupWorkCopy).toHaveBeenCalledWith(
 			expect.objectContaining({ slug: "pull-request-hygiene" }),
 			false,

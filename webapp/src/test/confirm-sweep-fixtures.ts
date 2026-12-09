@@ -648,6 +648,7 @@ const feedbackModes = {
 	defaultMode: "APPROVE_FIRST",
 	approveFirst: 3,
 	automatic: 2,
+	automaticWorkCopyOff: 0,
 	onRequest: 1,
 	off: 0,
 } satisfies FeedbackModeRollup;

@@ -35,8 +35,13 @@ export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	APPROVE_FIRST:
 		"Approve first has ended. No new feedback waits for approval, and no draft is posted.",
-	AUTOMATIC: "Feedback is sent without waiting for approval.",
+	AUTOMATIC:
+		"Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on.",
 };
+
+/** What an Automatic scope does while its work copy is off. */
+export const AUTOMATIC_WORK_COPY_OFF_DESCRIPTION =
+	"Feedback reaches practice pages and conversations. Post on the work is off, so nothing is posted on the work.";
 
 export const WORKSPACE_DEFAULT_SOURCE = "the workspace default";
 
@@ -65,14 +70,28 @@ export function feedbackModeSourceSentence(source: FeedbackModeSource): string {
 }
 
 export function feedbackModeCounts(
-	rollup: Pick<FeedbackModeRollup, "off" | "onRequest" | "approveFirst" | "automatic">,
+	rollup: Pick<
+		FeedbackModeRollup,
+		"off" | "onRequest" | "approveFirst" | "automatic" | "automaticWorkCopyOff"
+	>,
 ): Record<FeedbackMode, number> {
 	return {
 		OFF: rollup.off,
 		ON_REQUEST: rollup.onRequest,
 		APPROVE_FIRST: rollup.approveFirst,
-		AUTOMATIC: rollup.automatic,
+		// Automatic is a mode whether or not its copy on the work is on; the switch has its own sentence.
+		AUTOMATIC: rollup.automatic + rollup.automaticWorkCopyOff,
 	};
+}
+
+/** Empty when every Automatic practice posts on the work. */
+export function workCopyOffSentence(automaticWorkCopyOff: number): string {
+	if (automaticWorkCopyOff === 0) {
+		return "";
+	}
+	return automaticWorkCopyOff === 1
+		? "1 automatic practice posts nothing on the work."
+		: `${automaticWorkCopyOff} automatic practices post nothing on the work.`;
 }
 
 export interface FeedbackModeCount {

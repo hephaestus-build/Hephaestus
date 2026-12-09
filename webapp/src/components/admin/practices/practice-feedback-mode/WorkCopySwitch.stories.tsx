@@ -40,6 +40,20 @@ export const Off = meta.story({
 	},
 });
 
+/** On a scope that follows an inherited mode, the switch also saves that mode as the scope's own. */
+export const AlsoSetsTheMode = meta.story({
+	args: {
+		alsoSets: "This also sets Testing to Automatic, so it stops following the workspace default.",
+	},
+	play: async ({ canvas }) => {
+		const control = canvas.getByRole("switch", { name: "Post on the work for Testing" });
+		await expect(control).toHaveAccessibleDescription(
+			"This also sets Testing to Automatic, so it stops following the workspace default.",
+		);
+		await expect(control).toHaveAttribute("data-agent-confirm", expect.stringContaining("This also sets"));
+	},
+});
+
 export const OffForTheWorkspace = meta.story({
 	args: { checked: true, lockedBecause: "Off for the workspace. Turn it on there first." },
 	play: async ({ args, canvas, userEvent }) => {

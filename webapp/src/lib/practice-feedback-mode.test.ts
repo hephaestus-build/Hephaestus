@@ -9,9 +9,10 @@ import {
 	feedbackModeSourceOf,
 	feedbackModeSourceSentence,
 	feedbackModeTotal,
+	workCopyOffSentence,
 } from "./practice-feedback-mode";
 
-const rollup = { off: 1, onRequest: 1, approveFirst: 2, automatic: 1 };
+const rollup = { off: 1, onRequest: 1, approveFirst: 2, automatic: 1, automaticWorkCopyOff: 0 };
 
 describe("the workspace summary", () => {
 	it("drops the feedback modes the rollup sends at zero, and keeps ladder order", () => {
@@ -28,8 +29,22 @@ describe("the workspace summary", () => {
 		);
 	});
 
+	it("counts an Automatic practice whose work copy is off as Automatic, and says it posts nothing", () => {
+		const counts = feedbackModeCounts({ ...rollup, automatic: 1, automaticWorkCopyOff: 2 });
+		expect(counts.AUTOMATIC).toBe(3);
+		expect(workCopyOffSentence(2)).toBe("2 automatic practices post nothing on the work.");
+		expect(workCopyOffSentence(1)).toBe("1 automatic practice posts nothing on the work.");
+		expect(workCopyOffSentence(0)).toBe("");
+	});
+
 	it("says something rather than nothing for a workspace with no practices", () => {
-		const none = feedbackModeCounts({ off: 0, onRequest: 0, approveFirst: 0, automatic: 0 });
+		const none = feedbackModeCounts({
+			off: 0,
+			onRequest: 0,
+			approveFirst: 0,
+			automatic: 0,
+			automaticWorkCopyOff: 0,
+		});
 		expect(feedbackModeDistributionSentence(none)).toBe("No practices yet.");
 		expect(feedbackModeTotal(none)).toBe(0);
 	});

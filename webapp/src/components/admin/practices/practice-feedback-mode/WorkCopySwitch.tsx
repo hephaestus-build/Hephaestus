@@ -13,6 +13,11 @@ export interface WorkCopySwitchProps {
 	checked: boolean;
 	/** Why a wider scope keeps the switch off. The switch shows off and cannot change. */
 	lockedBecause?: string | null;
+	/**
+	 * Set on a scope that follows an inherited mode. Changing the switch there also saves today's mode
+	 * as the scope's own, and this sentence says so.
+	 */
+	alsoSets?: string | null;
 	pending?: boolean;
 	onChange: (enabled: boolean) => void;
 }
@@ -27,11 +32,14 @@ export function WorkCopySwitch({
 	confirm,
 	checked,
 	lockedBecause = null,
+	alsoSets = null,
 	pending = false,
 	onChange,
 }: WorkCopySwitchProps) {
 	const noteId = useId();
+	const alsoSetsId = useId();
 	const locked = lockedBecause !== null;
+	const showsAlsoSets = alsoSets !== null && !locked;
 
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
@@ -42,8 +50,8 @@ export function WorkCopySwitch({
 					disabled={locked}
 					pending={pending}
 					aria-label={label}
-					aria-describedby={locked ? noteId : undefined}
-					data-agent-confirm={confirm}
+					aria-describedby={locked ? noteId : showsAlsoSets ? alsoSetsId : undefined}
+					data-agent-confirm={showsAlsoSets ? `${confirm} ${alsoSets}` : confirm}
 					onCheckedChange={(next, details) => {
 						details.cancel();
 						onChange(next);
@@ -53,6 +61,11 @@ export function WorkCopySwitch({
 					Post on the work
 				</span>
 			</div>
+			{showsAlsoSets && (
+				<p id={alsoSetsId} className="text-xs text-muted-foreground">
+					{alsoSets}
+				</p>
+			)}
 			{locked && (
 				<p id={noteId} className="text-xs text-muted-foreground">
 					{lockedBecause}

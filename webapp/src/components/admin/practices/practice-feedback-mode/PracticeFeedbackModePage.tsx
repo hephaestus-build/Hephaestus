@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useState } from "react";
 import type {
+	FeedbackModeAssignment,
 	FeedbackModeRollup,
 	Practice,
 	PracticeGroup,
@@ -78,6 +79,7 @@ import {
 	feedbackModeDistributionSentence,
 	feedbackModeSourceOf,
 	feedbackModeSourceSentence,
+	workCopyOffSentence,
 	WORKSPACE_DEFAULT_SOURCE,
 } from "@/lib/practice-feedback-mode";
 import { FeedbackModeLadder } from "./FeedbackModeLadder";
@@ -340,6 +342,7 @@ export function PracticeFeedbackModePage({
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<FeedbackModeSummary
 								counts={feedbackModeCounts(tree.rollup)}
+								workCopyOff={tree.rollup.automaticWorkCopyOff}
 								overrides={countOverrides(tree.groups, tree.practices)}
 							/>
 							<ScopeFilter value={overridesOnly} onChange={onOverridesOnlyChange} />
@@ -532,15 +535,19 @@ function WorkspaceDecisionCard({
 
 function FeedbackModeSummary({
 	counts,
+	workCopyOff,
 	overrides,
 }: {
 	counts: Record<FeedbackMode, number>;
+	workCopyOff: number;
 	overrides: { practices: number; groups: number };
 }) {
 	const byHand = byHandSentence(overrides);
+	const copyOff = workCopyOffSentence(workCopyOff);
 	return (
 		<p className="min-w-0 text-sm text-muted-foreground" aria-live="polite" aria-atomic="true">
 			{feedbackModeDistributionSentence(counts)}
+			{copyOff === "" ? "" : ` ${copyOff}`}
 			{byHand === "" ? "" : ` ${byHand}`}
 		</p>
 	);
@@ -742,6 +749,12 @@ function GroupSection({
 								label={`Post on the work for ${bucket.name}`}
 								confirm={`Lets Hephaestus post a copy of its feedback on the work for the practices in ${bucket.name}.`}
 								checked={groupCopy.allowed}
+								alsoSets={alsoSetsSentence(
+									bucket.name,
+									group.feedbackMode,
+									"GROUP",
+									WORKSPACE_DEFAULT_SOURCE,
+								)}
 								lockedBecause={
 									groupCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[groupCopy.lock]
 								}
@@ -881,6 +894,12 @@ function PracticeFeedbackModeRow({
 					confirm={`Lets Hephaestus post a copy of its feedback on the work for ${name}.`}
 					checked={workCopy.allowed}
 					lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
+					alsoSets={alsoSetsSentence(
+						name,
+						practice.feedbackMode,
+						"PRACTICE",
+						groupName ?? WORKSPACE_DEFAULT_SOURCE,
+					)}
 					pending={pending}
 					onChange={(enabled) => onSetWorkCopy(practice, enabled)}
 				/>
@@ -888,6 +907,21 @@ function PracticeFeedbackModeRow({
 			</ItemActions>
 		</Item>
 	);
+}
+
+/**
+ * The switch of a scope that follows an inherited mode saves today's mode as its own, so the scope
+ * stops following. The sentence says so.
+ */
+function alsoSetsSentence(
+	name: string,
+	assignment: FeedbackModeAssignment,
+	level: FeedbackModeLevel,
+	inheritedFrom: string,
+): string | null {
+	return isOverridden(assignment, level)
+		? null
+		: `This also sets ${name} to ${FEEDBACK_MODE_LABELS[assignment.effective]}, so it stops following ${inheritedFrom}.`;
 }
 
 function OffNote() {
