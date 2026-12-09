@@ -182,7 +182,7 @@ class IssueContentSourceTest extends BaseUnitTest {
 
         JsonNode comments = objectMapper.readTree(captured.files().get(COMMENTS_KEY));
         assertThat(comments.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
-        assertThat(comments.get(0).has("author")).isFalse();
+        assertThat(comments.get(0).propertyNames()).containsExactly("body");
         assertThat(comments.get(1).path("author").asString()).isEqualTo("bob");
         assertThat(captured.completeness()).containsEntry(COMMENTS, SourceCompleteness.PARTIAL);
         assertThat(captured.limitations()).containsEntry(COMMENTS, List.of(LeftOutWords.LIMITATION));

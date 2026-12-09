@@ -124,21 +124,22 @@ public class IssueContentSource {
             boolean wordsLeftOut = false;
             for (StoredComment c : ordered) {
                 ObjectNode cn = objectMapper.createObjectNode();
+                commentsArr.add(cn);
+                if (c.getAuthorUserId() != null && capture.leftOut().contains(c.getAuthorUserId())) {
+                    // The marker keeps its place in the order, with nothing that leads to its author.
+                    cn.put("body", LeftOutWords.MARKER);
+                    wordsLeftOut = true;
+                    continue;
+                }
                 cn.put("native_id", c.getNativeId());
-                boolean leftOut =
-                        c.getAuthorUserId() != null && capture.leftOut().contains(c.getAuthorUserId());
-                wordsLeftOut |= leftOut;
-                if (!leftOut) {
-                    cn.put("author", c.getAuthorLogin());
-                    cn.put("author_id", c.getAuthorNativeId());
-                    if (c.getAuthorType() == User.Type.BOT) {
-                        cn.put("bot", true);
-                    }
+                cn.put("author", c.getAuthorLogin());
+                cn.put("author_id", c.getAuthorNativeId());
+                if (c.getAuthorType() == User.Type.BOT) {
+                    cn.put("bot", true);
                 }
                 cn.put("created_at", c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
                 cn.put("updated_at", c.getUpdatedAt() != null ? c.getUpdatedAt().toString() : null);
-                cn.put("body", leftOut ? LeftOutWords.MARKER : c.getBody());
-                commentsArr.add(cn);
+                cn.put("body", c.getBody());
             }
             commentCount = ordered.size();
             List<String> missing = new ArrayList<>();

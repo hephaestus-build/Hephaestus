@@ -147,6 +147,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 .path("workItems");
         assertThat(items.get(0).path("title").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(items.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(items.get(0).propertyNames()).doesNotContain("url", "createdAt", "closedAt");
         assertThat(items.get(1).path("title").asString()).isEqualTo("Release check");
         assertThat(captured.files().values())
                 .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))

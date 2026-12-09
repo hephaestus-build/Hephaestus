@@ -189,8 +189,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
         assertThat(messages).hasSize(2);
         assertThat(messages.get(1).path("text").asString()).isEqualTo(LeftOutWords.MARKER);
-        assertThat(messages.get(1).has("author")).isFalse();
-        assertThat(messages.get(1).has("byYou")).isFalse();
+        assertThat(messages.get(1).propertyNames()).containsExactly("text");
     }
 
     @Test

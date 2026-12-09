@@ -255,13 +255,14 @@ public class SlackThreadProjector implements ThreadProjection {
         List<Turn> newest = turns.subList(Math.max(0, turns.size() - MAX_MESSAGES_PER_THREAD), turns.size());
         append(newest, messages);
         for (int index = 0; index < newest.size(); index++) {
+            SlackThreadMessageRow row = newest.get(index).row();
+            if (row == null) continue;
             ObjectNode node = (ObjectNode) messages.get(index);
             Instant sent = sourceEffectiveAt(newest.get(index).slackTs());
             if (sent != null) {
                 node.put("sentAt", sent.toString());
             }
-            SlackThreadMessageRow row = newest.get(index).row();
-            if (row != null) node.put("byYou", Long.valueOf(audienceAccountId).equals(row.authorAccountId()));
+            node.put("byYou", Long.valueOf(audienceAccountId).equals(row.authorAccountId()));
         }
         return turns.size();
     }
@@ -357,12 +358,13 @@ public class SlackThreadProjector implements ThreadProjection {
     private void append(List<Turn> turns, ArrayNode messages) {
         for (Turn turn : turns) {
             ObjectNode node = messages.addObject();
-            node.put("ts", turn.slackTs());
             SlackThreadMessageRow row = turn.row();
             if (row == null) {
+                // The marker keeps its place in the order, with nothing that leads to its author.
                 node.put("text", LeftOutWords.MARKER);
                 continue;
             }
+            node.put("ts", turn.slackTs());
             recordNative(row.authorSlackUserId(), row.slackTeamId());
             node.put("author", row.authorSlackUserId());
             node.put(

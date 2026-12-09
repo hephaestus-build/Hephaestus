@@ -295,8 +295,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 .path("messages");
         assertThat(turns.size()).isEqualTo(2);
         assertThat(turns.get(1).path("text").asString()).isEqualTo(LeftOutWords.MARKER);
-        assertThat(turns.get(1).has("author")).isFalse();
-        assertThat(turns.get(1).has("accountId")).isFalse();
+        assertThat(turns.get(1).propertyNames()).containsExactly("text");
         assertThat(captured.completeness()).containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
         assertThat(captured.limitations()).containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
     }

@@ -170,7 +170,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
 
         JsonNode comments = objectMapper.readTree(capture.files().get(FILE_KEY)).path("comments");
         assertThat(comments.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
-        assertThat(comments.get(0).has("author")).isFalse();
+        assertThat(comments.get(0).propertyNames()).containsExactly("body");
         assertThat(comments.get(1).path("author").asString()).isEqualTo("reviewer");
         assertThat(capture.files().values())
                 .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))

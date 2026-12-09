@@ -155,7 +155,7 @@ public class ReviewThreadContentSource {
                 if (decides(review.getState(), review.getBody())
                         && !delivered(posted.reviews(), review.getNativeId())) {
                     ObjectNode decision = decision(review);
-                    if (request.leftOut(review.getAuthor()) && !isBlank(review.getBody())) leaveOutWords(decision);
+                    if (request.leftOut(review.getAuthor())) leaveOutWords(decision);
                     decisionArray.add(decision);
                 }
             }
@@ -327,10 +327,14 @@ public class ReviewThreadContentSource {
         return node;
     }
 
-    /** A reviewer who refuses: the decision stays, without their words and their name. */
+    /**
+     * A reviewer who refuses: the decision's state stays in its place, with nothing that leads to its author. A body
+     * becomes the neutral marker.
+     */
     private static void leaveOutWords(ObjectNode decision) {
-        decision.remove(List.of("author", "authorId", "bot", "quotesHephaestusMarker"));
-        decision.put("body", LeftOutWords.MARKER);
+        boolean hadWords = !isBlank(decision.path("body").asString(""));
+        decision.retain("state", "dismissed");
+        if (hadWords) decision.put("body", LeftOutWords.MARKER);
     }
 
     private static void flagMarker(ObjectNode node) {

@@ -867,8 +867,10 @@ class PullRequestContentSourceTest extends BaseUnitTest {
 
             JsonNode comments = objectMapper.readTree(captured.files().get("context/comments.json"));
             assertThat(comments.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
-            assertThat(comments.get(0).has("author")).isFalse();
+            assertThat(comments.get(0).propertyNames()).containsExactly("body");
             assertThat(comments.get(1).path("author").asString()).isEqualTo("author");
+            assertThat(comments.get(1).path("in_reply_to_omitted_reason").asString())
+                    .isEqualTo(LeftOutWords.LIMITATION);
             assertThat(captured.files().values())
                     .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
                             .doesNotContain("refusing", "This loses the cause."));

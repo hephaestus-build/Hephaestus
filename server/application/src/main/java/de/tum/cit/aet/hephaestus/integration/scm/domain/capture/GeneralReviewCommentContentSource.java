@@ -141,7 +141,7 @@ public class GeneralReviewCommentContentSource {
 
             ArrayNode commentArray = objectMapper.createArrayNode();
             for (IssueComment c : comments) {
-                commentArray.add(request.leftOut(c.getAuthor()) ? toLeftOutComment(c) : toComment(c, c.getBody()));
+                commentArray.add(request.leftOut(c.getAuthor()) ? toLeftOutComment() : toComment(c, c.getBody()));
             }
             ObjectNode root = objectMapper.createObjectNode();
             root.set("comments", commentArray);
@@ -182,15 +182,9 @@ public class GeneralReviewCommentContentSource {
         return node;
     }
 
-    /** A message whose author refuses: that it exists and when, never who wrote it or what it says. */
-    private ObjectNode toLeftOutComment(IssueComment c) {
-        ObjectNode node = objectMapper.createObjectNode();
-        node.put("nativeId", c.getNativeId());
-        node.put("body", LeftOutWords.MARKER);
-        if (c.getCreatedAt() != null) {
-            node.put("createdAt", c.getCreatedAt().toString());
-        }
-        return node;
+    /** A message whose author refuses: only that it stands here, with nothing that leads to its author. */
+    private ObjectNode toLeftOutComment() {
+        return objectMapper.createObjectNode().put("body", LeftOutWords.MARKER);
     }
 
     private static boolean isBot(@Nullable User user) {

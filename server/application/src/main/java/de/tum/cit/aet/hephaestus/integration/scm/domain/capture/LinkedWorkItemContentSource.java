@@ -191,10 +191,7 @@ public class LinkedWorkItemContentSource {
                 items.add(toItem(linked, closing.containsKey(number) ? "closesOnMerge" : "mentions", leftOut));
                 files.put(
                         ITEMS_PREFIX + number + ".md",
-                        leftOut
-                                ? text(linked, LeftOutWords.MARKER, LeftOutWords.MARKER)
-                                        .getBytes(StandardCharsets.UTF_8)
-                                : asText(linked));
+                        leftOut ? LeftOutWords.MARKER.getBytes(StandardCharsets.UTF_8) : asText(linked));
             }
 
             ObjectNode root = objectMapper.createObjectNode();
@@ -279,17 +276,14 @@ public class LinkedWorkItemContentSource {
     }
 
     private static String text(Issue issue) {
-        return text(issue, issue.getTitle(), issue.getBody() == null ? "" : issue.getBody());
-    }
-
-    private static String text(Issue issue, String title, String body) {
         // Dates need quotable text so the review can cite when the issue opened or closed.
         String dates = "Opened "
                 + (issue.getCreatedAt() == null ? "at an unknown time" : issue.getCreatedAt())
                 + (issue.getClosedAt() == null ? "" : ", closed " + issue.getClosedAt())
                 + (issue.getState() == null ? "" : ", state " + issue.getState().name())
                 + ".";
-        return "# " + title + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n" + body;
+        return "# " + issue.getTitle() + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n"
+                + (issue.getBody() == null ? "" : issue.getBody());
     }
 
     private ObjectNode toItem(Issue issue, String how, boolean leftOut) {
@@ -298,12 +292,15 @@ public class LinkedWorkItemContentSource {
         node.put("how", how);
         node.put("title", leftOut ? LeftOutWords.MARKER : issue.getTitle());
         if (issue.getState() != null) node.put("state", issue.getState().name());
-        node.put("url", issue.getHtmlUrl());
         node.put("body", leftOut ? LeftOutWords.MARKER : issue.getBody());
-        if (issue.getCreatedAt() != null)
-            node.put("createdAt", issue.getCreatedAt().toString());
-        if (issue.getClosedAt() != null)
-            node.put("closedAt", issue.getClosedAt().toString());
+        // The address and the dates of a left-out item lead to its author.
+        if (!leftOut) {
+            node.put("url", issue.getHtmlUrl());
+            if (issue.getCreatedAt() != null)
+                node.put("createdAt", issue.getCreatedAt().toString());
+            if (issue.getClosedAt() != null)
+                node.put("closedAt", issue.getClosedAt().toString());
+        }
         ArrayNode labels = node.putArray("labels");
         // A set has no order, and the source fingerprint reads the rendered order.
         issue.getLabels().stream().map(Label::getName).sorted().forEach(labels::add);

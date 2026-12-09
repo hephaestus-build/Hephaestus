@@ -475,6 +475,11 @@ public class PullRequestContentSource {
         var commentsArray = objectMapper.createArrayNode();
         for (var comment : comments) {
             var commentNode = objectMapper.createObjectNode();
+            if (capture.leftOut(comment.getAuthor())) {
+                // The marker keeps its place in the order, with nothing that leads to its author.
+                commentsArray.add(commentNode.put("body", LeftOutWords.MARKER));
+                continue;
+            }
             // Thread and parent-comment IDs link these entries to review_threads.json and
             // comments.json.
             if (comment.getId() != null) {
@@ -486,7 +491,9 @@ public class PullRequestContentSource {
             PullRequestReviewComment parent = comment.getInReplyTo();
             if (parent != null && parent.getId() != null) {
                 commentNode.put("in_reply_to", parent.getId());
-                String omitted = omittedParentReason(parent, delivered);
+                String omitted = capture.leftOut(parent.getAuthor())
+                        ? LeftOutWords.LIMITATION
+                        : omittedParentReason(parent, delivered);
                 if (omitted != null) commentNode.put("in_reply_to_omitted_reason", omitted);
             }
             commentNode.put("path", comment.getPath());
@@ -509,8 +516,7 @@ public class PullRequestContentSource {
             if (reviewedRevision != null) {
                 commentNode.put("commit_id", reviewedRevision);
             }
-            boolean leftOut = capture.leftOut(comment.getAuthor());
-            String body = leftOut ? LeftOutWords.MARKER : comment.getBody();
+            String body = comment.getBody();
             commentNode.put("body", body);
             if (body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER))
                 commentNode.put("quotesHephaestusMarker", true);
@@ -520,7 +526,7 @@ public class PullRequestContentSource {
             if (comment.getUpdatedAt() != null) {
                 commentNode.put("updated_at", comment.getUpdatedAt().toString());
             }
-            if (!leftOut && comment.getAuthor() != null) {
+            if (comment.getAuthor() != null) {
                 commentNode.put("author", comment.getAuthor().getLogin());
                 commentNode.put("author_id", comment.getAuthor().getNativeId());
                 if (comment.getAuthor().getType() == User.Type.BOT) {

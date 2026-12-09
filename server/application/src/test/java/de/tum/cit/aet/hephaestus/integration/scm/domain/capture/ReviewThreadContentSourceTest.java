@@ -399,6 +399,26 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameNobodyOnARefusingReviewersDecisionThatHasNoBody() throws Exception {
+        PullRequestReview refused =
+                review(PullRequestReview.State.APPROVED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
+        Objects.requireNonNull(refused.getAuthor()).setId(22L);
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), any(), any()))
+                .thenReturn(List.of(refused));
+
+        var captured =
+                provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
+
+        JsonNode decision = objectMapper
+                .readTree(captured.files().get(FILE_KEY))
+                .path("reviewDecisions")
+                .get(0);
+        assertThat(decision.propertyNames()).containsExactly("state");
+        // No words were left out, so the source is still complete.
+        assertThat(captured.limitations()).doesNotContainKey(ReviewThreadContentSource.KIND);
+    }
+
+    @Test
     void shouldKeepARefusingReviewersDecisionWithoutTheirWordsAndName() throws Exception {
         PullRequestReview refused =
                 review(PullRequestReview.State.CHANGES_REQUESTED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
@@ -416,7 +436,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .get(0);
         assertThat(decision.path("state").asString()).isEqualTo("CHANGES_REQUESTED");
         assertThat(decision.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
-        assertThat(decision.has("author")).isFalse();
+        assertThat(decision.propertyNames()).containsExactlyInAnyOrder("state", "body");
         assertThat(captured.completeness()).containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.PARTIAL);
         assertThat(captured.limitations())
                 .containsEntry(ReviewThreadContentSource.KIND, List.of(LeftOutWords.LIMITATION));
