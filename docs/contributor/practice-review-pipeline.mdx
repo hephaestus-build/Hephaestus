@@ -530,11 +530,20 @@ The first two reasons are carried, so the next readiness edge selects the practi
 With nothing staged, settlement gives the open practices the same reasons.
 
 A consent refusal is not a preparation failure.
-Capture reads a source only when each person whose work it reads allows it.
-When one does not, capture withholds each open practice with `CONSENT_WITHHELD`, and no attempt runs again.
+Capture reads one source at a time, and it reads a source only when each person whose work it holds allows it.
+When one does not, preparation withholds each practice that reads that source with `CONSENT_WITHHELD`.
+A practice that reads several sources is withheld whole when any one is refused.
+Preparation captures the other practices again without the refused source, and they run.
+
+When the refusal covers the item itself, such as a Slack channel that has not allowed it, preparation withholds every open practice.
 The reason names no person and says nothing about the work or its evidence.
 Nothing carries it, so a later event reviews the practice again.
-The review ends as not ready (`READINESS_REFUSED`), and its job completes with no error.
+A review whose practices all end withheld for consent is not ready (`READINESS_REFUSED`), and its job completes with no error.
+Each adapter refuses where it checks consent:
+
+- GitHub and GitLab refuse at capture, for each source that holds a contributor's words.
+- Slack refuses when it pins the thread.
+- Outline refuses at the capture of the document.
 
 An optional read must name a supported source.
 Its data can still be unavailable.
@@ -603,7 +612,7 @@ These diagnostics exclude exception messages, credentials and provider bodies.
 Consent checks apply to every person whose work the review reads.
 The result's developer is not the only source-person dependency.
 A missing required AI choice is a policy refusal, not an evidence gap.
-Capture records it as `CONSENT_WITHHELD`, never as a preparation failure.
+Preparation records it as `CONSENT_WITHHELD`, never as a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
 The [workspace ABI](./agent/agent-workspace-abi.mdx) owns the staged files.

@@ -13,6 +13,8 @@ public class JobPreparationException extends RuntimeException {
         UNCLASSIFIED,
         REVIEWED_WORK_UNAVAILABLE,
         SOURCE_AUTHORITY_UNAVAILABLE,
+        /** A person whose work the source holds has not allowed its capture. */
+        CONSENT_WITHHELD,
         REVIEW_RANGE_UNAVAILABLE,
         INPUT_CONTRACT_INVALID,
         REQUIRED_SOURCE_COLLECTION_FAILED,

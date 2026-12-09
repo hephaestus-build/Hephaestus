@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agent.context.AppliesWhenEvaluator;
+import de.tum.cit.aet.hephaestus.agent.context.CaptureConsentRefusedException;
 import de.tum.cit.aet.hephaestus.agent.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -25,10 +27,10 @@ import de.tum.cit.aet.hephaestus.evidence.SourceReadinessReason;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
@@ -105,21 +107,14 @@ public class DefaultReviewExecutionHandler {
         }
         var pinned = assigned.stream().filter(a -> !refused.containsKey(a)).toList();
         if (pinned.isEmpty()) return withoutCapture(job, review.id(), refused.values());
-        var required = pinned.stream()
-                .flatMap(a -> a.practice().definition().reads(level).sources().stream())
-                .map(read -> read.source())
-                .collect(Collectors.toSet());
-        for (var assignment : pinned) {
-            var conditions = assignment.practice().definition().appliesWhen();
-            if (level == PracticeLevel.ITEM && conditions != null)
-                required.addAll(applicability.sources(item.kind(), conditions));
-        }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
         var recordSource = items.descriptorFor(item.kind())
                 .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"))
                 .recordSource();
-        required.add(recordSource);
+        var required = pinned.stream()
+                .flatMap(a -> practiceSources(a, level, item, recordSource).stream())
+                .collect(Collectors.toCollection(HashSet::new));
         var grantedContext = new LinkedHashMap<ReviewAssignmentId, List<String>>();
         if (level == PracticeLevel.MEMBER) {
             var composers = scanVersions.stream()
@@ -142,9 +137,18 @@ public class DefaultReviewExecutionHandler {
         }
         // An event review captures what its occasion retained, never the work as it changed since.
         var occasion = review.occasion();
-        var snapshot = occasion == null
-                ? source.pin(item, pinned.getFirst().version())
-                : source.pinOccasion(item, pinned.getFirst().version(), occasion);
+        ItemSnapshot snapshot;
+        try {
+            snapshot = occasion == null
+                    ? source.pin(item, pinned.getFirst().version())
+                    : source.pinOccasion(item, pinned.getFirst().version(), occasion);
+        } catch (RuntimeException failure) {
+            if (ItemCaptureException.consentRefusalIn(failure) == null) throw failure;
+            // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
+            var decisions = new ArrayList<>(refused.values());
+            decisions.addAll(consentWithheld(pinned));
+            return withoutCapture(job, review.id(), decisions);
+        }
         Set<String> scanPaths = null;
         if (level == PracticeLevel.MEMBER) {
             scanPaths = new HashSet<>();
@@ -155,8 +159,9 @@ public class DefaultReviewExecutionHandler {
             }
         }
         files.beginPersonCapture(job);
+        PreparedEvidence evidence;
         try {
-            var evidence = context.prepare(
+            evidence = context.prepare(
                     snapshot,
                     new CaptureRequest(
                             review.id(),
@@ -168,6 +173,25 @@ public class DefaultReviewExecutionHandler {
                             scanPaths,
                             required,
                             occasion));
+        } catch (RuntimeException failure) {
+            files.abortPersonCapture(job);
+            var refusal = ItemCaptureException.consentRefusalIn(failure);
+            if (refusal == null) throw failure;
+            // A person whose work one source holds has not allowed its capture. That is a decision about the work's
+            // readers, so the practices that read that source are withheld for it, and the others are captured again
+            // without it. A practice that reads several sources is withheld whole, never reviewed on part of them.
+            var refusedSource = refusal instanceof CaptureConsentRefusedException named ? named.source() : null;
+            var affected = pinned.stream()
+                    .filter(a -> refusedSource == null
+                            || practiceSources(a, level, item, recordSource).contains(refusedSource))
+                    .toList();
+            // No open practice reads the refused source, so the next pass would refuse it again: fail instead.
+            if (affected.isEmpty()) throw failure;
+            capture.capture(
+                    job.getWorkspaceId(), review.id(), job.getId(), job.getAttempt(), consentWithheld(affected));
+            return prepareInputs(job);
+        }
+        try {
             try {
                 var manifest = Objects.requireNonNull(evidence.manifest());
                 var now = clock.instant();
@@ -206,7 +230,7 @@ public class DefaultReviewExecutionHandler {
                                     checks.get(decision.practiceSlug()),
                                     freshnessFingerprints(
                                             sourceFingerprints,
-                                            freshnessSources(assignment, level, item, recordSource)))));
+                                            practiceSources(assignment, level, item, recordSource)))));
                 }
                 var reused = capture.capture(
                         job.getWorkspaceId(), review.id(), job.getId(), job.getAttempt(), captureDecisions);
@@ -238,40 +262,20 @@ public class DefaultReviewExecutionHandler {
                 evidence.close();
                 throw failure;
             }
-        } catch (ItemCaptureException unreadable) {
-            files.abortPersonCapture(job);
-            if (unreadable.code() != ItemCaptureCode.CONSENT_WITHHELD) throw unreadable;
-            // A person whose work the capture reads has not allowed it. That is a decision about the work's readers,
-            // so the practices that capture could not read are withheld for it, and no attempt runs again.
-            return withoutCapture(job, review.id(), consentWithheld(job, review.id(), refused.values(), pinned));
         } catch (RuntimeException failure) {
             files.abortPersonCapture(job);
             throw failure;
         }
     }
 
-    /**
-     * The withheld decisions for a capture that a contributor's consent refused: the decisions already made before
-     * capture, and each other practice that no decision has ended yet. A capture can fail after it recorded some.
-     */
-    private List<ReviewCaptureDecision> consentWithheld(
-            ReviewJob job,
-            UUID reviewId,
-            Collection<ReviewCaptureDecision> before,
-            List<ReviewAssignmentSnapshot> pinned) {
-        var ended = capture.endedPractices(job.getWorkspaceId(), reviewId, job.getId());
-        var decisions = new ArrayList<ReviewCaptureDecision>();
-        for (var decision : before) {
-            if (!ended.contains(decision.practiceId())) decisions.add(decision);
-        }
-        for (var assignment : pinned) {
-            if (!ended.contains(assignment.practice().practiceId()))
-                decisions.add(withheld(
+    /** The withheld decisions of practices that a person's consent kept capture from reading. */
+    private List<ReviewCaptureDecision> consentWithheld(List<ReviewAssignmentSnapshot> practices) {
+        return practices.stream()
+                .map(assignment -> withheld(
                         assignment,
                         ReviewWithholdings.CONSENT_WITHHELD,
-                        new ConsentWithheld(assignment.practiceSlug(), clock.instant())));
-        }
-        return decisions;
+                        new ConsentWithheld(assignment.practiceSlug(), clock.instant())))
+                .toList();
     }
 
     /** The recorded facts of a practice that capture withheld because a contributor has not allowed the review. */
@@ -352,12 +356,14 @@ public class DefaultReviewExecutionHandler {
             @Nullable AboutRole unofferedAbout) {}
 
     /**
-     * The sources that decide whether a practice's result stays current (ADR 0086, update of 2026-11-17): the sources it
-     * declares, the sources that decide whether it applies, the item's record that every practice's inputs carry, and
-     * the change and the checkout, which every session reads. A source that the practice does not declare can change
-     * without ending its result, as a bot's comment does for a practice that does not read the discussion.
+     * The sources that a practice depends on: the sources it declares, the sources that decide whether it applies, and
+     * the item's record that every practice's inputs carry. Capture reads their union, and a person's refusal of one
+     * of them withholds the practice. They also decide whether its result stays current (ADR 0086, update of
+     * 2026-11-17), together with the change and the checkout, which every session reads. A source that the practice
+     * does not declare can change without ending its result, as a bot's comment does for a practice that does not read
+     * the discussion.
      */
-    private Set<SourceKind> freshnessSources(
+    private Set<SourceKind> practiceSources(
             ReviewAssignmentSnapshot assignment, PracticeLevel level, ItemRef item, SourceKind recordSource) {
         var definition = assignment.practice().definition();
         var reads = definition.reads(level);
