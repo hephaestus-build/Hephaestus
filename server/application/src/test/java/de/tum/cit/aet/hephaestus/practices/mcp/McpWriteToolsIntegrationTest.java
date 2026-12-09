@@ -228,7 +228,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListThisWorkspacesDraftsOnlyAndPutOneInUseWithFeedbackOff() {
-        Map<String, Object> folder = draftFolder();
+        Map<String, String> folder = draftFolder();
         structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-listed", "files", folder)));
         Workspace other = otherWorkspace();
         drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", folder);
@@ -641,7 +641,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "UPDATED defaultFeedbackMode,revision,workCopyEnabled");
     }
 
-    private Map<String, Object> draftFolder() {
+    private Map<String, String> draftFolder() {
         return new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
                 new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition())));
     }
