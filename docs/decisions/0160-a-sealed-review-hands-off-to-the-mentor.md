@@ -265,7 +265,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 4. **No direct path.** Nothing starts the work-place composer or writes a work copy for a `WORK_PLACE` review without a recorded mentor decision for that reference.
    If the inbox refuses the reference, the review records the stop reason and sends nothing. It never falls back to a direct composition.
 5. **The weekly digest is a legacy route.** It writes a recap outside the mentor's decision. Decision 5 did not name it.
-   _The [amendment of 2026-12-09](#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release) replaces the rest of this item: the digest ends in one release, with no notices._
+   *The [amendment of 2026-12-09](#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release) replaces the rest of this item: the digest ends in one release, with no notices.*
    It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
    - Hephaestus sends a notice as its own message to each person who has the digest on when the notices begin. It uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
    - It sends the notice twice, at least one week apart.
@@ -284,7 +284,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
-- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. _Replaced by the amendment of 2026-12-09._ A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. *Replaced by the amendment of 2026-12-09.* A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
 
 ## Amendment of 2026-12-09: the weekly digest ends in one release
 
