@@ -158,6 +158,49 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     }
 
     @Test
+    void shouldKeepThePrivatePlacesReadyAndRecordWorkCopyOffOnlyOnTheWorkWhenTheWorkspaceTurnedTheCopyOff() {
+        var result = negativeResult();
+        practiceMode(result, "AUTOMATIC");
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var conversation = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        var copyOnWork = onWork(result);
+        bind(page, result);
+        bind(conversation, result);
+        jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", workspace.getId());
+
+        // The result is recorded and offered to nobody on the work; the private places stay open.
+        assertThat(results.findById(result.getId())).isPresent();
+        assertThat(publicResultIds(result)).isEmpty();
+        assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS, false).reason())
+                .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+        assertThat(gate.evaluate(conversation, FeedbackCheckStage.EGRESS, false).reason())
+                .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+        var refused = gate.evaluate(copyOnWork, FeedbackCheckStage.EGRESS, false);
+        assertThat(refused.allowed()).isFalse();
+        assertThat(refused.reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+
+        // The stored private pieces are still ready, and no piece carries a missing-evidence reason.
+        var stored = jdbc.queryForList(
+                "SELECT destination, state, stop_reason FROM feedback WHERE workspace_id=? AND review_id=?"
+                        + " AND destination IN ('PRACTICE_PAGE','CONVERSATION')",
+                workspace.getId(),
+                reviewId);
+        assertThat(stored)
+                .hasSize(2)
+                .allSatisfy(row -> {
+                    assertThat(row.get("state")).isEqualTo(FeedbackState.READY.name());
+                    assertThat(row.get("stop_reason")).isNull();
+                });
+        assertThat(jdbc.queryForList(
+                        "SELECT destination FROM feedback WHERE workspace_id=? AND review_id=?"
+                                + " AND stop_reason IN ('NO_EVIDENCE','UNCORROBORATED','EVIDENCE_NOT_PERMITTED')",
+                        String.class,
+                        workspace.getId(),
+                        reviewId))
+                .isEmpty();
+    }
+
+    @Test
     void shouldResolveThePracticeThenGroupThenWorkspaceMode() {
         var overridden = negativeResult();
         var groupOff = negativeResult();
