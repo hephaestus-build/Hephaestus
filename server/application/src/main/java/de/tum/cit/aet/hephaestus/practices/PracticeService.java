@@ -197,7 +197,9 @@ public class PracticeService {
         Practice practice = getPractice(ctx, slug);
         var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());
         practice.setFeedbackMode(mode);
-        if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
+        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
+        if (mode == null) practice.setWorkCopyEnabled(true);
+        else if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
         practices.save(practice);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_USAGE,

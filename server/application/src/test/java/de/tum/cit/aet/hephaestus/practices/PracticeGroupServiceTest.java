@@ -55,6 +55,39 @@ class PracticeGroupServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldTurnAGroupsWorkCopyOffAndOnAgainAndResetItWithTheOverride() {
+        var repository = mock(PracticeGroupRepository.class);
+        var workspaces = mock(WorkspaceRepository.class);
+        var workspace = new Workspace();
+        workspace.setId(10L);
+        var group = new PracticeGroup();
+        group.setId(20L);
+        group.setName("Reviews");
+        when(workspaces.findByIdForUpdate(10L)).thenReturn(Optional.of(workspace));
+        when(repository.findByWorkspaceIdAndSlug(10L, "reviews")).thenReturn(Optional.of(group));
+        var service = new PracticeGroupService(
+                repository,
+                mock(PracticeRepository.class),
+                WorkspacePortFixtures.queries(workspaces),
+                mock(ConfigAuditPort.class),
+                JsonMapper.builder().build());
+        var ctx = new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of());
+
+        assertThat(service.setFeedbackMode(ctx, "reviews", FeedbackMode.AUTOMATIC, false)
+                        .isWorkCopyEnabled())
+                .isFalse();
+        assertThat(service.setFeedbackMode(ctx, "reviews", FeedbackMode.AUTOMATIC, true)
+                        .isWorkCopyEnabled())
+                .isTrue();
+        service.setFeedbackMode(ctx, "reviews", FeedbackMode.AUTOMATIC, false);
+        assertThat(service.setFeedbackMode(ctx, "reviews", null, null).isWorkCopyEnabled())
+                .isTrue();
+        assertThat(service.setFeedbackMode(ctx, "reviews", FeedbackMode.AUTOMATIC, null)
+                        .isWorkCopyEnabled())
+                .isTrue();
+    }
+
+    @Test
     void shouldRestoreCatalogBindingWithoutChangingTheVersionOrFeedbackMode() {
         var repository = mock(PracticeGroupRepository.class);
         var practices = mock(PracticeRepository.class);

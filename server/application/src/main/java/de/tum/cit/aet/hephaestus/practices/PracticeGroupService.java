@@ -126,7 +126,9 @@ public class PracticeGroupService {
         PracticeGroup group = getGroup(ctx, slug);
         var before = PracticeGroupSnapshot.of(group);
         group.setFeedbackMode(mode);
-        if (workCopyEnabled != null) group.setWorkCopyEnabled(workCopyEnabled);
+        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
+        if (mode == null) group.setWorkCopyEnabled(true);
+        else if (workCopyEnabled != null) group.setWorkCopyEnabled(workCopyEnabled);
         groups.save(group);
         record(ctx, group, before);
         return group;
