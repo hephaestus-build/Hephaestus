@@ -24,7 +24,7 @@ export interface ReadyContext {
 	requestAllowed: boolean;
 	/** A workspace admin may open the review of every developer in the web app. */
 	canInspectReviewDetails: boolean;
-	/** The reader's latest own review's trace: null when the reader has none to read. */
+	/** The reader's latest own review's trace: null when they have none to read, absent when it could not be read. */
 	trace?: OwnItemTrace | null;
 	links: { trace: string; reviewDetails?: string };
 	/** The page this answers for, canonical: a view shows it only while its tab shows the same. */

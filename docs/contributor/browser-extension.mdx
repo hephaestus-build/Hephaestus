@@ -222,19 +222,24 @@ The flow is in `docs/auth-architecture.md`.
 
 ### Server surface
 
-- `GET /user/work?url=` (`resolveWorkAcrossWorkspaces`) is the one read of a page lookup.
+- `GET /user/work?url=` (`resolveWorkAcrossWorkspaces`) answers which workspaces of the caller know the work of a page.
   It belongs to the account, not to a workspace.
-  For each workspace where the caller is an active member and that has a GitHub or GitLab connection, it runs the workspace's own reads in that workspace's context.
-  A suspended workspace, a workspace that the caller left, and a workspace of another account never answer.
-  It returns only the workspaces that know the work, each with:
-  - the workspace's slug and name,
-  - the review context: what the caller can do, as `GET /workspaces/{slug}/practices/review-context?url=` returns it,
-  - the caller's latest own review trace, if any,
-  - the comments Hephaestus recorded posting on the work for the caller (`getOwnDeliveredWorkFeedback`), and
-  - the caller's own results on the work.
-  Unknown, unmonitored, and inaccessible work in a workspace leaves that workspace out of the answer.
-  Withheld feedback stays withheld, as in the workspace's own routes.
-  A call costs a bounded number of queries for each membership of the caller.
+  It asks each workspace where the caller is an active member and that has a GitHub or GitLab connection.
+  It runs the workspace's own reads in that workspace's context.
+  A suspended workspace, a personal space, a workspace that the caller left, and a workspace of another account never answer.
+  [Reads across the caller's workspaces](./workspace-context.mdx#reads-across-the-callers-workspaces) gives the pattern.
+- Each workspace that knows the work answers with:
+  - its slug and name,
+  - the review context: what the caller can do, as `GET /workspaces/{slug}/practices/review-context?url=` returns it, and
+  - the caller's latest own review trace, if any.
+- A workspace that cannot be asked is listed in `unavailable`. A trace that cannot be read sets `traceUnavailable`.
+  The report never shows either one as "no workspace follows this work" or "no review".
+- The worker shares one `/user/work` read in flight per session generation and address between report reads.
+  A confirmation reads again.
+- Feedback and results come from the chosen workspace only, when the report shows them.
+  The worker first asks that workspace's `review-context` whether the work is still there.
+  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/practices/results` (`listOwnResults`).
+- A server without `/user/work` answers 404, and the report says that the server is too old.
 - The comments list each piece of feedback's practices, delivery time, and recorded provider comments, for the caller, regardless of role.
   It includes the provider comment handle and recorded permalink, but never a body.
   The worker counts one comment per handle and keeps handles private.

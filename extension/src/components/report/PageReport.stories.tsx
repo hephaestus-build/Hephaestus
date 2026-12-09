@@ -235,6 +235,20 @@ export const ReviewStatusUnavailable = meta.story({
 	},
 });
 
+/** The server could not read the trace, which says nothing about whether a review exists. */
+export const ReviewStatusNotLoaded = meta.story({
+	args: {
+		expanded: true,
+		state: { ...READY_ON_GITHUB, trace: undefined },
+		feedback: { status: "ready", data: NO_FEEDBACK },
+		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load your review status.")).toBeVisible();
+		await expect(canvas.queryByText(/No review history/u)).toBeNull();
+	},
+});
+
 /** A newer server can send a value that this build has never heard of. The report still renders. */
 export const ValuesFromANewerServer = meta.story({
 	args: {

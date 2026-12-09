@@ -3,7 +3,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ReviewRequestOutcome, WorkAcrossWorkspaces } from "~/api/types.gen";
+import type {
+	DeliveredWorkFeedback,
+	ItemRef,
+	ReviewRequestOutcome,
+	WorkAcrossWorkspaces,
+} from "~/api/types.gen";
 import { AuthenticatedApi, publicApi } from "~/background/api";
 import {
 	type Credentials,
@@ -65,6 +70,18 @@ function worker(initial: SessionRecord) {
 
 function json(body: unknown, status = 200): Response {
 	return Response.json(body, { status });
+}
+
+function itemRef(id: string): ItemRef {
+	return {
+		id,
+		kind: "scm.pull_request",
+		provider: "GITHUB",
+		label: `#${id}`,
+		title: "Add login",
+		url: `https://github.com/octo/app/pull/${id}`,
+		container: "octo/app",
+	};
 }
 
 function recordFetch(respond: (request: Request) => Promise<Response>) {
@@ -215,6 +232,21 @@ async function reportApi(respond: (request: Request) => Promise<Response>) {
 }
 
 describe("the report's calls", () => {
+	it("asks for the reader's own results on one exact item, most actionable first", async () => {
+		const { built, requests } = await reportApi(async () =>
+			json({ content: [], totalElements: 0 }),
+		);
+		await built.ownResults("team", "16", 25);
+		const url = new URL(required(requests[0], "the request").url);
+		expect(url.pathname).toBe("/api/workspaces/team/practices/results");
+		expect(Object.fromEntries(url.searchParams)).toStrictEqual({
+			itemId: "16",
+			displayableOnly: "true",
+			sort: "ACTIONABILITY",
+			size: "25",
+		});
+	});
+
 	it("posts one review request, and returns a refusal as the server's answer", async () => {
 		const refusal: ReviewRequestOutcome = {
 			status: "REFUSED",
@@ -240,40 +272,46 @@ describe("the report's calls", () => {
 		}
 	});
 
-	it("asks once for the work by its address, with the session's bearer", async () => {
-		const answer: WorkAcrossWorkspaces = {
-			workspaces: [
+	it("asks for the reader's own comments on the work by its address, with the session's bearer", async () => {
+		const answer: DeliveredWorkFeedback = {
+			item: itemRef("16"),
+			feedback: [
 				{
-					workspace: { slug: "team", displayName: "Team" },
-					context: {
-						workspaceId: "1",
-						workspaceSlug: "team",
-						requestAllowed: true,
-						canInspectReviewDetails: false,
-					},
-					feedback: { feedback: [] },
-					results: { content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 },
+					id: "5c1f7a90-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+					deliveredAt: "2026-09-26T11:00:00Z",
+					practices: [{ slug: "clear-work", name: "Clear work" }],
+					copies: [
+						{
+							id: "6d2a8b01-2c3d-4e5f-9a01-b2c3d4e5f607",
+							kind: "SUMMARY",
+							externalRef: "IC_kwDOA",
+							externalUrl: "https://github.com/octo/app/pull/16#issuecomment-1",
+							postedAt: "2026-09-26T11:00:00Z",
+						},
+					],
 				},
 			],
 		};
 		const { built, requests } = await reportApi(async () => json(answer));
 		const work = "https://github.com/octo/app/pull/16";
-		await expect(built.work(work)).resolves.toStrictEqual(answer);
+		await expect(built.workFeedback("team", work)).resolves.toStrictEqual(answer);
 		expect(requests).toHaveLength(1);
 		const [request] = requests;
 		const url = new URL(required(request, "the request").url);
 		expect(request?.method).toBe("GET");
 		expect(url.origin).toBe(A.origin);
-		expect(url.pathname).toBe("/api/user/work");
+		expect(url.pathname).toBe("/api/workspaces/team/practices/feedback/on-work");
 		expect(Object.fromEntries(url.searchParams)).toStrictEqual({ url: work });
 		expect(request?.headers.get("Authorization")).toBe("Bearer access-a");
 		expect(request?.credentials).toBe("omit");
 	});
 
-	it("fails a refused read rather than answering with no workspace", async () => {
+	it("fails a refused read of the reader's comments rather than answering with none", async () => {
 		for (const status of [403, 404]) {
 			const { built } = await reportApi(async () => json({ title: "Refused" }, status));
-			await expect(built.work("https://github.com/octo/app/pull/16")).rejects.toMatchObject({
+			await expect(
+				built.workFeedback("team", "https://github.com/octo/app/pull/16"),
+			).rejects.toMatchObject({
 				code: "server",
 				message:
 					"Hephaestus did not accept the request. Try again. If it keeps failing, contact your instance operator.",
@@ -281,9 +319,35 @@ describe("the report's calls", () => {
 		}
 	});
 
+	it("asks once for the work by its address, with the session's bearer", async () => {
+		const answer: WorkAcrossWorkspaces = { workspaces: [], unavailable: [] };
+		const { built, requests } = await reportApi(async () => json(answer));
+		const work = "https://github.com/octo/app/pull/16";
+		await expect(built.work(work)).resolves.toStrictEqual(answer);
+		expect(requests).toHaveLength(1);
+		const [request] = requests;
+		const url = new URL(required(request, "the request").url);
+		expect(request?.method).toBe("GET");
+		expect(url.pathname).toBe("/api/user/work");
+		expect(Object.fromEntries(url.searchParams)).toStrictEqual({ url: work });
+		expect(request?.headers.get("Authorization")).toBe("Bearer access-a");
+		expect(request?.credentials).toBe("omit");
+	});
+
+	it("tells a server without that read apart from one that refuses it", async () => {
+		const work = "https://github.com/octo/app/pull/16";
+		const older = await reportApi(async () => json({ title: "Not found" }, 404));
+		await expect(older.built.work(work)).resolves.toBeUndefined();
+		const refusing = await reportApi(async () => json({ title: "Forbidden" }, 403));
+		await expect(refusing.built.work(work)).rejects.toMatchObject({ code: "server" });
+	});
+
 	it("never reads the in-app feedback endpoint, which records delivery", async () => {
-		const { built, requests } = await reportApi(async () => json({ workspaces: [] }));
-		await built.work("https://github.com/octo/app/pull/16");
+		const { built, requests } = await reportApi(async () =>
+			json({ content: [], totalElements: 0 }),
+		);
+		await built.ownResults("team", "16", 25);
+		await built.workFeedback("team", "https://github.com/octo/app/pull/16").catch(() => undefined);
 		expect(requests.some((request) => request.url.includes("/feedback/in-app"))).toBe(false);
 	});
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type {
+	DeliveredWorkFeedback,
 	DeliveredWorkFeedbackCopy,
 	DeliveredWorkFeedbackItem,
 	ItemRef,
@@ -13,8 +14,11 @@ import type {
 import {
 	type ContextApi,
 	type ContextEnvironment,
+	type DetailsApi,
+	requireReady,
 	resolveContext,
 	resultPage,
+	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { stale } from "~/background/errors";
@@ -88,6 +92,7 @@ function environment(url: string, ...answers: WorkAcrossWorkspaces["workspaces"]
 		instance: INSTANCE,
 		api,
 		tabUrl: async () => current,
+		reads: new SharedWorkReads(),
 		now: () => new Date("2026-09-26T12:00:00Z"),
 	};
 	return {
@@ -218,6 +223,65 @@ describe("resolveContext", () => {
 		});
 	});
 
+	it("says that the server is too old when it has no read across workspaces", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue(undefined);
+		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
+			status: "server-too-old",
+			instanceHost: "hephaestus.example.test",
+			oldestServer: "1.0.0",
+		});
+		await expect(requireReady(env, 1, "team")).rejects.toMatchObject({ code: "server" });
+	});
+
+	it("never reports work as unknown while a workspace could not be asked", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue({
+			workspaces: [],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(resolveContext(env, 1)).rejects.toMatchObject({
+			code: "server",
+			message: "We could not ask Course about this work. Try again.",
+		});
+	});
+
+	it("shows the workspace that answered when another could not be asked", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue({
+			workspaces: [inWorkspace(dto("4009"))],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(resolveContext(env, 1)).resolves.toMatchObject({
+			status: "ready",
+			workspace: { slug: "team" },
+		});
+	});
+
+	it("does not swap the chosen workspace for another when it could not be asked", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue({
+			workspaces: [inWorkspace(dto("4009"))],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(resolveContext(env, 1, "course")).rejects.toMatchObject({ code: "server" });
+	});
+
+	it("leaves the review status unknown, not empty, when the trace could not be read", async () => {
+		const { env } = environment(MR, inWorkspace(dto("4009"), { traceUnavailable: true }));
+		const context = await resolveContext(env, 1);
+		expect(context).toHaveProperty("status", "ready");
+		expect(context).toHaveProperty("trace", undefined);
+	});
+
+	it("asks once for requests that arrive together, and again for the next", async () => {
+		const { env, work } = environment(MR, inWorkspace(dto("4009")));
+		await Promise.all([resolveContext(env, 1), resolveContext(env, 1)]);
+		expect(work).toHaveBeenCalledOnce();
+		await resolveContext(env, 1);
+		expect(work).toHaveBeenCalledTimes(2);
+	});
+
 	it("drops the answer for page A when the tab moved on to page B meanwhile", async () => {
 		const { env, work, navigate } = environment(MR, inWorkspace(dto("4009")));
 		const released = Promise.withResolvers<WorkAcrossWorkspaces>();
@@ -306,17 +370,19 @@ function detailsEnvironment() {
 		assertCurrent: vi.fn<ContextApi["assertCurrent"]>(async () => undefined),
 		work: vi.fn<ContextApi["work"]>(async (page) => {
 			const context = byPage[page];
-			return workAnswer(
-				...(context === undefined
-					? []
-					: [inWorkspace(context, { results: resultResponse([ownRow()]) })]),
-			);
+			return workAnswer(...(context === undefined ? [] : [inWorkspace(context)]));
 		}),
+		resolve: vi.fn<DetailsApi["resolve"]>(async (slug, page) =>
+			slug === "team" ? byPage[page] : undefined,
+		),
+		ownResults: vi.fn<DetailsApi["ownResults"]>(async () => resultResponse([ownRow()])),
+		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({ item: ITEM, feedback: [] })),
 	};
 	const env: ContextEnvironment<typeof api> = {
 		instance: INSTANCE,
 		api,
 		tabUrl: async () => url,
+		reads: new SharedWorkReads(),
 		now: () => new Date("2026-09-26T12:00:00Z"),
 	};
 	return {
@@ -328,21 +394,16 @@ function detailsEnvironment() {
 	};
 }
 
-/** The workspace's answer for the work the tab shows, with the parts a test varies. */
-function answerOf(parts: Parameters<typeof inWorkspace>[1], context = dto("101")) {
-	return workAnswer(inWorkspace(context, parts));
-}
-
 it("drops comments and observations when the session changes while they load", async () => {
 	const { env, api } = detailsEnvironment();
 	const release = Promise.withResolvers<undefined>();
-	api.work.mockImplementation(async () => {
+	api.resolve.mockImplementation(async () => {
 		await release.promise;
-		return answerOf({ results: resultResponse([ownRow()]) });
+		return dto("101");
 	});
 	const pending = Promise.allSettled([workFeedback(env, 10, "team"), resultPage(env, 10, "team")]);
 	await vi.waitFor(() => {
-		expect(api.work).toHaveBeenCalledTimes(2);
+		expect(api.resolve).toHaveBeenCalledTimes(2);
 	});
 	api.assertCurrent.mockRejectedValue(stale());
 	release.resolve(undefined);
@@ -357,14 +418,11 @@ describe("the reader's own results on the tab's item", () => {
 		"reads only own results when review inspection is %s",
 		async (canInspectReviewDetails) => {
 			const { env, api } = detailsEnvironment();
-			api.work.mockResolvedValue(
-				answerOf(
-					{ results: resultResponse([ownRow()]) },
-					{ ...dto("101"), canInspectReviewDetails },
-				),
-			);
+			api.resolve.mockResolvedValue({ ...dto("101"), canInspectReviewDetails });
 			const page = await resultPage(env, 10, "team");
-			expect(api.work).toHaveBeenCalledWith(MR1);
+			expect(api.resolve).toHaveBeenCalledWith("team", MR1);
+			expect(api.ownResults).toHaveBeenCalledWith("team", "101", 25);
+			expect(api.work).not.toHaveBeenCalled();
 			expect(page).toMatchObject({ total: 1 });
 			expect(page.rows[0]).toStrictEqual({
 				id: RESULT,
@@ -401,9 +459,7 @@ describe("the reader's own results on the tab's item", () => {
 			summary: "The change drops the error.",
 			explanation: "A longer text that a list row never carries.",
 		} as const;
-		api.work.mockResolvedValue(
-			answerOf({ results: resultResponse([ownRow({ problems: [wider] })]) }),
-		);
+		api.ownResults.mockResolvedValue(resultResponse([ownRow({ problems: [wider] })]));
 		const page = await resultPage(env, 10, "team");
 		expect(page.rows[0]?.problems).toStrictEqual([
 			{
@@ -421,22 +477,22 @@ describe("the reader's own results on the tab's item", () => {
 
 	it("refuses a list that holds any other item, as a server without the exact filter returns", async () => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({ results: resultResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]) }),
+		api.ownResults.mockResolvedValue(
+			resultResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]),
 		);
 		await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 	});
 
 	it("drops a list whose tab moved to another item while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
-		api.work.mockReturnValueOnce(answer.promise);
+		const answer = Promise.withResolvers<OffsetPageDtoResultList>();
+		api.ownResults.mockReturnValueOnce(answer.promise);
 		const pending = resultPage(env, 10, "team");
 		await vi.waitFor(() => {
-			expect(api.work).toHaveBeenCalledOnce();
+			expect(api.ownResults).toHaveBeenCalledOnce();
 		});
 		navigate(MR2);
-		answer.resolve(answerOf({ results: resultResponse([ownRow()]) }));
+		answer.resolve(resultResponse([ownRow()]));
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
@@ -444,7 +500,7 @@ describe("the reader's own results on the tab's item", () => {
 		"rejects unusable result total %s instead of claiming completeness",
 		async (total) => {
 			const { env, api } = detailsEnvironment();
-			api.work.mockResolvedValue(answerOf({ results: resultResponse([ownRow()], total) }));
+			api.ownResults.mockResolvedValue(resultResponse([ownRow()], total));
 			await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 		},
 	);
@@ -498,7 +554,7 @@ describe("a row of the list the tab shows", () => {
 			expect(api.work).toHaveBeenCalledOnce();
 		});
 		navigate("https://gitlab.example.test/team/app/-/issues");
-		answer.resolve(answerOf({}));
+		answer.resolve(workAnswer(inWorkspace(dto("101"))));
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
@@ -510,14 +566,14 @@ describe("a row of the list the tab shows", () => {
 		async (_name, url) => {
 			const { env, api, navigate } = detailsEnvironment();
 			navigate(LIST);
-			const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
-			api.work.mockReturnValueOnce(answer.promise);
+			const answer = Promise.withResolvers<DeliveredWorkFeedback>();
+			api.workFeedback.mockReturnValueOnce(answer.promise);
 			const pending = workFeedback(env, 10, "team", listRow(MR1));
 			await vi.waitFor(() => {
-				expect(api.work).toHaveBeenCalledOnce();
+				expect(api.workFeedback).toHaveBeenCalledOnce();
 			});
 			navigate(url);
-			answer.resolve(answerOf({}));
+			answer.resolve({ item: ITEM, feedback: [] });
 			await expect(pending).rejects.toMatchObject({ code: "stale" });
 		},
 	);
@@ -532,7 +588,7 @@ describe("a row of the list the tab shows", () => {
 			expect(api.work).toHaveBeenCalledOnce();
 		});
 		navigate(`${LIST}#top`);
-		answer.resolve(answerOf({}));
+		answer.resolve(workAnswer(inWorkspace(dto("101"))));
 		await expect(pending).resolves.toMatchObject({ status: "ready" });
 	});
 
@@ -542,7 +598,8 @@ describe("a row of the list the tab shows", () => {
 		await expect(workFeedback(env, 10, "team", listRow(MR1))).resolves.toMatchObject({
 			comments: [],
 		});
-		expect(api.work).toHaveBeenCalledWith(MR1);
+		expect(api.resolve).toHaveBeenCalledWith("team", MR1);
+		expect(api.workFeedback).toHaveBeenCalledWith("team", MR1);
 	});
 });
 
@@ -571,58 +628,55 @@ describe("the reader's own feedback on the item", () => {
 	it("asks for the item by its page's canonical address", async () => {
 		const { env, api } = detailsEnvironment();
 		await workFeedback(env, 10, "team");
-		expect(api.work).toHaveBeenCalledWith(MR1);
+		expect(api.workFeedback).toHaveBeenCalledWith("team", MR1);
+		expect(api.work).not.toHaveBeenCalled();
 	});
 
 	it("counts one comment per provider comment, however many copies share it", async () => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({
-				feedback: {
-					item: ITEM,
-					feedback: [
-						delivered({ id: "a", copies: [summary()] }),
-						delivered({
-							id: "b",
-							deliveredAt: "2026-09-26T09:00:00Z",
-							practices: [{ slug: "small-changes", name: "Small, focused changes" }],
-							copies: [
-								summary({
-									id: "6d2a8b01-2c3d-4e5f-9a01-b2c3d4e5f607",
-									externalUrl: undefined,
-									postedAt: "2026-09-26T11:30:00Z",
-								}),
-								summary({
-									id: "7e3b9c12-3d4e-4f60-8b12-c3d4e5f60718",
-									kind: "LINE_NOTE",
-									externalRef: "gid://gitlab/DiffNote/2",
-									externalUrl: `${MR1}/diffs#note_2`,
-									path: "a.ts",
-									startLine: 3,
-									side: "NEW",
-									postedAt: "2026-09-26T09:00:00Z",
-								}),
-								summary({
-									id: "8f4cad23-4e5f-4071-9c23-d4e5f6071829",
-									kind: "LINE_NOTE",
-									externalRef: "gid://gitlab/DiffNote/3",
-									externalUrl: `${MR1}/diffs#note_3`,
-									path: "b.ts",
-									startLine: 5,
-									endLine: 7,
-									side: "NEW",
-									postedAt: "2026-09-26T09:00:00Z",
-								}),
-								summary({ kind: "CHAT_TURN", externalRef: "turn-1" }),
-								summary({ externalRef: " " }),
-								summary({ externalRef: undefined }),
-							],
+		api.workFeedback.mockResolvedValue({
+			item: ITEM,
+			feedback: [
+				delivered({ id: "a", copies: [summary()] }),
+				delivered({
+					id: "b",
+					deliveredAt: "2026-09-26T09:00:00Z",
+					practices: [{ slug: "small-changes", name: "Small, focused changes" }],
+					copies: [
+						summary({
+							id: "6d2a8b01-2c3d-4e5f-9a01-b2c3d4e5f607",
+							externalUrl: undefined,
+							postedAt: "2026-09-26T11:30:00Z",
 						}),
-						delivered({ id: "c", copies: [] }),
+						summary({
+							id: "7e3b9c12-3d4e-4f60-8b12-c3d4e5f60718",
+							kind: "LINE_NOTE",
+							externalRef: "gid://gitlab/DiffNote/2",
+							externalUrl: `${MR1}/diffs#note_2`,
+							path: "a.ts",
+							startLine: 3,
+							side: "NEW",
+							postedAt: "2026-09-26T09:00:00Z",
+						}),
+						summary({
+							id: "8f4cad23-4e5f-4071-9c23-d4e5f6071829",
+							kind: "LINE_NOTE",
+							externalRef: "gid://gitlab/DiffNote/3",
+							externalUrl: `${MR1}/diffs#note_3`,
+							path: "b.ts",
+							startLine: 5,
+							endLine: 7,
+							side: "NEW",
+							postedAt: "2026-09-26T09:00:00Z",
+						}),
+						summary({ kind: "CHAT_TURN", externalRef: "turn-1" }),
+						summary({ externalRef: " " }),
+						summary({ externalRef: undefined }),
 					],
-				},
-			}),
-		);
+				}),
+				delivered({ id: "c", copies: [] }),
+			],
+		});
 		const answer = await workFeedback(env, 10, "team");
 		expect(answer).toStrictEqual({
 			comments: [
@@ -662,40 +716,30 @@ describe("the reader's own feedback on the item", () => {
 
 	it("skips a conversation turn, even one with a handle and a link on this item", async () => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({
-				feedback: {
-					item: ITEM,
-					feedback: [
-						delivered({ copies: [summary({ kind: "CHAT_TURN", externalRef: "turn-1" })] }),
-					],
-				},
-			}),
-		);
+		api.workFeedback.mockResolvedValue({
+			item: ITEM,
+			feedback: [delivered({ copies: [summary({ kind: "CHAT_TURN", externalRef: "turn-1" })] })],
+		});
 		await expect(workFeedback(env, 10, "team")).resolves.toMatchObject({ comments: [] });
 	});
 
 	it("keeps a file comment's path without inventing lines", async () => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({
-				feedback: {
-					item: ITEM,
-					feedback: [
-						delivered({
-							copies: [
-								summary({
-									kind: "FILE_NOTE",
-									externalRef: "gid://gitlab/DiffNote/4",
-									externalUrl: `${MR1}/diffs#note_4`,
-									path: "c.ts",
-								}),
-							],
+		api.workFeedback.mockResolvedValue({
+			item: ITEM,
+			feedback: [
+				delivered({
+					copies: [
+						summary({
+							kind: "FILE_NOTE",
+							externalRef: "gid://gitlab/DiffNote/4",
+							externalUrl: `${MR1}/diffs#note_4`,
+							path: "c.ts",
 						}),
 					],
-				},
-			}),
-		);
+				}),
+			],
+		});
 		const answer = await workFeedback(env, 10, "team");
 		expect(answer.comments).toStrictEqual([
 			{
@@ -712,21 +756,17 @@ describe("the reader's own feedback on the item", () => {
 
 	it("keeps an older verified link when a newer copy of the same comment has none", async () => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({
-				feedback: {
-					item: ITEM,
-					feedback: [
-						delivered({ id: "newer", copies: [summary({ externalUrl: undefined })] }),
-						delivered({
-							id: "older",
-							deliveredAt: "2026-09-26T09:00:00Z",
-							copies: [summary({ postedAt: "2026-09-26T09:00:00Z" })],
-						}),
-					],
-				},
-			}),
-		);
+		api.workFeedback.mockResolvedValue({
+			item: ITEM,
+			feedback: [
+				delivered({ id: "newer", copies: [summary({ externalUrl: undefined })] }),
+				delivered({
+					id: "older",
+					deliveredAt: "2026-09-26T09:00:00Z",
+					copies: [summary({ postedAt: "2026-09-26T09:00:00Z" })],
+				}),
+			],
+		});
 		const answer = await workFeedback(env, 10, "team");
 		expect(answer.comments).toHaveLength(1);
 		expect(answer.comments[0]).toMatchObject({
@@ -737,14 +777,10 @@ describe("the reader's own feedback on the item", () => {
 
 	it("names no practice for a comment whose feedback was posted only in part", async () => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({
-				feedback: {
-					item: ITEM,
-					feedback: [delivered({ practices: [], copies: [summary()] })],
-				},
-			}),
-		);
+		api.workFeedback.mockResolvedValue({
+			item: ITEM,
+			feedback: [delivered({ practices: [], copies: [summary()] })],
+		});
 		const answer = await workFeedback(env, 10, "team");
 		expect(answer.comments).toHaveLength(1);
 		expect(answer.comments[0]).toMatchObject({ practices: [] });
@@ -763,20 +799,16 @@ describe("the reader's own feedback on the item", () => {
 			"javascript:alert(1)",
 			"not a url",
 		];
-		api.work.mockResolvedValue(
-			answerOf({
-				feedback: {
-					item: ITEM,
-					feedback: [
-						delivered({
-							copies: links.map((externalUrl, index) =>
-								summary({ externalRef: `ref-${index}`, externalUrl }),
-							),
-						}),
-					],
-				},
-			}),
-		);
+		api.workFeedback.mockResolvedValue({
+			item: ITEM,
+			feedback: [
+				delivered({
+					copies: links.map((externalUrl, index) =>
+						summary({ externalRef: `ref-${index}`, externalUrl }),
+					),
+				}),
+			],
+		});
 		const answer = await workFeedback(env, 10, "team");
 		expect(answer.comments.map((comment) => comment.permalink)).toStrictEqual([
 			`${MR1}#note_1`,
@@ -789,25 +821,19 @@ describe("the reader's own feedback on the item", () => {
 		const { env, api, navigate } = detailsEnvironment();
 		navigate("https://gitlab.example.test/team/app/-/issues/7");
 		const context = dto("70", "scm.issue");
-		api.work.mockResolvedValue(
-			answerOf(
-				{
-					feedback: {
-						item: itemRef("70", "scm.issue"),
-						feedback: [
-							delivered({
-								copies: [
-									summary({
-										externalUrl: "https://gitlab.example.test/team/app/-/work_items/7#note_9",
-									}),
-								],
-							}),
-						],
-					},
-				},
-				context,
-			),
-		);
+		api.resolve.mockResolvedValue(context);
+		api.workFeedback.mockResolvedValue({
+			item: itemRef("70", "scm.issue"),
+			feedback: [
+				delivered({
+					copies: [
+						summary({
+							externalUrl: "https://gitlab.example.test/team/app/-/work_items/7#note_9",
+						}),
+					],
+				}),
+			],
+		});
 		const answer = await workFeedback(env, 10, "team");
 		expect(answer.comments[0]?.permalink).toBe(
 			"https://gitlab.example.test/team/app/-/work_items/7#note_9",
@@ -819,22 +845,20 @@ describe("the reader's own feedback on the item", () => {
 		["no item", undefined],
 	])("refuses an answer about %s", async (_name, item) => {
 		const { env, api } = detailsEnvironment();
-		api.work.mockResolvedValue(
-			answerOf({ feedback: { item, feedback: [delivered({ copies: [summary()] })] } }),
-		);
+		api.workFeedback.mockResolvedValue({ item, feedback: [delivered({ copies: [summary()] })] });
 		await expect(workFeedback(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 	});
 
 	it("drops the answer when the tab moved to another item while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
-		api.work.mockReturnValueOnce(answer.promise);
+		const answer = Promise.withResolvers<DeliveredWorkFeedback>();
+		api.workFeedback.mockReturnValueOnce(answer.promise);
 		const pending = workFeedback(env, 10, "team");
 		await vi.waitFor(() => {
-			expect(api.work).toHaveBeenCalledOnce();
+			expect(api.workFeedback).toHaveBeenCalledOnce();
 		});
 		navigate(MR2);
-		answer.resolve(answerOf({}));
+		answer.resolve({ item: ITEM, feedback: [] });
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 });

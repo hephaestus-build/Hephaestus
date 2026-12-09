@@ -9,6 +9,7 @@ import {
 	type ContextEnvironment,
 	resolveContext,
 	resultPage,
+	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { type SessionRecord, SessionStore } from "~/background/session";
@@ -139,9 +140,10 @@ function sampleObject(schema: Schema, fill: Fill, depth: number): Schema {
 
 /**
  * What the release this file pins does not offer yet: the one call that answers for every workspace
- * of the account. Its answer is built from that release's own answers for the same pieces, which is
- * what the new server composes it of. `scripts/extension-oldest-server-spec.ts` makes this an entry
- * of the file itself once a release that offers it is tagged.
+ * of the account. A server without it answers 404, which the extension reports as too old. Until a
+ * release offers it, the other cases compose its answer from that release's own answers for the same
+ * pieces. `scripts/extension-oldest-server-spec.ts` makes it an entry of the file itself once a
+ * release that offers it is tagged, and a final release that is pinned without it fails below.
  */
 const SINCE_PINNED_RELEASE = new Map([["resolveWorkAcrossWorkspaces", "GET /user/work"]]);
 
@@ -153,10 +155,10 @@ function sampleWork(fill: Fill, trace: boolean): unknown {
 				workspace: { slug: "acme", displayName: "Acme" },
 				context: part("ReviewContext"),
 				trace: trace ? part("OwnItemTrace") : null,
-				feedback: part("DeliveredWorkFeedback"),
-				results: part("PageResponseDTOResultList"),
+				traceUnavailable: false,
 			},
 		],
+		unavailable: [],
 	};
 }
 
@@ -221,6 +223,7 @@ function environment(): ContextEnvironment<AuthenticatedApi> {
 		instance: ISSUER,
 		api: required(AuthenticatedApi.fromSnapshot(record, session)),
 		tabUrl: async () => PAGE,
+		reads: new SharedWorkReads(),
 		now: () => new Date(NOW),
 	};
 }
@@ -250,6 +253,20 @@ const OFFERED = new Map<unknown, string>([
 	),
 	...SINCE_PINNED_RELEASE,
 ]);
+
+const PINNED_NAMES = new Set<unknown>(OPERATIONS.map(({ operation }) => operation.operationId));
+
+/** The calls that a pinned final release lacks. A prerelease stands in only until one is tagged. */
+function lackedByFinalRelease(source: string, calls: Iterable<string>): string[] {
+	return /^v\d+\.\d+\.\d+$/u.test(source)
+		? [...calls].filter((name) => !PINNED_NAMES.has(name))
+		: [];
+}
+
+/** A request that is neither the summary's one read nor about the workspace that the reader chose. */
+function outsideTheChosenWorkspace(path: string): boolean {
+	return path !== "/api/user/work" && !path.startsWith("/api/workspaces/acme/");
+}
 
 const noop = () => undefined;
 
@@ -283,6 +300,22 @@ describe("the extension on an older server", () => {
 		for (const { name, address } of calls) {
 			expect({ name, address }).toStrictEqual({ name, address: OFFERED.get(name) });
 		}
+	});
+
+	it("has every call in the pinned release once that release is final", () => {
+		expect(lackedByFinalRelease(oldestServer.source, SINCE_PINNED_RELEASE.keys())).toStrictEqual(
+			[],
+		);
+		expect(lackedByFinalRelease("v1.0.0", ["aCallNoReleaseHas"])).toStrictEqual([
+			"aCallNoReleaseHas",
+		]);
+	});
+
+	it("says that the server is too old when it answers 404 to the read across workspaces", async () => {
+		vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+		await expect(resolveContext(environment(), 1)).resolves.toMatchObject({
+			status: "server-too-old",
+		});
 	});
 
 	it.each([
@@ -326,10 +359,11 @@ describe("the extension on an older server", () => {
 		const page = openedReport(state, feedback, results);
 		expect(page).toContain(`href="${COMMENT_URL}"`);
 		expect(page).toContain(OBSERVATION);
-		// Every read asks the server the one question, never one workspace at a time.
+		// Only the summary asks about every workspace; each section asks the chosen one alone.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,
 		);
-		expect(new Set(paths)).toStrictEqual(new Set(["/api/user/work"]));
+		expect(paths.filter((path) => path === "/api/user/work")).toHaveLength(1);
+		expect(paths.filter((path) => outsideTheChosenWorkspace(path))).toStrictEqual([]);
 	});
 });

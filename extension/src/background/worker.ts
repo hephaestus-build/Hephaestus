@@ -16,6 +16,7 @@ import {
 	type ContextEnvironment,
 	resultPage,
 	resolveContext,
+	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
@@ -223,6 +224,9 @@ async function requireInstance(): Promise<InstanceConfig> {
 	return instance;
 }
 
+/** The one place a `work` read in flight is shared across this worker's requests. */
+const workReads = new SharedWorkReads();
+
 /**
  * Everything an authenticated command needs, from one session snapshot: the instance is the issuer
  * of the stored credentials, so an instance read and a credential read can never be paired from two
@@ -247,6 +251,7 @@ async function environment(): Promise<ContextEnvironment<AuthenticatedApi>> {
 			}
 			return url;
 		},
+		reads: workReads,
 		now: () => new Date(),
 	};
 }

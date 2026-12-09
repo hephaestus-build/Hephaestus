@@ -3,18 +3,24 @@ import {
 	getClientSignInConfiguration,
 	getConsentStatus,
 	getCurrentUser,
+	getOwnDeliveredWorkFeedback,
 	getWorkspace,
 	listIdentityProviders,
+	listOwnResults,
 	listWorkspaces,
 	logoutClientSession,
 	refreshClientSession,
 	requestReview,
+	resolveReviewContext,
 	resolveWorkAcrossWorkspaces,
 } from "~/api/sdk.gen";
 import type {
 	ConsentStatus,
 	CurrentUserView,
+	DeliveredWorkFeedback,
 	IdentityProviderView,
+	OffsetPageDtoResultList,
+	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 	WorkAcrossWorkspaces,
 	Workspace,
@@ -211,12 +217,52 @@ export class AuthenticatedApi {
 	}
 
 	/**
-	 * The account's workspaces that know the work at `url`, each with what its own routes say about it
-	 * to the reader. The server bounds the answer to the account's active memberships.
+	 * The account's workspaces that know the work at `url`, each with its review context and the
+	 * reader's latest trace. The server bounds the answer to the account's active memberships.
+	 * `undefined` on a server that has no such operation.
 	 */
-	async work(url: string): Promise<WorkAcrossWorkspaces> {
-		return body(
+	async work(url: string): Promise<WorkAcrossWorkspaces | undefined> {
+		return bodyOrMissing(
 			await this.#call(async (client) => resolveWorkAcrossWorkspaces({ client, query: { url } })),
+		);
+	}
+
+	/** What one workspace says about the work at `url`; `undefined` when it has no such work for the reader. */
+	async resolve(workspaceSlug: string, url: string): Promise<ReviewContextDTO | undefined> {
+		const result = await this.#call(async (client) =>
+			resolveReviewContext({ client, path: { workspaceSlug }, query: { url } }),
+		);
+		const status = result.response?.status;
+		// 400 is an unsupported or malformed page; to the reader it is the same "not here".
+		if (status === 404 || status === 400 || status === 403) {
+			return undefined;
+		}
+		return body(result);
+	}
+
+	/** The reader's own results on the item that a person can read, most actionable first. */
+	async ownResults(
+		workspaceSlug: string,
+		itemId: string,
+		size: number,
+	): Promise<OffsetPageDtoResultList> {
+		return body(
+			await this.#call(async (client) =>
+				listOwnResults({
+					client,
+					path: { workspaceSlug },
+					query: { itemId, displayableOnly: true, sort: "ACTIONABILITY", size },
+				}),
+			),
+		);
+	}
+
+	/** The comments Hephaestus recorded posting for the reader on the work. */
+	async workFeedback(workspaceSlug: string, workUrl: string): Promise<DeliveredWorkFeedback> {
+		return body(
+			await this.#call(async (client) =>
+				getOwnDeliveredWorkFeedback({ client, path: { workspaceSlug }, query: { url: workUrl } }),
+			),
 		);
 	}
 

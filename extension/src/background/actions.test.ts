@@ -19,7 +19,7 @@ import {
 	transitionIntent,
 	type IntentState,
 } from "~/background/actions";
-import type { ContextEnvironment } from "~/background/context";
+import { type ContextEnvironment, SharedWorkReads } from "~/background/context";
 import { WorkerError } from "~/background/errors";
 import { inWorkspace, workAnswer } from "~/testing/work-answer";
 
@@ -71,6 +71,7 @@ function harness() {
 		},
 		api,
 		tabUrl: async () => url,
+		reads: new SharedWorkReads(),
 		now: () => new Date(clock),
 	};
 	let ids = 0;
