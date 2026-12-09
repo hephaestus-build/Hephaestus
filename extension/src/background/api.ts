@@ -234,9 +234,10 @@ export class AuthenticatedApi {
 		);
 		const status = result.response?.status;
 		// 400 is an unsupported or malformed page; to the reader it is the same "not here".
-		if (status === 404 || status === 400 || status === 403) {
+		if (status === 404 || status === 400) {
 			return undefined;
 		}
+		// A 403 says nothing about the work, so `body` reports it as a failure, never as an absent record.
 		return body(result);
 	}
 

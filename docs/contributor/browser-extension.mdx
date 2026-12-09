@@ -234,6 +234,9 @@ The flow is in `docs/auth-architecture.md`.
   - the caller's latest own review trace, if any.
 - A workspace that cannot be asked is listed in `unavailable`. A trace that cannot be read sets `traceUnavailable`.
   The report never shows either one as "no workspace follows this work" or "no review".
+  It names each unavailable workspace beside what the others answered, on its line and when opened.
+  The reader's chosen workspace can be the unavailable one.
+  The report then offers the others and takes none for the reader.
 - The worker shares one `/user/work` read in flight per session generation and address between report reads.
   A confirmation reads again.
 - Feedback and results come from the chosen workspace only, when the report shows them.

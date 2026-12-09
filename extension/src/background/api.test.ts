@@ -342,6 +342,17 @@ describe("the report's calls", () => {
 		await expect(refusing.built.work(work)).rejects.toMatchObject({ code: "server" });
 	});
 
+	it("reports a refused section check as a failure, not as work that is not there", async () => {
+		const missing = await reportApi(async () => json({ title: "Not found" }, 404));
+		await expect(
+			missing.built.resolve("team", "https://github.com/octo/app/pull/16"),
+		).resolves.toBeUndefined();
+		const refusing = await reportApi(async () => json({ title: "Forbidden" }, 403));
+		await expect(
+			refusing.built.resolve("team", "https://github.com/octo/app/pull/16"),
+		).rejects.toMatchObject({ code: "server" });
+	});
+
 	it("never reads the in-app feedback endpoint, which records delivery", async () => {
 		const { built, requests } = await reportApi(async () =>
 			json({ content: [], totalElements: 0 }),

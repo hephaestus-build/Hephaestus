@@ -246,7 +246,7 @@ describe("resolveContext", () => {
 		});
 	});
 
-	it("shows the workspace that answered when another could not be asked", async () => {
+	it("shows the workspace that answered, and names the one that could not be asked", async () => {
 		const { env, work } = environment(MR);
 		work.mockResolvedValue({
 			workspaces: [inWorkspace(dto("4009"))],
@@ -255,16 +255,37 @@ describe("resolveContext", () => {
 		await expect(resolveContext(env, 1)).resolves.toMatchObject({
 			status: "ready",
 			workspace: { slug: "team" },
+			unavailable: [{ slug: "course", displayName: "Course" }],
 		});
 	});
 
-	it("does not swap the chosen workspace for another when it could not be asked", async () => {
+	it("offers a choice, and takes no other workspace, when the chosen one could not be asked", async () => {
 		const { env, work } = environment(MR);
 		work.mockResolvedValue({
-			workspaces: [inWorkspace(dto("4009"))],
+			workspaces: [inWorkspace(dto("4009"), { displayName: "Team" })],
 			unavailable: [{ slug: "course", displayName: "Course" }],
 		});
-		await expect(resolveContext(env, 1, "course")).rejects.toMatchObject({ code: "server" });
+		await expect(resolveContext(env, 1, "course")).resolves.toMatchObject({
+			status: "choose-workspace",
+			candidates: [{ slug: "team", displayName: "Team" }],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(requireReady(env, 1, "course")).rejects.toMatchObject({
+			code: "server",
+			message: "We could not ask Course about this work. Try again.",
+		});
+	});
+
+	it("shares no read between two sessions", async () => {
+		const first = environment(MR, inWorkspace(dto("4009")));
+		const second = environment(MR, inWorkspace(dto("4009")));
+		const reads = new SharedWorkReads();
+		await Promise.all([
+			resolveContext({ ...first.env, reads }, 1),
+			resolveContext({ ...second.env, api: { ...second.env.api, generation: 2 }, reads }, 1),
+		]);
+		expect(first.work).toHaveBeenCalledOnce();
+		expect(second.work).toHaveBeenCalledOnce();
 	});
 
 	it("leaves the review status unknown, not empty, when the trace could not be read", async () => {

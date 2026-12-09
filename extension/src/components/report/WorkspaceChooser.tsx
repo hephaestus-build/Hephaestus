@@ -1,7 +1,7 @@
 import type { WorkspaceChoice } from "~/shared/review-context";
 
 export interface WorkspaceChooserProps {
-	/** Every workspace that knows this work. */
+	/** Every workspace that answered that it knows this work. */
 	choices: readonly WorkspaceChoice[];
 	/** The one on screen, if any. */
 	value: string | undefined;
@@ -9,8 +9,9 @@ export interface WorkspaceChooserProps {
 }
 
 /**
- * More than one workspace knows this work, and they can say different things about it, so the reader
- * picks — the extension never quietly takes the first. One row of choices, wrapping when narrow.
+ * More than one workspace knows this work, or the chosen one could not be asked, and workspaces can
+ * say different things about it, so the reader picks — the extension never quietly takes another.
+ * One row of choices, wrapping when narrow.
  */
 export function WorkspaceChooser({ choices, value, onChange }: WorkspaceChooserProps) {
 	return (

@@ -448,6 +448,24 @@ describe("what an intent is bound to", () => {
 		expect(h.stored).toBeUndefined();
 	});
 
+	it("opens nothing for another workspace than the one that knows the work", async () => {
+		const h = harness();
+		await expect(
+			openAction(h.env, h.deps, SOURCE_TAB, "other", { kind: "request-review" }),
+		).rejects.toMatchObject({ code: "stale" });
+		expect(h.stored).toBeUndefined();
+	});
+
+	it("never moves a confirmation to the workspace that now knows the work instead", async () => {
+		const h = harness();
+		const id = await h.launch();
+		h.answer({ workspaceSlug: "other" });
+		await expect(confirmAction(h.env, h.deps, id, WINDOW_TAB)).rejects.toMatchObject({
+			code: "stale",
+		});
+		expect(h.api.requestReview).not.toHaveBeenCalled();
+	});
+
 	it("discards it after the session generation moved", async () => {
 		const h = harness();
 		const id = await h.launch();

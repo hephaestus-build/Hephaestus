@@ -19,11 +19,12 @@ import { ReportRow } from "~/components/report/ReportRow";
 import { ResultList } from "~/components/report/ResultList";
 import { WorkspaceChooser } from "~/components/report/WorkspaceChooser";
 import type { ReviewAction } from "~/shared/review-actions";
-import type {
-	ReadyContext,
-	ResultPage,
-	ReviewActivity,
-	WorkFeedback,
+import {
+	couldNotAsk,
+	type ReadyContext,
+	type ResultPage,
+	type ReviewActivity,
+	type WorkFeedback,
 } from "~/shared/review-context";
 import { serverTooOldText } from "~/shared/server-version";
 
@@ -156,6 +157,11 @@ function Ready({
 					</p>
 				)}
 			</div>
+			{context.unavailable.length > 0 ? (
+				<p className={cn(INDENT, "border-t border-border py-2 text-xs text-warning")}>
+					{couldNotAsk(context.unavailable)}
+				</p>
+			) : null}
 			{context.alternatives.length > 0 ? (
 				<div className={cn(INDENT, "border-t border-border py-2.5")}>
 					<WorkspaceChooser
@@ -272,6 +278,9 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 		case "choose-workspace": {
 			return (
 				<div className={cn(INDENT, "border-t border-border py-2.5")}>
+					{state.unavailable.length > 0 ? (
+						<p className="mb-2 text-xs text-warning">{couldNotAsk(state.unavailable)}</p>
+					) : null}
 					<WorkspaceChooser
 						choices={state.candidates}
 						value={undefined}

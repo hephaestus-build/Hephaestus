@@ -547,12 +547,56 @@ export const ChooseWorkspace = meta.story({
 				{ slug: "intro-course", displayName: "Intro Course 2026" },
 				{ slug: "research", displayName: "Research group" },
 			],
+			unavailable: [],
 		},
 		expanded: true,
 	},
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "Research group" }));
 		await expect(args.onChooseWorkspace).toHaveBeenCalledWith("research");
+	},
+});
+
+/**
+ * A workspace that could not be asked may follow the work too: the line and the opened report both say
+ * so beside the answer of the workspace that was asked.
+ */
+export const WorkspaceNotAsked = meta.story({
+	args: {
+		state: {
+			...READY_ON_GITHUB,
+			unavailable: [{ slug: "research", displayName: "Research group" }],
+		},
+		expanded: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
+			/Could not ask Research group/u,
+		);
+		await expect(
+			canvas.getByText("We could not ask Research group about this work."),
+		).toBeVisible();
+	},
+});
+
+/** The reader's chosen workspace could not be asked: they choose, and no other is taken for them. */
+export const ChosenWorkspaceNotAsked = meta.story({
+	args: {
+		state: {
+			status: "choose-workspace",
+			instanceHost: "hephaestus.build",
+			workLabel: "octo/app #1",
+			candidates: [{ slug: "intro-course", displayName: "Intro Course 2026" }],
+			unavailable: [{ slug: "research", displayName: "Research group" }],
+		},
+		expanded: true,
+	},
+	play: async ({ canvas, args }) => {
+		await expect(
+			canvas.getByText("We could not ask Research group about this work."),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("radio", { name: "Intro Course 2026" }));
+		await expect(args.onChooseWorkspace).toHaveBeenCalledWith("intro-course");
 	},
 });
 

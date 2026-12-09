@@ -13,12 +13,22 @@ export interface WorkspaceChoice {
 	displayName: string;
 }
 
+/**
+ * What every view says while a workspace that may know the work could not be asked, so that it is
+ * never left out without a word.
+ */
+export function couldNotAsk(workspaces: readonly WorkspaceChoice[]): string {
+	return `We could not ask ${workspaces.map((workspace) => workspace.displayName).join(", ")} about this work.`;
+}
+
 export interface ReadyContext {
 	status: "ready";
 	instanceHost: string;
 	workspace: WorkspaceChoice;
 	/** Other workspaces that know the same work; the reader may switch to one. */
 	alternatives: WorkspaceChoice[];
+	/** Workspaces of the account that could not be asked: any of them may know this work too. */
+	unavailable: WorkspaceChoice[];
 	/** The workspace's item for the work, as the server resolved it. */
 	item: ItemRef;
 	requestAllowed: boolean;
@@ -83,6 +93,8 @@ export type ReviewContext =
 			instanceHost: string;
 			workLabel: string;
 			candidates: WorkspaceChoice[];
+			/** As {@link ReadyContext.unavailable}. */
+			unavailable: WorkspaceChoice[];
 	  }
 	| ReadyContext
 	| { status: "error"; message: string };

@@ -42,6 +42,7 @@ export const READY: ReadyContext = {
 	instanceHost: "hephaestus.example.test",
 	workspace: { slug: "intro-course", displayName: "Intro Course 2026" },
 	alternatives: [],
+	unavailable: [],
 	item: GITLAB_ITEM,
 	requestAllowed: true,
 	canInspectReviewDetails: false,

@@ -9,6 +9,7 @@ import type {
 import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
 import {
+	couldNotAsk,
 	type ResultPage,
 	type ResultRow,
 	type ReadyContext,
@@ -16,6 +17,7 @@ import {
 	THE_PAGE,
 	type WorkComment,
 	type WorkFeedback,
+	type WorkspaceChoice,
 	type WorkSubject,
 } from "~/shared/review-context";
 import { OLDEST_SERVER_VERSION, serverTooOldText } from "~/shared/server-version";
@@ -187,9 +189,8 @@ type LocatedContext =
 	| { context: ReadyItemContext; located: Located; entry: WorkInWorkspace };
 
 /** A workspace that could not be asked may know the work, so it is never reported as not knowing it. */
-function unreadable(workspaces: WorkAcrossWorkspaces["unavailable"]): WorkerError {
-	const names = workspaces.map((workspace) => workspace.displayName).join(", ");
-	return new WorkerError("server", `We could not ask ${names} about this work. Try again.`);
+function unreadable(workspaces: readonly WorkspaceChoice[]): WorkerError {
+	return new WorkerError("server", `${couldNotAsk(workspaces)} Try again.`);
 }
 
 async function resolveLocated(
@@ -212,33 +213,34 @@ async function resolveLocated(
 			context: { status: "server-too-old", instanceHost, oldestServer: OLDEST_SERVER_VERSION },
 		};
 	}
-	// The reader's chosen workspace is never swapped for another because it could not be asked.
-	const chosenUnavailable = answer.unavailable.filter(
-		(workspace) => workspace.slug === requestedSlug,
-	);
-	if (chosenUnavailable.length > 0) {
-		throw unreadable(chosenUnavailable);
-	}
+	const unavailable = answer.unavailable.map(({ slug, displayName }) => ({ slug, displayName }));
 	const matches = answer.workspaces.flatMap((entry) =>
 		entry.context.item == null ? [] : [{ entry, item: entry.context.item }],
 	);
 	const workLabel = workLabelFor(page);
 	if (matches.length === 0) {
-		if (answer.unavailable.length > 0) {
-			throw unreadable(answer.unavailable);
+		if (unavailable.length > 0) {
+			throw unreadable(unavailable);
 		}
 		return { context: { status: "not-found", instanceHost, workLabel } };
 	}
-	const chosen =
-		matches.find((match) => match.entry.workspace.slug === requestedSlug) ??
-		(matches.length === 1 ? matches[0] : undefined);
+	// The reader's chosen workspace is never swapped for another because it could not be asked.
+	const chosenCouldNotBeAsked = unavailable.some((workspace) => workspace.slug === requestedSlug);
+	const onlyMatch = matches.length === 1 && !chosenCouldNotBeAsked ? matches[0] : undefined;
+	const chosen = matches.find((match) => match.entry.workspace.slug === requestedSlug) ?? onlyMatch;
 	const choices = matches.map(({ entry }) => ({
 		slug: entry.workspace.slug,
 		displayName: entry.workspace.displayName,
 	}));
 	if (chosen === undefined) {
 		return {
-			context: { status: "choose-workspace", instanceHost, workLabel, candidates: choices },
+			context: {
+				status: "choose-workspace",
+				instanceHost,
+				workLabel,
+				candidates: choices,
+				unavailable,
+			},
 		};
 	}
 	const { entry, item } = chosen;
@@ -254,6 +256,7 @@ async function resolveLocated(
 			instanceHost,
 			workspace: { slug: workspace.slug, displayName: workspace.displayName },
 			alternatives: choices.filter((choice) => choice.slug !== workspace.slug),
+			unavailable,
 			item,
 			requestAllowed: dto.requestAllowed,
 			canInspectReviewDetails: dto.canInspectReviewDetails,
@@ -298,6 +301,13 @@ export async function requireReady(
 	}
 	if (context.status === "server-too-old") {
 		throw new WorkerError("server", serverTooOldText(context));
+	}
+	if (context.status === "choose-workspace") {
+		// An action whose workspace could not be asked says so, and keeps its intent for another try.
+		const chosen = context.unavailable.filter((workspace) => workspace.slug === workspaceSlug);
+		if (chosen.length > 0) {
+			throw unreadable(chosen);
+		}
 	}
 	if (
 		context.status !== "ready" ||
