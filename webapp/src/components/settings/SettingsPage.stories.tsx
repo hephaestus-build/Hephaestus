@@ -1,6 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { TIME_ZONES } from "@/lib/dates";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -148,12 +149,20 @@ const defaultSlackPreferencesProps = {
 	onToggleChannelMessages: fn(),
 };
 
+const timeZoneProps = {
+	timeZone: "Europe/Berlin",
+	suggestedTimeZone: "Europe/Berlin",
+	zones: TIME_ZONES,
+	onChangeTimeZone: fn(),
+};
+
 export const Default = meta.story({
 	args: {
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
 			pending: false,
@@ -216,6 +225,7 @@ export const AllTogglesDisabled = meta.story({
 			practiceFeedbackDeliveryEnabled: false,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
 			pending: false,
@@ -240,6 +250,7 @@ export const Loading = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
 			pending: false,
@@ -300,6 +311,7 @@ export const ResearchHidden = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: false,
 		researchProps: {
 			pending: false,

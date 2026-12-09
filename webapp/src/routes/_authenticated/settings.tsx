@@ -72,8 +72,10 @@ import type { PublicActivitySectionProps } from "@/components/settings/PublicAct
 import type { SessionsSectionProps } from "@/components/settings/SessionsSection";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import type { SlackPreferencesSectionProps } from "@/components/settings/SlackPreferencesSection";
+import type { TimeZoneSectionProps } from "@/components/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/hooks/use-member-onboarding";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
+import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
 	isProblemType,
@@ -562,6 +564,9 @@ function RouteComponent() {
 					onTogglePracticeFeedback: handlePracticeFeedbackToggle,
 					isLoading: updateSettingsMutation.isPending,
 				}}
+				timeZoneProps={timeZoneSectionProps(settings, updateSettingsMutation, (timeZone) =>
+					updateSetting({ timeZone }),
+				)}
 				// No configured organisation means no research on this deployment, and a switch for it
 				// nobody runs is a promise the instance cannot keep.
 				// Setup owns the question until it is answered for the organisation currently named; a switch
@@ -613,6 +618,24 @@ function RouteComponent() {
 			/>
 		</>
 	);
+}
+
+/** The time zone section: the saved zone, or UTC with the browser's zone offered. Nothing is saved on load. */
+function timeZoneSectionProps(
+	settings: UserSettings | undefined,
+	write: { isPending: boolean; isError: boolean; variables?: { body: UpdateUserSettings } },
+	onChangeTimeZone: (timeZone: string) => void,
+): TimeZoneSectionProps {
+	const browserZone = browserTimeZone();
+	return {
+		...(hasText(settings?.timeZone) ? { timeZone: settings.timeZone } : {}),
+		suggestedTimeZone: TIME_ZONES.includes(browserZone) ? browserZone : "UTC",
+		zones: TIME_ZONES,
+		loading: settings === undefined,
+		pending: write.isPending,
+		error: write.isError && write.variables?.body.timeZone !== undefined,
+		onChangeTimeZone,
+	};
 }
 
 /**

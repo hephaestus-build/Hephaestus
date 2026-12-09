@@ -45,12 +45,14 @@ import {
 	type SlackPreferencesSectionProps,
 } from "./SlackPreferencesSection";
 import { SupportSharesSection, type SupportSharesSectionProps } from "./SupportSharesSection";
+import { TimeZoneSection, type TimeZoneSectionProps } from "./TimeZoneSection";
 
 export interface SettingsPageProps {
 	back?: ReactNode;
 	passkeys?: ReactNode;
 	emailPreferencesProps: EmailPreferencesSectionProps;
 	practiceFeedbackProps: PracticeFeedbackSectionProps;
+	timeZoneProps: TimeZoneSectionProps;
 	researchProps: ResearchParticipationSectionProps;
 	showResearchSection: boolean;
 	aiChoiceProps: AiChoiceSectionProps;
@@ -78,6 +80,7 @@ export function SettingsPage({
 	passkeys,
 	emailPreferencesProps,
 	practiceFeedbackProps,
+	timeZoneProps,
 	researchProps,
 	showResearchSection,
 	aiChoiceProps,
@@ -181,6 +184,13 @@ export function SettingsPage({
 							{...practiceFeedbackRest}
 							isLoading={practiceFeedbackPending}
 						/>
+					)}
+
+					{!settingsError && (
+						<>
+							<Separator />
+							<TimeZoneSection {...timeZoneProps} />
+						</>
 					)}
 
 					<Separator />
