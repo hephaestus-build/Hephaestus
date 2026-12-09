@@ -53,6 +53,11 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
+    public Optional<Long> monitorIdOf(long workspaceId, long nativeId) {
+        return monitorOf(workspaceId, nativeId).map(RepositoryToMonitor::getId);
+    }
+
+    @Override
     public Optional<RepositoryToMonitor> monitorAt(long workspaceId, String nameWithOwner) {
         return monitors.findByWorkspaceIdAndNameWithOwner(workspaceId, nameWithOwner);
     }

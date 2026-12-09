@@ -1,0 +1,26 @@
+package de.tum.cit.aet.hephaestus.core.privacy.spi;
+
+import java.util.UUID;
+
+/**
+ * Removes again, after a database restore, what a workspace dropped of a repository after the recovery point, as the
+ * erasure recovery manifest lists it. A repository, a monitor or kept work that the restore lacks changes nothing. No
+ * step checks the connection state or a stop receipt: the live removal checked them once, and the restore must hold what
+ * the live installation held.
+ */
+public interface RestoredRepositoryRemovals {
+
+    /** Takes the monitor off the workspace's list, and unindexes the repositories that no monitor reads now. */
+    void removeMonitorAgain(long workspaceId, long monitorId);
+
+    /** Removes the workspace's kept work of the repository: its index items and its Activity. */
+    void removeKeptWorkAgain(long workspaceId, long repositoryId);
+
+    /**
+     * Stops the GitLab project of the repository in the workspace, as the operator did, and removes the work that the
+     * stop kept. The stop receipt that the live removal spent is not needed: the receipt only guards a live request.
+     *
+     * @param receipt the stop receipt that the original removal named; it is the fact's entry ID
+     */
+    void removeStoppedProjectAgain(long workspaceId, long repositoryId, UUID receipt);
+}

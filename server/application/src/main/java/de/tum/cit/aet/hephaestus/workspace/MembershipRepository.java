@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspace;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -89,6 +90,25 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         FOR SHARE
         """, nativeQuery = true)
     List<Long> lockActiveVisibleMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    /**
+     * Ends a standing membership that a restore brought back. The role source is what the live end left, so provider sync
+     * adds the person again only when it did then: {@code PERSON} stays out, and so does an owner whom an administrator
+     * removed, because an owner's role is always a person's decision.
+     *
+     * @param source {@code PERSON} or {@code PROVIDER}; an {@code OWNER} keeps {@code PERSON} whatever it names
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET left_at = GREATEST(:at, joined_at),
+            role_source = CASE WHEN role = 'OWNER' THEN 'PERSON' ELSE :source END
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NULL
+        """, nativeQuery = true)
+    int endAgain(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("source") String source,
+            @Param("at") Instant at);
 
     /** The current membership row, share-locked: a leave waits for the caller's commit. */
     @Query(value = """

@@ -48,6 +48,12 @@ public final class CoreMetrics {
     public static final String PERSON_DATA_SLACK_REPLY_DELETES_BLOCKED = "person.data.slack.reply.deletes.blocked";
     /** The age of the oldest request that waits for the person-data copy fence, in seconds; 0 when none waits. */
     public static final String PERSON_DATA_COPY_FENCE_WAITING_OLDEST = "person.data.copy.fence.waiting.oldest.seconds";
+    /**
+     * Research releases that an erasure recovery replayed without the restored database holding their disclosure. The
+     * counter exists at 0 when recovery starts, so a scrape shows a clean run.
+     */
+    public static final String PRIVACY_RECOVERY_RELEASES_WITHOUT_DISCLOSURE =
+            "hephaestus.privacy.recovery.releases.without.disclosure";
 
     public static final String PRIVACY_JOURNAL_BUCKET_VERIFIED = "privacy.journal.bucket.verified";
     public static final String PRIVACY_JOURNAL_SHIPPING_LAG = "privacy.journal.shipping.lag";

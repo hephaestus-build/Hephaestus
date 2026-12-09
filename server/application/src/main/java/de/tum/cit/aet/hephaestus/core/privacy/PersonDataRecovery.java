@@ -39,8 +39,9 @@ import tools.jackson.databind.ObjectReader;
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * conversation messages and records, withdrawn team work, removed teams and team members, changed default project ends,
- * erased Slack channels and Slack messages changed in Slack, then people, and last account blocks, session revocations
- * and consent withdrawals. It runs only in a server with background work off, so no scheduled task, claimer or inbox
+ * erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
+ * ended memberships, then people, then account blocks, session revocations and consent withdrawals, and last the
+ * research disclosure facts. It runs only in a server with background work off, so no scheduled task, claimer or inbox
  * subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background
  * work off, and startup stops if anything turns it on again.
  */
@@ -69,6 +70,8 @@ final class PersonDataRecovery implements SmartLifecycle {
     private final Environment environment;
     private final PersonDataRequestRepository requests;
     private final RecoverySteps steps;
+    private final RecoveryWorkspaceSteps workspaceSteps;
+    private final RecoveryResearchSteps researchSteps;
     private final RecoveryJournal journal;
     private final RestoredPersonErasures erasures;
     private final String manifestPath;
@@ -81,6 +84,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             Environment environment,
             PersonDataRequestRepository requests,
             RecoverySteps steps,
+            RecoveryWorkspaceSteps workspaceSteps,
+            RecoveryResearchSteps researchSteps,
             RecoveryJournal journal,
             RestoredPersonErasures erasures,
             PersonDataRecoveryProperties properties) {
@@ -90,6 +95,8 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.environment = environment;
         this.requests = requests;
         this.steps = steps;
+        this.workspaceSteps = workspaceSteps;
+        this.researchSteps = researchSteps;
         this.journal = journal;
         this.erasures = erasures;
         this.manifestPath = properties.recoveryManifest();
@@ -184,8 +191,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
+            workspaceSteps.reapply(replays, manifest.restorePoint());
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
+            int releasesWithoutDisclosure =
+                    researchSteps.reapply(replays, manifest.restorePoint()).size();
             journal.recordReplayed(replays);
             running = true;
             log.atInfo()
@@ -199,6 +209,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
+                    .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
+                    // An operator reads the status first: a release that the restore cannot reapply needs a person.
+                    .addKeyValue(
+                            "person_data.recovery.status",
+                            releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
                     .log("Erasure recovery completed");
         } catch (IOException | RuntimeException failure) {
             // Parser and provider exceptions can quote identifying input. Never attach their cause.
@@ -314,10 +329,12 @@ final class PersonDataRecovery implements SmartLifecycle {
             }
             unlinked.removeIf(identity -> erasures.identityDone(identity, accountId));
             // An identity that another restored account links names a different person: the administrator path would
-            // erase that account. Stop before any step, as main does on the conflict.
+            // erase that account. The resolver also sees equivalent providers and links that were disabled. Stop
+            // before any step, as main does on the conflict.
             for (var identity : unlinked) {
-                @Nullable Long owner = erasures.linkedAccount(identity);
-                if (owner != null && owner != accountId) throw new IllegalArgumentException();
+                if (resolver.accountFor(identity)
+                        .filter(owner -> owner != accountId)
+                        .isPresent()) throw new IllegalArgumentException();
             }
             if (!unlinked.isEmpty())
                 people.add(new Subject(

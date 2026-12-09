@@ -88,7 +88,8 @@ final class PrivacyJournalReferences {
             "rowKey",
             "value",
             "slackTeamId",
-            "slackUserId");
+            "slackUserId",
+            "endedBy");
 
     private PrivacyJournalReferences() {}
 
@@ -188,6 +189,8 @@ final class PrivacyJournalReferences {
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
+            // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
+            case MEMBERSHIP_ENDED -> Set.of("endedBy");
             case TEAM_WORK_END_CHANGED -> Set.of("endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
@@ -269,6 +272,7 @@ final class PrivacyJournalReferences {
                         };
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
+            case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             // This release applies a workspace's end only. A team project's end comes with its storage and stops
             // recovery here rather than apply as a change of the whole workspace.
             case "endScope" -> "WORKSPACE".equals(value);

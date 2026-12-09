@@ -12,6 +12,9 @@ public interface RepositoryMonitorSources {
     /** A monitor by the id that a read of its workspace returned. */
     Optional<RepositoryToMonitor> find(long monitorId);
 
+    /** The id of the workspace's one monitor of the repository with this provider-stable id. */
+    Optional<Long> monitorIdOf(long workspaceId, long nativeId);
+
     /** Whether the monitor still exists, as the database holds it now. */
     boolean exists(long monitorId);
 

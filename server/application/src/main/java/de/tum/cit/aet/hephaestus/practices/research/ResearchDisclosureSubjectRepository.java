@@ -55,6 +55,25 @@ interface ResearchDisclosureSubjectRepository extends JpaRepository<ResearchDisc
             @Param("at") Instant at);
 
     /**
+     * Records again why removal is owed, as a restore replays it: only for the key's own row, and only while no reason
+     * stands. An erased account also drops the link, as the erasure did. The guard keeps the first reason and its date.
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE research_disclosure_subject
+           SET removal_reason = CAST(:reason AS varchar), removal_required_at = :at,
+               account_id = CASE WHEN CAST(:reason AS varchar) = 'ACCOUNT_ERASED' THEN NULL ELSE account_id END
+         WHERE workspace_id = :workspaceId AND disclosure_id = :disclosureId
+           AND participant_key = :participantKey AND removal_reason IS NULL
+        """, nativeQuery = true)
+    int requireRemovalAgain(
+            @Param("workspaceId") long workspaceId,
+            @Param("disclosureId") UUID disclosureId,
+            @Param("participantKey") String participantKey,
+            @Param("reason") String reason,
+            @Param("at") Instant at);
+
+    /**
      * Records the operator's attestation for these keys and drops their identifying link, only where removal is owed,
      * not yet recorded and not later than the attestation. The reason and its date are never written here.
      */

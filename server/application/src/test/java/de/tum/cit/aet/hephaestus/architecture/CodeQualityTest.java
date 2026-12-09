@@ -502,8 +502,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
-                    "LlmCallPoolService" // Same port as InstanceLlmSettingsService; the ungated
+                    "LlmCallPoolService", // Same port as InstanceLlmSettingsService; the ungated
                     // WorkspaceLlmModelController reads a model's pool on every runtime role
+                    "SlackParticipantRecoveryAdapter" // SlackPersonErasureService exists only while Slack is on, and a
+                    // recovery with Slack off still withdraws the participant's stored messages
                     );
 
             ArchCondition<JavaField> beJustifiedProvider =

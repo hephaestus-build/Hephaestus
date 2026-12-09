@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Objects;
@@ -45,11 +46,16 @@ class MembershipAudit {
         var role = member.getLeftAt() == null ? member.getRole() : null;
         if (previousRole == role) return;
         if (role == null) {
+            long accountId = Objects.requireNonNull(member.getAccountId());
             journal.record(
                     PrivacyJournalKind.MEMBERSHIP_ENDED,
                     Map.of(
-                            "workspaceId", member.getWorkspace().getId(),
-                            "accountId", Objects.requireNonNull(member.getAccountId())));
+                            "workspaceId",
+                            member.getWorkspace().getId(),
+                            "accountId",
+                            accountId,
+                            "endedBy",
+                            endedBy(member, accountId, actingAccountId)));
         }
         events.publishEvent(new RoleChangedEvent(
                 UUID.randomUUID(),
@@ -60,6 +66,18 @@ class MembershipAudit {
                 actingAccountId,
                 clock.instant(),
                 false));
+    }
+
+    /**
+     * Who ended the membership, as its role source tells provider sync: no acting person is the provider, and a person
+     * who ended their own membership leaves it with the {@code PERSON} source. Whoever else ended it is an administrator.
+     */
+    private static RestoredMemberships.EndedBy endedBy(
+            Membership member, long accountId, @Nullable Long actingAccountId) {
+        if (actingAccountId == null) return RestoredMemberships.EndedBy.PROVIDER;
+        return actingAccountId == accountId && member.getRoleSource() == Membership.RoleSource.PERSON
+                ? RestoredMemberships.EndedBy.PERSON
+                : RestoredMemberships.EndedBy.ADMIN;
     }
 
     void confirmDeparture(long workspaceId, long accountId) {
