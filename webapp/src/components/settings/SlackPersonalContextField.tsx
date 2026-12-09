@@ -82,6 +82,8 @@ export function SlackPersonalContextField({
 					pending={pending}
 					aria-busy={pending}
 					aria-describedby={`${id}-state ${id}-terms`}
+					data-agent-hidden
+					data-agent-confirm={`Gives or withdraws your consent to use your personal context in your Slack DMs with ${slackWorkspaceName}.`}
 					onCheckedChange={(checked, details) => {
 						// The switch shows the saved grant: it moves when the server has the change.
 						details.cancel();
