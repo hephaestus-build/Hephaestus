@@ -152,7 +152,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         assertThat(captured.files().values())
                 .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
                         .doesNotContain("Acceptance criteria", "Confirm the repair."));
-        assertThat(captured.limitations()).containsEntry(KIND, List.of(LeftOutWords.LIMITATION));
+        assertThat(captured.captureLimitations()).containsEntry(KIND, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test

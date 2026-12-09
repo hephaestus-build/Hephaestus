@@ -297,7 +297,8 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(turns.get(1).path("text").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(turns.get(1).propertyNames()).containsExactly("text");
         assertThat(captured.completeness()).containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
-        assertThat(captured.limitations()).containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
+        assertThat(captured.captureLimitations())
+                .containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test

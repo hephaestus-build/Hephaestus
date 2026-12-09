@@ -313,7 +313,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         assertThat(metadata.path("title").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(metadata.has("author")).isFalse();
         assertThat(metadata.has("author_id")).isFalse();
-        assertThat(captured.limitations().get(CORE)).contains(LeftOutWords.LIMITATION);
+        assertThat(captured.captureLimitations().get(CORE)).contains(LeftOutWords.LIMITATION);
     }
 
     @Nested
@@ -902,7 +902,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
                             .doesNotContain("refusing", "This loses the cause."));
             assertThat(captured.completeness()).containsEntry(COMMENTS, SourceCompleteness.PARTIAL);
-            assertThat(captured.limitations().get(COMMENTS)).contains(LeftOutWords.LIMITATION);
+            assertThat(captured.captureLimitations().get(COMMENTS)).contains(LeftOutWords.LIMITATION);
         }
 
         @Test
@@ -1011,7 +1011,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
                         .doesNotContain("refusing", "Fix authentication bug", "This PR fixes the login issue"));
         assertThat(captured.completeness()).containsEntry(CORE, SourceCompleteness.PARTIAL);
-        assertThat(captured.limitations().get(CORE)).contains(LeftOutWords.LIMITATION);
+        assertThat(captured.captureLimitations().get(CORE)).contains(LeftOutWords.LIMITATION);
     }
 
     private ScmCaptureContext coreWithDiffPlan() {

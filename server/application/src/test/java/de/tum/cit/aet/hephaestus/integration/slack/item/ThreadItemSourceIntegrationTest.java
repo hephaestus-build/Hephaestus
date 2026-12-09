@@ -203,7 +203,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                         StandardCharsets.UTF_8))
                 .contains("First turn", LeftOutWords.MARKER)
                 .doesNotContain("Second turn", "U2");
-        assertThat(capture.limitations()).containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
+        assertThat(capture.captureLimitations())
+                .containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test

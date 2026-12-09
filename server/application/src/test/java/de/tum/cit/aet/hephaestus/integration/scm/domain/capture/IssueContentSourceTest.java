@@ -185,7 +185,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         assertThat(comments.get(0).propertyNames()).containsExactly("body");
         assertThat(comments.get(1).path("author").asString()).isEqualTo("bob");
         assertThat(captured.completeness()).containsEntry(COMMENTS, SourceCompleteness.PARTIAL);
-        assertThat(captured.limitations()).containsEntry(COMMENTS, List.of(LeftOutWords.LIMITATION));
+        assertThat(captured.captureLimitations()).containsEntry(COMMENTS, List.of(LeftOutWords.LIMITATION));
         assertThat(captured.completeness()).containsEntry(CORE, SourceCompleteness.COMPLETE);
     }
 

@@ -415,7 +415,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .get(0);
         assertThat(decision.propertyNames()).containsExactly("state");
         // No words were left out, so the source is still complete.
-        assertThat(captured.limitations()).doesNotContainKey(ReviewThreadContentSource.KIND);
+        assertThat(captured.captureLimitations()).doesNotContainKey(ReviewThreadContentSource.KIND);
     }
 
     @Test
@@ -438,7 +438,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(decision.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
         assertThat(decision.propertyNames()).containsExactlyInAnyOrder("state", "body");
         assertThat(captured.completeness()).containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.PARTIAL);
-        assertThat(captured.limitations())
+        assertThat(captured.captureLimitations())
                 .containsEntry(ReviewThreadContentSource.KIND, List.of(LeftOutWords.LIMITATION));
     }
 

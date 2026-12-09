@@ -177,7 +177,7 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
                         .doesNotContain("refusing", "The timer is wrong."));
         assertThat(capture.completeness())
                 .containsEntry(GeneralReviewCommentContentSource.KIND, SourceCompleteness.PARTIAL);
-        assertThat(capture.limitations())
+        assertThat(capture.captureLimitations())
                 .containsEntry(GeneralReviewCommentContentSource.KIND, List.of(LeftOutWords.LIMITATION));
     }
 
