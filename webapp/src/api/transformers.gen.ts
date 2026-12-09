@@ -1249,26 +1249,8 @@ const reviewContextSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const deliveredWorkFeedbackCopySchemaResponseTransformer = (data: any) => {
-	data.postedAt = new Date(data.postedAt);
-	return data;
-};
-
-const deliveredWorkFeedbackItemSchemaResponseTransformer = (data: any) => {
-	data.copies = data.copies.map((item: any) =>
-		deliveredWorkFeedbackCopySchemaResponseTransformer(item),
-	);
-	data.deliveredAt = new Date(data.deliveredAt);
-	return data;
-};
-
-const deliveredWorkFeedbackSchemaResponseTransformer = (data: any) => {
-	data.feedback = data.feedback.map((item: any) =>
-		deliveredWorkFeedbackItemSchemaResponseTransformer(item),
-	);
-	if (data.item) {
-		data.item = itemRefSchemaResponseTransformer(data.item);
-	}
+const ownItemEventSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
 	return data;
 };
 
@@ -1284,16 +1266,6 @@ const resultListSchemaResponseTransformer = (data: any) => {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
 	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const offsetPageDtoResultListSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => resultListSchemaResponseTransformer(item));
-	return data;
-};
-
-const ownItemEventSchemaResponseTransformer = (data: any) => {
-	data.occurredAt = new Date(data.occurredAt);
 	return data;
 };
 
@@ -1316,8 +1288,6 @@ const ownItemTraceSchemaResponseTransformer = (data: any) => {
 
 const workInWorkspaceSchemaResponseTransformer = (data: any) => {
 	data.context = reviewContextSchemaResponseTransformer(data.context);
-	data.feedback = deliveredWorkFeedbackSchemaResponseTransformer(data.feedback);
-	data.results = offsetPageDtoResultListSchemaResponseTransformer(data.results);
 	if (data.trace) {
 		data.trace = ownItemTraceSchemaResponseTransformer(data.trace);
 	}
@@ -2417,6 +2387,29 @@ export const createPracticeResponseTransformer = async (
 	return data;
 };
 
+const deliveredWorkFeedbackCopySchemaResponseTransformer = (data: any) => {
+	data.postedAt = new Date(data.postedAt);
+	return data;
+};
+
+const deliveredWorkFeedbackItemSchemaResponseTransformer = (data: any) => {
+	data.copies = data.copies.map((item: any) =>
+		deliveredWorkFeedbackCopySchemaResponseTransformer(item),
+	);
+	data.deliveredAt = new Date(data.deliveredAt);
+	return data;
+};
+
+const deliveredWorkFeedbackSchemaResponseTransformer = (data: any) => {
+	data.feedback = data.feedback.map((item: any) =>
+		deliveredWorkFeedbackItemSchemaResponseTransformer(item),
+	);
+	if (data.item) {
+		data.item = itemRefSchemaResponseTransformer(data.item);
+	}
+	return data;
+};
+
 export const getOwnDeliveredWorkFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnDeliveredWorkFeedbackResponse> => {
@@ -2554,6 +2547,11 @@ export const acceptPracticeReleaseResponseTransformer = async (
 	data: any,
 ): Promise<AcceptPracticeReleaseResponse> => {
 	data = practiceSchemaResponseTransformer(data);
+	return data;
+};
+
+const offsetPageDtoResultListSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => resultListSchemaResponseTransformer(item));
 	return data;
 };
 

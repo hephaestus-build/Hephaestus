@@ -9740,23 +9740,26 @@ export type WithheldScanReportItem = {
  * The workspaces of the caller that know a piece of work, by workspace name
  */
 export type WorkAcrossWorkspaces = {
+	/**
+	 * The workspaces of the caller that could not be asked. Whether they know the work is not known
+	 */
+	unavailable: Array<WorkspaceRef>;
 	workspaces: Array<WorkInWorkspace>;
 };
 
 /**
- * What one workspace of the caller knows about a piece of work, as the caller's own reads of that workspace return it: the review context, the latest own review's trace, the recorded feedback comments and the first page of the own results
+ * A workspace of the caller that knows a piece of work
  */
 export type WorkInWorkspace = {
 	context: ReviewContext;
-	feedback: DeliveredWorkFeedback;
 	/**
-	 * The caller's own results on the work that a person can read, most actionable first
+	 * The trace of the caller's latest own review of the work; null when there is none, and when it could not be read
 	 */
-	results: OffsetPageDtoResultList;
+	trace: OwnItemTrace | null;
 	/**
-	 * The trace of the caller's latest own review of the work; absent when there is none
+	 * The trace could not be read, so a null trace does not say that there is no review
 	 */
-	trace?: OwnItemTrace;
+	traceUnavailable: boolean;
 	workspace: WorkspaceRef;
 };
 

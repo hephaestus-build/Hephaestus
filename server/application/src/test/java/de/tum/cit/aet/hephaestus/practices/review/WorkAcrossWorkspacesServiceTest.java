@@ -1,0 +1,82 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContextDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
+import de.tum.cit.aet.hephaestus.practices.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspace.spi.MemberWorkspaces;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.springframework.data.domain.Page;
+
+class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
+    private static final long ACCOUNT = 7L;
+    private static final String URL = "https://github.com/octo/app/pull/1";
+
+    @Mock
+    MemberWorkspaces memberWorkspaces;
+
+    @Mock
+    ReviewContextService contexts;
+
+    @Mock
+    PracticeProfileReviewService reviews;
+
+    @Mock
+    OwnItemTraceQueryService traces;
+
+    private static WorkspaceContext workspace(long id, String slug) {
+        return new WorkspaceContext(id, slug, slug, null, null, Set.of(WorkspaceRole.MEMBER));
+    }
+
+    private static ReviewContextDTO known(long workspaceId) {
+        var item = new ItemRefDTO("1", "scm.pull_request", null, null, "#1", null, null, null, null, null);
+        return new ReviewContextDTO(Long.toString(workspaceId), "slug", item, true, false, null);
+    }
+
+    @Test
+    void shouldNameAWorkspaceThatCannotBeAskedAndStillAnswerForTheOthers() {
+        when(memberWorkspaces.activeScmWorkspaces(ACCOUNT))
+                .thenReturn(List.of(
+                        workspace(1, "answering"),
+                        workspace(2, "broken"),
+                        workspace(3, "without"),
+                        workspace(4, "last")));
+        when(contexts.resolve(anyLong(), eq(URL))).thenAnswer(call -> {
+            long asked = call.getArgument(0);
+            // Each workspace is asked in its own context, and in no other.
+            assertThat(Objects.requireNonNull(WorkspaceContextHolder.getContext())
+                            .id())
+                    .isEqualTo(asked);
+            if (asked == 2) throw new IllegalStateException("The source could not be read");
+            if (asked == 3) throw new EntityNotFoundException("No work at this address");
+            return known(asked);
+        });
+        when(reviews.list(any(), any(), any())).thenReturn(Page.empty());
+        var service =
+                new WorkAcrossWorkspacesService(memberWorkspaces, new OwnWorkInWorkspace(contexts, reviews, traces));
+
+        var answer = service.resolve(ACCOUNT, URL);
+
+        assertThat(answer.workspaces())
+                .extracting(entry -> entry.workspace().slug())
+                .containsExactly("answering", "last");
+        assertThat(answer.unavailable()).extracting(WorkspaceRefDTO::slug).containsExactly("broken");
+        assertThat(WorkspaceContextHolder.getContext()).isNull();
+    }
+}

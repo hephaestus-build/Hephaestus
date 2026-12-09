@@ -7886,13 +7886,12 @@ export const zWorkspaceRef = z.object({
 });
 
 /**
- * What one workspace of the caller knows about a piece of work, as the caller's own reads of that workspace return it: the review context, the latest own review's trace, the recorded feedback comments and the first page of the own results
+ * A workspace of the caller that knows a piece of work
  */
 export const zWorkInWorkspace = z.object({
 	context: zReviewContext,
-	feedback: zDeliveredWorkFeedback,
-	results: zOffsetPageDtoResultList,
-	trace: zOwnItemTrace.optional(),
+	trace: zOwnItemTrace.nullable(),
+	traceUnavailable: z.boolean(),
 	workspace: zWorkspaceRef,
 });
 
@@ -7900,6 +7899,7 @@ export const zWorkInWorkspace = z.object({
  * The workspaces of the caller that know a piece of work, by workspace name
  */
 export const zWorkAcrossWorkspaces = z.object({
+	unavailable: z.array(zWorkspaceRef),
 	workspaces: z.array(zWorkInWorkspace),
 });
 

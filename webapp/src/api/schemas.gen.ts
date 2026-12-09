@@ -21059,6 +21059,14 @@ export const WorkAcrossWorkspacesSchema = {
 	type: "object",
 	description: "The workspaces of the caller that know a piece of work, by workspace name",
 	properties: {
+		unavailable: {
+			type: "array",
+			description:
+				"The workspaces of the caller that could not be asked. Whether they know the work is not known",
+			items: {
+				$ref: "#/components/schemas/WorkspaceRef",
+			},
+		},
 		workspaces: {
 			type: "array",
 			items: {
@@ -21066,35 +21074,40 @@ export const WorkAcrossWorkspacesSchema = {
 			},
 		},
 	},
-	required: ["workspaces"],
+	required: ["unavailable", "workspaces"],
 } as const;
 
 export const WorkInWorkspaceSchema = {
 	type: "object",
-	description:
-		"What one workspace of the caller knows about a piece of work, as the caller's own reads of that workspace return it: the review context, the latest own review's trace, the recorded feedback comments and the first page of the own results",
+	description: "A workspace of the caller that knows a piece of work",
 	properties: {
 		context: {
 			$ref: "#/components/schemas/ReviewContext",
 		},
-		feedback: {
-			$ref: "#/components/schemas/DeliveredWorkFeedback",
-		},
-		results: {
-			$ref: "#/components/schemas/OffsetPageDTOResultList",
-			description:
-				"The caller's own results on the work that a person can read, most actionable first",
-		},
 		trace: {
-			$ref: "#/components/schemas/OwnItemTrace",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/OwnItemTrace",
+					description:
+						"The trace of the caller's latest own review of the work; null when there is none, and when it could not be read",
+				},
+				{
+					type: "null",
+				},
+			],
 			description:
-				"The trace of the caller's latest own review of the work; absent when there is none",
+				"The trace of the caller's latest own review of the work; null when there is none, and when it could not be read",
+		},
+		traceUnavailable: {
+			type: "boolean",
+			description:
+				"The trace could not be read, so a null trace does not say that there is no review",
 		},
 		workspace: {
 			$ref: "#/components/schemas/WorkspaceRef",
 		},
 	},
-	required: ["context", "feedback", "results", "workspace"],
+	required: ["context", "trace", "traceUnavailable", "workspace"],
 } as const;
 
 export const WorkItemSchema = {

@@ -141,7 +141,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         flow.assertRejected(second.accessToken());
         flow.assertRefreshRefused(second.refreshToken());
         Long reuseEvents = jdbc.queryForObject(
-                "SELECT count(*) FROM auth_event WHERE event_type = 'JWT_REVOKED' AND failure_reason = 'client_refresh_reuse'",
+                "SELECT count(*) FROM auth_event WHERE event_type = 'JWT_REVOKED' AND failure_reason ="
+                        + " 'client_refresh_reuse'",
                 Long.class);
         assertThat(reuseEvents).isPositive();
     }
@@ -391,7 +392,9 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(viaClient).isEqualTo("{\"workspaces\":[]}").isEqualTo(viaCookie);
+        assertThat(viaClient)
+                .isEqualTo("{\"workspaces\":[],\"unavailable\":[]}")
+                .isEqualTo(viaCookie);
     }
 
     @Test
