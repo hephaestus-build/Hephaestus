@@ -243,11 +243,11 @@ A person's AI choice governs AI processing of their own work as the subject of a
 Their own work is their changes, their items and their messages.
 It does not govern the repository files that a review reads as context for someone else's work.
 The repository belongs to the team, and an admin connects it.
-No AI keeps a person's own messages out. The model tier follows the people the review is about.
 
 - **Who is checked.** Capture checks the item's author, assignees, review author and merger.
   For a diff, tree or commit record, it checks the authors, committers and co-authors of the commits.
-  It checks thread resolvers, and the authors of the comments, threads and replies that a source holds.
+  It checks thread resolvers and the people that an event review retained.
+  It also checks the authors of the comments, threads and replies that a source holds.
 - **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
 - **Erased past authors.** The coordinator decided this on 2026-12-09.
   Erasure removes the person from commit rows and evidence copies.
@@ -257,9 +257,6 @@ No AI keeps a person's own messages out. The model tier follows the people the r
   The checkout and the mirror keep upstream Git authorship.
 - **Rejected: a refusal for each file.** It needs blame for every line, and it hides files that the team owns.
 - **Rejected: a refusal for the whole history.** One past contributor would withhold every repository-reading practice for the team.
-- **Why.** GitHub Copilot excludes content by path, not by contributor ([content exclusion](https://docs.github.com/en/copilot/concepts/context/content-exclusion)).
-  CodeRabbit skips reviews by pull request author or by path ([review control](https://docs.coderabbit.ai/configuration/username-based-pr-review-control), [configuration](https://docs.coderabbit.ai/reference/configuration)).
-  Neither lets a past committer keep code out of a review.
 
 ## Amendment of 2026-12-10: who is an included subject
 
