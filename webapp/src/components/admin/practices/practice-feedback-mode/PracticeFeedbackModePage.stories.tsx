@@ -5,7 +5,12 @@ import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
-import { buildFeedbackModeFixture, type FeedbackModeFixture, scaleFixture } from "./fixtures";
+import {
+	buildFeedbackModeFixture,
+	type FeedbackModeFixture,
+	type GroupSpec,
+	scaleFixture,
+} from "./fixtures";
 import { PracticeFeedbackModePage } from "./PracticeFeedbackModePage";
 
 const from = ({ settings, rollup, groups, practices }: FeedbackModeFixture) => ({
@@ -13,33 +18,36 @@ const from = ({ settings, rollup, groups, practices }: FeedbackModeFixture) => (
 	tree: { status: "ready" as const, rollup, groups, practices },
 });
 
-const small = buildFeedbackModeFixture({
-	groups: [
-		{
-			slug: "pull-request-hygiene",
-			name: "Pull request hygiene",
-			practices: [
-				{
-					name: "States the motivation",
-					whyItMatters:
-						"Your reviewer was not in your head when you wrote the code. A sentence on why you made the change spares them from reverse-engineering your intent from the diff.",
-				},
-				{ name: "Links the issue it closes", override: "OFF" },
-			],
-		},
-		{
-			slug: "testing",
-			name: "Testing",
-			override: "OFF",
-			practices: [{ name: "Covers the new branch" }, { name: "Names what it asserts" }],
-		},
-		{
-			slug: null,
-			name: null,
-			practices: [{ name: "Handles the error state" }],
-		},
-	],
-});
+const smallGroups: GroupSpec[] = [
+	{
+		slug: "pull-request-hygiene",
+		name: "Pull request hygiene",
+		practices: [
+			{
+				name: "States the motivation",
+				whyItMatters:
+					"Your reviewer was not in your head when you wrote the code. A sentence on why you made the change spares them from reverse-engineering your intent from the diff.",
+			},
+			{ name: "Links the issue it closes", override: "OFF" },
+		],
+	},
+	{
+		slug: "testing",
+		name: "Testing",
+		override: "OFF",
+		practices: [{ name: "Covers the new branch" }, { name: "Names what it asserts" }],
+	},
+	{
+		slug: null,
+		name: null,
+		practices: [{ name: "Handles the error state" }],
+	},
+];
+
+const small = buildFeedbackModeFixture({ groups: smallGroups });
+
+/** The workspace chose Off, so choosing Automatic anywhere asks first. */
+const smallOff = buildFeedbackModeFixture({ workspaceDefault: "OFF", groups: smallGroups });
 
 const chosenByTheWorkspace = buildFeedbackModeFixture({
 	workspaceDefault: "OFF",
@@ -292,7 +300,7 @@ export const PostOnTheWorkOffForTheWorkspace = meta.story({
 		await expect(
 			canvas.getAllByText("Off for the workspace. Turn it on there first.").length,
 		).toBeGreaterThan(0);
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		const practice = await canvas.findByRole("switch", {
 			name: "Post on the work for States the motivation",
 		});
@@ -309,7 +317,7 @@ export const PostOnTheWorkOffForTheGroup = meta.story({
 		await expect(
 			canvas.getByRole("switch", { name: "Post on the work for Pull request hygiene" }),
 		).not.toBeChecked();
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		const practice = await canvas.findByRole("switch", {
 			name: "Post on the work for States the motivation",
 		});
@@ -372,6 +380,7 @@ export const GroupSetByHand = meta.story({
 });
 
 export const WorkspaceAutomaticCanBeCancelled = meta.story({
+	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
 		const workspace = canvas.getByRole("radiogroup", {
 			name: "Workspace feedback mode",
@@ -384,6 +393,7 @@ export const WorkspaceAutomaticCanBeCancelled = meta.story({
 });
 
 export const PracticeAutomaticRequiresConfirmation = meta.story({
+	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
 		const row = canvas.getByText("States the motivation").closest("li");

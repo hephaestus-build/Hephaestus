@@ -81,7 +81,7 @@ export const Full = meta.story({
 	args: { variant: "full" },
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
-		await expect(radios).toHaveLength(3);
+		await expect(radios).toHaveLength(2);
 		await expect(canvas.getByRole("radiogroup")).toHaveAccessibleName("Workspace feedback mode");
 		const automatic = canvas.getByRole("radio", { name: "Automatic" });
 		await expect(automatic).toBeChecked();
