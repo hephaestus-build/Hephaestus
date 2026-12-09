@@ -47,6 +47,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Decides whether a stored result, and the feedback that rests on it, may be read for a purpose. The fences are the
+ * work item's source, erasure and suppression, the capture's copy custody, and the AI choice of the person the result
+ * is about.
+ *
+ * <p>An AI choice governs processing of a person's own work and the feedback about them. So the developer's
+ * <b>No AI</b> refuses processing of their result. A person whom the capture only quotes has no such say: their later
+ * choice or account block does not refuse another developer's result. Their erasure does: a copied person whose account
+ * is being erased or was erased, or whom a suppression covers, refuses it. The work item's source owner applies its
+ * own rules to the people on that item ({@link ItemSourceAccess}).
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -605,11 +616,14 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             var accountId = owner.orElseThrow();
             if (accountId.isPresent()) {
                 var account = lookups.account(accountId.orElseThrow());
-                if (account.isEmpty()
-                        || (account.orElseThrow().status() != Account.Status.ACTIVE
-                                && account.orElseThrow().status() != Account.Status.UNCLAIMED)
-                        || lookups.accountSuppressed(account.orElseThrow().id())
-                        || refusesAi(audience, account.orElseThrow().aiChoice())) return false;
+                if (account.isEmpty()) return false;
+                var copied = account.orElseThrow();
+                if (copied.status() == Account.Status.DELETING
+                        || copied.status() == Account.Status.DELETED
+                        || lookups.accountSuppressed(copied.id())) return false;
+                // The developer's own words stay under their choice. Anyone else the capture quotes has no say.
+                if (Objects.equals(result.developerId(), copied.id()) && refusesAi(audience, copied.aiChoice()))
+                    return false;
             }
         }
         for (var repositoryId : facts.repositoryIds()) {
