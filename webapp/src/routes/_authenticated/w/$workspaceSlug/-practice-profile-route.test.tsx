@@ -2419,6 +2419,12 @@ describe("Get started's first review", () => {
 	});
 });
 
+/** The workspace list with acme's source-control provider, or none without a connection. */
+const acmeWithProvider = (providerType: "GITHUB" | undefined) =>
+	http.get("*/workspaces", () =>
+		HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true, providerType })]),
+	);
+
 describe("Get started by role", () => {
 	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
 
@@ -2433,6 +2439,60 @@ describe("Get started by role", () => {
 		expect(new URL(String(next.getAttribute("href")), "https://app.invalid").pathname).toBe(
 			"/w/acme/admin/settings",
 		);
+	});
+
+	it("offers workspace setup to an admin when no provider is connected", async () => {
+		server.use(
+			dayOneOverview(READY_REVIEW_READINESS),
+			onboardingAnswers({ workspaceSetupOpen: true }),
+			ownMembership("ADMIN"),
+			acmeWithProvider(undefined),
+		);
+		await renderProfile();
+		const card = await openGetStarted("0 of 2");
+		const step = within(within(card).getByRole("list", { name: "Set up" }))
+			.getByText("Set up the workspace")
+			.closest("li");
+		expect(step?.textContent).toMatch(/To do/u);
+		expect(step?.textContent).toMatch(/Connect GitHub or GitLab/u);
+		const next = within(card).getByRole("link", { name: "Continue: Set up the workspace" });
+		expect(new URL(String(next.getAttribute("href")), "https://app.invalid").pathname).toBe(
+			"/w/acme/admin/settings",
+		);
+	});
+
+	it("guides an admin with source control to add or include a repository", async () => {
+		server.use(
+			dayOneOverview(READY_REVIEW_READINESS),
+			onboardingAnswers({ workspaceSetupOpen: true }),
+			ownMembership("ADMIN"),
+			acmeWithProvider("GITHUB"),
+		);
+		await renderProfile();
+		const card = await openGetStarted("0 of 2");
+		const step = within(within(card).getByRole("list", { name: "Set up" }))
+			.getByText("Set up the workspace")
+			.closest("li");
+		expect(step?.textContent).toMatch(/Add a repository, or include one in Review scope/u);
+	});
+
+	it("hides workspace setup for a member", async () => {
+		// The server sends the fact only to an admin; a member's read has no such key.
+		server.use(dayOneOverview(READY_REVIEW_READINESS), ownMembership("MEMBER"));
+		await renderProfile();
+		const card = await openGetStarted("0 of 1");
+		expect(within(card).queryByText("Set up the workspace")).toBeNull();
+	});
+
+	it("hides workspace setup after an admin has scoped a repository", async () => {
+		server.use(
+			dayOneOverview(READY_REVIEW_READINESS),
+			onboardingAnswers({ workspaceSetupOpen: false }),
+			ownMembership("ADMIN"),
+		);
+		await renderProfile();
+		const card = await openGetStarted("0 of 1");
+		expect(within(card).queryByText("Set up the workspace")).toBeNull();
 	});
 
 	it("gives an admin the step to reconnect a required integration that does not work, and a member no row", async () => {

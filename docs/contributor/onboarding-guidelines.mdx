@@ -157,11 +157,12 @@ They are a button in the sidebar on a wide window, a line on a narrow window, an
 - **It never opens by itself.** It is an offer. Guidance stays close to the job, the person can dismiss it, and it protects the current task ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/)).
   Apple asks for onboarding that is optional and teaches in context ([HIG Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)).
   Setup that is not essential waits.
-- **Each setup step is a server fact.** There are four kinds of rows.
+- **Each setup step is a server fact.** There are five kinds of rows.
   The AI choice shows where the workspace asks for it.
   Each required account that the workspace offers has a row.
   The first practice review has a row where practices are on.
   A required integration that does not work has a row for a workspace admin. The row leads to the integration's page.
+  The workspace's own setup has a row for an admin while it is open.
   A step is done only when the server says that its fact is true.
   A press never ticks a step ([Shopify](https://shopify.dev/docs/apps/design/user-experience/onboarding): steps "that are automatically marked as complete").
   The first-review step uses the first-run state's own words, so the two cannot disagree.
@@ -172,7 +173,9 @@ They are a button in the sidebar on a wide window, a line on a narrow window, an
 - **A role sees the steps that it can take.** The role comes from the reader's own membership, never from an admin read.
   A setup gap that an admin closes, no practice or no review model, is a step for an admin. Continue leads to the setup summary.
   A member meets no step that only an admin can take. The Practice profile's first-run state names who can act.
-  An admin also gets a way to the setup summary under **Learn**. It shows no status, because no read says whether the workspace still needs setup ([#5964](https://github.com/hephaestus-build/Hephaestus/issues/5964)).
+  The workspace's own setup is a step for an admin while it is open.
+  It is open without an active GitHub or GitLab connection, or without a repository in review scope.
+  The member onboarding read carries that fact only for an admin (`workspaceSetupOpen`). The workspace's provider only chooses the words.
   A deliberate setting, such as reviews turned off, is no step for anyone, because it is not a gap.
 - **The list holds independent steps.** That work can take several sessions.
   A step that must come first, such as the AI choice, uses its own page ([GOV.UK task list](https://design-system.service.gov.uk/components/task-list/#when-to-use-this-component)).

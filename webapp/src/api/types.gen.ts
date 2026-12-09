@@ -10323,6 +10323,10 @@ export type WorkspaceOnboarding = {
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
+	/**
+	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
+	 */
+	workspaceSetupOpen?: boolean;
 };
 
 export type WorkspaceOnboardingLink = {
