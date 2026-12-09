@@ -29,29 +29,19 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               OR FUNCTION('jsonb_exists',d.collaboratorSubjects,s.providerUserKey)=TRUE)
             AND s.teamKey""" + OutlinePersonTeam.JPQL_MATCH + ") ";
 
-    /** AI readers exclude controlled native creator, editor and collaborator identities. Mirror writes do not. */
+    /**
+     * AI readers see a document of an active connection that names no erased creator, editor or collaborator. A
+     * contributor's AI choice does not close a document. Mirror writes use no guard.
+     */
     String PERSON_PROJECTION_GUARD = """
             AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspace.id=:workspaceId
               AND active.kind=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.OUTLINE
               AND active.state=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE)
-            AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Connection c, Account a
-              WHERE i.providerId=p.id AND i.account.id=a.id AND c.id=d.connectionId AND c.workspace.id=:workspaceId
-                AND p.type=de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType.OUTLINE
-                AND p.outlineOrigin=c.outlineOrigin
-                AND i.teamKey=COALESCE(c.instanceKey,'')
-                AND a.aiChoice=de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI
-                AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
-                  OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE))
         """ + ERASED_GUARD;
 
     String PERSON_PROJECTION_SQL_GUARD = """
             AND EXISTS (SELECT 1 FROM connection active WHERE active.id=d.connection_id AND active.workspace_id=:workspaceId
               AND active.kind='OUTLINE' AND active.state='ACTIVE')
-            AND NOT EXISTS (SELECT 1 FROM identity i JOIN identity_provider p ON i.provider_id=p.id
-              JOIN account a ON a.id=i.account_id JOIN connection c ON c.id=d.connection_id AND c.workspace_id=:workspaceId
-              WHERE p.type='OUTLINE' AND p.outline_origin=c.outline_origin AND i.team_key=COALESCE(c.instance_key,'')
-                AND a.ai_choice='NO_AI' AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
-                  OR jsonb_exists(d.collaborator_subjects,i.provider_user_key)))
         AND NOT EXISTS (SELECT 1 FROM identity_restriction s
           JOIN identity_provider p ON s.provider_id=p.id
           JOIN connection c ON c.id=d.connection_id AND c.workspace_id=:workspaceId

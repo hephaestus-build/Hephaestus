@@ -77,23 +77,20 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
-        return permitted(item, SourceReadAudience.PROCESSING);
+        return permitted(item);
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
-        return permitted(item, Objects.requireNonNull(audience));
+        // No AI choice closes a document, so a human recorded standing reads what processing reads.
+        return permitted(item);
     }
 
-    private boolean permitted(ItemRef item, SourceReadAudience audience) {
+    private boolean permitted(ItemRef item) {
         if (!supports(item)) return false;
         Long sourceId = item.sourceId();
-        if (sourceId == null) return false;
-        // Processing keeps the check capture and context use; only the human read asks the typed one.
-        return audience == SourceReadAudience.PROCESSING
-                ? permission.permits(item.workspaceId(), sourceId)
-                : permission.permits(item.workspaceId(), sourceId, audience);
+        return sourceId != null && permission.permits(item.workspaceId(), sourceId);
     }
 
     @Override

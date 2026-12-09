@@ -6,8 +6,8 @@ package de.tum.cit.aet.hephaestus.integration.core.spi;
  */
 public enum SourceReadAudience {
     /**
-     * Review, delivery, quotes, capture, conversation and every other read by or for AI. <b>No AI</b> refuses it.
-     * Every caller reads with this audience unless named below.
+     * Review, delivery, quotes, capture, conversation and every other read by or for AI. <b>No AI</b> applies to it:
+     * it refuses the work of the person who chose it. Every caller reads with this audience unless named below.
      */
     PROCESSING,
 

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -14,10 +13,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -53,17 +50,12 @@ public class OutlineDocumentPermission {
         this.origins = origins;
     }
 
-    /** The check for every read by or for AI: capture, context and delivery. */
+    /**
+     * The check for every read of a document: its connection and erasure. A document is the team's knowledge, so no
+     * contributor's AI choice or blocked account closes it. The AI choice of the person a review is about is checked
+     * for the review.
+     */
     public boolean permits(long workspaceId, long documentId) {
-        return permitted(workspaceId, documentId, SourceReadAudience.PROCESSING);
-    }
-
-    /** The check for one audience; only a human recorded standing reads past an author's AI choice. */
-    public boolean permits(long workspaceId, long documentId, SourceReadAudience audience) {
-        return permitted(workspaceId, documentId, Objects.requireNonNull(audience));
-    }
-
-    private boolean permitted(long workspaceId, long documentId, SourceReadAudience audience) {
         var source = context(workspaceId, documentId);
         if (source.isEmpty()) return false;
         var connection = source.get().connection();
@@ -71,26 +63,25 @@ public class OutlineDocumentPermission {
                 || !(connection.getConfig() instanceof ConnectionConfig.OutlineConfig config)
                 || config.serverUrl() == null
                 || !origins.allows(config.serverUrl())) return false;
-        for (var identity : source.get().people()) {
-            if (suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId())) return false;
-            final Optional<Long> account;
-            try {
-                account = identities.accountFor(identity);
-            } catch (ResponseStatusException conflict) {
-                if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return false;
-                throw conflict;
-            }
-            if (account.isPresent()) {
-                if (suppression.isAccountSuppressed(account.get())) return false;
-                var profile = accounts.find(account.get());
-                if (profile.isEmpty()
-                        || (audience == SourceReadAudience.PROCESSING
-                                && profile.get().aiChoice() == AiChoice.NO_AI)
-                        || (profile.get().status() != Account.Status.ACTIVE
-                                && profile.get().status() != Account.Status.UNCLAIMED)) return false;
-            }
+        return source.get().people().stream().noneMatch(this::erased);
+    }
+
+    private boolean erased(PersonIdentity identity) {
+        if (suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId())) return true;
+        final Optional<Long> account;
+        try {
+            account = identities.accountFor(identity);
+        } catch (ResponseStatusException conflict) {
+            // An ambiguous link names no account, so it says nothing about erasure.
+            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return false;
+            throw conflict;
         }
-        return true;
+        if (account.isEmpty()) return false;
+        if (suppression.isAccountSuppressed(account.get())) return true;
+        return accounts.find(account.get())
+                .map(profile ->
+                        profile.status() == Account.Status.DELETING || profile.status() == Account.Status.DELETED)
+                .orElse(true);
     }
 
     public boolean workspaceReadable(long workspaceId) {

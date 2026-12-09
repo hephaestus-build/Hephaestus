@@ -159,16 +159,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void aContextualCollaboratorsAccountChoiceWithholdsTheWholePinnedDocument() {
+    void aCollaboratorsNoAiChoiceLeavesThePinnedDocumentReadable() {
         var fixture = readableDocument("https://wiki.example.com");
-        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
         var pinned = resolver.pin(fixture.item(), null);
-        var captured = resolver.capture(pinned, request());
-        assertThat(new String(
-                        Objects.requireNonNull(captured.files().get(DocumentContentSource.BODY_KEY)),
-                        StandardCharsets.UTF_8))
-                .isEqualTo("Complete document body");
         assertThat(pinned.roles())
                 .singleElement()
                 .satisfies(role -> assertThat(role.identity().teamId()).isEqualTo(fixture.teamId()));
@@ -176,36 +169,17 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         collaborator.setAiChoice(AiChoice.NO_AI);
         collaborator.setAiChoiceAt(Instant.now());
         accounts.saveAndFlush(collaborator);
-        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isFalse();
-        var withheld = resolver.capture(pinned, request());
-        assertThat(withheld.files()).isEmpty();
-        assertThat(withheld.completeness()).isEmpty();
-        assertThat(withheld.stateOverrides())
-                .containsEntry(
-                        DocumentContentSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED));
-    }
 
-    @Test
-    void aContextualCollaboratorsNoAiChoiceStillLetsAHumanStandingCountTheDocument() {
-        var fixture = readableDocument("https://wiki.example.com");
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        var pinned = resolver.pin(fixture.item(), null);
-        var collaborator = accounts.findById(fixture.collaboratorId()).orElseThrow();
-        collaborator.setAiChoice(AiChoice.NO_AI);
-        collaborator.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(collaborator);
-
         for (var purpose : SourceUsePurpose.values()) {
-            assertThat(resolver.permits(fixture.item(), purpose)).isFalse();
-            assertThat(resolver.permits(fixture.item(), purpose, SourceReadAudience.PROCESSING))
-                    .isFalse();
+            assertThat(resolver.permits(fixture.item(), purpose)).isTrue();
+            assertThat(resolver.permits(fixture.item(), purpose, human)).isTrue();
         }
-        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
-                .isTrue();
-        // The human read opens no capture: the document body stays withheld.
-        assertThat(resolver.capture(pinned, request()).files()).isEmpty();
+        var captured = resolver.capture(pinned, request());
+        assertThat(new String(
+                        Objects.requireNonNull(captured.files().get(DocumentContentSource.BODY_KEY)),
+                        StandardCharsets.UTF_8))
+                .isEqualTo("Complete document body");
 
         long foreignWorkspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("doc-human-" + UUID.randomUUID()))
@@ -338,7 +312,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     private record ReadableDocument(ItemRef item, long collaboratorId, long providerId, String teamId) {}
 
     @Test
-    void equivalentProviderSpellingCannotBypassKnownCollaboratorNoAi() {
+    void equivalentProviderSpellingCannotBypassACollaboratorsAccountDeletion() {
         var fixture = readableDocument("https://wiki.example.com");
         var pinned = resolver.pin(fixture.item(), null);
         var document = documents
@@ -352,8 +326,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var collaborator = accounts.findById(fixture.collaboratorId()).orElseThrow();
-        collaborator.setAiChoice(AiChoice.NO_AI);
-        collaborator.setAiChoiceAt(Instant.now());
+        collaborator.startDeletion(Instant.now());
         accounts.saveAndFlush(collaborator);
 
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))

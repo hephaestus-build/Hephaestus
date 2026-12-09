@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -105,72 +104,32 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"creator", "editor", "collaborator"})
-    void refusesKnownNoAiEvenWhenItsHistoricalChoiceTimestampIsUnknown(String subject) {
+    void readsADocumentWhoseContributorChoseNoAi(String subject) {
         readableHeader(connection(SERVER_URL));
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM)))
                 .thenReturn(Optional.of(51L));
         when(accounts.find(51L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
     }
 
     @Test
-    void permitsOnlyTheHumanRecordedStandingPastAContributorWhoChoseNoAi() {
+    void readsADocumentWhoseContributorHasABlockedAccount() {
         readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
-                .thenReturn(Optional.of(51L));
-        when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, SourceReadAudience.PROCESSING))
-                .isFalse();
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, SourceReadAudience.HUMAN_RECORDED_STANDING))
-                .isTrue();
-    }
-
-    @Test
-    void keepsEveryOtherDocumentControlForTheHumanRecordedStanding() {
-        var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
-                .thenReturn(Optional.of(51L));
-        when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.BLOCKED, "Person", AiChoice.NO_AI, null, true)));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        when(suppression.isAccountSuppressed(51L)).thenReturn(true);
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(suppression.isAccountSuppressed(51L)).thenReturn(false);
-        when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(false);
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
-                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-
-        var retired = connection(SERVER_URL);
-        ConnectionFixtures.reachState(retired, IntegrationState.UNINSTALLED);
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(Optional.of(connection("https://unapproved.example.com")));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
+                .thenReturn(Optional.of(51L));
+        when(accounts.find(51L))
                 .thenReturn(Optional.of(
-                        new OutlineDocumentAccess(8L, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
-        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
+                        new AccountDirectory.AccountView(51L, Account.Status.BLOCKED, "Person", null, null, true)));
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
     }
 
     @ParameterizedTest
     @EnumSource(
             value = Account.Status.class,
-            names = {"BLOCKED", "DELETING", "DELETED"})
-    void refusesAccountsThatCannotProcessWork(Account.Status status) {
+            names = {"DELETING", "DELETED"})
+    void refusesADocumentThatNamesAPersonUnderErasure(Account.Status status) {
         readableHeader(connection(SERVER_URL));
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
                 .thenReturn(Optional.of(51L));
@@ -202,10 +161,12 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void refusesAmbiguousRetainedAccountOwnership() {
+    void anAmbiguousAccountLinkDoesNotCloseTheDocumentToTheOtherContributors() {
         readableHeader(connection(SERVER_URL));
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
+        when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
     }
 
