@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.IdentifierClaim;
 import de.tum.cit.aet.hephaestus.core.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -105,8 +106,6 @@ public class AccountProvisioningService {
         }
         // An OIDC subject is unique within its issuer, so a tenant claim such as Entra's tid never splits it.
         String teamId = oidc ? null : teamIdOf(principal);
-        // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
-        String bootstrapLogin = oidc ? null : loginOf(principal);
         // Both link-only providers are multi-tenant: a Slack U… / Outline user UUID is only unique
         // within
         // its team, so a null teamId would alias identities across tenants — fail closed.
@@ -119,6 +118,33 @@ public class AccountProvisioningService {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
 
+        ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
+        if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
+            String claim = provider.getIdentifierClaim();
+            Object value =
+                    claim == null ? null : oidcUser.getIdToken().getClaims().get(claim);
+            identityRepository.updateOidcIdentifier(
+                    providerId,
+                    subject,
+                    Objects.requireNonNull(result.account().getId()),
+                    IdentifierClaim.normalize(value instanceof String text ? text : null)
+                            .orElse(null));
+        }
+        return result;
+    }
+
+    private ProvisionResult provision(
+            String registrationId,
+            OAuth2User principal,
+            AuthIntentCookie.@Nullable Intent intent,
+            AuthIntentCookie.Intent.Mode mode,
+            PersonIdentity verifiedIdentity,
+            boolean oidc) {
+        long providerId = verifiedIdentity.providerId();
+        String subject = verifiedIdentity.subject();
+        String teamId = verifiedIdentity.teamId();
+        // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
+        String bootstrapLogin = oidc ? null : loginOf(principal);
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->

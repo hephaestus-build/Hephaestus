@@ -2178,6 +2178,7 @@ export const zCreateLoginProviderRequest = z.object({
 	clientId: z.string().min(1),
 	clientSecret: z.string().min(1),
 	displayName: z.string().optional(),
+	identifierClaim: z.string().optional(),
 	registrationId: z.string().min(1),
 	scopes: z.string().optional(),
 	type: zLoginProviderProviderType,
@@ -2191,6 +2192,7 @@ export const zLoginProviderView = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
 	enabled: z.boolean().optional(),
+	identifierClaim: z.string().optional(),
 	redirectUri: z.string(),
 	registrationId: z.string(),
 	scopes: z.string(),
@@ -6698,6 +6700,7 @@ export const zUpdateLoginProviderRequest = z.object({
 	clientSecret: z.string().optional(),
 	displayName: z.string().optional(),
 	enabled: z.boolean().optional(),
+	identifierClaim: z.string().optional(),
 	scopes: z.string().optional(),
 });
 

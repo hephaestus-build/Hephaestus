@@ -37,6 +37,7 @@ const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
 ];
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
+const IDENTIFIER_CLAIM_PATTERN = String.raw`\s*[A-Za-z0-9_.:\-]{1,64}\s*`;
 
 function optionalFormText(data: FormData, name: string): string | undefined {
 	const value = data.get(name);
@@ -124,6 +125,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 	const isOidc = type === "OIDC";
 	// The issuer keys every identity that the provider signed in, so the server refuses to change it.
 	const baseUrlLocked = isEdit && isOidc;
+	const initialIdentifierClaim = editing?.identifierClaim ?? "";
 
 	const redirectUri =
 		editing?.redirectUri ??
@@ -134,6 +136,8 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 		const data = new FormData(event.currentTarget);
 		const displayName = optionalFormText(data, "displayName");
 		const scopes = optionalFormText(data, "scopes");
+		// Blank clears the claim on an edit, so an unchanged value is not sent at all.
+		const identifierClaim = optionalFormText(data, "identifierClaim") ?? "";
 		if (isEdit) {
 			const body: UpdateLoginProviderRequest = {
 				displayName,
@@ -141,6 +145,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 				clientId: clientId.trim() || undefined,
 				clientSecret: clientSecret.trim() || undefined,
 				scopes,
+				...(isOidc && identifierClaim !== initialIdentifierClaim && { identifierClaim }),
 			};
 			onUpdate(editing.registrationId, body);
 			return;
@@ -153,6 +158,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			clientId: clientId.trim(),
 			clientSecret: clientSecret.trim(),
 			scopes,
+			...(isOidc && identifierClaim !== "" && { identifierClaim }),
 		};
 		onCreate(body);
 	};
@@ -295,6 +301,24 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						placeholder={scopesPlaceholder(type)}
 					/>
 				</Field>
+
+				{isOidc && (
+					<Field>
+						<FieldLabel>Identifier claim</FieldLabel>
+						<Input
+							name="identifierClaim"
+							defaultValue={initialIdentifierClaim}
+							pattern={IDENTIFIER_CLAIM_PATTERN}
+							autoComplete="off"
+						/>
+						<FieldDescription>
+							Optional. Enter the name of the claim that carries the identifier in the ID token.
+						</FieldDescription>
+						<FieldError match="patternMismatch">
+							Use 1 to 64 letters, digits, underscores, periods, colons, or hyphens.
+						</FieldError>
+					</Field>
+				)}
 			</DialogBody>
 
 			<DialogFooter>

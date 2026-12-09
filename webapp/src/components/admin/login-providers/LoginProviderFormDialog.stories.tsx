@@ -151,7 +151,7 @@ export const Edit = meta.story({
 	},
 });
 
-const editingOidc: LoginProviderView = {
+const editingOidc = {
 	registrationId: "school",
 	type: "OIDC",
 	displayName: "School Login",
@@ -162,6 +162,7 @@ const editingOidc: LoginProviderView = {
 	redirectUri: "https://hephaestus.example.com/api/login/oauth2/code/school",
 	createdAt: new Date("2026-11-27T00:00:00Z"),
 	updatedAt: new Date("2026-11-27T00:00:00Z"),
+	identifierClaim: "uid",
 };
 
 /** An OpenID Connect provider asks for its issuer and names the client settings to register. */
@@ -171,6 +172,7 @@ export const CreateOpenIdConnect = meta.story({
 		await userEvent.click(await screen.findByRole("option", { name: /OpenID Connect/iu }));
 
 		await expect(screen.getByLabelText("Issuer URL")).toBeEnabled();
+		await expect(screen.getByRole("textbox", { name: "Identifier claim" })).toHaveValue("");
 		screen.getByText(/PKCE \(S256\)/u);
 		await expect(screen.getByLabelText("Scopes")).toHaveAttribute(
 			"placeholder",
@@ -185,11 +187,29 @@ export const EditOpenIdConnect = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
 		await expect(screen.getByLabelText("Issuer URL")).toBeDisabled();
+		await expect(screen.getByRole("textbox", { name: "Identifier claim" })).toHaveValue("uid");
 		await userEvent.type(screen.getByLabelText("Display name"), " for students");
 		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await expect(args.onUpdate).toHaveBeenCalledWith(
 			"school",
 			expect.objectContaining({ baseUrl: undefined }),
 		);
+	},
+});
+
+export const InvalidIdentifierClaim = meta.story({
+	args: { editing: editingOidc },
+	play: async () => {
+		const claim = await screen.findByRole("textbox", { name: "Identifier claim" });
+		await userEvent.type(claim, " name");
+		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await expect(claim).toHaveAttribute("aria-invalid", "true");
+	},
+});
+
+export const SavingOpenIdConnect = meta.story({
+	args: { editing: editingOidc, pending: true },
+	play: async () => {
+		await expect(await screen.findByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
 });

@@ -1,0 +1,13 @@
+package de.tum.cit.aet.hephaestus.core.auth.spi;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface IdentityAttributes {
+
+    /** The stored identifier of the account's active identity for this registration. */
+    Optional<String> identifierOf(long accountId, String providerRegistrationId);
+
+    /** At most {@code limit} account IDs with an active identity that holds the normalized value for this registration. */
+    List<Long> holdersOf(String providerRegistrationId, String normalizedValue, int limit);
+}

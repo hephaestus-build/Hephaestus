@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventData;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventWriter;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
@@ -75,6 +77,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
     private LoginProviderService service(Map<String, AuthProperties.LoginProviderSeed> providers) {
         return new LoginProviderService(
                 repository,
+                mock(IdentityRepository.class),
+                mock(GitProviderRegistry.class),
                 registrationCache,
                 AuthPropertiesFixture.withLoginProviders(providers),
                 authEventLogger,
@@ -115,7 +119,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 baseUrl,
                 "client-id",
                 "client-secret",
-                scopes);
+                scopes,
+                null);
     }
 
     private static LoginProviderService.Draft outlineDraft(
@@ -127,7 +132,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 baseUrl,
                 "client-id",
                 "client-secret",
-                scopes);
+                scopes,
+                null);
     }
 
     @Test
@@ -321,7 +327,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 issuer,
                 "client-id",
                 "client-secret",
-                scopes);
+                scopes,
+                null);
     }
 
     @ParameterizedTest
@@ -390,7 +397,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> adminService().create(oidcDraft("https://login.example.org/realms/school", "profile")))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> adminService()
-                        .update("school", new LoginProviderService.Patch(null, null, null, null, "email", null)))
+                        .update("school", new LoginProviderService.Patch(null, null, null, null, "email", null, null)))
                 .isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).saveAndFlush(any());
     }
@@ -407,7 +414,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
                         .update(
                                 "school",
                                 new LoginProviderService.Patch(
-                                        null, "https://login.example.org/realms/other", null, null, null, null)))
+                                        null, "https://login.example.org/realms/other", null, null, null, null, null)))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
@@ -425,7 +432,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(provider));
         when(repository.saveAndFlush(any())).thenAnswer(saved -> saved.getArgument(0));
 
-        adminService().update("school", new LoginProviderService.Patch("TUM Login", null, null, null, null, null));
+        adminService()
+                .update("school", new LoginProviderService.Patch("TUM Login", null, null, null, null, null, null));
 
         assertThat(provider.getDisplayName()).isEqualTo("TUM Login");
         assertThat(provider.getBaseUrl()).isEqualTo("https://login.example.org/realms/school");
@@ -457,7 +465,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> adminService()
                         .update(
                                 "gitlab",
-                                new LoginProviderService.Patch(null, null, null, null, "openid read_user", null)))
+                                new LoginProviderService.Patch(null, null, null, null, "openid read_user", null, null)))
                 .isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).saveAndFlush(any());
     }
@@ -493,7 +501,9 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("outline")).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> adminService()
-                        .update("outline", new LoginProviderService.Patch(null, null, null, null, "openid read", null)))
+                        .update(
+                                "outline",
+                                new LoginProviderService.Patch(null, null, null, null, "openid read", null, null)))
                 .isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).saveAndFlush(any());
     }
@@ -529,7 +539,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(only));
 
         assertThatThrownBy(() -> adminService()
-                        .update("github", new LoginProviderService.Patch(null, null, null, null, null, false)))
+                        .update("github", new LoginProviderService.Patch(null, null, null, null, null, false, null)))
                 .isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).saveAndFlush(any());
     }
@@ -537,7 +547,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
     @Test
     void deleteRefusesWhenItIsTheLastEnabledProvider() {
         LoginProvider only = gitlabProvider("gitlab", "sealed");
-        when(repository.findByRegistrationId("gitlab")).thenReturn(Optional.of(only));
+        when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(only));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(only));
 
         assertThatThrownBy(() -> adminService().delete("gitlab")).isInstanceOf(ResponseStatusException.class);
@@ -553,7 +563,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
     @Test
     void deleteAllowsTheLastEnabledProviderWhenItIsLinkOnly() {
         LoginProvider outline = outlineProvider("outline", "sealed");
-        when(repository.findByRegistrationId("outline")).thenReturn(Optional.of(outline));
+        when(repository.findByRegistrationIdForUpdate("outline")).thenReturn(Optional.of(outline));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(outline));
 
         adminService().delete("outline");
@@ -569,8 +579,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(outline));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        LoginProvider saved =
-                adminService().update("outline", new LoginProviderService.Patch(null, null, null, null, null, false));
+        LoginProvider saved = adminService()
+                .update("outline", new LoginProviderService.Patch(null, null, null, null, null, false, null));
 
         assertThat(saved.isEnabled()).isFalse();
     }
@@ -586,7 +596,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         github.setType(LoginProvider.ProviderType.GITHUB);
         github.setEnabled(true);
         LoginProvider outline = outlineProvider("outline", "sealed");
-        when(repository.findByRegistrationId("github")).thenReturn(Optional.of(github));
+        when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(github, outline));
 
         assertThatThrownBy(() -> adminService().delete("github")).isInstanceOf(ResponseStatusException.class);
@@ -603,7 +613,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         oidc.setRegistrationId("school");
         oidc.setType(LoginProvider.ProviderType.OIDC);
         oidc.setEnabled(true);
-        when(repository.findByRegistrationId("github")).thenReturn(Optional.of(github));
+        when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(github, oidc));
 
         adminService().delete("github");
@@ -625,10 +635,10 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(existing));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        adminService().update("gitlab", new LoginProviderService.Patch("Renamed", null, null, null, null, null));
+        adminService().update("gitlab", new LoginProviderService.Patch("Renamed", null, null, null, null, null, null));
         assertThat(existing.clientSecret(SECRETS)).isEqualTo("sealed-secret"); // null secret → unchanged
 
-        adminService().update("gitlab", new LoginProviderService.Patch(null, null, null, "   ", null, null));
+        adminService().update("gitlab", new LoginProviderService.Patch(null, null, null, "   ", null, null, null));
         assertThat(existing.clientSecret(SECRETS)).isEqualTo("sealed-secret"); // blank secret → unchanged
     }
 
@@ -638,7 +648,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(existing));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        adminService().update("gitlab", new LoginProviderService.Patch(null, null, null, "new-secret", null, null));
+        adminService()
+                .update("gitlab", new LoginProviderService.Patch(null, null, null, "new-secret", null, null, null));
         assertThat(existing.clientSecret(SECRETS)).isEqualTo("new-secret");
     }
 
@@ -661,14 +672,13 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         LoginProvider existing = gitlabProvider("gitlab-acme", "sealed");
         when(repository.findByRegistrationIdForUpdate("gitlab-acme")).thenReturn(Optional.of(existing));
-        when(repository.findByRegistrationId("gitlab-acme")).thenReturn(Optional.of(existing));
         // Two enabled providers, so neither disable nor delete trips the last-provider lockout guard.
         when(repository.findByEnabledTrueOrderByDisplayNameAsc())
                 .thenReturn(List.of(existing, gitlabProvider("gitlab-other", "sealed")));
         LoginProviderService service = adminService();
 
         service.create(gitlabDraft("gitlab-acme", "https://gitlab.acme.test", null));
-        service.update("gitlab-acme", new LoginProviderService.Patch(null, null, null, "rotated", null, false));
+        service.update("gitlab-acme", new LoginProviderService.Patch(null, null, null, "rotated", null, false, null));
         service.delete("gitlab-acme");
 
         ArgumentCaptor<AuthEventData> captor = ArgumentCaptor.forClass(AuthEventData.class);
@@ -694,7 +704,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         adminService()
                 .update(
                         "gitlab-acme",
-                        new LoginProviderService.Patch("Renamed", null, null, "super-secret-value", null, null));
+                        new LoginProviderService.Patch("Renamed", null, null, "super-secret-value", null, null, null));
 
         ArgumentCaptor<AuthEventData> captor = ArgumentCaptor.forClass(AuthEventData.class);
         verify(authEventWriter).write(captor.capture());

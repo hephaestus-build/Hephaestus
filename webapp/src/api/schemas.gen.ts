@@ -3240,6 +3240,11 @@ export const CreateLoginProviderRequestSchema = {
 			type: "string",
 			description: "Label shown on the login button; defaults to the registrationId",
 		},
+		identifierClaim: {
+			type: "string",
+			description: "Optional name of an OpenID Connect ID token claim",
+			example: "uid",
+		},
 		registrationId: {
 			type: "string",
 			description: "Stable id used in the OAuth callback path and identity resolution",
@@ -7048,6 +7053,10 @@ export const LoginProviderViewSchema = {
 		},
 		enabled: {
 			type: "boolean",
+		},
+		identifierClaim: {
+			type: "string",
+			description: "Name of the OpenID Connect ID token claim used as the identifier",
 		},
 		redirectUri: {
 			type: "string",
@@ -19366,6 +19375,10 @@ export const UpdateLoginProviderRequestSchema = {
 		},
 		enabled: {
 			type: "boolean",
+		},
+		identifierClaim: {
+			type: "string",
+			description: "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.",
 		},
 		scopes: {
 			type: "string",
