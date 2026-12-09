@@ -268,7 +268,6 @@ Thus, the growth of the entries ahead never counts against yours.
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `webapp/tools/bundle-budget/accepted-growth/`.
 It records each grown load with the pull request that accepts it and the reason, and counts only in that change.
 
-
 Storybook is a development tool, not the application bundle. Its build checks every JavaScript chunk:
 ordinary chunks must stay at or below 500,000 bytes. Two monolithic upstream modules have separate
 raw and gzip budgets in `webapp/.storybook/chunk-budgets.ts`:

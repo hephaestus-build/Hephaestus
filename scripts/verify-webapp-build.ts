@@ -2,8 +2,9 @@
  * Builds the webapp, checks the committed route tree, and holds the bundle budget against the build
  * of the commit this change merges onto: `BUNDLE_BASE`, which a merge group sets to where it leaves
  * main, or the merge base with `origin/main`. A merge group judges each entry from there against the
- * entry before it (`bundleChanges`). The builds use one install, so neither a stale install nor
- * growth that landed earlier counts against a change.
+ * entry before it (`bundleChanges`). The base reuses this checkout's install unless its lockfile or
+ * workspace packages differ, so neither a stale install nor growth that landed earlier counts against
+ * a change.
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -148,7 +149,7 @@ interface Built {
 const directory = mkdtempSync(path.join(tmpdir(), "webapp-base-build-"));
 const links: string[] = [];
 
-/** Builds the bundle of `commit` in its own copy, with this checkout's install unless its lockfile differs. */
+/** Builds the bundle of `commit` in its own copy, with this checkout's install unless its lockfile or workspace packages differ. */
 function build(commit: string): Built {
 	const started = Date.now();
 	const tree = commit.slice(0, 12);

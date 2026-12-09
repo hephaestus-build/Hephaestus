@@ -8,7 +8,7 @@ Shipped code is anything under `server/`, `webapp/`, `docker/`, `extension/`, `p
 
 The SDK and UI packages ship inside the webapp.
 The extension and the Figma plugin do not bundle them yet (ADR 0183).
-Thus, a changeset for these packages names the change that its users see.
+Thus, a changeset for these packages names the change that the web app's users see.
 
 CI (`verify-changesets`) enforces this. The Chrome extension is versioned with the release, like the webapp.
 

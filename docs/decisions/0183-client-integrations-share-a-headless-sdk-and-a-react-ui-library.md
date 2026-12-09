@@ -13,7 +13,7 @@
 In this ADR a **client** is an app that shows Hephaestus: the web app, the Chrome extension and the Figma plugin, and later Apollon and IDE integrations.
 The two native apps of ADR 0113 are clients too, but they are not written in TypeScript.
 Each TypeScript client today owns its own copy of what the others also need.
-At the time of this decision, the web app, the extension and the Figma plugin each generate their own HTTP layer from `server/openapi.yaml`, with their own date handling. Nothing imports the Figma plugin's copy, so the first step deletes it.
+At the time of this decision, the web app, the extension and the Figma plugin each generated their own HTTP layer from `server/openapi.yaml`, with their own date handling. Nothing imports the Figma plugin's copy, so the first step deletes it.
 Status and outcome words exist in the web app's registries, in the extension, and in the Figma plugin.
 A fact that exists twice drifts, and a client that drifts shows a claim that the server would not make.
 
@@ -77,7 +77,7 @@ Option 5. The packages live in `packages/` under the `@tumaet` scope, each name 
 - Good: a script or a third party can install the SDK without React.
 - Good: Apollon or an IDE integration can use the packages later without a rewrite.
 - Bad: the generator writes the query factories with a copy of the SDK files, and one owned step deletes the copy. A Hey API change to those imports fails the test of that step.
-- Bad: a change to `packages/sdk/` or `packages/ui/` selects every local check, and in CI the web app, image, browser and tooling legs.
+- Bad: a change to `packages/sdk/` or `packages/ui/` selects every local check, and in CI the web app, image, browser and tooling legs, and for `packages/sdk/` also the extension leg.
 - Bad: until the extension migrates, it keeps its own generated copy, so the number of copies falls by steps.
 - Bad: a type that a package exports cannot name a workspace-only type, which costs a little care.
 
