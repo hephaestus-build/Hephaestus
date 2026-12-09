@@ -97,12 +97,11 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         11L,
                         22L,
                         ADDRESS,
-                        "Hephaestus did not start a review: an AI review is not available for this merge request. If"
-                                + " it is your work, check Your AI choice in User settings.");
+                        "Hephaestus did not start a review: an AI review is not available for this merge request now.");
     }
 
     @Test
-    void shouldStillAnswerThatNoModelIsAvailableWhenTheWorkspaceHasNone() {
+    void shouldAnswerAMissingModelWithTheSameReplyAsAnAiChoiceRefusal() {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable."));
@@ -114,7 +113,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         11L,
                         22L,
                         ADDRESS,
-                        "Hephaestus did not start a review: no AI model is available for practice review.");
+                        "Hephaestus did not start a review: an AI review is not available for this merge request now.");
     }
 
     @Test

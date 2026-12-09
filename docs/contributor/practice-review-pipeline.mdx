@@ -414,12 +414,16 @@ The choice is none made, No AI, or a tier that no ready model is within:
 
 - Admission refuses with `MEMBER_AI_DECLINED`.
 - A request answers 422, and a trial carries `withheldReason`.
-- A batch skips the item, and an event is withheld with that reason.
-- A comment request gets a public reply on the work, so the reply names no person's AI choice.
-  It says that an AI review is not available, and points the author to **Your AI choice**.
+- A batch skips the item.
+- An event is withheld for good, with that reason, and no retry follows.
+  A person who sets their AI choice after the event is reviewed on the next event of that item.
+- A comment request gets a public reply on the work.
+  A person's AI choice is private, so both stops get the same reply: "an AI review is not available for this pull request now".
+  An admin reads the real reason in the item events and the job views.
 - A retry cannot pass until the person chooses.
 
-A person under erasure is neither stop. The claim cancels the job with the erasure reason.
+Admission does not check erasure, and the check for the choice treats a person under erasure as neither stop.
+The claim cancels such a job with the erasure reason.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
 A composition withholds with `NO_AI`.
