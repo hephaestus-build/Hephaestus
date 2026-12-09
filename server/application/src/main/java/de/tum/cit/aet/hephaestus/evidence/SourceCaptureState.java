@@ -42,10 +42,12 @@ public sealed interface SourceCaptureState
         /**
          * Whether the source meets a requirement for a complete source: it is complete, or the only thing it lacks is
          * the words of people who refuse AI processing of them (ADR 0178 § Update — 2026-12-09). Anything else it
-         * lacks, such as a truncation, still counts.
+         * lacks, such as a truncation, still counts. So every collector that reports {@code PARTIAL} names each of its
+         * causes: a source that names only left-out words lacks nothing else.
          */
         public boolean readsAsComplete() {
-            return completeness == SourceCompleteness.COMPLETE || limitations.equals(List.of(WORDS_LEFT_OUT));
+            return completeness == SourceCompleteness.COMPLETE
+                    || (completeness == SourceCompleteness.PARTIAL && limitations.equals(List.of(WORDS_LEFT_OUT)));
         }
 
         public Available {

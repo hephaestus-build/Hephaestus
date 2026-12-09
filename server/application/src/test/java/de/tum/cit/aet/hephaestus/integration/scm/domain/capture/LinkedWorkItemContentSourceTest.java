@@ -152,7 +152,12 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         assertThat(captured.files().values())
                 .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
                         .doesNotContain("Acceptance criteria", "Confirm the repair."));
-        assertThat(captured.captureLimitations()).containsEntry(KIND, List.of(LeftOutWords.LIMITATION));
+        assertThat(captured.captureLimitations())
+                .containsEntry(KIND, List.of(LinkedWorkItemContentSource.NOT_PROVEN_COMPLETE, LeftOutWords.LIMITATION));
+        assertThat(captured.stateFor(KIND, Instant.now()))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        state -> assertThat(state.readsAsComplete()).isFalse());
     }
 
     @Test

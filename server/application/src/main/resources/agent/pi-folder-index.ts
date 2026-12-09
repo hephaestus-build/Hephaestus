@@ -38,8 +38,16 @@ export function citableTextIndex(value: unknown): CitableText[] {
  * Whether the only thing a source lacks is the words of people who refuse AI processing of them. It then counts as
  * complete, as `SourceCaptureState.Available.readsAsComplete` decides it on the server.
  */
-function lacksOnlyRefusedWords({ limitations }: { limitations?: string[] | undefined }): boolean {
-	return limitations?.length === 1 && limitations[0] === "WORDS_LEFT_OUT";
+function lacksOnlyRefusedWords({
+	completeness,
+	limitations,
+}: {
+	completeness?: string | undefined;
+	limitations?: string[] | undefined;
+}): boolean {
+	return (
+		completeness === "PARTIAL" && limitations?.length === 1 && limitations[0] === "WORDS_LEFT_OUT"
+	);
 }
 
 /** Primary readiness is not the file inventory: a folder also holds permitted work from other areas. */

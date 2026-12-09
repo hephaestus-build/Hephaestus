@@ -51,6 +51,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Order(200)
 public class LinkedWorkItemContentSource {
 
+    /** Number references cannot prove that all linked work was found, so this source always states it. */
+    static final String NOT_PROVEN_COMPLETE = "LINKED_WORK_NOT_PROVEN_COMPLETE";
+
     public static final SourceKind KIND = new SourceKind("scm.linked-work-items");
 
     public Set<SourceKind> sourceKinds() {
@@ -201,10 +204,11 @@ public class LinkedWorkItemContentSource {
             root.put("truncated", false);
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
+            List<String> missing = new ArrayList<>(List.of(NOT_PROVEN_COMPLETE));
+            if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
             log.debug("Linked work items: wrote {} item(s), unresolved={}", items.size(), unresolved.size());
             return new CaptureContribution(
                     files,
-                    // Number references cannot prove that all linked work was found.
                     Map.of(KIND, SourceCompleteness.PARTIAL),
                     Map.of(),
                     Map.of(),
@@ -213,7 +217,7 @@ public class LinkedWorkItemContentSource {
                     Map.of(),
                     Map.of(),
                     null,
-                    wordsLeftOut ? Map.of(KIND, List.of(LeftOutWords.LIMITATION)) : Map.of(),
+                    Map.of(KIND, missing),
                     List.of(),
                     List.of(),
                     ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));

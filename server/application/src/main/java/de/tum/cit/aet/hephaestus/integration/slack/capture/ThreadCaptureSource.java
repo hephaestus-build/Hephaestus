@@ -41,6 +41,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class ThreadCaptureSource {
+    /** The limitation of a thread whose capture dropped or shortened messages to fit. */
+    static final String THREAD_NOT_READ_WHOLE = "THREAD_NOT_READ_WHOLE";
+
     public static final SourceKind SOURCE = ThreadItemDescriptor.RECORD_SOURCE;
     public static final String OUTPUT_KEY = "inputs/context/conversation_thread.json";
     private final ObjectMapper mapper;
@@ -162,13 +165,12 @@ public class ThreadCaptureSource {
                 .valueStream()
                 .anyMatch(message ->
                         LeftOutWords.MARKER.equals(message.path("text").asString("")));
+        var missing = new ArrayList<String>();
+        if (payload.path("truncated").asBoolean()) missing.add(THREAD_NOT_READ_WHOLE);
+        if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
         return new CaptureContribution(
                 files,
-                Map.of(
-                        SOURCE,
-                        wordsLeftOut || payload.path("truncated").asBoolean()
-                                ? SourceCompleteness.PARTIAL
-                                : SourceCompleteness.COMPLETE),
+                Map.of(SOURCE, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL),
                 Map.of(SOURCE, pinned.version().value()),
                 Map.of(),
                 effectiveAt == null ? Map.of() : Map.of(SOURCE, effectiveAt),
@@ -180,7 +182,7 @@ public class ThreadCaptureSource {
                 Map.of(),
                 Map.of(),
                 null,
-                wordsLeftOut ? Map.of(SOURCE, List.of(LeftOutWords.LIMITATION)) : Map.of(),
+                missing.isEmpty() ? Map.of() : Map.of(SOURCE, missing),
                 List.of(),
                 List.of(),
                 texts);
