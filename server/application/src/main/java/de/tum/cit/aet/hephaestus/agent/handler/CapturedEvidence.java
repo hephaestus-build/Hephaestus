@@ -91,14 +91,14 @@ final class CapturedEvidence {
 
     /**
      * Whether the capture of {@code kind} may have left something out, so its silence shows nothing. A collector can
-     * know that it is partial without a limitation to name.
+     * know that it is partial without a limitation to name. Words that their authors refuse alone do not count; see
+     * {@link SourceCaptureState.Available#readsAsComplete}.
      */
     boolean leftPartOut(SourceKind kind) {
         return manifest.sources().stream()
                 .anyMatch(source -> source.kind().equals(kind)
                         && source.state() instanceof SourceCaptureState.Available available
-                        && (available.completeness() != SourceCompleteness.COMPLETE
-                                || !available.limitations().isEmpty()));
+                        && !available.readsAsComplete());
     }
 
     /**

@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceReadinessReason;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
@@ -211,7 +212,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(context.prepare(eq(pinned), any())).thenReturn(new PreparedEvidence(Map.of(), manifest));
         if (need == ReadNeed.OPTIONAL
                 || (state instanceof SourceCaptureState.Available available
-                        && (need != ReadNeed.COMPLETE || available.completeness() == SourceCompleteness.COMPLETE)))
+                        && (need != ReadNeed.COMPLETE || available.readsAsComplete())))
             lenient()
                     .when(source.record(eq(pinned), any()))
                     .thenReturn(mapper.createObjectNode().put("title", "Captured document"));
@@ -1011,6 +1012,31 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var job = prepare(ReadNeed.COMPLETE, partial);
         handler.prepareInputs(job).close();
         assertDecision(job, ReviewPracticeStatus.WITHHELD);
+    }
+
+    @Test
+    void shouldRunAPracticeThatNeedsASourceCompleteWhenItLacksOnlyRefusedWords() {
+        var job = prepare(ReadNeed.COMPLETE, wordsLeftOut(List.of(LeftOutWords.LIMITATION)));
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNotNull();
+        }
+        assertDecision(job, ReviewPracticeStatus.READY);
+    }
+
+    @Test
+    void shouldWithholdThatPracticeWhenTheSourceLacksAnythingBesidesRefusedWords() {
+        var job =
+                prepare(ReadNeed.COMPLETE, wordsLeftOut(List.of("DISCUSSION_NOT_READ_WHOLE", LeftOutWords.LIMITATION)));
+        handler.prepareInputs(job).close();
+        assertDecision(job, ReviewPracticeStatus.WITHHELD);
+    }
+
+    private static SourceCaptureState wordsLeftOut(List<String> limitations) {
+        return new SourceCaptureState.Available(
+                SourceContentState.NON_EMPTY,
+                SourceCompleteness.PARTIAL,
+                new SourceCaptureFacts(NOW, null, null, "docs:one"),
+                limitations);
     }
 
     @Test

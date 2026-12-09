@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceReadinessCheck;
@@ -425,8 +424,7 @@ public class DefaultReviewExecutionHandler {
                                     default -> {}
                                 }
                             }
-                        } else if (read.need() == ReadNeed.COMPLETE
-                                && available.completeness() != SourceCompleteness.COMPLETE)
+                        } else if (read.need() == ReadNeed.COMPLETE && !available.readsAsComplete())
                             missing.add(SourceReadinessReason.SOURCE_INCOMPLETE);
                     }
                     return new SourceReadinessCheck(

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.EvidenceCollection;
 import de.tum.cit.aet.hephaestus.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CapturedApplicability;
@@ -63,7 +62,7 @@ public class ScmCapturedApplicability implements CapturedApplicability {
         if (capture == null || !(capture.state() instanceof SourceCaptureState.Available available)) {
             return AppliesWhenCheck.Result.UNDECIDABLE;
         }
-        if (available.completeness() != SourceCompleteness.COMPLETE) {
+        if (!available.readsAsComplete()) {
             return AppliesWhenCheck.Result.UNDECIDABLE;
         }
         if (clause.merged()) return merged(capture, staged);

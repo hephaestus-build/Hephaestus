@@ -46,6 +46,22 @@ await test("only a source captured whole counts as complete", () => {
 	assert.deepEqual([...result.completeSourceKinds], ["scm.pull-request.diff"]);
 });
 
+await test("a source that lacks only words their authors refuse counts as complete", () => {
+	const lacking = (kind: string, limitations: string[]) => ({
+		...available(kind, "PARTIAL"),
+		state: { availability: "AVAILABLE", completeness: "PARTIAL", limitations },
+	});
+	const result = folderCitationIndex({
+		sources: [
+			lacking("scm.pull-request.comments", ["WORDS_LEFT_OUT"]),
+			lacking("scm.issue.comments", ["COMMENTS_NOT_READ_WHOLE", "WORDS_LEFT_OUT"]),
+		],
+		files: [],
+	});
+	assert.deepEqual([...result.completeSourceKinds], ["scm.pull-request.comments"]);
+	assert.deepEqual([...result.partialSourceKinds], ["scm.issue.comments"]);
+});
+
 await test("missing, duplicate and unsafe folder proofs fail closed", () => {
 	assert.throws(() => folderCitationIndex({ sources: [] }), /files/u);
 	const sourceFile = { kind: "outline.documents", file: { path: "context/docs/c/d.md" } };
