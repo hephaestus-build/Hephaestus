@@ -1,15 +1,11 @@
 # ADR 0178: AI processing is authorized for each purpose under the tightest rule
 
 **Status:** Accepted
-
 **Date:** 2026-12-05
-
 **Authors:** Felix T.J. Dietrich
-
 **Accepted by:** a coordinator decision of 2026-12-08.
 
 **Basis:** Felix's decisions of 2026-12-07 § 4 state the scope model, the migration, retention and institutional sign-off. They do not state the other rules of this ADR. Felix has not accepted those rules himself.
-
 **Still open:** the amendment of 2026-12-06 stays proposed. The caps, the funding model, payer transfer, the personal allowance and the retention duration stay open for Felix.
 
 **Supersedes:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
@@ -219,7 +215,7 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
    - An account with no choice gets no personal processing until the person answers at their first personal use.
 5. **Migration.** The migration table applies to the personal scope only. No mapping applies a blanket No AI setting to an authorized institutional review.
 6. **Retention.** The operator records the retention terms of a route when they set up the provider, not for each request.
-   A route with unknown retention cannot process a person's or a team's work until its terms are recorded. A route with approved terms keeps working.
+   A route with unknown retention is not allowed for processing a person's or team's work until its terms are recorded. A route with approved terms keeps working.
    The retention duration stays open ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md)).
 7. **Institutional sign-off.** Hephaestus never infers an institution's approval. The inputs of Part B come from the institution.
 
@@ -231,7 +227,7 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 
 **Confirmation of this amendment:** tests before release.
 
-- A team review that the institution authorized runs for a student with no personal AI setting, after the notice.
+- An institution-authorized team review runs for a student who never chose a personal AI setting, after the notice.
 - That student's first personal use asks the question. No personal processing runs before the answer.
 - An explicit `NO_AI` choice stops personal processing and does not change the team review.
 - A route with unknown retention is refused for every review and personal use. A route with recorded terms is selected.
@@ -239,26 +235,31 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 ## Update — 2026-12-09: an AI choice covers a person's own work
 
 **Status of this update:** Accepted (Felix, 2026-12-09). It states what R4 means by "every included subject".
+In a team review, the subjects are the developers whose changes it reviews.
+The 12-07 amendment still applies to everyone else on the team.
+The coordinator decided these two team-review rules on 2026-12-09.
 
 A person's AI choice governs AI processing of their own work as the subject of a review, and the feedback about them.
 Their own work is their changes, their items and their messages.
 It does not govern the repository files that a review reads as context for someone else's work.
 The repository belongs to the team, and an admin connects it.
+No AI keeps a person's own messages out. The model tier follows the people the review is about.
 
-- **Subjects.** The reviewed item's author, assignees, review author and merger are subjects.
-  So are the authors of the commits in a reviewed pull request.
-  So are the authors of the comments, threads and replies that a source holds.
+- **Who is checked.** Capture checks the item's author, assignees, review author and merger.
+  For a diff, tree or commit record, it checks the authors, committers and co-authors of the commits.
+  It checks thread resolvers, and the authors of the comments, threads and replies that a source holds.
 - **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
-  A checkout of the files and history is the same for every reviewer.
 - **Erased past authors.** The coordinator decided this on 2026-12-09.
-  Erasure removes what Hephaestus holds about the person, such as commit rows and evidence copies.
+  Erasure removes the person from commit rows and evidence copies.
   It does not rewrite the team's upstream history.
-  Result admission never lets feedback name the person.
+- **Names that remain.** The coordinator decided to accept this on 2026-12-09.
+  Feedback can name a past committer, because result admission refuses @-mentions and Slack syntax only.
+  The checkout and the mirror keep upstream Git authorship.
 - **Rejected: a refusal for each file.** It needs blame for every line, and it hides files that the team owns.
 - **Rejected: a refusal for the whole history.** One past contributor would withhold every repository-reading practice for the team.
-- **Why.** GitHub Copilot code review, CodeRabbit and Sourcegraph Cody treat code in a connected repository as team content.
-
-[Practice feedback language](../contributor/practice-feedback-language.mdx#member-onboarding-and-ai-choices) states the rule as a term.
+- **Why.** GitHub Copilot excludes content by path, not by contributor ([content exclusion](https://docs.github.com/en/copilot/concepts/context/content-exclusion)).
+  CodeRabbit skips reviews by pull request author or by path ([review control](https://docs.coderabbit.ai/configuration/username-based-pr-review-control), [configuration](https://docs.coderabbit.ai/reference/configuration)).
+  Neither lets a past committer keep code out of a review.
 
 ## Amendment of 2026-12-10: who is an included subject
 

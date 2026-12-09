@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -23,8 +24,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Enforces consent for every known human whose own work or messages the selected SCM content can export: the item's
- * people, the authors of its comments and reviews, and the authors of the commits in its diff. A repository's files
- * and history belong to the team, so a tree capture asks nobody (ADR 0178 § Update — 2026-12-09).
+ * people, the authors of its comments and reviews, and, for a diff or a tree capture, the authors, committers and
+ * co-authors of the pull request's commits. No source checks past committers (ADR 0178 § Update — 2026-12-09).
  */
 @Component
 @ConditionalOnServerRole
@@ -65,7 +66,10 @@ public class ScmCaptureContributors {
             ids.addAll(queries.reviewCommentAuthors(work.getId()));
         if (selected.contains(GeneralReviewCommentContentSource.KIND)) ids.addAll(queries.reviewAuthors(work.getId()));
         if (selected.contains(ReviewThreadContentSource.KIND)) ids.addAll(queries.threadResolvers(work.getId()));
-        if (work instanceof PullRequest && selected.contains(PullRequestContentSource.DIFF))
+        // The reviewed head holds these people's changes, so a tree of it exports their work as the diff does.
+        if (work instanceof PullRequest
+                && (selected.contains(PullRequestContentSource.DIFF)
+                        || selected.contains(RepositoryTreeContentSource.KIND)))
             ids.addAll(queries.diffContributors(work.getId()));
         users.findAllById(ids.stream().distinct().toList()).forEach(contributors::add);
         var everyone = new ArrayList<ScmCaptureConsent.Contributor>();

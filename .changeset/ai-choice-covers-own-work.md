@@ -3,5 +3,5 @@
 ---
 
 Your AI choice now covers your own work: your changes, your items and your messages, and the feedback about you.
-Repository files belong to your team.
-One person's choice of No AI no longer withholds the practices that read repository files for the whole team.
+No AI keeps your own messages out. The model tier follows the people the review is about.
+One person's No AI no longer withholds practices that read the repository's files.
