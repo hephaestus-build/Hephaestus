@@ -48,7 +48,7 @@
 		"de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletionIntegrationTest": 4,
 		"de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSamplerIntegrationTest": 0.4,
 		"de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarterIntegrationTest": 0.8,
-		"de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestIntegrationTest": 13.6,
+		"de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestIntegrationTest": 13.6,
 		"de.tum.cit.aet.hephaestus.agent.practice.live.PracticeCriteriaCaseStagingIntegrationTest": 37.9,
 		"de.tum.cit.aet.hephaestus.agent.proxy.LlmCallBacklogIntegrationTest": 0.2,
 		"de.tum.cit.aet.hephaestus.agent.proxy.LlmCallPermitCrashIntegrationTest": 57.1,

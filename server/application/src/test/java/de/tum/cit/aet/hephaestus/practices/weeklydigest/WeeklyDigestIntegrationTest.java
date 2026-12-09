@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest;
+package de.tum.cit.aet.hephaestus.practices.weeklydigest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -42,11 +42,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestDTO;
-import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestFacts;
-import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestFeedbackDTO;
-import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestPayload;
-import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestWindow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WeeklyDigestTestFixtures;
 import java.sql.Timestamp;
