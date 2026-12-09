@@ -230,7 +230,7 @@ function DeleteAccountRow({
 							variant="destructive"
 							pending={deleting}
 							className="mt-1 shrink-0"
-							data-agent-confirm="Deletes your account and erases your personal data after you confirm."
+							data-agent-hidden
 						>
 							{deleting ? "Deleting…" : "Delete account"}
 						</Button>

@@ -216,7 +216,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 										}
 									}}
 									aria-label={`Sign out ${deviceLabel}`}
-									data-agent-confirm={`Signs ${deviceLabel} out of your account.`}
+									data-agent-hidden
 								>
 									Sign out
 								</Button>
@@ -251,7 +251,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									variant="outline"
 									size="sm"
 									className="mt-1 shrink-0"
-									data-agent-confirm="Signs every other session out of your account after you confirm."
+									data-agent-hidden
 								>
 									Sign out {otherSessionCount} other{" "}
 									{otherSessionCount === 1 ? "session" : "sessions"}

@@ -65,13 +65,10 @@ export const Enrolled = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expect(register).toHaveAttribute(
-			"data-agent-confirm",
-			"Registers a passkey for your account and signs you out of your other sessions.",
-		);
+		// A passkey is a grant to sign in, so page tools never see its controls (ADR 0170 decision 4).
+		await expect(register).toHaveAttribute("data-agent-hidden");
 		await expect(canvas.getByRole("button", { name: "Remove Personal device" })).toHaveAttribute(
-			"data-agent-confirm",
-			"Removes Personal device from your passkeys after you confirm.",
+			"data-agent-hidden",
 		);
 		await userEvent.click(verify);
 		await expect(args.onVerify).toHaveBeenCalledOnce();
@@ -97,8 +94,7 @@ export const Verified = meta.story({
 		await expect(canvas.getByRole("button", { name: "Remove Phone" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toHaveAttribute(
-			"data-agent-confirm",
-			"Replaces your recovery codes with new ones after you confirm.",
+			"data-agent-hidden",
 		);
 	},
 });

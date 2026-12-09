@@ -129,9 +129,9 @@ export const ExportFailed = meta.story({
 /** Deletion waits for the exact confirmation phrase. */
 export const ConfirmDeletion = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		// Deleting an account has no reverse, so page tools never see it (ADR 0170 decision 4).
 		await expect(canvas.getByRole("button", { name: "Delete account" })).toHaveAttribute(
-			"data-agent-confirm",
-			"Deletes your account and erases your personal data after you confirm.",
+			"data-agent-hidden",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));

@@ -234,7 +234,7 @@ export function PasskeySection({
 								<Button
 									variant="outline"
 									aria-label={`Remove ${credential.label}`}
-									data-agent-confirm={`Removes ${credential.label} from your passkeys after you confirm.`}
+									data-agent-hidden
 									disabled={unavailable || removal.heldBy !== undefined}
 									focusableWhenDisabled
 									className="aria-disabled:opacity-50"
@@ -294,7 +294,7 @@ export function PasskeySection({
 								? `${id}-register-hint`
 								: `${lockedReasonId} ${id}-register-hint`
 						}
-						data-agent-confirm="Registers a passkey for your account and signs you out of your other sessions."
+						data-agent-hidden
 						onClick={() => onRegister(label.trim())}
 					>
 						{pending && pendingAction === "register" ? "Registering passkey…" : "Register passkey"}
@@ -309,7 +309,7 @@ export function PasskeySection({
 								focusableWhenDisabled
 								className="aria-disabled:opacity-50"
 								aria-describedby={lockedReasonId}
-								data-agent-confirm="Replaces your recovery codes with new ones after you confirm."
+								data-agent-hidden
 								onClick={() =>
 									ask({
 										title: "Create new recovery codes?",
@@ -389,7 +389,7 @@ export function PasskeySection({
 						<Button
 							variant="outline"
 							disabled={pending || recoveryCode.trim().length === 0}
-							data-agent-confirm="Removes your passkeys and signs you out of your other sessions after you confirm."
+							data-agent-hidden
 							onClick={() => {
 								ask({
 									title: "Start passkey recovery?",

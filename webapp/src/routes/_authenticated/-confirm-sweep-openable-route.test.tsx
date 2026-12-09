@@ -68,9 +68,9 @@ describe("the confirm sweep over the pages that open_page opens", () => {
 		const settings = await sweep(pageOf("user-settings"));
 		expect(settings.checked).toStrictEqual(
 			expect.arrayContaining([
-				expect.stringMatching(/: "Delete account"$/u),
-				// Found by the press, not by its kind: it is a quiet button that opens a confirmation.
-				expect.stringMatching(/: "Disconnect/u),
+				expect.stringMatching(/: "Leave Acme"$/u),
+				// Found by the press, not by its kind: a plain button that sends a request.
+				expect.stringMatching(/: "Request export"$/u),
 			]),
 		);
 		const form = await sweep(pageOf("create-practice"));
