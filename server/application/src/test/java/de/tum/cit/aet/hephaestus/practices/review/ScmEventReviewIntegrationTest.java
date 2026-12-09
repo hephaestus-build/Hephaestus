@@ -2437,6 +2437,24 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(incompletePublications(occasion)).isEmpty();
     }
 
+    @Test
+    void shouldWithholdAnOccasionWhoseAiChoiceKeepsEveryReadyModelFromTheWork() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        long workspaceId = prepared.item().workspaceId();
+        var occasion = waitingOccasion(prepared);
+        when(models.models(eq(workspaceId), anyList()))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        when(models.choiceExcludesReadyModel(eq(workspaceId), anyList())).thenReturn(true);
+
+        offerAgain(prepared, occasion);
+
+        var withheld = events.findById(occasion.getId()).orElseThrow();
+        assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.MEMBER_AI_DECLINED);
+        assertThat(withheld.getRetryAt()).isNull();
+        assertThat(itemReviews(prepared)).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReconcileACommittedReviewAfterWithdrawalUnlessExpiryWon(boolean expireFirst) {

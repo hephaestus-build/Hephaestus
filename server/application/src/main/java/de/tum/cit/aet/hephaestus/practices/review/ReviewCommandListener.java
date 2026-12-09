@@ -166,6 +166,9 @@ public class ReviewCommandListener {
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
             case MODEL_UNAVAILABLE -> "no AI model is available for practice review.";
+            case MEMBER_AI_DECLINED ->
+                "the person whose work this is has not chosen how AI may be used, or their choice does not allow a"
+                        + " review. They can set it under Your AI choice in User settings.";
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null
                         ? "no practice reviews this " + work(kind) + "."

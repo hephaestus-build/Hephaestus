@@ -68,6 +68,22 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return routePeople(workspaceId, purpose, people);
     }
 
+    /**
+     * Whether the workspace has a ready model for {@code purpose}, and the AI choice of a person (none made, No AI,
+     * or a tier ceiling that no ready model is within) keeps every one of them from the review. It is false when the
+     * workspace has no ready model at all, which no person can change, and for a person under erasure, whom review
+     * admission names by its own reason.
+     */
+    @Transactional(readOnly = true)
+    public boolean choiceExcludesEveryReadyModel(
+            long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
+        if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person)))
+            return false;
+        return routePeople(workspaceId, purpose, people).isEmpty()
+                && routePeople(workspaceId, purpose, Collections.singletonList(null))
+                        .isPresent();
+    }
+
     private Optional<WorkspaceModelAssignment> routePeople(
             long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
         if (people.isEmpty())

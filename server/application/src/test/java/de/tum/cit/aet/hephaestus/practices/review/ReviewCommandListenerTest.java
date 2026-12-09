@@ -83,6 +83,42 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAnswerThatThePersonHasNotChosenHowAiMayBeUsedAndWhereToChoose() {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
+                        "No AI review can start now.",
+                        ReviewRequestReason.MEMBER_AI_DECLINED));
+
+        listener.on(command(ADDRESS));
+
+        verify(sink)
+                .reply(
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus did not start a review: the person whose work this is has not chosen how AI may"
+                                + " be used, or their choice does not allow a review. They can set it under Your AI"
+                                + " choice in User settings.");
+    }
+
+    @Test
+    void shouldStillAnswerThatNoModelIsAvailableWhenTheWorkspaceHasNone() {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable."));
+
+        listener.on(command(ADDRESS));
+
+        verify(sink)
+                .reply(
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus did not start a review: no AI model is available for practice review.");
+    }
+
+    @Test
     void shouldNameAPullRequestAndAGitHubAccountWhenTheCommandCameFromGitHub() {
         var gitHub = mock(ScmCommentReplySink.class);
         when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);

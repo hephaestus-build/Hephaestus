@@ -394,6 +394,34 @@ A push to another branch, or a new tag, changes nothing that a practice can read
 The [sync lifecycle](./sync-lifecycle.mdx) owns adapter lifecycle details.
 The [operations guide](/admin/practice-review-operations) owns queue timing and deployment controls.
 
+### A model for the people of a review
+
+Admission freezes one review model for the people that the review is about.
+A person's AI choice limits which model can serve them.
+A person who has not chosen is served only by a model with an undeclared data-handling tier.
+A person who chose In-house or Cloud is served only by a model within that tier.
+
+Admission tells two stops apart.
+
+The workspace has no ready review model:
+
+- Admission refuses with `MODEL_UNAVAILABLE`.
+- A request answers 503, a batch pauses, and an event waits.
+- A retry can pass when an admin fixes the binding.
+
+The workspace has a ready review model, and the AI choice of a reviewed person keeps every one from the work.
+The choice is none made, No AI, or a tier that no ready model is within:
+
+- Admission refuses with `MEMBER_AI_DECLINED`.
+- A request answers 422, and a trial carries `withheldReason`.
+- A batch skips the item, and an event is withheld with that reason.
+- A retry cannot pass until the person chooses.
+
+A person under erasure is neither stop. The claim cancels the job with the erasure reason.
+The claim uses the same check when a choice changes after admission.
+A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
+A composition withholds with `NO_AI`.
+
 ## Team work and AI models
 
 A review is team work when its audience is `TEAM` or one of its items is a team item.
