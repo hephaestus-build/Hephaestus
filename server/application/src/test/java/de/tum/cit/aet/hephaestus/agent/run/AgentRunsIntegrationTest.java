@@ -383,7 +383,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         Duration window = Duration.ofMinutes(11);
         AgentRunRef next = Objects.requireNonNull(transactions.execute(status -> {
             AgentRunRef continued =
-                    runs.continueAfter(run, lease.epoch(), AgentRuns.Charge.SPEND, Duration.ZERO, window);
+                    runs.continueAfter(run, lease.epoch(), AgentRuns.Charge.SPEND, Duration.ZERO, window, null);
             runs.retire(run);
             return continued;
         }));
@@ -409,9 +409,9 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
 
         Duration window = Duration.ofMinutes(11);
         AgentRunRef continued = Objects.requireNonNull(transactions.execute(
-                status -> runs.continueAs(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window)));
-        AgentRunRef resumed = Objects.requireNonNull(
-                transactions.execute(status -> runs.resume(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window)));
+                status -> runs.continueAs(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
+        AgentRunRef resumed = Objects.requireNonNull(transactions.execute(
+                status -> runs.resume(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
 
         assertThat(runs.find(continued).orElseThrow().getAuthorizationStamp().workspace())
                 .as("a continuation is the same work, under the access it was requested with")
@@ -429,7 +429,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
 
         Duration window = Duration.ofMinutes(11);
         Objects.requireNonNull(transactions.execute(
-                status -> runs.continueAs(run, measured.epoch(), AgentRunKind.REVIEW_COMPOSE, window)));
+                status -> runs.continueAs(run, measured.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
 
         assertThat(claim())
                 .as("the measuring kind's claim does not offer the composition")
@@ -448,7 +448,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT band FROM agent_run WHERE id = ?", String.class, composing.runId()))
                 .isEqualTo("INTERACTIVE");
         assertThatThrownBy(() -> transactions.executeWithoutResult(
-                        status -> runs.continueAs(run, measured.epoch(), AgentRunKind.REVIEW, window)))
+                        status -> runs.continueAs(run, measured.epoch(), AgentRunKind.REVIEW, window, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -458,7 +458,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         var first = claim().orElseThrow();
         AgentRunRef composing = Objects.requireNonNull(transactions.execute(tx -> {
             runs.end(first.fence(), AgentRunStopReason.COMPLETED);
-            return runs.continueAs(measured, first.epoch(), AgentRunKind.REVIEW_COMPOSE, Duration.ofMinutes(11));
+            return runs.continueAs(measured, first.epoch(), AgentRunKind.REVIEW_COMPOSE, Duration.ofMinutes(11), null);
         }));
         var leased = Objects.requireNonNull(transactions.execute(tx ->
                         runs.claimSubject(workspace, "review:compose-reclaimed", Set.of(AgentRunKind.REVIEW_COMPOSE))))
@@ -509,7 +509,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
 
                         @Override
                         public LossOutcome lost(AgentRunFence fence) {
-                            var next = runs.continueExpired(fence, delay, window);
+                            var next = runs.continueExpired(fence, delay, window, null);
                             outcomes.add(next);
                             return new Continued(next);
                         }
@@ -569,7 +569,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
             public LossOutcome lost(AgentRunFence fence) {
                 renewal.executeWithoutResult(tx -> jdbc.update(
                         "UPDATE agent_run SET leased_until = now() + interval '1 minute' WHERE id = ?", fence.runId()));
-                return new Continued(runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11)));
+                return new Continued(runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11), null));
             }
         };
         var meters = new SimpleMeterRegistry();
@@ -597,7 +597,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         var handler = new RecordingHandler(5) {
             @Override
             public LossOutcome lost(AgentRunFence fence) {
-                runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11));
+                runs.continueExpired(fence, Duration.ZERO, Duration.ofMinutes(11), null);
                 throw new IllegalStateException("domain relink refused");
             }
         };

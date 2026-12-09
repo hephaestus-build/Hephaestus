@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
@@ -3070,7 +3071,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), ended.getId()))
                     .isPresent();
             assertThat(jobs.findById(ended.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
-            Instant resumeFrom = Instant.now();
             decisions.decide(
                     review.workspaceId(),
                     feedbackId,
@@ -3083,15 +3083,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // The approved post's readback resumes the composition.
             ActionTestSupport.drain(executor, jdbc);
             var resumed = jobs.findById(ended.getId()).orElseThrow();
-            assertThat(ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(agentRuns
+            // The resumed composition's window starts at its claim, not while it waits in the queue.
+            assertThat(agentRuns
                             .find(new AgentRunRef(resumed.getRunId(), review.workspaceId()))
                             .orElseThrow()
-                            .getDeadline())))
-                    .isBetween(
-                            resumeFrom
-                                    .plus(reviewProperties.compositionTimeout())
-                                    .minusMillis(1),
-                            Instant.now().plus(reviewProperties.compositionTimeout()));
+                            .getDeadline())
+                    .isNull();
             assertThat(resumed.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(jdbc.queryForObject(
                             "SELECT status FROM review WHERE workspace_id=? AND id=?",
@@ -3757,10 +3754,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var next = agentRuns
                     .find(new AgentRunRef(retry.getRunId(), review.workspaceId()))
                     .orElseThrow();
-            var workEnds = ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(next.getDeadline()));
-            assertThat(workEnds)
-                    .isAfter(next.getAvailableAt()
-                            .plus(reviewProperties.compositionTimeout().dividedBy(2)));
+            // The retry's window starts at its claim, after its backoff and any queue wait.
+            assertThat(next.getDeadline()).isNull();
             assertThat(next.getAvailableAt()).isAfter(next.getCreatedAt());
             assertThat(agentRuns.find(new AgentRunRef(composing, review.workspaceId())))
                     .isEmpty();
@@ -3819,8 +3814,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var next = agentRuns
                         .find(new AgentRunRef(queued.getRunId(), review.workspaceId()))
                         .orElseThrow();
-                assertThat(ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(next.getDeadline())))
-                        .isEqualTo(next.getAvailableAt().plus(reviewProperties.compositionTimeout()));
+                assertThat(next.getDeadline()).isNull();
                 assertThat(next.getAvailableAt()).isAfter(next.getCreatedAt());
                 assertThat(agentRuns.isCurrent(
                                 new AgentRunRef(previous, review.workspaceId()), ReviewRunKind.epoch(previousAttempt)))
@@ -3859,8 +3853,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         calls.incrementAndGet();
                         return mapper.createObjectNode();
                     })) {
-                composing = queuedComposition(
-                        job, ReviewRunKind.compositionRunDeadline(Instant.now().minusSeconds(1)));
+                // Its work deadline passed a second ago; the run's one-minute close window is still open.
+                composing = queuedComposition(job, Instant.now().plusSeconds(59));
                 assertThat(gateway.drive(gateway.sandbox(review.workspaceId(), subjectOf(composing))))
                         .isEqualTo("{\"ended\":204}");
             }
@@ -3876,6 +3870,114 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     });
             assertThat(count(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "withheld"))
                     .isGreaterThan(before);
+        }
+    }
+
+    @Test
+    void shouldContinueACompositionOnAFreshRunWhenItsDeadlinePassesWithAttemptsLeft() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var sealed = resultIds(review);
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            composeRun(job);
+            var current = claimAgain(job);
+            UUID overdue = current.getRunId();
+            double before = count(
+                    AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "overrun_continued");
+            jdbc.update(
+                    "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", overdue);
+
+            reaper.reap();
+
+            // The overdue run is gone, and a fresh run with its own window continues the composition.
+            assertThat(agentRuns.find(new AgentRunRef(overdue, review.workspaceId())))
+                    .isEmpty();
+            var continued = jobs.findById(job.getId()).orElseThrow();
+            assertThat(continued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(continued.getRunId()).isNotEqualTo(overdue);
+            assertThat(continued.spentAttempts()).isEqualTo(current.spentAttempts() + 1);
+            var next = agentRuns
+                    .find(new AgentRunRef(continued.getRunId(), review.workspaceId()))
+                    .orElseThrow();
+            assertThat(next.getKind()).isEqualTo(AgentRunKind.REVIEW_COMPOSE);
+            assertThat(next.getState()).isEqualTo(AgentRunState.QUEUED);
+            assertThat(next.getDeadline()).isNull();
+            // Nothing about the review is settled: its results stay, and it waits for the next attempt.
+            assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
+            assertThat(jdbc.queryForMap(
+                            "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsEntry("status", "QUEUED")
+                    .containsEntry("stop_reason", null);
+            assertThat(count(
+                            AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED,
+                            "cause",
+                            "deadline",
+                            "outcome",
+                            "overrun_continued"))
+                    .isGreaterThanOrEqualTo(before + 1);
+        }
+    }
+
+    @Test
+    void shouldGiveTheSuccessorOfACompositionWithoutAStartWindowTheWindowOfItsInputs() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            // A composition of the previous release: queued with a deadline and no start window.
+            UUID previous = queuedComposition(job, Instant.now().plus(Duration.ofHours(1)));
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, previous))
+                    .isNull();
+            claimAgain(job);
+            jdbc.update(
+                    "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", previous);
+
+            reaper.reap();
+
+            var continued = jobs.findById(job.getId()).orElseThrow();
+            assertThat(continued.getRunId()).isNotEqualTo(previous);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?",
+                            Long.class,
+                            continued.getRunId()))
+                    .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+        }
+    }
+
+    @Test
+    void shouldCloseACompositionThatNoSandboxClaimedWithinItsStartWindowAsUnconfirmed() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var sealed = resultIds(review);
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            UUID queued = composeRun(job);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, queued))
+                    .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+            // No sandbox claimed it while its retained inputs lasted.
+            jdbc.update("UPDATE agent_run SET available_at = now() - interval '25 hours' WHERE id = ?", queued);
+
+            reaper.reap();
+            ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+            completion.tick();
+
+            assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id = ?", queued))
+                    .containsEntry("state", "ENDED")
+                    .containsEntry("stop_reason", "NOT_STARTED");
+            assertThat(Objects.requireNonNull(
+                                    jobs.findById(job.getId()).orElseThrow().getOutput())
+                            .path("outcome")
+                            .asString())
+                    .isEqualTo("COMPOSITION_UNCONFIRMED");
+            assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
+            assertThat(jdbc.queryForMap(
+                            "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsEntry("status", "PARTIAL")
+                    .containsEntry("stop_reason", "COMPOSITION_UNCONFIRMED");
         }
     }
 
@@ -4018,8 +4120,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .find(new AgentRunRef(composeRun, review.workspaceId()))
                         .orElseThrow();
                 assertThat(created.getAvailableAt()).isEqualTo(created.getCreatedAt());
+                // The window starts at the composition's claim, so its time in the queue does not count.
                 assertThat(ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(created.getDeadline())))
-                        .isEqualTo(created.getAvailableAt().plus(reviewProperties.compositionTimeout()));
+                        .isEqualTo(Objects.requireNonNull(created.getStartedAt())
+                                .plus(reviewProperties.compositionTimeout()));
             } finally {
                 model.disposeNow();
             }
@@ -4300,7 +4404,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     Duration.between(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant(),
-                            deadline));
+                            deadline),
+                    null);
             assertThat(jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), composing.id()))
                     .isOne();
             agentRuns.retire(fence.run());

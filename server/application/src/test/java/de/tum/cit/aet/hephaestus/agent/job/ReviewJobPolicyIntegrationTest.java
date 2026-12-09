@@ -559,7 +559,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, run)));
         return Objects.requireNonNull(transactions.execute(status -> agentRuns
                 .claimSubject(job.getWorkspaceId(), subject, Set.of(kind))
-                .flatMap(lease -> claims.claimLeased(lease.fence()))));
+                .flatMap(lease -> claims.claimLeased(lease.fence()).map(started -> {
+                    // ReviewComposeSandboxKind#claimed starts a composition's window in its claim transaction.
+                    if (lease.kind() == AgentRunKind.REVIEW_COMPOSE) claims.startCompositionWindow(lease);
+                    return started;
+                }))));
     }
 
     private int runAttempt(ReviewJob job) {
@@ -838,12 +842,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .as("a fresh run continues it")
                 .isNotEqualTo(claim.fence().runId());
         assertThat(waiting.spentAttempts()).isEqualTo(claim.job().spentAttempts());
-        assertThat(runDeadline(waiting.getRunId()))
-                .as("the fresh run has its own work deadline")
-                .isAfter(deadline);
         assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
                         .count())
                 .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT deadline FROM agent_run WHERE id=?", Timestamp.class, waiting.getRunId()))
+                .as("the fresh run waits in the queue with no deadline")
+                .isNull();
+
+        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp() WHERE id=?", waiting.getRunId());
+        var continued = claimLeased(waiting).orElseThrow();
+        assertThat(continued.fence().runId()).isEqualTo(waiting.getRunId());
+        assertThat(runDeadline(continued.fence().runId()))
+                .as("its claim starts its own work deadline")
+                .isAfter(deadline);
     }
 
     @Test

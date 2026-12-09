@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.sandbox.claim;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
@@ -383,6 +384,26 @@ public class AgentSandboxes {
                 return Claim.EMPTY;
             }
             sandboxes.used(sandbox.id(), sandbox.workspaceId());
+            // A composition's first claim binds the deadline after the claim read the lease, and the driver times the
+            // run from the deadline that it receives. A turn's or a digest's deadline is on the conversation clock,
+            // which the driver does not read, so their lease stays as it was read.
+            Instant written = leased.kind() == AgentRunKind.TURN || leased.kind() == AgentRunKind.DIGEST
+                    ? null
+                    : runs.find(new AgentRunRef(leased.runId(), sandbox.workspaceId()))
+                            .map(AgentRun::getDeadline)
+                            .orElse(null);
+            var answered = written == null || written.equals(leased.deadline())
+                    ? leased
+                    : new AgentRunLease(
+                            leased.runId(),
+                            leased.workspaceId(),
+                            leased.kind(),
+                            leased.concurrencyKey(),
+                            leased.attempt(),
+                            leased.epoch(),
+                            leased.leasedAt(),
+                            leased.leasedUntil(),
+                            written);
             TransactionCallbacks.afterCommit(() -> log.atInfo()
                     .addKeyValue("event.name", "agent.sandbox.leased")
                     .addKeyValue(StructuredLogKeys.SANDBOX_NAME, sandbox.claimName())
@@ -391,7 +412,7 @@ public class AgentSandboxes {
                     .addKeyValue(StructuredLogKeys.RUN_ID, leased.runId())
                     .addKeyValue(StructuredLogKeys.RUN_EPOCH, leased.epoch())
                     .log("Sandbox leased its subject's next run"));
-            return new Claim(leased, false);
+            return new Claim(answered, false);
         } finally {
             if (previous == null) MDC.clear();
             else MDC.setContextMap(previous);

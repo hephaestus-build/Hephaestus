@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
@@ -137,6 +138,12 @@ public class ReviewJobClaimService {
     }
 
     record TerminalClaim(ReviewJob job, ReviewJobStatus status) implements ClaimAttempt {}
+
+    /** {@link ReviewRunKind#startCompositionWindow}, in the transaction that claimed the composition. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startCompositionWindow(AgentRunLease lease) {
+        reviewRuns.startCompositionWindow(lease);
+    }
 
     /**
      * Starts the job of the run that its sandbox just leased under {@code fence}, in the caller's transaction: the same checks as a claim of
@@ -300,11 +307,12 @@ public class ReviewJobClaimService {
         // can withhold what it has open. Anything else past the limit ends here.
         if (reviewRuns.retriesExhausted(job, retained)) {
             job.fail(Instant.now());
-            if (ResultAdmissionService.isAdmitted(job))
+            if (ResultAdmissionService.isAdmitted(job)) {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
                 job.setOutput(
                         objectMapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
-            else job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
+                TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
+            } else job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
