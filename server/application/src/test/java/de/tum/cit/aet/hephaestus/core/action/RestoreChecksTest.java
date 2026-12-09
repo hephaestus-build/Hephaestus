@@ -80,6 +80,16 @@ class RestoreChecksTest extends BaseUnitTest {
 
     private static RestoreCheckStore.CheckClaim claim() {
         return new RestoreCheckStore.CheckClaim(
-                ID, 42L, ActionKind.SLACK_JOIN, "slack_join:42:11:1", "{}", null, null, Instant.EPOCH, ID, 1);
+                ID,
+                42L,
+                ActionKind.SLACK_JOIN,
+                "slack_join:42:11:1",
+                "slack_join:42:11:1",
+                "{}",
+                null,
+                null,
+                Instant.EPOCH,
+                ID,
+                1);
     }
 }

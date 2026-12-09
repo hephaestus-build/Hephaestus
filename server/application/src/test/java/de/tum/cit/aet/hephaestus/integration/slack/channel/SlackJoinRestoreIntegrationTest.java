@@ -111,6 +111,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 SlackChannelJoinActions.lane(workspace, CHANNEL),
                 key,
+                key,
                 context.getBean(ObjectMapper.class).valueToTree(new SlackChannelJoin(CHANNEL, team, row, 0L)),
                 null,
                 3,

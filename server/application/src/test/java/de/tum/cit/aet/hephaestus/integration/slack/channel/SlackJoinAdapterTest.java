@@ -175,6 +175,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 WORKSPACE,
                 ActionKind.SLACK_JOIN,
                 "slack_join:42:11",
+                "slack_join:42:11",
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),
                 null,
                 null,
