@@ -173,11 +173,12 @@ The reviews left three points open. This update settles them:
 
 1. **The anchor time of a team's submitted version.** Out of scope here.
    Decision 1 sets no anchor for team work, and the later update of ADR 0165 sets it (#5804).
-2. **A replacement pull request.** Decision 1 counts a pull request as the same work, not later work, only when all of these are true:
-   - It has the same head repository and the same head branch as an earlier pull request.
-   - That earlier pull request was closed without a merge before the new one was opened.
-   - The earlier pull request had feedback on that practice.
+2. **A replacement pull request.** It is the same work as the earlier one, not later work, only when both are true:
+   - It has the same head repository and the same head branch as the earlier pull request.
+   - The earlier pull request was closed without a merge before the new one was opened.
 
+   Decisions 1 and 2 then treat the two pull requests as one item.
+   So help on the earlier pull request, such as feedback, a private check or a turn, sets `help_before_review` on the new one.
    A reused branch name after a merge starts new work.
    This rule is the one case where two canonical item keys of ADR 0130 decision 6 are the same work.
 3. **More than one help value.** `help_before_review` holds one value.
