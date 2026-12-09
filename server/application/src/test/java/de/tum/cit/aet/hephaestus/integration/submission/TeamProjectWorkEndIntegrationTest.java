@@ -470,7 +470,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         client.put()
                 .uri(WORKSPACE_ROUTE, workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token(account)))
-                .bodyValue(Map.of("endsOn", endsOn.toString(), "confirm", true))
+                .bodyValue(Map.of("defaultProjectEndsOn", endsOn.toString(), "confirm", true))
                 .exchange()
                 .expectStatus()
                 .isOk()
