@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -17,13 +16,16 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Enforces consent for every known human whose selected SCM content can be exported. */
+/**
+ * Enforces consent for every known human whose own work or messages the selected SCM content can export: the item's
+ * people, the authors of its comments and reviews, and the authors of the commits in its diff. A repository's files
+ * and history belong to the team, so a tree capture asks nobody (ADR 0178 § Update — 2026-12-09).
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -65,9 +67,6 @@ public class ScmCaptureContributors {
         if (selected.contains(ReviewThreadContentSource.KIND)) ids.addAll(queries.threadResolvers(work.getId()));
         if (work instanceof PullRequest && selected.contains(PullRequestContentSource.DIFF))
             ids.addAll(queries.diffContributors(work.getId()));
-        if (work instanceof PullRequest && selected.contains(RepositoryTreeContentSource.KIND))
-            ids.addAll(queries.treeContributors(
-                    Objects.requireNonNull(work.getRepository()).getId()));
         users.findAllById(ids.stream().distinct().toList()).forEach(contributors::add);
         var everyone = new ArrayList<ScmCaptureConsent.Contributor>();
         contributors.forEach(user -> everyone.add(ScmCaptureConsent.Contributor.of(user)));

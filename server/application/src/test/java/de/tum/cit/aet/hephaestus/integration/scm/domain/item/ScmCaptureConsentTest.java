@@ -343,6 +343,75 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         error -> assertThat(error.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
     }
 
+    /**
+     * A repository's files and history belong to the team. A past contributor who chose No AI is no subject of a
+     * teammate's pull request, so a tree capture asks about the pull request's own people and reads no history.
+     */
+    @Test
+    void shouldAskNoRepositoryHistoryContributorWhenATreeCaptureOfATeammatesPullRequestChecksConsent() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider.setId(1L);
+        var author = person(provider, 11);
+        var identities = mock(PersonIdentityResolver.class);
+        var accounts = mock(AccountDirectory.class);
+        var suppression = mock(PersonProcessingSuppression.class);
+        var users = mock(UserRepository.class);
+        var queries = mock(ScmContributorQueryRepository.class);
+        // The refusing person is not named by any query that the capture can ask.
+        when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
+        when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
+        when(accounts.find(101))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
+        when(accounts.find(102))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        102, Account.Status.ACTIVE, "Past contributor", AiChoice.NO_AI, Instant.now(), true)));
+        var contributors = new ScmCaptureContributors(
+                users,
+                new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class)),
+                queries);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of());
+
+        verifyNoInteractions(queries);
+        verify(identities, never()).accountFor(new PersonIdentity(1L, "22", null));
+        verify(identities, times(1)).accountFor(new PersonIdentity(1L, "11", null));
+    }
+
+    /** The pull request's own author is a subject of the review, so their refusal still withholds the tree. */
+    @Test
+    void shouldWithholdATreeCaptureOfAPullRequestThatTheRefusingPersonAuthoredWithoutNamingThem() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider.setId(1L);
+        var author = person(provider, 11);
+        var identities = mock(PersonIdentityResolver.class);
+        var accounts = mock(AccountDirectory.class);
+        when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
+        when(accounts.find(101))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        101, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, Instant.now(), true)));
+        var contributors = new ScmCaptureContributors(
+                mock(UserRepository.class),
+                new ScmCaptureConsent(
+                        identities,
+                        accounts,
+                        mock(PersonProcessingSuppression.class),
+                        mock(PersonDataCopyRecorder.class)),
+                mock(ScmContributorQueryRepository.class));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        assertThatThrownBy(() -> contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of()))
+                .isInstanceOfSatisfying(ItemCaptureException.class, refusal -> {
+                    assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
+                    assertThat(refusal.getMessage()).doesNotContain("person-11").doesNotContain("11");
+                });
+    }
+
     private User person(IdentityProvider provider, long nativeId) {
         var user = new User();
         user.setProvider(provider);

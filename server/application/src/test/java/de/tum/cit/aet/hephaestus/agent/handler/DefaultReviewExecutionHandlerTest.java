@@ -56,7 +56,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScanItemVersions;
 import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedApplicability;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
@@ -295,12 +295,12 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     @Test
     void shouldReviewThePracticesThatDoNotReadTheRefusedSource() {
         var job = RuntimeReviewTestData.job();
-        var tree = reading(61L, "read-the-tree", "scm.repository.tree");
+        var diff = reading(61L, "read-the-diff", "scm.pull-request.diff");
         var comments = reading(62L, "read-the-comments", "scm.pull-request.comments");
-        when(assignments.load(job)).thenReturn(List.of(tree, comments));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, tree));
+        when(assignments.load(job)).thenReturn(List.of(diff, comments));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, diff));
         var strict = strictHandler(job, PULL_REQUEST);
-        refuseSource(RepositoryTreeContentSource.KIND);
+        refuseSource(PullRequestContentSource.DIFF);
         storeEndsWithheldPractices(job);
 
         try (var prepared = strict.prepareInputs(job)) {
@@ -352,11 +352,11 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         List.of(
                                 read("scm.pull-request.core", ReadNeed.REQUIRED),
                                 read("scm.pull-request.comments", ReadNeed.OPTIONAL),
-                                read("scm.repository.tree", ReadNeed.OPTIONAL))));
+                                read("scm.pull-request.diff", ReadNeed.OPTIONAL))));
         when(assignments.load(job)).thenReturn(List.of(both));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, both));
         var strict = strictHandler(job, PULL_REQUEST);
-        refuseSource(RepositoryTreeContentSource.KIND);
+        refuseSource(PullRequestContentSource.DIFF);
         storeEndsWithheldPractices(job);
 
         try (var prepared = strict.prepareInputs(job)) {
@@ -420,7 +420,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     @Test
     void shouldFailWhenNoOpenPracticeReadsTheRefusedSource() {
         var job = prepare(true);
-        refuseCapture(RepositoryTreeContentSource.KIND);
+        refuseCapture(PullRequestContentSource.DIFF);
 
         assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(CaptureConsentRefusedException.class);
 
