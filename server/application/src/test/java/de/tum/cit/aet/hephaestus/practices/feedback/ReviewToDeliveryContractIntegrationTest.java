@@ -4884,6 +4884,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             boolean withCheckout) {
         var scenario = data.scenario(definition);
         var workspace = scenario.workspace();
+        // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
+        // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
+        jdbc.update(
+                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
+                workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),
