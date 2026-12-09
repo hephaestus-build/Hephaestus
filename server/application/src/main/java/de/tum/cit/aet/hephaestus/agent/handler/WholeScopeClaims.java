@@ -49,8 +49,8 @@ final class WholeScopeClaims {
      * Where a clause ends, as for absences, and at every comma and joining word, so a disclaimer reaches no further than
      * its own segment.
      */
-    private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*|"
-            + SPACE + "(?i:and|so|but|then|yet|while)(?=[ \\t\\r\\n\\u00A0])");
+    private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*|" + SPACE
+            + "(?i:and|so|but|then|yet|while)(?=[ \\t\\r\\n\\u00A0])");
 
     /** Typographic apostrophes, read as the plain one: "didn’t" disclaims as "didn't" does. */
     private static final Pattern APOSTROPHES = Pattern.compile("[\\u2018\\u2019\\u02BC]");
@@ -86,8 +86,8 @@ final class WholeScopeClaims {
     }
 
     static @Nullable Claim claim(String text) {
-        for (var segment :
-                SEGMENTS.splitAsStream(APOSTROPHES.matcher(text).replaceAll("'")).toList()) {
+        for (var segment : SEGMENTS.splitAsStream(APOSTROPHES.matcher(text).replaceAll("'"))
+                .toList()) {
             var disclaimer = DISCLAIMS.matcher(segment);
             int limit = disclaimer.find() ? disclaimer.start() : segment.length();
             var marker = earlier(first(UNIVERSALS, segment, limit), first(ABSENCES, segment, limit));
