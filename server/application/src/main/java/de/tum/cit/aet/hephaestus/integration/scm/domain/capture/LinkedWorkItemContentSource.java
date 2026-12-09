@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
@@ -171,6 +172,7 @@ public class LinkedWorkItemContentSource {
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
+            boolean wordsLeftOut = false;
             for (int number : numbers) {
                 Optional<Issue> resolved = closing.containsKey(number)
                         ? Optional.of(closing.get(number))
@@ -181,10 +183,18 @@ public class LinkedWorkItemContentSource {
                     unresolved.add(number);
                     continue;
                 }
-                if (resolved.get().getAuthor() != null)
-                    consent.require(List.of(resolved.get().getAuthor()));
-                items.add(toItem(resolved.get(), closing.containsKey(number) ? "closesOnMerge" : "mentions"));
-                files.put(ITEMS_PREFIX + number + ".md", asText(resolved.get()));
+                Issue linked = resolved.get();
+                // A linked issue's author is no subject of this review: their refusal leaves out its text only.
+                boolean leftOut = linked.getAuthor() != null
+                        && !consent.admits(ScmCaptureConsent.Contributor.of(linked.getAuthor()));
+                wordsLeftOut |= leftOut;
+                items.add(toItem(linked, closing.containsKey(number) ? "closesOnMerge" : "mentions", leftOut));
+                files.put(
+                        ITEMS_PREFIX + number + ".md",
+                        leftOut
+                                ? text(linked, LeftOutWords.MARKER, LeftOutWords.MARKER)
+                                        .getBytes(StandardCharsets.UTF_8)
+                                : asText(linked));
             }
 
             ObjectNode root = objectMapper.createObjectNode();
@@ -206,7 +216,7 @@ public class LinkedWorkItemContentSource {
                     Map.of(),
                     Map.of(),
                     null,
-                    Map.of(),
+                    wordsLeftOut ? Map.of(KIND, List.of(LeftOutWords.LIMITATION)) : Map.of(),
                     List.of(),
                     List.of(),
                     ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
@@ -269,24 +279,27 @@ public class LinkedWorkItemContentSource {
     }
 
     private static String text(Issue issue) {
-        String body = issue.getBody() == null ? "" : issue.getBody();
+        return text(issue, issue.getTitle(), issue.getBody() == null ? "" : issue.getBody());
+    }
+
+    private static String text(Issue issue, String title, String body) {
         // Dates need quotable text so the review can cite when the issue opened or closed.
         String dates = "Opened "
                 + (issue.getCreatedAt() == null ? "at an unknown time" : issue.getCreatedAt())
                 + (issue.getClosedAt() == null ? "" : ", closed " + issue.getClosedAt())
                 + (issue.getState() == null ? "" : ", state " + issue.getState().name())
                 + ".";
-        return "# " + issue.getTitle() + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n" + body;
+        return "# " + title + "\n\n" + dates + "\n" + BODY_PROVENANCE + "\n\n" + body;
     }
 
-    private ObjectNode toItem(Issue issue, String how) {
+    private ObjectNode toItem(Issue issue, String how, boolean leftOut) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("number", issue.getNumber());
         node.put("how", how);
-        node.put("title", issue.getTitle());
+        node.put("title", leftOut ? LeftOutWords.MARKER : issue.getTitle());
         if (issue.getState() != null) node.put("state", issue.getState().name());
         node.put("url", issue.getHtmlUrl());
-        node.put("body", issue.getBody());
+        node.put("body", leftOut ? LeftOutWords.MARKER : issue.getBody());
         if (issue.getCreatedAt() != null)
             node.put("createdAt", issue.getCreatedAt().toString());
         if (issue.getClosedAt() != null)

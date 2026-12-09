@@ -21,6 +21,9 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -30,6 +33,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -75,6 +79,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     @Mock
     private ReviewRepositoryPreparer repositoryPreparer;
 
+    private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
+
     private LinkedWorkItemContentSource provider;
 
     @BeforeEach
@@ -85,7 +91,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 issueRepository,
                 gitRepositoryManager,
                 repositoryPreparer,
-                mock(ScmCaptureConsent.class));
+                consent);
         lenient()
                 .when(repositoryPreparer.prepare(any()))
                 .thenReturn(new ReviewRepositoryPreparer.PreparedReview(KEY, HEAD, BASE));
@@ -117,6 +123,35 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         issue.setState(Issue.State.OPEN);
         issue.setHtmlUrl("https://example.com/issues/" + number);
         return issue;
+    }
+
+    @Test
+    void shouldLeaveOutOnlyTheTextOfALinkedIssueWhoseAuthorRefuses() throws Exception {
+        var provider1 = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider1.setId(1L);
+        var author = new User();
+        author.setProvider(provider1);
+        author.setNativeId(22L);
+        Issue refused = issue(18, "Acceptance criteria", "Confirm the repair.");
+        refused.setAuthor(author);
+        Issue kept = issue(19, "Release check", "Verify the release.");
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 18)).thenReturn(Optional.of(refused));
+        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(kept));
+        when(consent.admits(any())).thenReturn(false);
+        pullRequestWithBody("See #18 and #19.");
+
+        var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
+
+        JsonNode items = objectMapper
+                .readTree(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE))
+                .path("workItems");
+        assertThat(items.get(0).path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(items.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(items.get(1).path("title").asString()).isEqualTo("Release check");
+        assertThat(captured.files().values())
+                .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
+                        .doesNotContain("Acceptance criteria", "Confirm the repair."));
+        assertThat(captured.limitations()).containsEntry(KIND, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test
