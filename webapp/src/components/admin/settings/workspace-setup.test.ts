@@ -134,7 +134,45 @@ describe("workspace setup summary", () => {
 			}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row(false)?.status).toBe("done");
 		expect(row(false)?.summary).toMatch(/Copies on the work are off, so nothing is posted there\.$/u);
-		expect(row(true)?.summary).toMatch(/Copies on the work are on\.$/u);
+		// A group or practice turned the copy off for every Automatic practice, under a workspace that has it on.
+		expect(row(true)?.summary).toMatch(/Copies on the work are off, so nothing is posted there\.$/u);
+	});
+
+	it("says for how many Automatic practices copies post on the work", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				approveFirst: 0,
+				onRequest: 0,
+				automatic: 2,
+				automaticWorkCopyOff: 1,
+				off: 0,
+				defaultMode: "AUTOMATIC",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.summary).toMatch(/Copies on the work are on for 2 of 3 Automatic practices\.$/u);
+	});
+
+	it("says nothing about copies on the work when no practice is Automatic", () => {
+		const row = workspaceSetupRows({
+			...ready,
+			feedbackMode: {
+				status: "known",
+				approveFirst: 0,
+				onRequest: 3,
+				automatic: 0,
+				automaticWorkCopyOff: 0,
+				off: 0,
+				defaultMode: "ON_REQUEST",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
+			},
+		}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row?.status).toBe("done");
+		expect(row?.summary).not.toMatch(/Copies on the work/u);
 	});
 
 	it("leaves the step incomplete while no default mode is chosen", () => {
@@ -172,7 +210,7 @@ describe("workspace setup summary", () => {
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.summary).toBe(
-			"Automatic for 3 practices and off for 1 practice. Copies on the work are on.",
+			"Automatic for 3 practices and off for 1 practice. Copies on the work are on for 2 of 3 Automatic practices.",
 		);
 	});
 

@@ -252,12 +252,23 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 		const list = andList.format(parts);
 		summary = `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
 	}
-	if (!used.every(([mode]) => mode === "OFF")) {
-		summary += fact.defaultWorkCopyEnabled
+	summary += workCopySentence(fact, used.length === 0);
+	return row("feedbackMode", title, "done", summary);
+}
+
+// Only Automatic posts on the work, so the sentence follows the Automatic practices, not the workspace switch alone:
+// a group or practice can turn its copy off under a workspace that has it on.
+function workCopySentence(fact: Extract<FeedbackModeFact, { status: "known" }>, noPractices: boolean): string {
+	const automatic = fact.automatic + fact.automaticWorkCopyOff;
+	if (automatic === 0) {
+		if (!noPractices || fact.defaultMode !== "AUTOMATIC") return "";
+		return fact.defaultWorkCopyEnabled
 			? " Copies on the work are on."
 			: " Copies on the work are off, so nothing is posted there.";
 	}
-	return row("feedbackMode", title, "done", summary);
+	if (fact.automaticWorkCopyOff === 0) return " Copies on the work are on.";
+	if (fact.automatic === 0) return " Copies on the work are off, so nothing is posted there.";
+	return ` Copies on the work are on for ${fact.automatic} of ${automatic} Automatic practices.`;
 }
 
 function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
