@@ -113,8 +113,8 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     @Test
     void shouldPauseTheBatchWhenTheWorkspaceHasNoReadyModel() {
         assertThat(refusal(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE))
-                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Paused(
-                        ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND));
+                .isEqualTo(
+                        new ReviewBatchSubmitter.SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND));
     }
 
     private ReviewBatchSubmitter.SubmissionOutcome refusal(ReviewRequestRejected.Reason reason) {

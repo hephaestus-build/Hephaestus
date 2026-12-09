@@ -166,9 +166,10 @@ public class ReviewCommandListener {
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
             case MODEL_UNAVAILABLE -> "no AI model is available for practice review.";
+            // The reply is public on the work, so it names no person's AI choice (ADR 0123 answers in private).
             case MEMBER_AI_DECLINED ->
-                "the person whose work this is has not chosen how AI may be used, or their choice does not allow a"
-                        + " review. They can set it under Your AI choice in User settings.";
+                "an AI review is not available for this " + work(kind) + ". If it is your work, check Your AI choice"
+                        + " in User settings.";
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null
                         ? "no practice reviews this " + work(kind) + "."

@@ -87,8 +87,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     }
 
     private void choseNothing() {
-        lenient()
-                .when(preferences.forDeveloper(1L, 20L)).thenReturn(new MemberAiPreferences.Decision(false, null));
+        lenient().when(preferences.forDeveloper(1L, 20L)).thenReturn(new MemberAiPreferences.Decision(false, null));
     }
 
     @Test

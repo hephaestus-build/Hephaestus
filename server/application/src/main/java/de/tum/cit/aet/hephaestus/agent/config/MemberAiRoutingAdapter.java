@@ -75,10 +75,8 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
      * admission names by its own reason.
      */
     @Transactional(readOnly = true)
-    public boolean choiceExcludesEveryReadyModel(
-            long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
-        if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person)))
-            return false;
+    public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
+        if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person))) return false;
         return routePeople(workspaceId, purpose, people).isEmpty()
                 && routePeople(workspaceId, purpose, Collections.singletonList(null))
                         .isPresent();

@@ -83,7 +83,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAnswerThatThePersonHasNotChosenHowAiMayBeUsedAndWhereToChoose() {
+    void shouldAnswerAnAiChoiceRefusalWithoutNamingAnyonesChoice() {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
                 .thenThrow(new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
@@ -97,9 +97,8 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         11L,
                         22L,
                         ADDRESS,
-                        "Hephaestus did not start a review: the person whose work this is has not chosen how AI may"
-                                + " be used, or their choice does not allow a review. They can set it under Your AI"
-                                + " choice in User settings.");
+                        "Hephaestus did not start a review: an AI review is not available for this merge request. If"
+                                + " it is your work, check Your AI choice in User settings.");
     }
 
     @Test
