@@ -219,8 +219,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         recover(restoreManifest("2026-01-01T00:00:00Z"), service);
 
         var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM instance_settings WHERE id = 1");
-        assertThat(((Timestamp) row.get("restored_at")).toInstant()).isAfter(before);
-        assertThat(((Timestamp) row.get("restore_point")).toInstant()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+        assertThat(((Timestamp) Objects.requireNonNull(row.get("restored_at"))).toInstant())
+                .isAfter(before);
+        assertThat(((Timestamp) Objects.requireNonNull(row.get("restore_point"))).toInstant())
+                .isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
     }
 
     /** #4968 case 52: a start after the run completed leaves the recorded restore alone. */
@@ -245,7 +247,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         recover(restoreManifest("2026-01-02T00:00:00Z"), service);
 
         assertThat(restoredAt()).isAfter(first);
-        assertThat(jdbc.queryForObject("SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class)
+        assertThat(Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class))
                         .toInstant())
                 .isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
     }
@@ -3073,7 +3076,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Timestamp restoredAt() {
-        return jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class);
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class));
     }
 
     private Path manifest(String content) throws Exception {

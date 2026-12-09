@@ -171,7 +171,8 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Instant restoredAtFromDatabase() {
-        return jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class)
+        return Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class))
                 .toInstant();
     }
 
