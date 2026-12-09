@@ -295,7 +295,7 @@ The issue declares no summary and no line note, so it supports no copy on the wo
 Thus, the composition request of an issue review contains no destination on the work.
 Preparation withholds a draft on the work for an issue with `RECIPIENT_UNAVAILABLE`.
 
-## Update — 2026-12-12: Approve first ended at the cutover (C8)
+## Update — 2026-12-09: Approve first ended at the cutover (C8)
 
 Item 4 of the amendment of 2026-12-06 took effect in one migration, with no compatibility mode.
 
