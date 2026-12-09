@@ -37,6 +37,9 @@ An admin turns them on with the **Post on the work** switch under **Feedback mod
 The workspace, each practice group and each practice have one.
 A group or a practice can turn it off for itself. It cannot turn on what the workspace turned off.
 
+A workspace that has not chosen a mode posts nothing on the work.
+When you choose a mode for the first time, also turn on **Post on the work**. Choosing a mode does not turn it on.
+
 The workspace default applies to every practice group and practice.
 You can set a different mode for one group or one practice.
 
@@ -91,28 +94,17 @@ Select **Pause** to stop it, and **Resume** to continue from where it stopped.
 Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
 A request follows the review scope, the developer's AI choice, and the workspace budget.
 
-## Approve feedback before it posts
+## Feedback that waited for approval
 
-Approve first has ended, and no new draft waits for approval after this release.
-This section stays for feedback that an admin already decided on, and a later release removes it.
-A badge beside **Practice reviews** shows how many pieces of feedback wait.
-
-1. Under **Administration → Practices**, open **Practice reviews**.
-2. Under **Awaiting your approval**, select **Review** with the number of waiting pieces.
-3. Read **What will be sent**.
-4. Select **Approve and open next**, or **Approve and close** on the last one.
-
-To reject a piece of feedback, select **Reject feedback**, choose a reason, and select **Reject feedback** again.
-Rejected feedback stays on the **Feedback** list.
-To approve it after all, open it and select **Approve after all**, then **Approve for delivery**.
-The rejection stays in its history.
-Approval sends exactly the text that you read, to the developer that it names.
+Approve first has ended. No feedback waits for approval.
+Hephaestus closed each draft that still waited when this release started, and never posted it.
+Past approval decisions stay in the history of the feedback.
 
 ## Control when feedback reaches the work
 
 These switches are in **Sending feedback**, under **Feedback mode**:
 
-- **Send feedback** pauses all comments and feedback from Hephaestus. Reviews and in-app feedback continue. Automatic feedback is not kept for later. Feedback that already waits for approval stays in the queue.
+- **Send feedback** pauses all comments and feedback from Hephaestus. Reviews and in-app feedback continue. Automatic feedback is not kept for later.
 - **Post feedback after merge** lets feedback post on work that is merged or closed. It is off by default.
 
 A draft pull request or merge request gets no feedback on the work.

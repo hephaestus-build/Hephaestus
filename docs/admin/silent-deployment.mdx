@@ -10,7 +10,7 @@ Reviews still run, and the workspace records their observations and withheld fee
 
 ## Before you start
 
-- You are an instance admin. A workspace admin or owner reads the reviews and approves feedback in the test workspace.
+- You are an instance admin. A workspace admin or owner reads the reviews in the test workspace.
 - Silent mode is on, and you read it back after the deployment:
   - A new instance starts with silent mode on.
   - For an upgrade, you turned it on before the upgrade, as [Upgrade the release](./upgrade#upgrade-the-host) describes.
@@ -59,7 +59,7 @@ Contain or roll back, as [Contain an incident](./contain-an-incident) and [Upgra
 ### Automatic
 
 On the provider, check that the summary appears once after the new eligible review passes all delivery checks.
-This mode sends the feedback without approval.
+This mode sends the feedback as soon as all delivery checks pass.
 If the summary does not appear, check that the work copy is on for the test practice.
 A practice with the work copy off records the stop reason `WORK_COPY_OFF`.
 
