@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy.spi;
 
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Removes again, after a database restore, what a workspace dropped of a repository after the recovery point, as the
@@ -17,10 +18,14 @@ public interface RestoredRepositoryRemovals {
     void removeKeptWorkAgain(long workspaceId, long repositoryId);
 
     /**
-     * Stops the GitLab project of the repository in the workspace, as the operator did, and removes the work that the
-     * stop kept. The stop receipt that the live removal spent is not needed: the receipt only guards a live request.
+     * Stops the GitLab project in the workspace, as the operator did, and removes the work that the stop kept. The stop
+     * receipt that the live removal spent is not needed: the receipt only guards a live request. The project comes from
+     * the fact's native ID, or, for a fact of an earlier release, from the restored repository row.
      *
+     * @param nativeId the project's native ID that the fact names, or {@code null} for a fact of an earlier release
      * @param receipt the stop receipt that the original removal named; it is the fact's entry ID
+     * @return whether the project is stopped; {@code false} when the fact has no native ID and the restore lacks the
+     *     repository row
      */
-    void removeStoppedProjectAgain(long workspaceId, long repositoryId, UUID receipt);
+    boolean removeStoppedProjectAgain(long workspaceId, long repositoryId, @Nullable Long nativeId, UUID receipt);
 }

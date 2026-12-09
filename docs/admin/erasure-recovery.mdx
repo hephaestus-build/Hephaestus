@@ -23,6 +23,7 @@ The profile then reapplies each privacy fact in a manifest, in order.
 
 The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, changed default project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
+Then come membership ends.
 Then come people, account blocks, session revocations and research consent withdrawals.
 Last come research facts: owed and recorded removals, then erased mappings.
 
@@ -88,7 +89,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserId`, `scope`, `decidedAt` | the journal event |
-| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` | the journal event |
+| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
@@ -143,7 +144,13 @@ Rules for these kinds:
   With `monitorId`, the repository leaves the workspace's monitor list.
   With `repositoryId` and `itemId`, a GitLab project is stopped, and the work that the workspace kept of it is removed.
   With `repositoryId` alone, the work that the workspace kept of the repository is removed.
-  The restore needs no stop of the project: recovery stops it.
+  `nativeId` is the GitLab ID of the stopped project.
+  Recovery writes the stop again from it, even when the backup lacks the repository.
+  The next group sync then skips the project.
+  A fact from an earlier release has no `nativeId`.
+  Recovery then reads the project from the restored repository.
+  If the backup lacks that repository too, recovery cannot stop the project and counts it.
+  See step 6 of [Check that it worked](#check-that-it-worked).
 - `RESEARCH_REMOVAL_OWED`, `RESEARCH_REMOVAL_RECORDED` and `RESEARCH_MAPPING_ERASED`: the removals of a released dataset, as the research steward recorded them.
   `rowKey` and `rowKeys` are the participant keys of the released rows.
   `reason` is `CONSENT_WITHDRAWN`, `CONSENT_SUPERSEDED`, `QUESTION_CHANGED` or `ACCOUNT_ERASED`.
@@ -291,6 +298,7 @@ What each fact does:
 - A Slack opt-out stores the participant's choice again and deletes their stored messages.
 - A repository removal removes the repository again, as the admin's removal did.
   The restored sync then does not read it, and the work that the workspace kept of it is deleted.
+  A repository that another workspace still monitors keeps its index items there.
 - A research removal owes, records or erases again what the research steward did.
   A mapping erasure closes the disclosure and deletes the links from participant keys to accounts.
 - A team removal removes the team project again, which withdraws the work that it submitted.
@@ -455,6 +463,17 @@ Silence it in your Alertmanager for the time of the recovery.
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
 5. Each workspace with a `TEAM_WORK_END_CHANGED` fact has the default project end of its last fact.
    No available version of the workspace ends after the smallest `keepUntilDay` of its facts.
+6. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
+   A value above `0` counts the stopped GitLab projects that recovery could not stop again.
+   Each is a fact from an earlier release for a project that the backup lacks.
+   A group sync can add such a project again. Find it in the incident record.
+   If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
+   Then select **Remove synced work** under **Stopped projects**.
+7. Ask the research steward to check the removals of each dataset that an erased account touched.
+   A replayed account erasure makes a research removal owed again, even when a later `RESEARCH_REMOVAL_RECORDED` fact exists.
+8. Check each person whom an admin added again after their membership ended.
+   That add has no fact, so recovery ends the membership again.
+   Add the person again in the workspace.
 
 ## Troubleshooting
 

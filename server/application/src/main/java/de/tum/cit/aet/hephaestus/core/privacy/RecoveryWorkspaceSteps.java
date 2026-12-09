@@ -28,16 +28,21 @@ class RecoveryWorkspaceSteps {
     private final RestoredRepositoryRemovals repositories;
     private final RestoredMemberships memberships;
 
-    void reapply(List<Replay> replays, Instant restorePoint) {
+    /** @return the count of stopped GitLab projects that recovery could not stop again, for an operator to stop by hand */
+    int reapply(List<Replay> replays, Instant restorePoint) {
+        int skippedStops = 0;
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
             if (purges.holds(workspaceId))
                 participants.withdrawAgain(
-                        workspaceId, RecoveryOrder.text(fact, "slackUserId"), RecoveryOrder.instant(fact, "decidedAt"));
+                        workspaceId,
+                        RecoveryOrder.text(fact, "slackTeamId"),
+                        RecoveryOrder.text(fact, "slackUserId"),
+                        RecoveryOrder.instant(fact, "decidedAt"));
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.REPOSITORY_REMOVED)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
-            if (purges.holds(workspaceId)) removeRepository(fact, workspaceId);
+            if (purges.holds(workspaceId) && !removeRepository(fact, workspaceId)) skippedStops++;
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.MEMBERSHIP_ENDED)) {
             // A fact that an earlier release recorded names no one who ended the membership. It replays as a departure
@@ -52,16 +57,26 @@ class RecoveryWorkspaceSteps {
                     RestoredMemberships.EndedBy.valueOf((String) endedBy),
                     recordedAt == null ? restorePoint : recordedAt);
         }
+        return skippedStops;
     }
 
-    /** By the shape of the references, as {@code PrivacyJournalReferences.validRepositoryRemoval} allows them. */
-    private void removeRepository(Replay fact, long workspaceId) {
+    /**
+     * By the shape of the references, as {@code PrivacyJournalReferences.validRepositoryRemoval} allows them.
+     *
+     * @return {@code false} only for a stopped project that recovery cannot stop again
+     */
+    private boolean removeRepository(Replay fact, long workspaceId) {
         if (fact.refs().containsKey("monitorId")) {
             repositories.removeMonitorAgain(workspaceId, RecoveryOrder.id(fact, "monitorId"));
         } else if (fact.refs().containsKey("itemId")) {
-            repositories.removeStoppedProjectAgain(workspaceId, RecoveryOrder.id(fact, "repositoryId"), fact.entryId());
+            return repositories.removeStoppedProjectAgain(
+                    workspaceId,
+                    RecoveryOrder.id(fact, "repositoryId"),
+                    fact.refs().containsKey("nativeId") ? RecoveryOrder.id(fact, "nativeId") : null,
+                    fact.entryId());
         } else {
             repositories.removeKeptWorkAgain(workspaceId, RecoveryOrder.id(fact, "repositoryId"));
         }
+        return true;
     }
 }

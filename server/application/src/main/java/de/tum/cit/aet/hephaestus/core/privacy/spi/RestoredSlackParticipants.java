@@ -10,10 +10,11 @@ import java.time.Instant;
 public interface RestoredSlackParticipants {
 
     /**
-     * Stores the opt-out unless the restore holds the same or a later choice, then erases the collected channel messages
-     * of the Slack user in the workspace. Each part is idempotent.
+     * Stores the opt-out unless the restore holds the same or a later choice. Then erases what the live opt-out erases:
+     * the collected channel messages of the Slack user, the durable actions that address them and, when the restored
+     * identity link names an account, the conversation feedback about that account. Each part is idempotent.
      *
      * @param decidedAt the time of the person's choice, which orders it against a later opt-in
      */
-    void withdrawAgain(long workspaceId, String slackUserId, Instant decidedAt);
+    void withdrawAgain(long workspaceId, String slackTeamId, String slackUserId, Instant decidedAt);
 }

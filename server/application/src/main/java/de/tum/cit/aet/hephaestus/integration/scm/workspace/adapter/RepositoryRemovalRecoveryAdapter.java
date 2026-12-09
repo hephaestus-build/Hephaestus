@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMo
 import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryMonitorSources;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,15 +47,21 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
 
     @Override
     @Transactional
-    public void removeStoppedProjectAgain(long workspaceId, long repositoryId, UUID receipt) {
-        var repository = repositories.findById(repositoryId);
-        if (repository.isEmpty()) return;
-        long nativeId = Objects.requireNonNull(repository.get().getNativeId());
+    public boolean removeStoppedProjectAgain(
+            long workspaceId, long repositoryId, @Nullable Long recordedNativeId, UUID receipt) {
+        Long known = recordedNativeId;
+        if (known == null) {
+            var repository = repositories.findById(repositoryId);
+            if (repository.isPresent()) known = repository.get().getNativeId();
+        }
+        if (known == null) return false;
+        long nativeId = known;
         // The stop, with its receipt spent: the live removal left the project excluded and kept no receipt.
         connections.updateGitLabProjectExclusions(
                 workspaceId, exclusions -> exclusions.stop(nativeId, receipt).withoutStopReceipt(nativeId));
         monitorSources.monitorIdOf(workspaceId, nativeId).ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
         unindexAndDeleteOrphans(workspaceId, List.of(repositoryId));
+        return true;
     }
 
     /** The live removal's own write, events and orphan sweep. */
@@ -67,12 +73,13 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         unindexAndDeleteOrphans(workspaceId, repositoryIds);
     }
 
-    /** The live removal's events and orphan sweep. A repository that another monitor still reads keeps its index. */
+    /**
+     * The live removal's events and orphan sweep. The event names every repository: its handler removes the index item
+     * of this workspace alone, and only where this workspace no longer monitors it, so another workspace keeps its own.
+     */
     private void unindexAndDeleteOrphans(long workspaceId, List<Long> repositoryIds) {
-        List<Long> unmonitored = repositoryIds.stream()
-                .filter(repositoryId -> monitorSources.countForRepository(repositoryId) == 0)
-                .toList();
-        if (!unmonitored.isEmpty()) events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, unmonitored));
+        if (!repositoryIds.isEmpty())
+            events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds));
         repositoryIds.forEach(monitorService::deleteRepositoryIfOrphaned);
     }
 }

@@ -191,7 +191,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
-            workspaceSteps.reapply(replays, manifest.restorePoint());
+            int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
@@ -210,6 +210,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
                     .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
+                    // A stop that a fact of an earlier release cannot restore: an operator stops the project by hand.
+                    .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
                     // An operator reads the status first: a release that the restore cannot reapply needs a person.
                     .addKeyValue(
                             "person_data.recovery.status",
