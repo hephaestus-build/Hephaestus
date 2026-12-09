@@ -67,6 +67,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DisplayName("Agent sandboxes over PostgreSQL Integration")
 class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
+    private static final String ADDRESS = "10.42.0.7";
+
     @Autowired
     private AgentSandboxRepository repository;
 
@@ -313,11 +315,40 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAcceptALiveSandboxsTokenAndMakeItReadyOnItsFirstCall() {
+    void shouldBindTheAddressAndMakeTheSandboxReadyOnItsFirstCall() {
         var sandbox = ensure("conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+        assertThat(repository.findById(sandbox.id()).orElseThrow().getAddress()).isNull();
 
-        assertThat(sandboxes.authenticate(token(sandbox))).contains(sandbox);
-        assertThat(state(sandbox)).isEqualTo("READY");
+        assertThat(sandboxes.authenticate(token(sandbox), ADDRESS).sandbox()).contains(sandbox);
+        var bound = repository.findById(sandbox.id()).orElseThrow();
+        assertThat(bound.getState()).isEqualTo(AgentSandboxState.READY);
+        assertThat(bound.getAddress()).isEqualTo(ADDRESS);
+    }
+
+    @Test
+    void shouldRefuseToChangeTheAddressOfAReadySandbox() {
+        var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(sandbox), ADDRESS);
+
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE agent_sandbox SET address = ? WHERE id = ?", "10.42.0.8", sandbox.id()))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("a sandbox binds its address when it becomes ready");
+        assertThat(repository.findById(sandbox.id()).orElseThrow().getAddress()).isEqualTo(ADDRESS);
+    }
+
+    @Test
+    void shouldTakeBackAReadySandboxWithoutAnAddressAtItsNextCall() {
+        var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        // A server of the previous release makes a sandbox READY without binding its address.
+        jdbc.update("UPDATE agent_sandbox SET state = 'READY' WHERE id = ?", sandbox.id());
+
+        var unbound = sandboxes.authenticate(token(sandbox), ADDRESS);
+        assertThat(unbound.sandbox()).isEmpty();
+        assertThat(unbound.foreignAddress())
+                .as("an upgrade leftover is no foreign address")
+                .isFalse();
+        assertThat(state(sandbox)).isEqualTo("DELETING");
     }
 
     @Test
@@ -327,7 +358,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
         sandboxes.release(workspace, sandbox.subjectKey());
 
-        assertThat(sandboxes.authenticate(token)).isEmpty();
+        assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).isEmpty();
         assertThat(claims.created).doesNotContainKey(claimName(sandbox));
         assertThat(repository.findById(sandbox.id())).isEmpty();
         var next = ensure(sandbox.subjectKey(), AgentSandboxKind.CONVERSATION);
@@ -338,13 +369,13 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldRevokeASandboxInItsCallersTransactionAndLeaveItsClaimToTheReaper() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var token = token(sandbox);
-        assertThat(sandboxes.authenticate(token)).isPresent();
+        assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).isPresent();
 
         assertThatThrownBy(() -> sandboxes.revoke(sandbox, AgentSandboxes.Revocation.UNISOLATED))
                 .isInstanceOf(IllegalStateException.class);
         transactions.executeWithoutResult(status -> sandboxes.revoke(sandbox, AgentSandboxes.Revocation.UNISOLATED));
 
-        assertThat(sandboxes.authenticate(token)).isEmpty();
+        assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).isEmpty();
         assertThat(claims.created).containsKey(claimName(sandbox));
         assertThat(meters.counter("agent.sandbox.revoked", "reason", "unisolated")
                         .count())
@@ -358,15 +389,27 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var token = token(sandbox);
 
-        assertThat(sandboxes.authenticate(new SandboxJwt(
-                        token.sandboxId(), token.workspaceId(), "review:other", token.jti(), token.expiresAt())))
+        assertThat(sandboxes
+                        .authenticate(
+                                new SandboxJwt(
+                                        token.sandboxId(),
+                                        token.workspaceId(),
+                                        "review:other",
+                                        token.jti(),
+                                        token.expiresAt()),
+                                ADDRESS)
+                        .sandbox())
                 .isEmpty();
-        assertThat(sandboxes.authenticate(new SandboxJwt(
-                        token.sandboxId(),
-                        token.workspaceId() + 1,
-                        token.subjectKey(),
-                        token.jti(),
-                        token.expiresAt())))
+        assertThat(sandboxes
+                        .authenticate(
+                                new SandboxJwt(
+                                        token.sandboxId(),
+                                        token.workspaceId() + 1,
+                                        token.subjectKey(),
+                                        token.jti(),
+                                        token.expiresAt()),
+                                ADDRESS)
+                        .sandbox())
                 .isEmpty();
     }
 
@@ -374,10 +417,10 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldNotCountACallThatLeasesNothingAsUseSoAPollingSandboxStillGoesIdle() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var token = token(sandbox);
-        assertThat(sandboxes.authenticate(token)).contains(sandbox);
+        assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).contains(sandbox);
         waitPast(Duration.ofSeconds(1));
         // A poll of the gateway after the idle limit: the sandbox answers, but it leased nothing.
-        assertThat(sandboxes.authenticate(token)).contains(sandbox);
+        assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).contains(sandbox);
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
                 .isEmpty();
 
@@ -400,7 +443,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 String subject = "review:" + reviewId;
                 queueRun(subject);
                 var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-                sandboxes.authenticate(token(sandbox));
+                sandboxes.authenticate(token(sandbox), ADDRESS);
                 MDC.setContextMap(previous);
                 Predicate<AgentRunLease> claimed = lease -> {
                     assertThat(MDC.getCopyOfContextMap())
@@ -434,7 +477,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         var bound = Instant.now().plus(Duration.ofMinutes(11)).truncatedTo(ChronoUnit.MICROS);
 
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> runs.limit(lease.fence(), bound)))
@@ -446,7 +489,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
 
         assertThat(sandboxes.lease(sandbox, Set.of(), lease -> true)).isEmpty();
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW_COMPOSE), lease -> true))
@@ -472,7 +515,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         var run = queueReview(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         var remaining = new AtomicLong(Duration.ofSeconds(20).toNanos());
 
         var leases = events(
@@ -510,7 +553,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         var run = queueReview(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         long lock = run.id().getLeastSignificantBits();
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -581,8 +624,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         queueRun(needed);
         var kept = ensure(needed, AgentSandboxKind.REVIEW);
         var idle = ensure(done, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(kept));
-        sandboxes.authenticate(token(idle));
+        sandboxes.authenticate(token(kept), ADDRESS);
+        sandboxes.authenticate(token(idle), ADDRESS);
         waitPast(Duration.ofSeconds(1));
 
         reaper(Duration.ofHours(1)).reap();
@@ -610,7 +653,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var heldSandbox = ensure(held, AgentSandboxKind.REVIEW);
         var waitingSandbox = ensure(waiting, AgentSandboxKind.REVIEW);
         var ranOutSandbox = ensure(ranOut, AgentSandboxKind.REVIEW);
-        for (var sandbox : List.of(heldSandbox, waitingSandbox, ranOutSandbox)) sandboxes.authenticate(token(sandbox));
+        for (var sandbox : List.of(heldSandbox, waitingSandbox, ranOutSandbox))
+            sandboxes.authenticate(token(sandbox), ADDRESS);
         waitPast(Duration.ofSeconds(AgentSandboxRepository.HELD_GRACE_SECONDS));
 
         var takenBack = takenBack(() -> reaper(Duration.ofHours(1)).reap(), claimName(heldSandbox));
@@ -630,7 +674,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(status -> runs.releaseHolds(workspace, AgentRunHold.BUDGET));
         var fresh = ensure(held, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(fresh));
+        sandboxes.authenticate(token(fresh), ADDRESS);
         reaper(Duration.ofHours(1)).reap();
 
         assertThat(repository.findLive(workspace, held))
@@ -647,8 +691,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var pooledSandbox = ensure(pooled, AgentSandboxKind.REVIEW);
         var requeuedSandbox = ensure(requeued, AgentSandboxKind.REVIEW);
         var pooledToken = token(pooledSandbox);
-        sandboxes.authenticate(pooledToken);
-        sandboxes.authenticate(token(requeuedSandbox));
+        sandboxes.authenticate(pooledToken, ADDRESS);
+        sandboxes.authenticate(token(requeuedSandbox), ADDRESS);
 
         // The claim found the model pool full and held the run: no reaper pass is needed to free the sandbox.
         assertThat(sandboxes.lease(
@@ -663,7 +707,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                         lease -> !runs.requeue(lease.fence(), AgentRuns.Charge.FREE, Duration.ofMinutes(1), null)))
                 .isEmpty();
 
-        assertThat(sandboxes.authenticate(pooledToken))
+        assertThat(sandboxes.authenticate(pooledToken, ADDRESS).sandbox())
                 .as("the held run's sandbox gives its pool slot back in the refused claim")
                 .isEmpty();
         assertThat(claims.created)
@@ -687,7 +731,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         var run = queueReview(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         hold(run, Duration.ofHours(1));
 
         reaper(Duration.ofHours(1)).reap();
@@ -710,7 +754,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAConversationsSandboxWarmUntilItsOwnIdleLimit() {
         var conversation = ensure("conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-        sandboxes.authenticate(token(conversation));
+        sandboxes.authenticate(token(conversation), ADDRESS);
         waitPast(Duration.ofSeconds(1));
 
         reaper(Duration.ofHours(1)).reap();
@@ -738,7 +782,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var lost = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(lost));
+        sandboxes.authenticate(token(lost), ADDRESS);
         String starting = "review:" + UUID.randomUUID();
         queueRun(starting);
         var requested = ensure(starting, AgentSandboxKind.REVIEW);
@@ -777,14 +821,14 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var exited = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(exited));
+        sandboxes.authenticate(token(exited), ADDRESS);
         String failedStart = "review:" + UUID.randomUUID();
         queueRun(failedStart);
         var failed = ensure(failedStart, AgentSandboxKind.REVIEW);
         String running = "review:" + UUID.randomUUID();
         queueRun(running);
         var live = ensure(running, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(live));
+        sandboxes.authenticate(token(live), ADDRESS);
         String starting = "review:" + UUID.randomUUID();
         queueRun(starting);
         var requested = ensure(starting, AgentSandboxKind.REVIEW);
@@ -829,11 +873,11 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var older = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(older));
+        sandboxes.authenticate(token(older), ADDRESS);
         // Another replica took the older sandbox back, and its claim delete failed; the subject started a newer one.
         transactions.executeWithoutResult(status -> repository.releaseSandbox(older.id(), workspace));
         var newer = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(newer));
+        sandboxes.authenticate(token(newer), ADDRESS);
         claims.finished.add(claimName(older));
         keepClaimsOfOtherReadySandboxes(Set.of());
 
@@ -855,7 +899,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
             String subject = "review:" + UUID.randomUUID();
             queueRun(subject);
             var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-            sandboxes.authenticate(token(sandbox));
+            sandboxes.authenticate(token(sandbox), ADDRESS);
             claims.created.remove(claimName(sandbox));
             lost.add(sandbox.id());
         }
@@ -880,10 +924,10 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var sandbox = sandboxes.ensure(
                 workspace, subject, AgentSandboxKind.REVIEW, Instant.now().plus(Duration.ofSeconds(3)));
         var token = token(sandbox);
-        sandboxes.authenticate(token);
+        sandboxes.authenticate(token, ADDRESS);
         waitPast(Duration.ofSeconds(3));
 
-        assertThat(sandboxes.authenticate(token)).isEmpty();
+        assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).isEmpty();
         reaper(Duration.ofHours(1)).reap();
         assertThat(repository.findById(sandbox.id())).isEmpty();
     }
@@ -891,13 +935,13 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldTryAClaimDeleteAgainOnTheNextTickWhenTheApiRefusedIt() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         waitPast(Duration.ofSeconds(1));
         claims.failDeletes = true;
 
         var refused = ended(() -> reaper(Duration.ofHours(1)).reap(), claimName(sandbox));
         assertThat(state(sandbox)).isEqualTo("DELETING");
-        assertThat(sandboxes.authenticate(token(sandbox)))
+        assertThat(sandboxes.authenticate(token(sandbox), ADDRESS).sandbox())
                 .as("its token stops at once")
                 .isEmpty();
         assertThat(refused).as("a sandbox whose claim stays has not ended").isEmpty();
@@ -961,6 +1005,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseToMakeASandboxThatIsBeingDeletedLiveAgain() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         transactions.executeWithoutResult(status -> repository.release(workspace, sandbox.subjectKey()));
 
         assertThatThrownBy(() -> jdbc.update("UPDATE agent_sandbox SET state = 'READY' WHERE id = ?", sandbox.id()))
@@ -973,7 +1018,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         var lease = sandboxes
                 .lease(sandbox, Set.of(AgentRunKind.REVIEW), leased -> true)
                 .orElseThrow();
@@ -1062,7 +1107,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var older = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(older));
+        sandboxes.authenticate(token(older), ADDRESS);
         var served = sandboxes
                 .lease(older, Set.of(AgentRunKind.REVIEW), leased -> true)
                 .orElseThrow();
@@ -1075,7 +1120,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         queueRun(subject);
         var newer = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(newer));
+        sandboxes.authenticate(token(newer), ADDRESS);
         var later = sandboxes
                 .lease(newer, Set.of(AgentRunKind.REVIEW), leased -> true)
                 .orElseThrow();
@@ -1171,7 +1216,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "conversation:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         Boolean held = transactions.execute(status -> sandboxes.hold(sandbox, true));
         assertThat(held).isTrue();
 
@@ -1231,7 +1276,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         // The subject's live sandbox: the one that the retirement requested.
         var replacement = ensure(subject, AgentSandboxKind.CONVERSATION);
         assertThat(replacement.id()).isNotEqualTo(sandbox.id());
-        sandboxes.authenticate(token(replacement));
+        sandboxes.authenticate(token(replacement), ADDRESS);
         assertThat(sandboxes.lease(replacement, Set.of(AgentRunKind.REVIEW), lease -> true))
                 .isPresent();
     }
@@ -1256,7 +1301,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 .until(() -> repository.findDeleting(sandbox.id(), workspace).isEmpty());
         assertThat(sandboxes.live(AgentSandboxKind.CONVERSATION)).isLessThan(cap);
         var next = ensure(subject, AgentSandboxKind.CONVERSATION);
-        sandboxes.authenticate(token(next));
+        sandboxes.authenticate(token(next), ADDRESS);
         assertThat(sandboxes.lease(next, Set.of(AgentRunKind.REVIEW), lease -> true))
                 .isPresent();
     }
@@ -1356,7 +1401,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     private AgentSandboxes.LiveSandbox carrying(String subject) {
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         Boolean held = transactions.execute(status -> sandboxes.hold(sandbox, true));
         assertThat(held).isTrue();
         return sandbox;
@@ -1381,7 +1426,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "conversation:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         Boolean held = transactions.execute(status -> sandboxes.hold(sandbox, false));
         assertThat(held).isTrue();
 
@@ -1399,7 +1444,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "conversation:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.CONVERSATION);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         transactions.executeWithoutResult(status -> sandboxes.hold(sandbox, true));
         AgentSandboxRepository failing = mock(AgentSandboxRepository.class, delegatesTo(repository));
         doThrow(new IllegalStateException("revocation failed")).when(failing).releaseSandbox(any(), anyLong());

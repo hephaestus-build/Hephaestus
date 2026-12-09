@@ -1084,11 +1084,12 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID sandboxId = UUID.randomUUID();
         String subject = ReviewRunKind.subject(job.getReviewId());
         jdbc.update(
-                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,state,shutdown_at) VALUES (?,?,?,'REVIEW',?,'READY',now()+interval '1 hour')",
+                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,shutdown_at) VALUES (?,?,?,'REVIEW',?,now()+interval '1 hour')",
                 sandboxId,
                 job.getWorkspaceId(),
                 subject,
                 "agent-" + sandboxId);
+        jdbc.update("UPDATE agent_sandbox SET state = 'READY', address = '10.42.0.7' WHERE id = ?", sandboxId);
         var captured = copy(
                 root, owner, recorder, job, new PersonCopyIdentity("GITLAB", "https://runtime.example", "42", null));
         Path copiedPerson = Objects.requireNonNull(captured.filesOnDisk().get("context/people/person.json"));
@@ -1161,11 +1162,12 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
         UUID newerSandbox = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,state,shutdown_at) VALUES (?,?,?,'REVIEW',?,'READY',now()+interval '1 hour')",
+                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,shutdown_at) VALUES (?,?,?,'REVIEW',?,now()+interval '1 hour')",
                 newerSandbox,
                 job.getWorkspaceId(),
                 subject,
                 "agent-" + newerSandbox);
+        jdbc.update("UPDATE agent_sandbox SET state = 'READY', address = '10.42.0.7' WHERE id = ?", newerSandbox);
         doAnswer(call -> {
                     jdbc.update(
                             "DELETE FROM agent_sandbox WHERE id=? AND workspace_id=?", sandboxId, job.getWorkspaceId());

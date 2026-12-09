@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStreams;
 import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentNextController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentNextWaitsFixtures;
@@ -199,12 +200,15 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sandbox =
                 sandboxes.ensure(workspace.getId(), TurnRunsAdapter.subject(in.getId()), AgentSandboxKind.CONVERSATION);
         return sandboxes
-                .authenticate(new SandboxJwt(
-                        sandbox.id(),
-                        workspace.getId(),
-                        sandbox.subjectKey(),
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                sandbox.id(),
+                                workspace.getId(),
+                                sandbox.subjectKey(),
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
     }
 
@@ -381,7 +385,9 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 sandbox.subjectKey(),
                 Instant.now().plusSeconds(300));
 
-        gateway.perform(post("/internal/agent/next").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        gateway.perform(post("/internal/agent/next")
+                        .requestAttr(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isInternalServerError());
 
         assertThat(failures.get(AgentMetrics.CONVERSATION_TURN_CLAIM_FAILURE)

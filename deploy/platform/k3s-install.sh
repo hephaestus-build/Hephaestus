@@ -22,6 +22,7 @@ ISSUER=https://token.actions.githubusercontent.com
 MANIFESTS=/var/lib/rancher/k3s/server/manifests
 # The containerd configuration template of k3s, with the gVisor runtime.
 CONTAINERD_TEMPLATE=/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+PTRACE_SCOPE_CONF=/etc/sysctl.d/99-hephaestus-ptrace-scope.conf
 # k3s reads each *.yaml and *.yml file of this directory after config.yaml. The installer writes only NODE_DROP_IN.
 DROP_INS=/etc/rancher/k3s/config.yaml.d
 NODE_DROP_IN=$DROP_INS/50-node.yaml
@@ -274,7 +275,7 @@ if [ "$VERIFY" = false ]; then
 fi
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-for file in hephaestus-keys.sh k3s-wait-condition.sh k3s-platform.yaml k3s-agent-sandbox.yaml k3s-containerd.toml.tmpl k3s-runtimeclass.yaml k3s-certificates.yaml k3s-config.yaml k3s-kubelet.yaml k3s-logind.conf k3s-journald.conf k3s-values.yaml; do
+for file in hephaestus-keys.sh k3s-wait-condition.sh k3s-platform.yaml k3s-agent-sandbox.yaml k3s-containerd.toml.tmpl k3s-runtimeclass.yaml k3s-certificates.yaml k3s-config.yaml k3s-kubelet.yaml k3s-logind.conf k3s-journald.conf k3s-sysctl.conf k3s-values.yaml; do
 	[ -f "$HERE/$file" ] || die "$file is not beside this script: download, verify and unpack the k3s bundle of the release first"
 done
 # Existing values can enable wildcard routing. Require an explicit certificate choice on reruns
@@ -435,6 +436,7 @@ platform_files() {
 	render_platform >"$TEMP/platform.yaml"
 	"$1" "$HERE/k3s-logind.conf" /etc/systemd/logind.conf.d/zz-hephaestus.conf 0644
 	"$1" "$HERE/k3s-journald.conf" /etc/systemd/journald.conf.d/zz-hephaestus.conf 0644
+	"$1" "$HERE/k3s-sysctl.conf" "$PTRACE_SCOPE_CONF" 0644
 	"$1" "$HERE/k3s-config.yaml" /etc/rancher/k3s/config.yaml 0600
 	"$1" "$HERE/k3s-kubelet.yaml" /etc/rancher/k3s/kubelet.yaml 0600
 	"$1" "$HERE/k3s-containerd.toml.tmpl" "$CONTAINERD_TEMPLATE" 0644
@@ -516,6 +518,11 @@ EOF
 	if [ -n "$exec_start" ] && [ "$arguments" != server ]; then
 		flags=$(printf '%s\n' "$arguments" | tr ' ' '\n' | sed -n 's/^\(--[A-Za-z0-9-]*\).*/\1/p' | tr '\n' ' ')
 		warn "the k3s service starts with the flags ${flags:-that are not --flags}, which override config.yaml: run the pinned k3s install script again with an empty INSTALL_K3S_EXEC"
+		DIFFERENCES=$((DIFFERENCES + 1))
+	fi
+	scope=$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || true)
+	if [ "${scope:-0}" -lt 1 ]; then
+		warn "kernel.yama.ptrace_scope is ${scope:-missing}, so a sandbox command could read the memory of the process that holds the sandbox credential: --platform-only sets it to 1"
 		DIFFERENCES=$((DIFFERENCES + 1))
 	fi
 	[ "$DIFFERENCES" = 0 ] || die "the installed platform differs from $HERE, as the warnings above say"
@@ -701,6 +708,10 @@ if [ -n "$NODE_IP" ]; then
 fi
 
 say "Checking the host"
+# A sandbox command must not read the memory of the process that holds the sandbox credential. Yama
+# stops that from scope 1 on, and the platform's sysctl file sets the scope.
+[ -n "$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || true)" ] ||
+	die "this kernel has no Yama, so a sandbox command could read the sandbox credential: boot a kernel with Yama, such as Ubuntu's GA kernel"
 [ "$(awk 'NR > 1 { count++ } END { print count + 0 }' /proc/swaps)" = 0 ] ||
 	die "swap is active: disable host swap and its boot configuration before installing"
 case $(uname -m) in
@@ -849,6 +860,10 @@ platform_files place
 # logind reads its drop-ins at each SIGHUP. Send it on each run, so a failed signal is sent again.
 sudo systemctl kill --signal=SIGHUP systemd-logind
 if changed /etc/systemd/journald.conf.d/zz-hephaestus.conf; then sudo systemctl restart systemd-journald; fi
+# A host that set scope 3 keeps it: the kernel refuses a lower value, and 3 is stricter.
+if changed "$PTRACE_SCOPE_CONF"; then sudo sysctl --quiet --load "$PTRACE_SCOPE_CONF" || true; fi
+[ "$(sysctl -n kernel.yama.ptrace_scope)" -ge 1 ] ||
+	die "kernel.yama.ptrace_scope stays below 1 after $PTRACE_SCOPE_CONF: sudo sysctl kernel.yama.ptrace_scope shows the value"
 # k3s reads these files only when it starts. It applies a changed manifest by itself.
 K3S_CONFIG_CHANGED=false
 if changed /etc/rancher/k3s/config.yaml || changed /etc/rancher/k3s/kubelet.yaml || changed "$CONTAINERD_TEMPLATE" || changed "$NODE_DROP_IN"; then K3S_CONFIG_CHANGED=true; fi

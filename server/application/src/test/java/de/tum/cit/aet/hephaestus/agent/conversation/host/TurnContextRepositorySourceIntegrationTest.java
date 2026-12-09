@@ -331,12 +331,15 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
         var ensured = sandboxes.ensure(
                 workspace.getId(), TurnRunsAdapter.subject(conversation.getId()), AgentSandboxKind.CONVERSATION);
         var sandbox = sandboxes
-                .authenticate(new SandboxJwt(
-                        ensured.id(),
-                        workspace.getId(),
-                        ensured.subjectKey(),
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                ensured.id(),
+                                workspace.getId(),
+                                ensured.subjectKey(),
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
         var lease = lease(kind, sandbox).orElseThrow();
         return new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt());

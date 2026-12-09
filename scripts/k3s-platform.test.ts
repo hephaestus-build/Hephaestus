@@ -781,6 +781,7 @@ esac
 		k3s: "#!/bin/sh\nexit 0\n",
 		systemctl: "#!/bin/sh\nexit 0\n",
 		hostname: "#!/bin/sh\nprintf 'probe-host\\n'\n",
+		sysctl: "#!/bin/sh\nprintf '1\\n'\n",
 		// A permitted release stops at the first host check, before any host mutation.
 		awk: "#!/bin/sh\nprintf '1'\n",
 		cosign: "#!/bin/sh\nexit 97\n",
@@ -990,6 +991,36 @@ esac
 );
 
 await test(
+	"the installer refuses a kernel without Yama before any host change",
+	{ skip: process.platform === "win32" },
+	() => {
+		const fixture = installerProbe(`#!/bin/sh
+echo 'unexpected Helm call' >&2; exit 97
+`);
+		try {
+			rmSync(path.join(fixture.directory, "site.yaml"));
+			writeFileSync(path.join(fixture.directory, "bin", "sysctl"), "#!/bin/sh\nexit 255\n", {
+				mode: 0o755,
+			});
+			const result = runInstaller(
+				fixture.directory,
+				"--platform-only",
+				"--host",
+				"heph.example.org",
+				"--email",
+				"ops@example.org",
+				"--standard-certificates",
+			);
+			assert.equal(result.status, 1, result.stderr);
+			assert.match(result.stderr, /this kernel has no Yama/u);
+			assert.doesNotMatch(result.stderr, /unexpected|swap is active/u);
+		} finally {
+			fixture.done();
+		}
+	},
+);
+
+await test(
 	"--platform-only reads no release, needs no release value, and keeps the host checks",
 	{ skip: process.platform === "win32" },
 	() => {
@@ -1077,6 +1108,7 @@ esac
 `,
 		systemctl: `#!/bin/sh\nexit ${active ? 0 : 3}\n`,
 		hostname: "#!/bin/sh\nprintf 'Host-1\\n'\n",
+		sysctl: "#!/bin/sh\nprintf '1\\n'\n",
 		helm: "#!/bin/sh\nexit 97\n",
 		awk: "#!/bin/sh\nprintf '1'\n",
 		ip: "#!/bin/sh\nprintf '2: eth0    inet 192.0.2.10/24 brd 192.0.2.255 scope global eth0\\n'\n",
@@ -1212,6 +1244,8 @@ function checkPlatform(
 	args: string[],
 	/** The body of the systemctl stub: by default, a service that starts `k3s server`. */
 	systemctl = execStart("server"),
+	/** What `sysctl -n kernel.yama.ptrace_scope` prints. */
+	ptraceScope = "1",
 ) {
 	const fixture = platformWith({
 		sudo: `#!/bin/sh
@@ -1232,6 +1266,7 @@ exec "$command" "$@"
 `,
 		k3s: `#!/bin/sh\nprintf 'k3s version ${k3sVersion} (0123abcd)\\ngo version go1.25\\n'\n`,
 		systemctl: `#!/bin/sh\n${systemctl}\n`,
+		sysctl: `#!/bin/sh\nprintf '%s\\n' '${ptraceScope}'\n`,
 	});
 	try {
 		const result = spawnSync(
@@ -1276,6 +1311,7 @@ await test(
 			const installed: Record<string, string> = {
 				"etc/systemd/logind.conf.d/zz-hephaestus.conf": read("k3s-logind.conf"),
 				"etc/systemd/journald.conf.d/zz-hephaestus.conf": read("k3s-journald.conf"),
+				"etc/sysctl.d/99-hephaestus-ptrace-scope.conf": read("k3s-sysctl.conf"),
 				"etc/rancher/k3s/config.yaml": read("k3s-config.yaml"),
 				"etc/rancher/k3s/kubelet.yaml": read("k3s-kubelet.yaml"),
 				"var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl": read(
@@ -1293,6 +1329,11 @@ await test(
 			const equal = checkPlatform(root, K3S_PIN, args);
 			assert.equal(equal.status, 0, equal.stderr);
 			assert.match(equal.stdout, /Every platform file and the k3s release match/u);
+
+			// A host whose ptrace scope drifted below 1 differs, though every file matches.
+			const drifted = checkPlatform(root, K3S_PIN, args, execStart("server"), "0");
+			assert.equal(drifted.status, 1);
+			assert.match(drifted.stderr, /kernel\.yama\.ptrace_scope is 0/u);
 
 			// The node drop-in is the site's own: the check shows its keys. Any other drop-in fails it.
 			const dropIns = path.join(root, "etc/rancher/k3s/config.yaml.d");

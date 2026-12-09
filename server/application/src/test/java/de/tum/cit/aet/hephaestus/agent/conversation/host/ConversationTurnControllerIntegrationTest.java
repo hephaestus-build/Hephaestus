@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.agent.proxy.SandboxGatewayFixtures;
@@ -251,7 +252,8 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         return MockMvcBuilders.standaloneSetup(served, runController)
                 .setCustomArgumentResolvers(new SandboxRunArgumentResolver(
                         agentRuns, beans.getBean(AgentRunAuthority.class), beans.getBean(Tracer.class)))
-                .defaultRequest(get("/").header(SandboxRunArgumentResolver.RUN_HEADER, turn.getRunId())
+                .defaultRequest(get("/").requestAttr(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1")
+                        .header(SandboxRunArgumentResolver.RUN_HEADER, turn.getRunId())
                         .header(SandboxRunArgumentResolver.EPOCH_HEADER, turn.getAttempt()))
                 .setControllerAdvice(
                         AgentGatewayErrorFixtures.errors(),

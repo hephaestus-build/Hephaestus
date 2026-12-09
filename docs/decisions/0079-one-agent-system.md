@@ -826,3 +826,19 @@ A conversation sandbox that received a repository's content through a fetch or a
 - **Pre-warm:** the run's end retires the sandbox, after its end commits. Below the cap, it then requests a new sandbox for the subject. It counts the retired sandbox as occupied until its Pod is gone. An earlier sandbox of the subject may still be in deletion. Then the dispatch of the next turn requests the new one. At the cap, the next turn waits for a slot as any queued run does. The claim still takes back a marked sandbox whose run did not end. A conversation sandbox's Pod has a configured grace period of 5 s. Under load, a retired Pod still took up to 54 s to disappear.
 - **Cost:** a reply that comes before the new sandbox boots waits for the boot. The spike above measured that boot (see Cold start). Its p95 was 1.00 s on runc and 2.83 s on gVisor. On a loaded test host without the pre-warm, a cold start added 6.79 s at p95 on runc. Turns that fetch or load nothing keep their warm sandbox.
 - **Rejected:** copying the sources of earlier attempts onto each later attempt's basis. That needs the same mark and a list of sources. It also still trusts a sandbox that can keep content alive.
+
+## Update — 2026-12-08: a sandbox token works only from its sandbox
+
+This update adds a fifth limit to [a tool may hold the sandbox token](#update--2026-11-09-a-tool-may-hold-the-sandbox-token).
+The gateway binds the token to the address of the sandbox's first call.
+The gateway uses the connection peer's address.
+It takes back the sandbox when the peer address changes.
+
+The server issues the token before Kubernetes assigns an address to the sandbox.
+So the first call binds it, and only that call can: a `READY` sandbox without an address is taken back at its next call.
+[Sandboxes](../contributor/agent-runs.mdx#sandboxes) describes the binding.
+
+Under runc, the token in the holder's memory relies on the node's Yama ptrace scope.
+The one-host installer sets the scope to 1 (`k3s-sysctl.conf`), refuses a kernel without Yama, and `--check-platform` reports a lower scope.
+The driver itself does not refuse a lower scope, because local k3d clusters on Docker Desktop have no Yama.
+`SandboxTokenOutOfTurnIntegrationTest` checks the refusal and the change to the sandbox row on both gateway paths.

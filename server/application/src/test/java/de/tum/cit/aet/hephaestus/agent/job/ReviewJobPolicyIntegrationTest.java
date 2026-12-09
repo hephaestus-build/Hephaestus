@@ -2245,15 +2245,18 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /** @return the name of the sandbox's claim */
     private String startSandbox(ReviewJob job, String state) {
+        UUID id = UUID.randomUUID();
         String claim = "review-" + UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,state,shutdown_at)"
-                        + " SELECT ?, r.workspace_id, r.concurrency_key, 'REVIEW', ?, ?, now()+interval '1 hour'"
+                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,shutdown_at)"
+                        + " SELECT ?, r.workspace_id, r.concurrency_key, 'REVIEW', ?, now()+interval '1 hour'"
                         + " FROM agent_run r WHERE r.id=?",
-                UUID.randomUUID(),
+                id,
                 claim,
-                state,
                 job.getRunId());
+        if ("READY".equals(state)) {
+            jdbc.update("UPDATE agent_sandbox SET state = 'READY', address = '10.42.0.7' WHERE id = ?", id);
+        }
         return claim;
     }
 

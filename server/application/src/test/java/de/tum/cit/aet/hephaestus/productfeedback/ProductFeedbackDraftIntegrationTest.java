@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentNextWaitsFixtures;
@@ -173,6 +174,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                         next,
                         new AgentRunController(
                                 runs, sandboxes, transactions, kinds, mock(SourceCarrierSandboxes.class)))
+                .defaultRequest(get("/").requestAttr(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1"))
                 .setCustomArgumentResolvers(
                         new AuthenticationPrincipalArgumentResolver(),
                         new SandboxRunArgumentResolver(runs, context.getBean(AgentRunAuthority.class), Tracer.NOOP))
