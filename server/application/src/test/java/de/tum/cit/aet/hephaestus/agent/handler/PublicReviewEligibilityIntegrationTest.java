@@ -59,7 +59,8 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @BeforeEach
     void permitDelivery() {
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
+            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4,
+                practice_default_feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?
             """, workspace.getId());
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         jdbc.update("""
@@ -173,9 +174,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         assertThat(publicResultIds(overridden, groupOff, groupOn, inheriting))
                 .containsExactlyInAnyOrder(overridden.getId(), groupOn.getId());
 
-        // Without a workspace choice the instance default, approve first, applies.
+        // Without a workspace choice the default is Automatic with work copies off, and an override cannot widen it,
+        // so nothing goes on the work.
         workspaceMode(null);
-        assertThat(publicResultIds(inheriting)).containsExactly(inheriting.getId());
+        assertThat(publicResultIds(overridden, groupOn, inheriting)).isEmpty();
     }
 
     private Set<UUID> publicResultIds(Result... admitted) {

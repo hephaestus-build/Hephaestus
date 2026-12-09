@@ -745,6 +745,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var practice = practices
                 .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
                 .orElseThrow();
+        // A workspace with no stored default posts no work copy, and the practice override cannot widen that.
+        jdbc.update(
+                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
+                item.workspaceId());
         practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
         practices.saveAndFlush(practice);
         var scenario = new ReviewIntegrationData.Scenario(
