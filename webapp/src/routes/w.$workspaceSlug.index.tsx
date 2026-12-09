@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 
-import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import type { PublicActivity } from "@/api/types.gen";
+import type { PublicActivity } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getPublicActivityOptions,
+	listWorkspacesOptions,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { publicPeopleRows } from "@/components/activity/activity-people-rows";
 import { periodFromSearch, periodQuery, periodSearch } from "@/components/activity/activity-period";
 import {

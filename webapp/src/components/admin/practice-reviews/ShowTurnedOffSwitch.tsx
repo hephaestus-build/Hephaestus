@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import type { Practice } from "@/api/types.gen";
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 

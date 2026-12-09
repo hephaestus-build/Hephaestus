@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallationRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";

@@ -2,7 +2,7 @@ import type {
 	PublicActivityCounts,
 	PublicActivityPersonDetail,
 	PublicActivityReviewBreakdown,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { formatUtcDayRange } from "@/lib/dates";
 

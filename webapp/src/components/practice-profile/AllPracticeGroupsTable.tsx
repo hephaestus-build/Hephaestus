@@ -1,8 +1,12 @@
 import { ClipboardCheckIcon } from "lucide-react";
 import { Fragment } from "react";
 
+import type {
+	GroupRef,
+	PracticeGroupStanding,
+	PracticeStanding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
 import { InfoTip } from "@/components/common/InfoTip";
 import type { LoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

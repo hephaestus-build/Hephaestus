@@ -4,8 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { getAllTeamsQueryKey, getWorkspaceQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
+import type { RepositoryInfo, TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getAllTeamsQueryKey,
+	getWorkspaceQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

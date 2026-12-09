@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
+import type { Practice, PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPracticeReleaseOptions,
 	previewGroupAdoptionOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { Practice, PracticeGroup } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { parseGroupAdoptionPreview } from "@/components/admin/practices/catalog-adoption";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import type { ResetToCatalogState } from "@/components/admin/practices/WorkspaceResetToCatalogDialog";

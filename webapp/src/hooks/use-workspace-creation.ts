@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceProviders } from "@/api/types.gen";
+import type { WorkspaceProviders } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getProvidersOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { WorkspaceCreation } from "@/components/common/NoWorkspace";
 import { useAuth } from "@/runtime/auth/AuthContext";
 

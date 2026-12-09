@@ -13,7 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import Header from "@/components/layout/Header";
 import { AppSidebar } from "@/components/layout/sidebar/AppSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";

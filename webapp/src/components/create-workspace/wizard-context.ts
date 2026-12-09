@@ -5,7 +5,7 @@ import type {
 	GitLabGroup,
 	GitLabPreflightRequest,
 	GitLabPreflightResponse,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { generateSlug } from "./slug-utils";
 

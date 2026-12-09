@@ -1,4 +1,4 @@
-import type { AccountAiChoice } from "@/api/types.gen";
+import type { AccountAiChoice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { BrowserAssistantSectionProps } from "@/components/settings/BrowserAssistantSection";
 import {
 	aiChoiceAllowsBrowserAssistant,

@@ -1,7 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 
-import type { IntegrationCatalogEntry, WorkspaceListItem, Workspace } from "@/api/types.gen";
+import type {
+	IntegrationCatalogEntry,
+	WorkspaceListItem,
+	Workspace,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { NoWorkspace, type WorkspaceCreation } from "@/components/common/NoWorkspace";
 import { Button } from "@/components/ui/button";
 import {

@@ -1,8 +1,8 @@
 import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 
+import type { GitLabGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { GitLabGroup } from "@/api/types.gen";
 import { AlertRegion } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";

@@ -1,6 +1,6 @@
 import { RefreshCwIcon } from "lucide-react";
 
-import type { SyncJob } from "@/api/types.gen";
+import type { SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 
 import { JOB_TYPE_LABEL, jobTypeLabel, type SyncTriggerType } from "./sync-format";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ReviewQueue } from "@/api/types.gen";
+import type { ReviewQueue } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { reviewItem } from "./fixtures";
 import {

@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 import type { CopyCommandOutcome } from "./copy-commands";

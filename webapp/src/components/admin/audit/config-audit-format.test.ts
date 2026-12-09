@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConfigAuditEntryView } from "@/api/types.gen";
+import type { ConfigAuditEntryView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { toFacetOptions } from "@/components/common/FacetMultiSelect";
 import { narrowToEnum } from "@/lib/search-params";
 

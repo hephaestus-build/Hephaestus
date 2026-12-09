@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AppliedFacetPills,
 	listFacet,

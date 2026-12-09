@@ -1,11 +1,14 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+import type {
+	PracticeStanding,
+	ReviewedPractice,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPracticeGuidanceOptions,
 	listOwnGroupReviewsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeStanding, ReviewedPractice } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { panelState } from "@/components/common/panel-state";
 import { useNow } from "@/components/common/use-now";
 import type { PracticeGuidanceState } from "@/components/practice-guidance/PracticeIntro";

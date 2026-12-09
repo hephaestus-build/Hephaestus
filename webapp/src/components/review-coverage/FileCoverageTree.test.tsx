@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { ReviewFileCoverage } from "@/api/types.gen";
+import type { ReviewFileCoverage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 
 import { FileCoverageTree } from "./FileCoverageTree";

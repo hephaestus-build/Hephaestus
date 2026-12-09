@@ -1,4 +1,4 @@
-import type { ReviewRef, ReviewResultCounts } from "@/api/types.gen";
+import type { ReviewRef, ReviewResultCounts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { statusValues } from "@/components/common/status-def";
 import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 

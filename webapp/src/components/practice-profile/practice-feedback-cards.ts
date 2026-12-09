@@ -1,4 +1,4 @@
-import type { GroupRef, PracticePageFeedback } from "@/api/types.gen";
+import type { GroupRef, PracticePageFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	count,
 	type FeedbackTextSegment,

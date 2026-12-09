@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 
-import type { Workspace } from "@/api/types.gen";
+import type { Workspace } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Toaster } from "@/components/ui/sonner";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";

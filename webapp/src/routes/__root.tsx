@@ -23,7 +23,7 @@ import {
 	useState,
 } from "react";
 
-import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
+import { getIntegrationCatalogOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { LoginDialog } from "@/components/auth/LoginDialog";
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { PageError } from "@/components/common/PageError";

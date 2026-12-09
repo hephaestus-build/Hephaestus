@@ -3,8 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
-import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceMembership } from "@/api/types.gen";
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { resolveReviewContextOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ACTIVITY_CATEGORY_DEFS } from "@/components/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/components/activity/activity-period";
 import {

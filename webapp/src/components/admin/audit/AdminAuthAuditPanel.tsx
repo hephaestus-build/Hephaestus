@@ -1,6 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 
-import type { AuthEventView } from "@/api/types.gen";
+import type { AuthEventView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { AdminAuditTable } from "@/components/admin/audit/AdminAuditTable";
 import { EVENT_TYPE_LABELS } from "@/components/admin/audit/audit-format";
 import type { AuditListState } from "@/components/admin/audit/audit-list";

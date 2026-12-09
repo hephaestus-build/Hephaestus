@@ -7,7 +7,7 @@
  * The check reads declarations with Oxc, as the sibling gates do. On the component side, it follows a
  * props type through local aliases, interfaces, intersections, unions, generic arguments and relative
  * or `@/` imports. It descends into a member only when the member is named `state` or `status`, so a
- * nested domain object cannot add a signal. Generated wire types (`@/api/`) are not read. On the story
+ * nested domain object cannot add a signal. Generated types (`@tumaet/hephaestus-sdk`) are not read. On the story
  * side, it reads by the same rules what each exported story passes to the component: its args as
  * Storybook resolves them (the meta's args, then the story's own by top-level prop), and the JSX
  * attributes its `render` gives the component, in CSF 3 objects or in the objects that CSF 4's
@@ -77,14 +77,14 @@ const jsxNameOf = (value: unknown): string | undefined => {
 	return typeof name === "string" ? name : undefined;
 };
 
-/** The repository-relative file a module specifier names, or undefined for a package or wire type. */
+/** The repository-relative file a module specifier names, or undefined for a package. */
 async function resolveImport(
 	from: string,
 	specifier: string,
 	exists: (file: string) => Promise<boolean>,
 ): Promise<string | undefined> {
 	let base: string;
-	if (specifier.startsWith("@/") && !specifier.startsWith("@/api/")) {
+	if (specifier.startsWith("@/")) {
 		base = path.posix.join("webapp/src", specifier.slice(2));
 	} else if (specifier.startsWith(".")) {
 		base = path.posix.join(path.posix.dirname(from), specifier);

@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { OutlineCollectionCandidate } from "@/api/types.gen";
+import type { OutlineCollectionCandidate } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { themeColor } from "@/stories/theme-color";
 

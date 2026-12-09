@@ -8,7 +8,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 
-import type { ConfigurationFact } from "@/api/types.gen";
+import type { ConfigurationFact } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 export type ConfigurationStatus = ConfigurationFact["status"];

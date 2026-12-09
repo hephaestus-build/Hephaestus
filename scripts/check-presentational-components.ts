@@ -14,12 +14,13 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE_TREES = ["webapp/src", "extension/src"];
 const COMPONENT_TREES = SOURCE_TREES.map((tree) => `${tree}/components`);
 
-/** Modules that reach the network. `@/api/types.gen` is pure types and stays allowed everywhere. */
+/** Modules that reach the network. `@tumaet/hephaestus-sdk/generated/types.gen` is pure types and stays allowed everywhere. */
 const FETCHING_MODULES = [
-	"@/api/@tanstack/react-query.gen",
-	"@/api/sdk.gen",
-	"@/api/client",
-	"@/api/client.gen",
+	"@tumaet/hephaestus-ui/query",
+	"@tumaet/hephaestus-sdk/generated/sdk",
+	"@tumaet/hephaestus-sdk/generated/sdk.gen",
+	"@tumaet/hephaestus-sdk/generated/client",
+	"@tumaet/hephaestus-sdk/generated/client.gen",
 	"@/runtime/auth/auth-client",
 	"@/runtime/resolve-legal-content",
 	"~/api",

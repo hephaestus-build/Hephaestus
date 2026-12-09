@@ -15,7 +15,7 @@ import type {
 	UserInfo,
 	WorkItem,
 	WorkItemList,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { ActivityOverviewState, DateSpan } from "@/components/activity/activity-buckets";
 import { ACTIVITY_KINDS, type ActivityKind } from "@/components/activity/activity-kind-defs";
 import { publicPeopleRows } from "@/components/activity/activity-people-rows";

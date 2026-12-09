@@ -6,7 +6,7 @@ import type {
 	LlmModel,
 	ProductFeedbackDestinations,
 	UpdateProductFeedbackDestinations,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";

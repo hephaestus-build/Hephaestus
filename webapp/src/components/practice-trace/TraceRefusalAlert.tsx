@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { ReviewRequestOutcome } from "@/api/types.gen";
+import type { ReviewRequestOutcome } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 

@@ -2,7 +2,7 @@ import { MessageSquareTextIcon } from "lucide-react";
 
 import type { ReactElement } from "react";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";

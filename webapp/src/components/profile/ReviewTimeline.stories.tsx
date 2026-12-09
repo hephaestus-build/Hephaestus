@@ -8,7 +8,7 @@ import {
 	expectReachableInlineLinks,
 } from "@/stories/reflow";
 
-import type { ProfileReview } from "@/api/types.gen";
+import type { ProfileReview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	detailReview,
 	listedResult,

@@ -8,7 +8,7 @@ import {
 	getInstanceCatalogOptions,
 	getInstanceCatalogQueryKey,
 	getInstanceDefinitionOptionsOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/components/admin/catalog/CatalogPracticeForm";
 import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";

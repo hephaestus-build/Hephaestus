@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
+import type {
+	PublicUsageFigures,
+	PublicUsagePeriod,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PublicUsageFigures, PublicUsagePeriod } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import {
 	Select,

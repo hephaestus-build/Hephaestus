@@ -2,7 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationLink,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { InlineLink } from "@/components/common/InlineLink";
 import { UNKNOWN_STATUS_DEF } from "@/components/common/status-def";

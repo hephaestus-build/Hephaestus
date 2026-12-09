@@ -3,6 +3,12 @@ import type { ComponentProps } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type {
+	GitLabRepositorySelection,
+	GitLabStoppedProject,
+	IntegrationCatalogEntry,
+	Workspace,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	addRepositoryToMonitorMutation,
 	getGitLabRepositorySelectionOptions,
@@ -18,13 +24,7 @@ import {
 	updateConnectionStatusMutation,
 	updateGitLabRepositorySelectionMutation,
 	updateTokenMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	GitLabRepositorySelection,
-	GitLabStoppedProject,
-	IntegrationCatalogEntry,
-	Workspace,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { WorkspaceGitLabDisconnect } from "@/components/admin/integrations/WorkspaceGitLabDisconnect";
 import type { WorkspaceGitLabProjectSelection } from "@/components/admin/integrations/WorkspaceGitLabProjectSelection";
 import type { WorkspaceRepositoriesSettings } from "@/components/admin/integrations/WorkspaceRepositoriesSettings";

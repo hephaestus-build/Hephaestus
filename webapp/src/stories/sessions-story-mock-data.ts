@@ -1,4 +1,4 @@
-import type { SessionView } from "@/api/types.gen";
+import type { SessionView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { daysAfter, daysBefore, hoursBefore } from "./story-clock";
 

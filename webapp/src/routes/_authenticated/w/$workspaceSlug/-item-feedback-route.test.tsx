@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { ProfileReview } from "@/api/types.gen";
+import type { ProfileReview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { server } from "@/mocks/server";
 import { detailFeedback, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";

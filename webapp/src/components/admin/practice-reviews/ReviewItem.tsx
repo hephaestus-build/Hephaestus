@@ -1,5 +1,5 @@
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ItemRef } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { hasText } from "@/lib/text";

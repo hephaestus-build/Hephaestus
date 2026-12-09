@@ -7,7 +7,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OutlineCollectionIcon } from "@/components/admin/integrations/outline/OutlineCollectionIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

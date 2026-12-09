@@ -1,7 +1,7 @@
 import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 
-import type { LlmConnection } from "@/api/types.gen";
+import type { LlmConnection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";

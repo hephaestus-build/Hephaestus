@@ -1,4 +1,4 @@
-import type { EvidenceCitation, ResultEvidence } from "@/api/types.gen";
+import type { EvidenceCitation, ResultEvidence } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import { andList, hasText } from "@/lib/text";
 

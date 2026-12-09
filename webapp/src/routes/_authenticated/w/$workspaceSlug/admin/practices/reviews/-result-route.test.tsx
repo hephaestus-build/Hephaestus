@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ResultMark, ReviewResultDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getOwnResultQueryKey,
 	getOwnReviewQueryKey,
 	getReviewOverviewQueryKey,
 	listOwnResultsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { ResultMark, ReviewResultDetail } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { reviewResultDetail } from "@/components/admin/practice-reviews/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { server } from "@/mocks/server";

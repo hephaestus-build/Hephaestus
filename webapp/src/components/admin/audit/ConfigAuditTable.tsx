@@ -1,7 +1,7 @@
 import { Bot, History, UserCog } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { ConfigAuditEntryView } from "@/api/types.gen";
+import type { ConfigAuditEntryView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ElevationBadge } from "@/components/admin/audit/ElevationBadge";
 import { FilterLink } from "@/components/admin/audit/FilterLink";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";

@@ -1,4 +1,4 @@
-import type { WorkspaceAiModel } from "@/api/types.gen";
+import type { WorkspaceAiModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type AiConnectionPlatform = NonNullable<WorkspaceAiModel["connectionPlatform"]>;
 

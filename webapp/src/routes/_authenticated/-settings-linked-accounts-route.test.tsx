@@ -10,7 +10,11 @@ import {
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, describe, expect, it } from "vitest";
 
-import type { IdentityProviderView, IdentityView, LinkedProvider } from "@/api/types.gen";
+import type {
+	IdentityProviderView,
+	IdentityView,
+	LinkedProvider,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";

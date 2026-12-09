@@ -9,7 +9,7 @@ import type {
 	ConversationTurn,
 	ConversationTurnRequest,
 	ConversationVoteRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 
 type WireEntry = Wire<ConversationEntry>;

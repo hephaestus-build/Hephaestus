@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
+import type { OwnFeedbackRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { OwnFeedbackRef } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useNow } from "@/components/common/use-now";

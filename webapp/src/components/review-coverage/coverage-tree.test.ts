@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ReviewPair, ReviewPairStatus } from "@/api/types.gen";
+import type { ReviewPair, ReviewPairStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { coverageOf, coverageTree } from "./coverage-tree";
 

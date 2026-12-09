@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { UpdatePracticeReviewSettingsRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import type { UpdatePracticeReviewSettingsRequest } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";

@@ -10,7 +10,7 @@ import {
 	listScanReportItemsInfiniteQueryKey,
 	listScanReportProblemsInfiniteQueryKey,
 	listScansQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";

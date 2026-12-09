@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GitLabProject } from "@/api/types.gen";
+import type { GitLabProject } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ProjectScopeField } from "./ProjectScopeField";

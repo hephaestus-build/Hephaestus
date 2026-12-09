@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
-import type { PracticeEditedIn } from "@/api/types.gen";
+import type { PracticeEditedIn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { practiceSetupLevelFor } from "@/components/admin/practices/practice-search";
 import { DocLink } from "@/components/common/DocLink";
 import { InlineLink } from "@/components/common/InlineLink";

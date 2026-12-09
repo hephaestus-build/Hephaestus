@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { ItemRef, PracticeRepository, ProblemDetail } from "@/api/types.gen";
+import type {
+	ItemRef,
+	PracticeRepository,
+	ProblemDetail,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";

@@ -1,7 +1,7 @@
 import { ScanSearchIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ReviewResult } from "@/api/types.gen";
+import type { ReviewResult } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useNow } from "@/components/common/use-now";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";

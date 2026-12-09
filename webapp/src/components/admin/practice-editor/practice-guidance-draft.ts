@@ -1,6 +1,6 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import type { PracticeGuide, PracticeVisual } from "@/api/types.gen";
+import type { PracticeGuide, PracticeVisual } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { generateSlug } from "./constants";
 

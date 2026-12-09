@@ -1,4 +1,4 @@
-import type { ReviewPerson } from "@/api/types.gen";
+import type { ReviewPerson } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { firstNonBlank } from "@/lib/text";
 
 /**

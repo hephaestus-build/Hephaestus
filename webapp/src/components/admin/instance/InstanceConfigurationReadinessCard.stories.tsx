@@ -1,7 +1,7 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConfigurationFact } from "@/api/types.gen";
+import type { ConfigurationFact } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { InstanceConfigurationReadinessCard } from "./InstanceConfigurationReadinessCard";
 

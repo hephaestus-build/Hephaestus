@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import type { Practice } from "@/api/types.gen";
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";

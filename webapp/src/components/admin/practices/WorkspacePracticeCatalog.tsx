@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
+import type { Practice, PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { Practice, PracticeGroup } from "@/api/types.gen";
 import { ITEM_KIND_TOGGLE_OPTIONS } from "@/components/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/components/admin/practice-editor/GroupVisualPicker";
 import {

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { Practice } from "@/api/types.gen";
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { FacetOption, FacetSource } from "@/components/common/FacetMultiSelect";
 import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";

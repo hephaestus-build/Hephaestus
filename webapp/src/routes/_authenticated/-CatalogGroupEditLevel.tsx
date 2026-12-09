@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type { CatalogGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	acknowledgeCatalogGroupMutation,
 	getCatalogGroupOptions,
@@ -10,8 +11,7 @@ import {
 	getInstanceCatalogQueryKey,
 	resetCatalogGroupMutation,
 	updateCatalogGroupMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { CatalogGroup } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
 import { CatalogGroupForm } from "@/components/admin/catalog/CatalogGroupForm";
 import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";

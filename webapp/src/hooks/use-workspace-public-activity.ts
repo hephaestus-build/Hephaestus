@@ -1,6 +1,12 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import { updatePublicActivity } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type {
+	UpdatePublicActivityData,
+	UpdateWorkspacePublicActivityRequest,
+	Workspace,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPublicActivityPolicyOptions,
 	getWorkspacePublicActivitySettingsOptions,
@@ -9,13 +15,7 @@ import {
 	listHiddenContributorsQueryKey,
 	listWorkspacesQueryKey,
 	updatePublicActivityObjectionMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { updatePublicActivity } from "@/api/sdk.gen";
-import type {
-	UpdatePublicActivityData,
-	UpdateWorkspacePublicActivityRequest,
-	Workspace,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { WorkspaceHiddenPeopleState } from "@/components/admin/settings/WorkspaceHiddenPeopleSettings";
 import type {
 	PublicActivityChange,

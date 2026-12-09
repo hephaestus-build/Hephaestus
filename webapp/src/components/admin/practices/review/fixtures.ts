@@ -3,7 +3,7 @@ import type {
 	PracticeReviewSettings,
 	ReviewBatch,
 	ReviewSchedule,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export function reviewSettings(
 	overrides: Partial<PracticeReviewSettings> = {},

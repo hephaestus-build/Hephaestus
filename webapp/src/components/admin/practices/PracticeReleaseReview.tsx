@@ -5,7 +5,7 @@ import type {
 	AcceptPracticeReleaseRequest,
 	PracticeDefinition,
 	PracticeReleaseProposal,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	PRACTICE_DEFINITION_FIELDS,
 	type PracticeDefinitionField,

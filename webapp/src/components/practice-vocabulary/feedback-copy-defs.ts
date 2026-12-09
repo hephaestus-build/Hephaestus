@@ -11,7 +11,7 @@ import {
 	Undo2Icon,
 } from "lucide-react";
 
-import type { FeedbackCopy, FeedbackCopyCounts } from "@/api/types.gen";
+import type { FeedbackCopy, FeedbackCopyCounts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { andList } from "@/lib/text";

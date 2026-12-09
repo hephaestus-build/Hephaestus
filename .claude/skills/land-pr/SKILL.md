@@ -76,7 +76,7 @@ Generated artifacts are never hand-edited, and regeneration is destructive — i
 directory first, so stash local edits.
 
 ```bash
-vp run generate:api          # controllers or DTOs changed: rewrites openapi.yaml AND webapp/src/api
+vp run generate:api          # controllers or DTOs changed: rewrites openapi.yaml AND packages/sdk/src/generated
 vp run db:draft-changelog    # entities changed (needs Docker); writes and wires the changelog, then prune it
 vp run db:generate-erd-docs  # after pruning a changelog
 ```

@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { assert, describe, expect, it, vi } from "vitest";
 
-import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type { WorkspaceLlmUsageReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
 
 import { eurRate, usageReport, withOwnProvider } from "./fixtures";

@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { AdminWorkspaceView } from "@/api/types.gen";
+import type { AdminWorkspaceView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { AdminWorkspacesTable } from "./AdminWorkspacesTable";

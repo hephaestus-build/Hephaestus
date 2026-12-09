@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PracticeStanding } from "@/api/types.gen";
+import type { PracticeStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
 import {
 	PracticeTable,

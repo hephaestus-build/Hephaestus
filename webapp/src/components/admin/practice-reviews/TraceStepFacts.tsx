@@ -2,7 +2,11 @@ import { ArrowRightIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 
-import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
+import type {
+	ItemRef,
+	ReviewDetail,
+	ReviewLineage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { useNow } from "@/components/common/use-now";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";

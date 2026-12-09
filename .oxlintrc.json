@@ -36,7 +36,9 @@
 	// The toolkit link beside the runner (`tsconfig.node.json#rootDirs`) is linted once, at home.
 	"ignorePatterns": [
 		"server/application/src/main/resources/agent/work/**",
-		"figma-plugin/src/api/**"
+		"figma-plugin/src/api/**",
+		"packages/sdk/src/generated/**",
+		"packages/ui/src/generated/query/**"
 	],
 
 	"rules": {

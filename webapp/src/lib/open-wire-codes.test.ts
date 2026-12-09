@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { zAboutRole, zIntegrationFamily, zLabel } from "@/api/zod.gen";
+import { zAboutRole, zIntegrationFamily, zLabel } from "@tumaet/hephaestus-sdk/generated/zod.gen";
 
 it("decodes future enum and label codes with the generated schemas", () => {
 	const label = {

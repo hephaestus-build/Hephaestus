@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
-import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

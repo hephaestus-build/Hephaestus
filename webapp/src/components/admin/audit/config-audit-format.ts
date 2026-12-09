@@ -1,4 +1,4 @@
-import type { ConfigAuditEntryView } from "@/api/types.gen";
+import type { ConfigAuditEntryView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { refLabel } from "@/components/admin/audit/ref-label";
 import { isRecord } from "@/lib/is-record";
 import { hasText } from "@/lib/text";

@@ -5,7 +5,7 @@ import type {
 	PracticeItemTypeOption,
 	ReadSourceOption,
 	ScanDefinition,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { PracticeDefinitionValue } from "./PracticeDefinitionForm";
 

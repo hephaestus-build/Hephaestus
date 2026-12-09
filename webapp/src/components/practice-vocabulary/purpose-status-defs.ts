@@ -5,7 +5,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 
-import type { ModelAssignment } from "@/api/types.gen";
+import type { ModelAssignment } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 

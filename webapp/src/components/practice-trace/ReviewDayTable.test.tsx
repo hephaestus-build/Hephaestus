@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	outlineDocument,
 	reviewItem,

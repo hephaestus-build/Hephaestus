@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, expect, it } from "vitest";
 
-import type { ConfigAuditEntryView } from "@/api/types.gen";
+import type { ConfigAuditEntryView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";

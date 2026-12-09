@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectDismissed } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";

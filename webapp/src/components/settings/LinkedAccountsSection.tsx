@@ -1,7 +1,10 @@
 import { LinkIcon, Unlink } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
-import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
+import type {
+	IdentityProviderView,
+	IdentityView,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import {

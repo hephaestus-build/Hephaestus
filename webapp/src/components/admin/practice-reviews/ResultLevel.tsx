@@ -2,13 +2,13 @@ import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import { cn } from "cn";
 import type {
 	OpenQuestion,
 	ResultMark,
 	ReviewBoundFeedback,
 	ReviewResultDetail,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { cn } from "cn";
 import { accountName } from "@/components/admin/users/account-labels";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

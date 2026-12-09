@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ReviewProgress, ReviewStage } from "@/api/types.gen";
+import type { ReviewProgress, ReviewStage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	OWN_REVIEW_STATUS_DEFS,

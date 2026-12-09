@@ -1,7 +1,10 @@
 import { act, fireEvent, screen } from "@testing-library/react";
+import type {
+	ModelAssignment,
+	PracticeReviewSettings as Settings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useState } from "react";
 import { assert, describe, expect, it, vi } from "vitest";
-import type { ModelAssignment, PracticeReviewSettings as Settings } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";

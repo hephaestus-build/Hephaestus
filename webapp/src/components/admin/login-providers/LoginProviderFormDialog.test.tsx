@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { LoginProviderView } from "@/api/types.gen";
+import type { LoginProviderView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { LoginProviderFormDialog } from "./LoginProviderFormDialog";
 

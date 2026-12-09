@@ -2,7 +2,10 @@ import type { StoryContext } from "@storybook/react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	AdminWorkspaceLlmUsage,
+	WorkspaceLlmUsageReport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectTargetSize, horizontalScrollParentOf } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 

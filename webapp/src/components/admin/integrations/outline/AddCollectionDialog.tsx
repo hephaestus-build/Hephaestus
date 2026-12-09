@@ -1,7 +1,7 @@
 import { CheckIcon, LibraryIcon, LockIcon, SearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
-import type { OutlineCollectionCandidate } from "@/api/types.gen";
+import type { OutlineCollectionCandidate } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OutlineCollectionIcon } from "@/components/admin/integrations/outline/OutlineCollectionIcon";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";

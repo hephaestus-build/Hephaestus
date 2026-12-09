@@ -8,7 +8,7 @@ import type {
 	PracticeTraceEntry,
 	ResultList,
 	ReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * Typed as the generated views rather than as `Wire<…>` of them, with real `Date`s: these fixtures

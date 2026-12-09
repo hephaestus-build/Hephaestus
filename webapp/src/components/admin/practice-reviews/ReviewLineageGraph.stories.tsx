@@ -1,7 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewLineage } from "@/api/types.gen";
+import type { ReviewLineage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { visibleText } from "@/test/dom";

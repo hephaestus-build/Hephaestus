@@ -1,3 +1,4 @@
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	ArchiveIcon,
 	BrushCleaningIcon,
@@ -5,7 +6,6 @@ import {
 	UserRoundXIcon,
 	VolumeOffIcon,
 } from "lucide-react";
-import type { ReviewFeedback } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;

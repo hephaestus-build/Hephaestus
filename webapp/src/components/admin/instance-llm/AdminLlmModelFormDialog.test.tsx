@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { computeAccessibleDescription } from "dom-accessibility-api";
 import { assert, describe, expect, it, vi } from "vitest";
 
-import type { LlmModel } from "@/api/types.gen";
+import type { LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { validateLlmModelForm } from "@/lib/llm-form-validation";
 import { hasText } from "@/lib/text";
 import { expectUnavailable } from "@/test/controls";

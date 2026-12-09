@@ -4,8 +4,8 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { listCheckInsQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { CheckIn } from "@/api/types.gen";
+import type { CheckIn } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { listCheckInsQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { useCreateCheckIn } from "./use-check-ins";

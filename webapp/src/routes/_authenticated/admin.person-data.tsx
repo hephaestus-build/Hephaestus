@@ -5,14 +5,14 @@ import { useState } from "react";
 import { z } from "zod";
 import { combineReadFailures } from "@/components/common/panel-state";
 
+import type { ErasureRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adminListPersonDataProvidersOptions,
 	adminGetPersonDataRequestOptions,
 	adminPreviewPersonDataMutation,
 	adminErasePersonDataMutation,
 	adminDeliverPersonDataMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { ErasureRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ExternalCopiesResolution } from "@/components/admin/privacy/InstancePersonDataEraseDialog";
 import {
 	InstancePersonDataPage,

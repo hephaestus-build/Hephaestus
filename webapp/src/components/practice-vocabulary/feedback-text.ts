@@ -5,7 +5,7 @@
  * sentence in the overview card or a card body is a list of segments, so a practice name inside
  * it is the same pill and a work reference the same link everywhere without the text being HTML.
  */
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { andList } from "@/lib/text";
 
 /**

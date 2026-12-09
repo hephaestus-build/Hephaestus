@@ -3,6 +3,7 @@ import { useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type { ConnectionSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	deleteOutlineCollectionMutation,
 	getIntegrationCatalogOptions,
@@ -15,8 +16,7 @@ import {
 	replaceOutlineTokenMutation,
 	updateConnectionStatusMutation,
 	updateOutlineCollectionStateMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSummary } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { OutlineMirrorState } from "@/components/admin/integrations/outline/OutlineCollectionsSection";
 import type { OutlineConnectInput } from "@/components/admin/integrations/outline/OutlineConnectCard";
 import { syncPollInterval } from "@/components/admin/integrations/sync-format";

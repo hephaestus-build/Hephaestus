@@ -67,7 +67,7 @@ const loadSources = "'load-tests/**/*.js'";
 const docsSources = "'docs/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 // Two passes: a negation applies to the whole invocation, so `!*/**` would also drop the nested set.
 const rootConfigSources = "'*.{json,jsonc,ts,code-workspace}' '!*/**'";
-const nestedConfigSources = "'{.changeset,.vscode,scripts,.vale}/*.{cjs,json}'";
+const nestedConfigSources = "'{.changeset,.vscode,packages/sdk,scripts,.vale}/*.{cjs,json}'";
 // The chart's plain JSON and YAML, and the platform files beside it. `.oxfmtrc.json` ignores the
 // chart's templates: they are Go templates, not YAML, and Helm rendering judges them.
 const chartConfigSources = "'deploy/{chart,platform}/**/*.{json,yaml}'";
@@ -569,7 +569,7 @@ export default defineConfig({
 			"generate:api:specs": run("node scripts/generate-openapi-spec.ts"),
 			"generate:configuration-reference": run("node scripts/generate-configuration-reference.ts"),
 			"generate:api:client": run(
-				"node scripts/rm.ts webapp/src/api extension/src/api figma-plugin/src/api && vp run --filter webapp generate:api && vp run --filter extension generate:api && vp run --filter figma-plugin generate:api",
+				"node scripts/rm.ts packages/sdk/src/generated packages/ui/src/generated/query extension/src/api figma-plugin/src/api && vp run --filter @tumaet/hephaestus-sdk generate:api && vp run --filter extension generate:api && vp run --filter figma-plugin generate:api",
 			),
 			"db:draft-changelog": run("node scripts/db-utils.ts draft-changelog"),
 			"db:check-drift": run("node scripts/db-utils.ts check-drift"),

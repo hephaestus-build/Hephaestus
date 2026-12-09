@@ -1,4 +1,4 @@
-import type { FeedbackItem } from "@/api/types.gen";
+import type { FeedbackItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { daysBefore, hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 export const bugReport = {

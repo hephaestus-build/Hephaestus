@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ModelAssignment } from "@/api/types.gen";
+import type { ModelAssignment } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	availableReviewBinding,

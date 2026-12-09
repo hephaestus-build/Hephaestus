@@ -1,5 +1,5 @@
+import type { UserInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { UserInfo } from "@/api/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ProviderType } from "@/lib/provider/provider-terms";

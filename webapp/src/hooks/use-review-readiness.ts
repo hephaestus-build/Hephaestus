@@ -1,7 +1,10 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
-import { getWorkspaceOptions, listModelAssignmentsOptions } from "@/api/@tanstack/react-query.gen";
-import type { ListModelAssignmentsResponse } from "@/api/types.gen";
+import type { ListModelAssignmentsResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getWorkspaceOptions,
+	listModelAssignmentsOptions,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	availableReviewBinding,
 	type ReviewModelState,

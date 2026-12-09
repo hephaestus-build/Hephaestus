@@ -5,7 +5,7 @@ import type {
 	PracticeDefinition,
 	PracticeGroup,
 	PracticeReviewSettings,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { reviewSettings } from "@/components/admin/practices/review/fixtures";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/fixtures/practice";

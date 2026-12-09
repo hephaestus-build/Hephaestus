@@ -1,4 +1,4 @@
-import { getOwnPracticeProfileOverviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getOwnPracticeProfileOverviewQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 /**
  * Every workspace's overview of the reader's own practices, for a change that touches them all, such

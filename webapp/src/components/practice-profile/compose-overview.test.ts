@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ItemRef, ProfileChange } from "@/api/types.gen";
+import type { ItemRef, ProfileChange } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import { ITEM_KIND } from "@/lib/item-kinds";
 

@@ -2,7 +2,10 @@ import { formatDistance } from "date-fns";
 import { PaperclipIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationThreadSummary,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";

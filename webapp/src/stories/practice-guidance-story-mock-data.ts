@@ -3,7 +3,11 @@
  * a developer sees. The folders are read by pattern, so a new practice's picture and guide appear
  * without a change here. Beside them, a picture that brings its own colors.
  */
-import type { PracticeGuidance, PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
+import type {
+	PracticeGuidance,
+	PracticeGuidanceDto,
+	PracticeStanding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import bundledCatalog from "@bundled-practices";
 

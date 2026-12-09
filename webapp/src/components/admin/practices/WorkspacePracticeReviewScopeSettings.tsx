@@ -1,10 +1,10 @@
-import { AlertCircle, ChevronDownIcon } from "lucide-react";
-import { useId, useState } from "react";
 import type {
 	PracticeReviewScopePreview,
 	PracticeReviewSettings,
 	WorkspaceReviewScope,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { AlertCircle, ChevronDownIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { FacetMultiSelect, type FacetOption } from "@/components/common/FacetMultiSelect";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RemovableToken } from "@/components/common/RemovableToken";

@@ -1,4 +1,4 @@
-import type { ReviewResultCounts } from "@/api/types.gen";
+import type { ReviewResultCounts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { BadgeVariant } from "@/components/common/status-def";
 
 import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";

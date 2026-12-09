@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { GroupRef, ItemRef, ProfileReviewDetail, ResultList } from "@/api/types.gen";
+import type {
+	GroupRef,
+	ItemRef,
+	ProfileReviewDetail,
+	ResultList,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

@@ -1,5 +1,5 @@
+import type { ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { ReactNode } from "react";
-import type { ResultList } from "@/api/types.gen";
 
 import { ReviewCard } from "./ReviewCard";
 import type { FeedbackResponseControls, ReviewEntry } from "./reviews";

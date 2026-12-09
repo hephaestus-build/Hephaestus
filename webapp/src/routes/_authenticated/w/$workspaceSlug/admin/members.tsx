@@ -14,7 +14,7 @@ import {
 	listMembershipsQueryKey,
 	removeMemberMutation,
 	setMemberHiddenMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	assignableWorkspaceRoles,
 	roleChangeAsksFirst,

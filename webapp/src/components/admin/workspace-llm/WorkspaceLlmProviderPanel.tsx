@@ -6,7 +6,7 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 	WorkspaceLlmProbeResult,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { LlmConnectionApi } from "@/components/admin/llm/LlmConnectionApi";
 import { apiKeyLine } from "@/components/admin/llm/LlmConnectionFields";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";

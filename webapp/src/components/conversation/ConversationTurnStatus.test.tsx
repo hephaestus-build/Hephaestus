@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { ConversationTurn } from "@/api/types.gen";
+import type { ConversationTurn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { ConversationTurnStatus, useTurnStatusLabel } from "./ConversationTurnStatus";
 

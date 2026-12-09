@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { ReviewBoundFeedback } from "@/api/types.gen";
+import type { ReviewBoundFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	branchOutcome,

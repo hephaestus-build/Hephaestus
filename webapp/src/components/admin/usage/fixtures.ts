@@ -1,4 +1,8 @@
-import type { FxRateInfo, LlmUsageByJobType, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	FxRateInfo,
+	LlmUsageByJobType,
+	WorkspaceLlmUsageReport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 

@@ -1,6 +1,6 @@
 import preview from "#.storybook/preview";
 
-import type { SyncJob } from "@/api/types.gen";
+import type { SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";

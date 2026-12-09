@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PracticeScriptRun } from "@/api/types.gen";
+import type { PracticeScriptRun } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	PRACTICE_SCRIPT_RUN_STATUS_DEFS,

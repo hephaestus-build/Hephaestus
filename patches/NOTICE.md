@@ -13,7 +13,7 @@ Files: ["@hey-api__openapi-ts@0.99.0.patch"]
 
 ### What changes and why
 
-The webapp generator config (`scripts/api-generator/webapp.config.ts`) writes each operation to a module of its own, so a page loads only the operations it calls.
+The API generator config (`scripts/api-generator/api.config.ts`) writes each operation to a module of its own, so a page loads only the operations it calls.
 These modules import the two shared helpers from `@tanstack/react-query.gen.ts`.
 The plugin declares both helpers without `export`, and no option exports them.
 The patch adds `.export()` to the two declarations in `dist/init-D6Y8JFUS.mjs`.

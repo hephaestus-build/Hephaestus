@@ -4,7 +4,7 @@ import type {
 	SupportSharePreview,
 	SupportShareReceived,
 	SupportShareTurn,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { daysAfter, daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 /** One failed question, as its diagnostics name it: no words of the question or the answer. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ReviewRef } from "@/api/types.gen";
+import type { ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { tracedItem } from "./fixtures";
 import { groupByDay, reviewOrdinalLabel } from "./review-groups";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { ConversationTurn } from "@/api/types.gen";
+import type { ConversationTurn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";

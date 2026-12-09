@@ -9,7 +9,8 @@ import { readQueue, reorderMigrations } from "./reorder-migrations.ts";
 
 const generated = (file: string) =>
 	file === "server/openapi.yaml" ||
-	file.startsWith("webapp/src/api/") ||
+	file.startsWith("packages/sdk/src/generated/") ||
+	file.startsWith("packages/ui/src/generated/query/") ||
 	file.startsWith("extension/src/api/") ||
 	file.startsWith("figma-plugin/src/api/") ||
 	file === "docs/admin/configuration-reference.mdx" ||

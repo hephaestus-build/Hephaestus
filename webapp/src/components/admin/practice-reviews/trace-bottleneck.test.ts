@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { ReviewBoundFeedback, ReviewDetail, ReviewJob, ReviewLineage } from "@/api/types.gen";
+import type {
+	ReviewBoundFeedback,
+	ReviewDetail,
+	ReviewJob,
+	ReviewLineage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { REVIEW_STOP_REASON_SENTENCES } from "@/components/practice-vocabulary/review-status-defs";
 
 import { reviewDetailCompleted } from "./fixtures";

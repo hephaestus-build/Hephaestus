@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ScanReportProblem } from "@/api/types.gen";
+import type { ScanReportProblem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectTablePlaceholders } from "@/stories/loading-more";
 import { StatefulPatch } from "@/stories/stateful";

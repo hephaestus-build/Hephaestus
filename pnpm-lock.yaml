@@ -567,6 +567,32 @@ importers:
         specifier: 'catalog:'
         version: '@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(typescript@7.0.2)(yaml@2.9.1)'
 
+  packages/sdk:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  packages/ui:
+    dependencies:
+      '@tanstack/react-query':
+        specifier: 5.102.8
+        version: 5.102.8(react@19.2.8)
+      '@tumaet/hephaestus-sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      react:
+        specifier: 'catalog:'
+        version: 19.2.8
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   scripts/api-generator:
     devDependencies:
       '@hey-api/openapi-ts':
@@ -593,6 +619,12 @@ importers:
       '@tanstack/react-table':
         specifier: 9.3.1
         version: 9.3.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@tumaet/hephaestus-sdk':
+        specifier: workspace:*
+        version: link:../packages/sdk
+      '@tumaet/hephaestus-ui':
+        specifier: workspace:*
+        version: link:../packages/ui
       '@ui-sdk/core':
         specifier: 0.1.0-beta.24
         version: 0.1.0-beta.24

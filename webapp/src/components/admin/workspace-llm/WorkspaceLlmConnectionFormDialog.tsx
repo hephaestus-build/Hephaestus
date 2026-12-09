@@ -5,7 +5,7 @@ import type {
 	CreateWorkspaceLlmConnectionRequest,
 	UpdateWorkspaceLlmConnectionRequest,
 	WorkspaceLlmConnection,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	connectionCreateBodyOf,
 	connectionUpdateBodyOf,

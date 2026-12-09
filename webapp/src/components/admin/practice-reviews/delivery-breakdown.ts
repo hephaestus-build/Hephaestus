@@ -1,4 +1,4 @@
-import type { ReasonCount, ReviewFeedbackCounts } from "@/api/types.gen";
+import type { ReasonCount, ReviewFeedbackCounts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { type StatusDef, statusValues } from "@/components/common/status-def";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";

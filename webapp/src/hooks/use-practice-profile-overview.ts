@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { getOwnPracticeProfileOverviewOptions } from "@/api/@tanstack/react-query.gen";
+import { getOwnPracticeProfileOverviewOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { queryLoadState } from "@/components/common/panel-state";
 import { EMPTY_OVERVIEW } from "@/components/practice-profile/compose-overview";
 

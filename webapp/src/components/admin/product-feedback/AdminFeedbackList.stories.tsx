@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { FeedbackItem } from "@/api/types.gen";
+import type { FeedbackItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 

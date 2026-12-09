@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { refresh } from "@/api/sdk.gen";
+import { refresh } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
 
 import { withSessionLock } from "./session-lock";
 

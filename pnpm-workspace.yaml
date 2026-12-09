@@ -1,5 +1,7 @@
 packages:
   - .
+  - packages/sdk
+  - packages/ui
   - webapp
   - docs
   - extension

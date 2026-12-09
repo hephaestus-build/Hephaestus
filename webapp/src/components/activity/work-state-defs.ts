@@ -8,7 +8,7 @@ import {
 	XCircleFillIcon,
 } from "@primer/octicons-react";
 
-import type { Reviewer, WorkItem } from "@/api/types.gen";
+import type { Reviewer, WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	GitLabCheckCircleIcon,
 	GitLabClockIcon,

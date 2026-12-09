@@ -3,7 +3,7 @@ import type {
 	PracticeProfileOverview,
 	ProfileChange,
 	ProfileReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	type FeedbackTextSegment,
 	group as groupSegment,

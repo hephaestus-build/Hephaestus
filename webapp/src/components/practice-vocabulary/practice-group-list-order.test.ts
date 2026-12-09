@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GroupRef, PracticeGroupStanding } from "@/api/types.gen";
+import type { GroupRef, PracticeGroupStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { DEFAULT_PRACTICE_GROUP_SORT, sortPracticeGroups } from "./practice-group-list-order";
 

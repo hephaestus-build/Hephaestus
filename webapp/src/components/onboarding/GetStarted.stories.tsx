@@ -1,7 +1,10 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
+import type {
+	MemberReviewReadiness,
+	WorkspaceOnboarding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { expectSettledVisible } from "@/stories/overlay";

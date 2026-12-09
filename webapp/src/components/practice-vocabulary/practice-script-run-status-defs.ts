@@ -1,4 +1,4 @@
-import type { PracticeScriptRun } from "@/api/types.gen";
+import type { PracticeScriptRun } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import type { DocKey } from "@/lib/doc-targets";
 

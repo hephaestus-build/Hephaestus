@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 
-import {
-	getOwnGroupStandingsOptions,
-	getOwnPracticeStandingsOptions,
-	listReviewedPracticesOptions,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	GroupRef,
 	PracticeGroupStanding,
 	PracticeStanding,
 	ReviewedPractice,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getOwnGroupStandingsOptions,
+	getOwnPracticeStandingsOptions,
+	listReviewedPracticesOptions,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	combinePanelStates,
 	type LoadState,

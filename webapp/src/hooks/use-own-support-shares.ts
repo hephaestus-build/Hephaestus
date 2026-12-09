@@ -4,7 +4,7 @@ import {
 	listOwnSupportSharesOptions,
 	listOwnSupportSharesQueryKey,
 	revokeSupportShareMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { panelState } from "@/components/common/panel-state";
 import type { SupportSharesSectionProps } from "@/components/settings/SupportSharesSection";
 import { problemDetailOf } from "@/lib/problem-detail";

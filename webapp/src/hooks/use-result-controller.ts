@@ -2,12 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { definitionFor } from "@/components/common/status-def";
 import { toast } from "@/lib/toast";
 
+import type {
+	GetReviewResultResponse,
+	ResultMark,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createResultMarkMutation,
 	getReviewResultOptions,
 	removeResultMarkMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { GetReviewResultResponse, ResultMark } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { PRACTICE_REVIEW_READS } from "@/components/admin/practice-reviews/review-search";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import { RESULT_MARK_DEFS } from "@/components/practice-vocabulary/result-mark-defs";

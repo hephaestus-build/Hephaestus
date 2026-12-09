@@ -3,7 +3,7 @@ import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";
 import { readRetry } from "@/components/common/panel-state";
 
-import { listMyProductFeedbackOptions } from "@/api/@tanstack/react-query.gen";
+import { listMyProductFeedbackOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

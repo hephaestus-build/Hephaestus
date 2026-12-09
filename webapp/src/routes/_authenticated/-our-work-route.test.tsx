@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 
-import { getPersonalGoalQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getPersonalGoalQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import {

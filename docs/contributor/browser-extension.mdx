@@ -246,9 +246,10 @@ The flow is in `docs/auth-architecture.md`.
 ### Shared vocabulary
 
 Labels and icons come from the webapp's registries under
-`webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
-extension's own generated client, which is generated from the same spec, so the registries type-check
-in both trees. There is no second copy of a label.
+`webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. A webapp registry imports its
+types from `@tumaet/hephaestus-sdk`.
+`@/api/*` resolves to the extension's own generated client.
+Both come from the same spec, so the registries type-check in both trees. There is no second copy of a label.
 
 ## Develop locally
 
@@ -521,7 +522,7 @@ from an empty database.
 
 ## Generated client
 
-The extension's `generate:api` script generates `extension/src/api/**` from `server/openapi.yaml`. `vp run generate:api:client` regenerates it together with the webapp's client, and CI's
+The extension's `generate:api` script generates `extension/src/api/**` from `server/openapi.yaml`. `vp run generate:api:client` regenerates it together with the clients of `@tumaet/hephaestus-sdk`, and CI's
 generated-artifact check and the `autocommit-openapi` label cover both. Commit it with the API change
 that produced it. It is never formatted or linted, and never edited by hand.
 

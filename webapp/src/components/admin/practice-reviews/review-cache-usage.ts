@@ -1,4 +1,4 @@
-import type { ReviewUsageAttempt } from "@/api/types.gen";
+import type { ReviewUsageAttempt } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /** Input, cache reads and cache writes are disjoint buckets in the usage ledger. */
 export function reviewCacheUsage(

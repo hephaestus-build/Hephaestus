@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { ItemEvent, ReviewLineage } from "@/api/types.gen";
+import type { ItemEvent, ReviewLineage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { lineageRecords } from "./lineage-chain";
 import { lineageItemFocus, storyLineage } from "./lineage-fixtures";

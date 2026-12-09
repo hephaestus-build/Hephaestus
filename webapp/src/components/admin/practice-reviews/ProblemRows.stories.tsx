@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewProblem } from "@/api/types.gen";
+import type { ReviewProblem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";

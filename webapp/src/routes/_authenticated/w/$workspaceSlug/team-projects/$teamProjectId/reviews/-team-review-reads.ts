@@ -1,16 +1,16 @@
 import { type UseQueryResult, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import {
-	getWorkspaceOptions,
-	listTeamReviewsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewAnchor,
 	ReviewComparison,
 	ReviewDetail,
 	ReviewResult,
 	ReviewSummary,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getWorkspaceOptions,
+	listTeamReviewsInfiniteOptions,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import type { ProjectComparisonState } from "@/components/team-place/ProjectReviewComparison";
 import type { ProjectObservation } from "@/components/team-place/ProjectReviewPage";

@@ -20,6 +20,8 @@ const TYPES = [
 
 const SCOPES = [
 	// Where the code lives.
+	"sdk",
+	"ui",
 	"webapp",
 	"extension",
 	"figma-plugin",

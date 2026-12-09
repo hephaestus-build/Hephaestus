@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
+import type { CheckIn, CreateCheckInRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createCheckInMutation,
 	getPersonalGoalOptions,
@@ -9,8 +10,7 @@ import {
 	listCheckInsOptions,
 	listCheckInsQueryKey,
 	updateCheckInMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { CheckIn, CreateCheckInRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { CheckInProblem, CheckInsSectionState } from "@/components/our-work/CheckInsSection";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { problemLabelCodeOf, problemStatusOf } from "@/lib/problem-detail";

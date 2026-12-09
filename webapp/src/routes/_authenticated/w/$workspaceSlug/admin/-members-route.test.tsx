@@ -7,7 +7,7 @@ import type {
 	AssignRoleRequest,
 	SetMemberHiddenRequest,
 	WorkspaceMembership,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";

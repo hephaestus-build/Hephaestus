@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { readRetry } from "@/components/common/panel-state";
 
+import type { WorkspaceOnboarding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	dismissMemberOnboardingMutation,
 	getAccountAiChoiceQueryKey,
 	getMemberOnboardingOptions,
 	getMemberOnboardingQueryKey,
 	updateAiChoiceMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	useGetStartedRecord,
 	writeGetStartedRecord,

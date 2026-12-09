@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 
-import type { ReviewFeedbackDetail } from "@/api/types.gen";
+import type { ReviewFeedbackDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { Section } from "@/components/layout/Section";
 import { copyKindsPhrase } from "@/components/practice-vocabulary/feedback-copy-defs";

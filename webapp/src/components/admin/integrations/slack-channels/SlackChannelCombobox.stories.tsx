@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { SlackChannelCandidate } from "@/api/types.gen";
+import type { SlackChannelCandidate } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Badge } from "@/components/ui/badge";
 import { expectSettledVisible } from "@/stories/overlay";
 

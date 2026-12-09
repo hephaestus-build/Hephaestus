@@ -1,6 +1,6 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 
-import type { Practice, PracticeStanding } from "@/api/types.gen";
+import type { Practice, PracticeStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { practiceSetupLevelFor } from "@/components/admin/practices/practice-search";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";

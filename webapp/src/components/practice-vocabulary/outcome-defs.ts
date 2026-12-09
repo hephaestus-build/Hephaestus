@@ -1,5 +1,5 @@
+import type { ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, WrenchIcon } from "lucide-react";
-import type { ResultList } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 export type Outcome = ResultList["outcome"];

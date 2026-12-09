@@ -5,7 +5,7 @@ import { HttpResponse, http } from "msw";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getCurrentUserQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getCurrentUserQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import * as sessionRefresh from "./session-refresh";

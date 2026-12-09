@@ -1,4 +1,4 @@
-import type { ConfigAuditEntryView } from "@/api/types.gen";
+import type { ConfigAuditEntryView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ELEVATION_DESCRIPTION, ElevationBadge } from "@/components/admin/audit/ElevationBadge";
 import { prettyJson } from "@/components/admin/audit/pretty-json";
 import { workspaceLabel } from "@/components/admin/audit/ref-label";

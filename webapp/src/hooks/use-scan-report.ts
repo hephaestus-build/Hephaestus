@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-query";
 import { combineReadFailures } from "@/components/common/panel-state";
 
+import { exportScanSarif } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { ScanReportItem, ScanReportProblem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getScanOptions,
 	getScanQueryKey,
@@ -19,9 +21,7 @@ import {
 	listScanReportProblemsInfiniteQueryKey,
 	listScansQueryKey,
 	updateScanStatusMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { exportScanSarif } from "@/api/sdk.gen";
-import type { ScanReportItem, ScanReportProblem } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { isActiveScan, SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
 import type { ScanListState } from "@/components/admin/practice-scans/scan-list-state";
 import type { ScanAction, ScanReportState } from "@/components/admin/practice-scans/ScanReportPage";

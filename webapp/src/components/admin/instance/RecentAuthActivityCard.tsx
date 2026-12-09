@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ScrollText } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { AuthEventView } from "@/api/types.gen";
+import type { AuthEventView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	eventLabel,
 	eventSeverity,

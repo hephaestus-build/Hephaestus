@@ -1,4 +1,4 @@
-import type { WorkspaceMembership } from "@/api/types.gen";
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { accountName } from "@/components/admin/users/account-labels";
 import { hasText } from "@/lib/text";
 import type { WorkspaceRole } from "@/lib/workspace-roles";

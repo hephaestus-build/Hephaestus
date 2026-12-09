@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

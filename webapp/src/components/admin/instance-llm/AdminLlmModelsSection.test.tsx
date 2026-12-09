@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { LlmModel } from "@/api/types.gen";
+import type { LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { AdminLlmModelsSection, type AdminLlmModelsSectionProps } from "./AdminLlmModelsSection";
 

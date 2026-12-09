@@ -5,7 +5,7 @@ import {
 	adminListConfigAuditEventsInfiniteOptions,
 	countWorkspaceConfigAuditEventsOptions,
 	listWorkspaceConfigAuditEventsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { auditRows } from "@/components/admin/audit/audit-list";
 import type { ConfigAuditSearch } from "@/components/admin/audit/audit-search";
 import {

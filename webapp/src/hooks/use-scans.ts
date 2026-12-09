@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { readRetry } from "@/components/common/panel-state";
 
-import { listScansOptions } from "@/api/@tanstack/react-query.gen";
+import { listScansOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { isActiveScan, SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
 import type { ScanListFilters } from "@/components/admin/practice-scans/scans-search";
 import type { ScansListState } from "@/components/admin/practice-scans/ScansPage";

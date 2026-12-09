@@ -6,7 +6,7 @@ import {
 	compareTeamReviewOptions,
 	getTeamReviewOptions,
 	listTeamReviewResultsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
 import {

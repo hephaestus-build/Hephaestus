@@ -1,6 +1,6 @@
 import { CircleAlertIcon, InfoIcon, OctagonAlertIcon, TriangleAlertIcon } from "lucide-react";
 
-import type { Problem } from "@/api/types.gen";
+import type { Problem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 

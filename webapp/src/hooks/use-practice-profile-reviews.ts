@@ -1,12 +1,12 @@
 import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+import type { ProfileReviewDetail, ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getOwnReviewOptions,
 	listOwnReviewsInfiniteOptions,
 	listOwnReviewsInfiniteQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { ProfileReviewDetail, ReviewRef } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import { useNow } from "@/components/common/use-now";

@@ -1,5 +1,5 @@
+import type { ReviewPerson as ReviewPersonData } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewPerson as ReviewPersonData } from "@/api/types.gen";
 import { MemberAvatar } from "@/components/activity/MemberAvatar";
 import { hasText } from "@/lib/text";
 

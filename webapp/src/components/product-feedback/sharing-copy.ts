@@ -1,4 +1,7 @@
-import type { FeedbackReceipt, MyProductFeedback } from "@/api/types.gen";
+import type {
+	FeedbackReceipt,
+	MyProductFeedback,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * The wording for the choice about public GitHub issues. `detail` is the approved disclosure.

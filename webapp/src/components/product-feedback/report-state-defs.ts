@@ -10,7 +10,7 @@ import {
 	Send,
 } from "lucide-react";
 
-import type { MyProductFeedback } from "@/api/types.gen";
+import type { MyProductFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 /** Where one of the person's reports is, as Your product feedback badges it. */

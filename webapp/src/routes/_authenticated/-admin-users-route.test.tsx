@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
-import { adminListUsersInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { AdminAccountView, InstanceSettings } from "@/api/types.gen";
+import type {
+	AdminAccountView,
+	InstanceSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminListUsersInfiniteQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";

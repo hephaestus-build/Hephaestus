@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { SlackMonitoredChannel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectDismissed } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";

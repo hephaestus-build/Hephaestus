@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type PathParams } from "msw";
 import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 
-import { client } from "@/api/client.gen";
-import { getIntegrationCatalog, requestReview } from "@/api/sdk.gen";
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import { client } from "@tumaet/hephaestus-sdk/generated/client.gen";
+import { getIntegrationCatalog, requestReview } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { WorkspaceOnboarding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

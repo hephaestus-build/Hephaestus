@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { CopyCommands } from "./copy-commands";
 import type { CopyOnTheWork as CopyOnTheWorkData } from "./copy-on-the-work";

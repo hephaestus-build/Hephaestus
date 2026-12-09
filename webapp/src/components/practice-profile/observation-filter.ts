@@ -1,4 +1,4 @@
-import type { ResultDetail, ResultList } from "@/api/types.gen";
+import type { ResultDetail, ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import type { ReviewEntry } from "@/components/profile/reviews";

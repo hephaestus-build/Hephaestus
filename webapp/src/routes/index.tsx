@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { LandingPage } from "@/components/site/landing/LandingPage";
 import { defaultWorkspace } from "@/hooks/use-active-workspace";

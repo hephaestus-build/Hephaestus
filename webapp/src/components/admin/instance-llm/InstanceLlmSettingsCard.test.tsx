@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { InstanceLlmSettings } from "@/api/types.gen";
+import type { InstanceLlmSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	InstanceLlmSettingsCard,

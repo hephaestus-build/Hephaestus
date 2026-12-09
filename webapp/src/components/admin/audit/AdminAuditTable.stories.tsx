@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { AuthEventView } from "@/api/types.gen";
+import type { AuthEventView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";

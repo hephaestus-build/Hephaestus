@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { AvailableLlmModel } from "@/api/types.gen";
+import type { AvailableLlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Label } from "@/components/ui/label";
 
 import { ModelPicker, type ModelPickerProps } from "./ModelPicker";

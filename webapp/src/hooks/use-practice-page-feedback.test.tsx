@@ -4,7 +4,10 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
-import type { FeedbackResponse, PracticePageFeedback } from "@/api/types.gen";
+import type {
+	FeedbackResponse,
+	PracticePageFeedback,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	nextRating,
 	nextResolution,

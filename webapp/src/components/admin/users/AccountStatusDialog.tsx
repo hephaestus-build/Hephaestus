@@ -1,4 +1,4 @@
-import type { AdminAccountView } from "@/api/types.gen";
+import type { AdminAccountView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AlertDialog,
 	AlertDialogAction,

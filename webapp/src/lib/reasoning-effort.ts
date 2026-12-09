@@ -1,4 +1,4 @@
-import type { LlmModel } from "@/api/types.gen";
+import type { LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /** The server's effort choices; each provider and model supports its own subset. */
 export type ReasoningEffort = NonNullable<LlmModel["reasoningEffort"]>;

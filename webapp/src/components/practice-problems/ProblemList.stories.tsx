@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { Problem, ProblemSummary } from "@/api/types.gen";
+import type { Problem, ProblemSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { reviewResultDetail } from "@/components/admin/practice-reviews/fixtures";
 import { ResultEvidence } from "@/components/admin/practice-reviews/ResultEvidence";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";

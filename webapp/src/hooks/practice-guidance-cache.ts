@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { getPracticeGuidanceQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getPracticeGuidanceQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 /** A first read started before a write must not refill the separate guidance cache afterward. */
 export async function refreshPracticeGuidance(

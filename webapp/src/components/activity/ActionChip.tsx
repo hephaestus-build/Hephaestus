@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
+import type { ActivityAction } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ActivityAction } from "@/api/types.gen";
 import type { IconComponent } from "@/components/icons/provider-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatNumber } from "@/lib/numbers";

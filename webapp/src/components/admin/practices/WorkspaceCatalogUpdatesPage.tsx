@@ -2,7 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useState } from "react";
 
-import type { AcceptPracticeReleaseRequest, PracticeReleaseProposal } from "@/api/types.gen";
+import type {
+	AcceptPracticeReleaseRequest,
+	PracticeReleaseProposal,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PracticeReleaseReview } from "@/components/admin/practices/PracticeReleaseReview";
 import {
 	PracticeListSkeleton,

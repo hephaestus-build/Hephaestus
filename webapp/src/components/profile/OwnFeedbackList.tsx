@@ -1,6 +1,9 @@
 import { useState } from "react";
 
-import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
+import type {
+	FeedbackResponseRequest,
+	OwnFeedbackRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { ResponseButton, toneOf } from "@/components/common/ResponseButton";
 import { ResponseCommentBand } from "@/components/common/ResponseCommentBand";

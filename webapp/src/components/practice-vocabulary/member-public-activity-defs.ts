@@ -1,6 +1,6 @@
 import { CircleDashedIcon } from "lucide-react";
 
-import type { WorkspaceMembership } from "@/api/types.gen";
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 

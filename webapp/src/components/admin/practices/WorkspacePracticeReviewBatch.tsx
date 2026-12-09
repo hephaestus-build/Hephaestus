@@ -2,7 +2,10 @@ import { format, subDays } from "date-fns";
 import { AlertCircle, History } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
+import type {
+	CreateReviewBatchRequest,
+	ReviewBatch,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { REVIEW_BATCH_STATUS_DEFS } from "@/components/practice-vocabulary/review-batch-status-defs";

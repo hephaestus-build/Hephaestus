@@ -2,14 +2,14 @@ import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-q
 import { subDays } from "date-fns";
 import { useEffect, useRef } from "react";
 
+import type { ReasonCount, ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	countReviewFeedbackByLocationOptions,
 	countReviewFeedbackByReasonOptions,
 	getReviewOverviewOptions,
 	getReviewQueueOptions,
 	getReviewTimingOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { ReasonCount, ReviewOverview } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { DELIVERED_STATES } from "@/components/admin/practice-reviews/delivery-breakdown";
 import type {
 	DeliveredByLocationState,

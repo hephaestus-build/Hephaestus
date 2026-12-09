@@ -1,4 +1,7 @@
-import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
+import type {
+	ModelAssignment,
+	AvailableLlmModel,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export const SERVED_ALONE = {
 	IN_HOUSE: ["IN_HOUSE", "CLOUD"],

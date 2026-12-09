@@ -3,8 +3,8 @@
 
 import type { ComponentType } from "react";
 
+import type { WorkspaceSplit } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { WorkspaceSplit } from "@/api/types.gen";
 import { definitionFor, statusValues } from "@/components/common/status-def";
 import {
 	UNKNOWN_STANDING_DEF,

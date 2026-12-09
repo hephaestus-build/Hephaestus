@@ -4,8 +4,8 @@ import { http, HttpResponse, type PathParams } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { getConversationQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { Conversation } from "@/api/types.gen";
+import type { Conversation } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getConversationQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 
 import { applyRead } from "./conversation-cache";

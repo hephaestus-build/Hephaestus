@@ -1,4 +1,7 @@
-import type { AppliesWhenClause, PracticeItemTypeOption } from "@/api/types.gen";
+import type {
+	AppliesWhenClause,
+	PracticeItemTypeOption,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 import {
 	Field,

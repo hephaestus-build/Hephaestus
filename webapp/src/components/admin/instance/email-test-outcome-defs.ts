@@ -11,7 +11,7 @@ import {
 	VolumeXIcon,
 } from "lucide-react";
 
-import type { EmailTestResponse } from "@/api/types.gen";
+import type { EmailTestResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 export type EmailTestOutcome = EmailTestResponse["outcome"];

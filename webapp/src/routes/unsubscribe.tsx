@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { unsubscribeEmailMutation } from "@/api/@tanstack/react-query.gen";
-import { createClient } from "@/api/client";
+import { createClient } from "@tumaet/hephaestus-sdk/generated/client";
+import { unsubscribeEmailMutation } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { EmailUnsubscribePage } from "@/components/settings/EmailUnsubscribePage";
 import environment from "@/environment";

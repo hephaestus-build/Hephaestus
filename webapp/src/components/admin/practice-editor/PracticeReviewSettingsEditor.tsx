@@ -1,6 +1,10 @@
 import { HandIcon, InboxIcon } from "lucide-react";
 
-import type { PracticeItemTypeOption, PracticeReadSource, ReviewOn } from "@/api/types.gen";
+import type {
+	PracticeItemTypeOption,
+	PracticeReadSource,
+	ReviewOn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { itemKindIcon } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 

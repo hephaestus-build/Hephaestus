@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewOverview } from "@/api/types.gen";
+import type { ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { ReviewRange } from "@/components/admin/practice-reviews/review-range";
 import { ReviewReadinessBanner } from "@/components/admin/practices/review/ReviewReadinessBanner";
 import { forgetSectionFold } from "@/components/layout/section-folds";

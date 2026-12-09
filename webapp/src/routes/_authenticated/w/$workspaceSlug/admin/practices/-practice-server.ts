@@ -8,7 +8,7 @@ import type {
 	PracticeEditedIn,
 	PracticeGroup,
 	PracticeGuidanceDto,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
 import {
 	mockPracticeOf,

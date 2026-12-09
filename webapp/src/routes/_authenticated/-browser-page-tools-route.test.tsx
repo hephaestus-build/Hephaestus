@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { AiChoice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getAccountAiChoiceQueryKey,
 	getUserFeaturesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { AiChoice } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { isRecord } from "@/lib/is-record";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { setBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";

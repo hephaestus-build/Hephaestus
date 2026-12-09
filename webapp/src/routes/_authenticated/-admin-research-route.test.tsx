@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getPasskeyStatusOptions } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
 	InstanceSettings,
 	PasskeyStatus,
 	ResearchRemovalDisclosure,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getPasskeyStatusOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";

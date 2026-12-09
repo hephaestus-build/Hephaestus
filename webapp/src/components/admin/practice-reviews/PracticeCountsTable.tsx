@@ -1,8 +1,8 @@
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
+import type { ReviewPracticeCounts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewPracticeCounts } from "@/api/types.gen";
 import { STALE } from "@/components/activity/activity-tones";
 import { FacetMultiSelect, type FacetOption } from "@/components/common/FacetMultiSelect";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";

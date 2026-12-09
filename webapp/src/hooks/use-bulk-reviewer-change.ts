@@ -2,13 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPracticeDefinitionOptionsOptions,
 	getPracticeQueryKey,
 	listPracticesQueryKey,
 	updatePracticeMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { Practice } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { type BulkReviewer, withReviewer } from "@/components/admin/practice-editor/reviewed-by";
 import { practiceCatalogStructureScope, upsertPractice } from "@/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";

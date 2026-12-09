@@ -11,7 +11,7 @@ import type {
 	ModelAssignmentRequest,
 	AvailableLlmModel,
 	WorkspaceLlmUsageReport,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { memberTiers } from "@/components/admin/practices/review/review-readiness";
 import { purseCap } from "@/components/admin/usage/usage-utils";
 import type { LoadState } from "@/components/common/panel-state";

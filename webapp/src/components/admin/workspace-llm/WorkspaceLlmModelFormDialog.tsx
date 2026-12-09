@@ -9,7 +9,7 @@ import type {
 	CreateWorkspaceLlmModelRequest,
 	UpdateWorkspaceLlmModelRequest,
 	WorkspaceLlmModel,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	workspaceModelCreateBodyOf,
 	workspaceModelUpdateBodyOf,

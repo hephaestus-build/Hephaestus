@@ -1,8 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
+import type {
+	FeedbackResponse,
+	FeedbackResponseRequest,
+	GroupRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getOwnPracticePageFeedbackOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { type LoadState, queryLoadState } from "@/components/common/panel-state";
 import { toFeedbackCard } from "@/components/practice-profile/practice-feedback-cards";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";

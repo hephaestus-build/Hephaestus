@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { type ReactNode, useId, useState } from "react";
 
-import type { GitLabRepositorySelection } from "@/api/types.gen";
+import type { GitLabRepositorySelection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import {
 	AlertDialog,

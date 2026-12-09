@@ -79,7 +79,7 @@ State which entries applied:
 - **Runtime roles.** Gate a server-only bean on the server role, and an agent-job bean on the agent runtime.
   Its consumers must tolerate its absence (`server/AGENTS.md` § Things that bite).
 - **Wire contract.** Anything crossing HTTP is a DTO in `server/openapi.yaml` and the generated clients.
-  The clients live in `webapp/src/api/**`, `extension/src/api/**` and `figma-plugin/src/api/**`.
+  The clients live in `packages/sdk/src/generated/**`, `packages/ui/src/generated/query/**`, `extension/src/api/**` and `figma-plugin/src/api/**`.
   Change the controller.
   Regenerate the artifacts.
   Commit all three.
@@ -108,8 +108,11 @@ State which entries applied:
 ## Where code lives
 
 - `server/` — Spring Boot 4, Java 25, Spring Modulith 2, PostgreSQL with Liquibase. Guide: `server/AGENTS.md`.
+- `packages/sdk/` — `@tumaet/hephaestus-sdk`, the headless SDK: no React and no CSS. It holds the generated API of `server/openapi.yaml`. `gate:sdk-headless` guards it. ADR 0183.
+- `packages/ui/` — `@tumaet/hephaestus-ui`, the React library. Today it holds the generated TanStack Query factories. ADR 0183.
 - `webapp/` — React 19, TanStack Router/Query, Tailwind 4. Guides: `webapp/AGENTS.md` and `webapp/DESIGN.md`.
 - `extension/` — the Chrome extension. Guide: `extension/AGENTS.md`.
+- `figma-plugin/` — the Figma and FigJam plugin. Guide: `figma-plugin/README.md`.
 - `docs/` — user, admin and contributor docs on GitHub Pages.
 - `scripts/` — repository tooling in TypeScript: `docs/contributor/local-verification.mdx` § Repository tooling.
 
@@ -205,7 +208,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Shipped behavior | A changeset too | `vp run gate:changesets` | `.changeset/README.md` |
 | Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 
-Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
+Never hand-edit a generated file: the spec, `packages/sdk/src/generated/**`, `packages/ui/src/generated/query/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 
 A branch has one changelog, written by `db:draft-changelog`.
 Never edit, rename, or delete a file under `db/changelog/` that reached `main`.

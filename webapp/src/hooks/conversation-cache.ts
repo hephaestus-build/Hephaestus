@@ -7,15 +7,10 @@ import {
 } from "@tanstack/react-query";
 
 import {
-	createInfiniteParams,
-	getConversationOptions,
-	getConversationQueryKey,
-	getConversationThreadInfiniteOptions,
-	getConversationThreadInfiniteQueryKey,
-	listConversationEntriesInfiniteOptions,
-	listConversationEntriesInfiniteQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import { getConversation, getConversationThread, listConversationEntries } from "@/api/sdk.gen";
+	getConversation,
+	getConversationThread,
+	listConversationEntries,
+} from "@tumaet/hephaestus-sdk/generated/sdk.gen";
 import type {
 	Conversation,
 	CursorPageDtoConversationEntry,
@@ -24,7 +19,16 @@ import type {
 	ConversationThreadSummary,
 	ConversationTurn,
 	ProblemDetail,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	createInfiniteParams,
+	getConversationOptions,
+	getConversationQueryKey,
+	getConversationThreadInfiniteOptions,
+	getConversationThreadInfiniteQueryKey,
+	listConversationEntriesInfiniteOptions,
+	listConversationEntriesInfiniteQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { isRemovedEntry } from "@/lib/conversation-entry";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";

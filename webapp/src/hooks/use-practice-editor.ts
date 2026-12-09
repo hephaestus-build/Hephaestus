@@ -1,14 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import type {
+	CreatePracticeRequest,
+	Practice,
+	UpdatePracticeRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	bindPracticeGroupMutation,
 	createPracticeMutation,
 	getPracticeQueryKey,
 	listPracticesQueryKey,
 	updatePracticeMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { CreatePracticeRequest, Practice, UpdatePracticeRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 import { practiceCatalogStructureScope, upsertPractice } from "./practice-catalog-cache";

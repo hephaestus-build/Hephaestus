@@ -2,9 +2,9 @@ import { noop } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import type { RootOptions } from "react-dom/client";
 
-import type { Client } from "@/api/client";
-import { reportBrowserFaults } from "@/api/sdk.gen";
-import type { BrowserFault, Frame } from "@/api/types.gen";
+import type { Client } from "@tumaet/hephaestus-sdk/generated/client";
+import { reportBrowserFaults } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { BrowserFault, Frame } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import environment from "@/environment";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { journeyPageOf } from "@/runtime/web-vitals";

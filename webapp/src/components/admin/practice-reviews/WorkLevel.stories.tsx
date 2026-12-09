@@ -1,6 +1,6 @@
+import type { ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { ReviewRef } from "@/api/types.gen";
 
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";

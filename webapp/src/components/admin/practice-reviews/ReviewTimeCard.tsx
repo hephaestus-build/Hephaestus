@@ -1,8 +1,8 @@
 import { TimerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { ReviewTiming } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewTiming } from "@/api/types.gen";
 import { STALE } from "@/components/activity/activity-tones";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import type { PanelState } from "@/components/common/panel-state";

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 
-import type { EditProductFeedbackDraft } from "@/api/types.gen";
+import type { EditProductFeedbackDraft } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";

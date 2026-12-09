@@ -1,7 +1,7 @@
 import { ChevronDown, Inbox } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { FeedbackItem } from "@/api/types.gen";
+import type { FeedbackItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";

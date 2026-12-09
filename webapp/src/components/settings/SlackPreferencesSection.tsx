@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 
-import type { SlackUserWorkspacePreferences } from "@/api/types.gen";
+import type { SlackUserWorkspacePreferences } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { SlackIcon } from "@/components/icons/brand";
 import {

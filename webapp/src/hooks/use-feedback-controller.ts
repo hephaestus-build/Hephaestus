@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import type { ReviewFeedbackDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createFeedbackDecisionMutation,
 	getReviewFeedbackOptions,
 	recheckFeedbackDeliveryMutation,
 	retryFeedbackMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { ReviewFeedbackDetail } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ApprovalQueue } from "@/components/admin/practice-reviews/ProposalDecision";
 import { PRACTICE_REVIEW_READS } from "@/components/admin/practice-reviews/review-search";
 import { type PanelState, panelState } from "@/components/common/panel-state";

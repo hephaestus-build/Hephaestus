@@ -1,4 +1,4 @@
-import type { ReviewFeedback, ItemRef } from "@/api/types.gen";
+import type { ReviewFeedback, ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { itemName } from "@/lib/item-kinds";

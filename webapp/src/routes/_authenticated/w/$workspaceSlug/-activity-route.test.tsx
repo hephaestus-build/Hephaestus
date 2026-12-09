@@ -3,12 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-	getActivityFacetsQueryKey,
-	getActivityPeopleQueryKey,
-	getActivityPersonWorkInfiniteQueryKey,
-	getActivityWorkInfiniteQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ActivityPeople,
 	ActivityWork,
@@ -19,7 +13,13 @@ import type {
 	SetMemberHiddenRequest,
 	WorkItem,
 	WorkspaceMembership,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getActivityFacetsQueryKey,
+	getActivityPeopleQueryKey,
+	getActivityPersonWorkInfiniteQueryKey,
+	getActivityWorkInfiniteQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ITEM_EVENT_REASON_SENTENCES } from "@/components/practice-vocabulary/item-event-defs";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";

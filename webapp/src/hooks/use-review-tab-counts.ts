@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { getReviewTabCountsOptions } from "@/api/@tanstack/react-query.gen";
+import { getReviewTabCountsOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ReviewScopeSearch } from "@/components/admin/practice-reviews/review-scope";
 import { reviewTabCountsQuery } from "@/components/admin/practice-reviews/review-search";
 import { problemIsRetryable } from "@/lib/problem-detail";

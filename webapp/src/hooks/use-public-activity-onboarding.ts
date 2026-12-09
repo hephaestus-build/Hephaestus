@@ -7,7 +7,7 @@ import {
 	getPublicActivityChoiceQueryKey,
 	getPublicActivityOnboardingOptions,
 	getPublicActivityOnboardingQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { PublicActivityAnswer } from "@/components/onboarding/PublicActivityNotice";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { announcePublicActivityChoice } from "@/lib/public-activity-choice";

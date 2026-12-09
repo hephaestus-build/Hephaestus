@@ -1,14 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import { AlertCircle } from "lucide-react";
-import { useState } from "react";
-import { z } from "zod";
 import type {
 	ModelAssignment,
 	PracticeReviewSettings as PracticeReviewSettingsData,
 	UpdatePracticeReviewSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { cn } from "cn";
+import { AlertCircle } from "lucide-react";
+import { useState } from "react";
+import { z } from "zod";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {

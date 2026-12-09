@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ResultList } from "@/api/types.gen";
+import type { ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { requestedReviewNote } from "./requested-review-note";
 

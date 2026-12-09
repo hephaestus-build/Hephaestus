@@ -2,7 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { CircleAlert, FolderGit2, Info, ShieldAlert } from "lucide-react";
 import { type ComponentProps, type SubmitEvent, useId, useState } from "react";
 
-import type { PracticeRepository, SetPracticeRepositoryRequest } from "@/api/types.gen";
+import type {
+	PracticeRepository,
+	SetPracticeRepositoryRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PRACTICE_REPOSITORY_SECTION_ID } from "@/components/admin/practices/PracticeRepositoryLink";
 import { DocLink } from "@/components/common/DocLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

@@ -1,8 +1,8 @@
 import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon, WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { ReviewBucket, ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewBucket, ReviewOverview } from "@/api/types.gen";
 import { deltaPhrase } from "@/components/activity/activity-buckets";
 import { STALE } from "@/components/activity/activity-tones";
 import { BucketBars } from "@/components/activity/BucketBars";

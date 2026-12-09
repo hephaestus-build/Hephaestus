@@ -34,7 +34,7 @@ import type {
 	ReviewFileCoverage,
 	ReviewResult,
 	ReviewSummary,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	catalogGroup,
 	catalogPractice,

@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getProvidersQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getProvidersQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { ObserverStub } from "@/test/observers";

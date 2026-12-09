@@ -6,14 +6,14 @@ import { z } from "zod";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type { AdminWorkspaceLlmUsage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adminGetLlmUsageReportOptions,
 	adminGetLlmUsageReportQueryKey,
 	adminUpdateWorkspaceLlmBudgetMutation,
 	getLlmUsageReportOptions,
 	getLlmUsageReportQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { AdminInstanceLlmUsageTable } from "@/components/admin/usage/AdminInstanceLlmUsageTable";
 import { AdminSetBudgetDialog } from "@/components/admin/usage/AdminSetBudgetDialog";
 import { MonthNavigator } from "@/components/admin/usage/MonthNavigator";

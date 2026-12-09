@@ -2,8 +2,12 @@ import { ChevronRightIcon, RepeatIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
+import type {
+	ItemRef,
+	ReviewDetail,
+	ReviewLineage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";

@@ -3,8 +3,11 @@ import { ClipboardCheck, Inbox, Pencil, RotateCcw } from "lucide-react";
 import { useId } from "react";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
+import type {
+	Practice,
+	PracticeDefinitionOptions,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
 import { LazyMoveToRepositoryDialog } from "@/components/admin/practices/LazyMoveToRepositoryDialog";
 import {
 	PRACTICE_SETUP_LEVEL_LABELS,

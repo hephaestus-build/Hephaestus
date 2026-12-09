@@ -8,7 +8,7 @@ import type {
 	ResultDetail,
 	ResultList,
 	ReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { daysBefore } from "@/stories/story-clock";
 

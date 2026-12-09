@@ -4,6 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType, type PathParams } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type {
+	ConnectionSyncStatus,
+	SyncJob,
+	UpdateWorkspacePublicActivityRequest,
+	WorkspaceListItem,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getWorkspaceQueryKey,
 	getPublicActivityPolicyQueryKey,
@@ -11,13 +17,7 @@ import {
 	getWorkspacePublicActivitySettingsQueryKey,
 	listModelAssignmentsQueryKey,
 	listHiddenContributorsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	ConnectionSyncStatus,
-	SyncJob,
-	UpdateWorkspacePublicActivityRequest,
-	WorkspaceListItem,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { SETUP_SYNC_POLL_MS } from "@/hooks/use-workspace-setup";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";

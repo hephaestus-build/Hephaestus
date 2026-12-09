@@ -3,7 +3,7 @@ import { computeAccessibleDescription } from "dom-accessibility-api";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type { WorkspaceLlmUsageReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

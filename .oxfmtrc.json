@@ -21,7 +21,8 @@
 		"functions": ["cn", "cva"]
 	},
 	"ignorePatterns": [
-		"webapp/src/api/**",
+		"packages/sdk/src/generated/**",
+		"packages/ui/src/generated/query/**",
 		"webapp/src/routeTree.gen.ts",
 		"webapp/.storybook/public/mockServiceWorker.js",
 		"extension/src/api/**",

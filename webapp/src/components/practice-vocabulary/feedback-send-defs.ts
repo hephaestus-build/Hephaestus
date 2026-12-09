@@ -1,6 +1,10 @@
 import { CheckCheckIcon, CircleHelpIcon, ClockIcon, LoaderIcon } from "lucide-react";
 
-import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
+import type {
+	FeedbackCopy,
+	FeedbackSend,
+	ReviewFeedbackDetail,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 import { hasText } from "@/lib/text";

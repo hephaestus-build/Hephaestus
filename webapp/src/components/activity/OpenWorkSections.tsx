@@ -1,7 +1,7 @@
 import { CheckCircleIcon } from "@primer/octicons-react";
+import type { OpenWork, WorkItem, WorkItemList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
-import type { OpenWork, WorkItem, WorkItemList } from "@/api/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { GitLabCheckCircleIcon } from "@/components/icons/gitlab-icons";

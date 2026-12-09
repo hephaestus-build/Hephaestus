@@ -1,4 +1,4 @@
-import type { WorkspaceOnboardingLink } from "@/api/types.gen";
+import type { WorkspaceOnboardingLink } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * The account links still standing between a member and finished setup. A required link the

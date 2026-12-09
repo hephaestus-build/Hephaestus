@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewSummary } from "@/api/types.gen";
+import type { ReviewSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ReviewDayTable } from "@/components/practice-trace/ReviewDayTable";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";

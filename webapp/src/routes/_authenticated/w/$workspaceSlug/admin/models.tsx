@@ -8,6 +8,12 @@ import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+import { assignModel, removeModelAssignment } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type {
+	ModelAssignmentRequest,
+	WorkspaceLlmConnection,
+	WorkspaceLlmModel,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getLlmUsageReportOptions,
 	getLlmUsageReportQueryKey,
@@ -31,13 +37,7 @@ import {
 	workspaceProbeLlmModelCapabilitiesMutation,
 	workspaceUpdateLlmConnectionMutation,
 	workspaceUpdateLlmModelMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { assignModel, removeModelAssignment } from "@/api/sdk.gen";
-import type {
-	ModelAssignmentRequest,
-	WorkspaceLlmConnection,
-	WorkspaceLlmModel,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { currentMonthUtc } from "@/components/admin/usage/usage-utils";
 import {
 	ModelAssignmentsPage,

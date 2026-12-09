@@ -1,6 +1,6 @@
 import { type SubmitEvent, useId, useState } from "react";
 
-import type { SupportResources } from "@/api/types.gen";
+import type { SupportResources } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PlainTextWithLinks } from "@/components/common/PlainTextWithLinks";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Button } from "@/components/ui/button";

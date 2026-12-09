@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
 	getPublicActivityPersonOptions,
 	getPublicActivityPersonWorkInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ActivityKind } from "@/components/activity/activity-kind-defs";
 import { type ActivityPeriod, periodQuery } from "@/components/activity/activity-period";
 import type { ActivityWorkLogState } from "@/components/activity/ActivityWorkLog";

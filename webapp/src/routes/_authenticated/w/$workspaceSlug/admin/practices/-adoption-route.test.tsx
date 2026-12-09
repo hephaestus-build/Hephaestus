@@ -1,13 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	getPracticeQueryKey,
 	getPracticeGuidanceOptions,
 	getPracticeDefinitionOptionsQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
+import { HttpResponse, http } from "msw";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { definitionOf, mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
 
 import type {

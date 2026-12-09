@@ -7,7 +7,7 @@ import type {
 	PracticeGroup,
 	PracticeReleaseProposal,
 	PracticeVersion,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionOf, mockScan } from "@/components/admin/practice-editor/fixtures";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 

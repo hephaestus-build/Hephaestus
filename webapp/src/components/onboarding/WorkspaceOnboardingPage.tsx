@@ -3,7 +3,10 @@ import { CheckIcon, InfoIcon, Link2Icon, SparklesIcon } from "lucide-react";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { hasText } from "@/lib/text";
 
-import type { WorkspaceAiModel, WorkspaceOnboarding } from "@/api/types.gen";
+import type {
+	WorkspaceAiModel,
+	WorkspaceOnboarding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { LegalLinks } from "@/components/auth/LegalLinks";
 import { StepMarker } from "@/components/auth/StepMarker";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

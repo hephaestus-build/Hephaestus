@@ -5,7 +5,7 @@ import {
 	createSupportShareMutation,
 	listOwnSupportSharesQueryKey,
 	previewSupportShareMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type {
 	SupportShareDialogProps,
 	SupportSharePreviewState,

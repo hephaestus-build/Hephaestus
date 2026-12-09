@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import type { ReviewOverview } from "@/api/types.gen";
+import type { ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { panelState, type PanelState } from "@/components/common/panel-state";
 
 export type ReviewSectionState<T> =

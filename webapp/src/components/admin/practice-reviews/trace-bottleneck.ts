@@ -10,7 +10,12 @@ import {
 	TimerOffIcon,
 } from "lucide-react";
 
-import type { ReviewBoundFeedback, ReviewDetail, ReviewLineage, ReviewRef } from "@/api/types.gen";
+import type {
+	ReviewBoundFeedback,
+	ReviewDetail,
+	ReviewLineage,
+	ReviewRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { BadgeVariant } from "@/components/common/status-def";
 import { deliveryOutcome } from "@/components/practice-vocabulary/delivery-state-defs";
 import {

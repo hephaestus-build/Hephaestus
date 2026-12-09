@@ -21,7 +21,7 @@ import {
 	fileSavedProductFeedbackMutation,
 	getEmailStatusOptions,
 	updateProductFeedbackDestinationsMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,

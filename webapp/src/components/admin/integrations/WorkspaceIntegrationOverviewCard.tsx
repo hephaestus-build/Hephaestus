@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ArrowRightIcon, PlugZapIcon } from "lucide-react";
-import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";

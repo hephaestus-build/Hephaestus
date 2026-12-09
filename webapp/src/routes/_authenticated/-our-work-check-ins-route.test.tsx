@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { CheckIn, CreateCheckInRequest, UpdateCheckInRequest } from "@/api/types.gen";
+import type {
+	CheckIn,
+	CreateCheckInRequest,
+	UpdateCheckInRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";

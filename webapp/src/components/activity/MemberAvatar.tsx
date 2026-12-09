@@ -1,4 +1,4 @@
-import type { UserInfo } from "@/api/types.gen";
+import type { UserInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getInitials } from "@/lib/avatar";
 

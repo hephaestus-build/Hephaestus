@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { LlmConnection } from "@/api/types.gen";
+import type { LlmConnection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { AdminLlmConnectionsTable } from "./AdminLlmConnectionsTable";
 

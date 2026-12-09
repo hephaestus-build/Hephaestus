@@ -10,7 +10,7 @@ import {
 
 import { cn } from "cn";
 
-import type { WorkspaceAiModel } from "@/api/types.gen";
+import type { WorkspaceAiModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { statusValues } from "@/components/common/status-def";
 import { AI_CONNECTION_PLATFORM_META } from "@/components/icons/ai-connection-platform-logos";
 import { AI_MODEL_BRAND_META } from "@/components/icons/ai-model-brand-logos";

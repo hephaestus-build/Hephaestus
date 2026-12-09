@@ -8,7 +8,10 @@ import {
 	PauseIcon,
 } from "lucide-react";
 
-import type { SlackMonitoredChannel, UpdateSlackChannelConsentRequest } from "@/api/types.gen";
+import type {
+	SlackMonitoredChannel,
+	UpdateSlackChannelConsentRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Badge } from "@/components/ui/badge";
 
 export type SlackConsentState = NonNullable<SlackMonitoredChannel["consentState"]>;

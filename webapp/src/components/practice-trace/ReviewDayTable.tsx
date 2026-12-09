@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ItemRef } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";

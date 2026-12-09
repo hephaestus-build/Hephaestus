@@ -1,7 +1,7 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ModelAssignment } from "@/api/types.gen";
+import type { ModelAssignment } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	FeedbackModeSkeleton,
 	ReviewSettingsSkeleton,

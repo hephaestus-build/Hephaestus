@@ -1,4 +1,7 @@
-import type { ProductFeedbackSharing, UpdateProductFeedbackSharing } from "@/api/types.gen";
+import type {
+	ProductFeedbackSharing,
+	UpdateProductFeedbackSharing,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";

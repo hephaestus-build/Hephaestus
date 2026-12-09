@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ProblemType } from "@/api/types.gen";
+import type { ProblemType } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { isRecord } from "@/lib/is-record";
 
 /**

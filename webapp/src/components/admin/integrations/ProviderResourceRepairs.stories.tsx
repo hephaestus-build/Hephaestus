@@ -1,6 +1,6 @@
+import type { ProviderResourceRepair } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { ProviderResourceRepair } from "@/api/types.gen";
 
 import { hoursBefore } from "@/stories/story-clock";
 

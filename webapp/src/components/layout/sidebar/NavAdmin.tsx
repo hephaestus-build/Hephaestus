@@ -16,7 +16,7 @@ import {
 	Workflow,
 } from "lucide-react";
 
-import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
 import { ADMIN_NAV_LABELS } from "@/components/layout/sidebar/admin-nav-labels";
 import { NavSection } from "@/components/layout/sidebar/NavSection";

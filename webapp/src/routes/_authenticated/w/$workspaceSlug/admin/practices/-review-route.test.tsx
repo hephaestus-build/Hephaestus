@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	PracticeGroup,
 	PracticeReviewSettings,
@@ -14,7 +13,8 @@ import type {
 	UpdateWorkspaceFeaturesRequest,
 	WorkspaceMembership,
 	WorkspaceReviewScope,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { listWorkspacesQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { buildFeedbackModeFixture } from "@/components/admin/practices/practice-feedback-mode/fixtures";
 import {
 	adaAccount,

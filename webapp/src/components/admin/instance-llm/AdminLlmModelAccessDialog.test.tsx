@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { describe, expect, it, vi } from "vitest";
 
-import type { LlmModel } from "@/api/types.gen";
+import type { LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	AdminLlmModelAccessDialog,

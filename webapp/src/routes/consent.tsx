@@ -7,7 +7,7 @@ import {
 	completeFirstLoginConsentMutation,
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ConsentPage, type ConsentSubmission } from "@/components/auth/ConsentPage";
 import { pageHead } from "@/lib/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";

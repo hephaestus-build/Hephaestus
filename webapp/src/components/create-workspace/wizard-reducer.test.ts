@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { GitLabGroup, GitLabPreflightResponse } from "@/api/types.gen";
+import type {
+	GitLabGroup,
+	GitLabPreflightResponse,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createInitialWizardState,
 	hasProjectChoice,

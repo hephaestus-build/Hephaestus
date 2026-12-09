@@ -1,3 +1,4 @@
+import type { ModelAssignment } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	CircleCheckIcon,
 	CircleHelpIcon,
@@ -5,7 +6,6 @@ import {
 	LoaderIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import type { ModelAssignment } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 import {

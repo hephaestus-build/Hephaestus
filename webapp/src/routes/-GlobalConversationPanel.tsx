@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { getMemberOnboardingOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { RemovableToken } from "@/components/common/RemovableToken";
 import { ConversationPanel } from "@/components/conversation/ConversationPanel";

@@ -4,11 +4,11 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
+import type { PracticeReleaseProposal } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPracticeDefinitionOptionsQueryKey,
 	getPracticeQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeReleaseProposal } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";

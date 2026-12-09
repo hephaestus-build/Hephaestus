@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MemberReviewReadiness } from "@/api/types.gen";
+import type { MemberReviewReadiness } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";

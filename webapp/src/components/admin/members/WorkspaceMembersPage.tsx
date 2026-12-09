@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { BookUser } from "lucide-react";
 import type { ComponentProps, ReactElement } from "react";
 
-import type { TeamInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { WorkspaceMemberRow } from "@/components/admin/members/workspace-members";
 import {
 	WorkspaceMembersTable,

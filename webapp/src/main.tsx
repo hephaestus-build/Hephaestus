@@ -2,7 +2,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
-import { client } from "@/api/client.gen";
+import { client } from "@tumaet/hephaestus-sdk/generated/client.gen";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";

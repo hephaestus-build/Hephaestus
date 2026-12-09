@@ -1,4 +1,4 @@
-import type { FeedbackCheck, FeedbackCheckFacts } from "@/api/types.gen";
+import type { FeedbackCheck, FeedbackCheckFacts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WITHHOLDING_REASON_DEFS } from "@/components/practice-vocabulary/withholding-defs";
 
 type Stage = FeedbackCheck["stage"];

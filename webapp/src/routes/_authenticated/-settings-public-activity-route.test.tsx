@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { PublicActivityChoice } from "@/api/types.gen";
+import type { PublicActivityChoice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";

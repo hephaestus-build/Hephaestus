@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
 	claimGitHubInstallationMutation,
 	getProvidersOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	GitHubInstallationSetupPage,
 	type GitHubInstallationSetupState,

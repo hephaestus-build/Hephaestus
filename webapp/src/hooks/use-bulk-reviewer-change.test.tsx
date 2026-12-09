@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
-import type { Practice, ReviewedBy } from "@/api/types.gen";
+import type { Practice, ReviewedBy } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { mockPracticeOf } from "@/components/admin/practices/fixtures";
 import { Toaster } from "@/components/ui/sonner";

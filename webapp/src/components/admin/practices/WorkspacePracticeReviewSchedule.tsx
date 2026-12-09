@@ -3,7 +3,11 @@ import { format } from "date-fns";
 import { AlertCircle, CalendarClock } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
-import type { ReviewBatch, ReviewSchedule, ReviewScheduleInput } from "@/api/types.gen";
+import type {
+	ReviewBatch,
+	ReviewSchedule,
+	ReviewScheduleInput,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";

@@ -1,8 +1,13 @@
 import { isSameDay, startOfDay, subDays } from "date-fns";
 import { type ReactNode, useId } from "react";
 
+import type {
+	ActivityWork,
+	RepositoryInfo,
+	UserInfo,
+	WorkItem,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ActivityWork, RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
 import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { InlineLink } from "@/components/common/InlineLink";
 import { MetaRow } from "@/components/common/MetaRow";

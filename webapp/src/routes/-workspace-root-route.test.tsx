@@ -5,16 +5,16 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it, vi } from "vitest";
 
-import {
-	getPublicActivityPersonQueryKey,
-	getPublicActivityPersonWorkInfiniteQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	PublicActivity,
 	PublicActivityPersonDetail,
 	CursorPageDtoPublicActivityWork,
 	PublicActivityOnboardingRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getPublicActivityPersonQueryKey,
+	getPublicActivityPersonWorkInfiniteQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

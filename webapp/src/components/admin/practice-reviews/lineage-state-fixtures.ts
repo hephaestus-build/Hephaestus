@@ -13,7 +13,7 @@ import type {
 	ReviewLineage,
 	ReviewPractice,
 	ReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	boundFeedbackOf,

@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, CornerDownLeft, Plus } from "lucide-react";
 
-import type { CatalogGroupPracticeAction } from "@/api/types.gen";
+import type { CatalogGroupPracticeAction } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 

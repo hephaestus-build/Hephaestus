@@ -16,7 +16,7 @@ import {
 	statusValues,
 } from "@/components/common/status-def";
 
-import type { LlmModel, WorkspaceOnboarding } from "@/api/types.gen";
+import type { LlmModel, WorkspaceOnboarding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Fact } from "@/components/auth/FactList";
 
 import { andList } from "@/lib/text";

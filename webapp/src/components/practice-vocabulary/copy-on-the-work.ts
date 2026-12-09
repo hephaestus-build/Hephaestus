@@ -1,4 +1,4 @@
-import type { ItemRef, OwnFeedbackCopyRef } from "@/api/types.gen";
+import type { ItemRef, OwnFeedbackCopyRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * The copy on the work of one piece of feedback, as its owner's card reads it. The server derives

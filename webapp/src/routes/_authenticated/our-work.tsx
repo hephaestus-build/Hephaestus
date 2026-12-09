@@ -10,7 +10,7 @@ import {
 	getPersonalGoalQueryKey,
 	listCheckInsQueryKey,
 	savePersonalGoalMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";

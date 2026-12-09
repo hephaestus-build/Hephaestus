@@ -1,4 +1,8 @@
-import type { ReviewFeedbackCounts, ReviewOverview, ReviewPracticeCounts } from "@/api/types.gen";
+import type {
+	ReviewFeedbackCounts,
+	ReviewOverview,
+	ReviewPracticeCounts,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ActivityPerson } from "@/api/types.gen";
+import type { ActivityPerson } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { competitionPositions } from "./people-positions";
 

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	deletePracticeGroupMutation,
 	deletePracticeMutation,
@@ -12,9 +13,8 @@ import {
 	listPracticesQueryKey,
 	movePracticeMutation,
 	previewGroupAdoptionQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type * as ReactQueryGen from "@/api/@tanstack/react-query.gen";
-import type { Practice } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
+import type * as ReactQueryGen from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	chosenFeedbackMode,
 	mockGroups,
@@ -24,7 +24,7 @@ import { deferred } from "@/test/async";
 
 import { usePracticeCatalogMutations } from "./use-practice-catalog-mutations";
 
-vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
+vi.mock("@tumaet/hephaestus-ui/query/@tanstack/react-query.gen", async (importOriginal) => {
 	const actual = await importOriginal<typeof ReactQueryGen>();
 	return {
 		...actual,

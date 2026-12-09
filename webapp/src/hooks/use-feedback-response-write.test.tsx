@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
+import type { FeedbackResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getOwnPracticePageFeedbackQueryKey,
 	getOwnResultQueryKey,
@@ -14,8 +15,7 @@ import {
 	listOwnItemReviewsInfiniteQueryKey,
 	listOwnResultsQueryKey,
 	listOwnReviewsInfiniteQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { useFeedbackResponseWrite } from "@/hooks/use-feedback-response-write";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

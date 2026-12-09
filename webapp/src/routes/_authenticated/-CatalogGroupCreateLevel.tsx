@@ -4,7 +4,7 @@ import { toast } from "@/lib/toast";
 import {
 	createCatalogGroupMutation,
 	getInstanceCatalogQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
 import { CatalogGroupForm } from "@/components/admin/catalog/CatalogGroupForm";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";

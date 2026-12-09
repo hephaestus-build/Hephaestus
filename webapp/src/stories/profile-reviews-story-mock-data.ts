@@ -4,7 +4,7 @@ import type {
 	ProfileReviewDetail,
 	ResultDetail,
 	ReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	detailResult,

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { FileSearchIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ScanReportItem } from "@/api/types.gen";
+import type { ScanReportItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { resultLevel } from "@/components/admin/practice-reviews/review-levels";
 import { EmptyState } from "@/components/common/EmptyState";
 import { type FilterOption, FilterToggle } from "@/components/common/FilterToggle";

@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { CatalogPractice } from "@/api/types.gen";
+import type { CatalogPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PracticeDefinitionSubmission } from "@/components/admin/practice-editor/PracticeDefinitionForm";
 import { buttonVariants } from "@/components/ui/button";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";

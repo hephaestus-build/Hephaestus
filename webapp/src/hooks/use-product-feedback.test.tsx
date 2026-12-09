@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { FeedbackReceipt } from "@/api/types.gen";
+import type { FeedbackReceipt } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { useProductFeedbackSharing, useSubmitProductFeedback } from "./use-product-feedback";

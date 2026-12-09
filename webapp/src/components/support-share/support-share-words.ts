@@ -1,4 +1,4 @@
-import type { SupportShare, SupportShareTurn } from "@/api/types.gen";
+import type { SupportShare, SupportShareTurn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { formatDateTime } from "@/lib/dates";
 
 /** How a turn ended or stands, in the words the person and the admin both read. */

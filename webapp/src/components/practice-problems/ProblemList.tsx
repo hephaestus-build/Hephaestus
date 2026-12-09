@@ -4,7 +4,7 @@ import { definitionFor } from "@/components/common/status-def";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-import type { Problem, ProblemSummary } from "@/api/types.gen";
+import type { Problem, ProblemSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";

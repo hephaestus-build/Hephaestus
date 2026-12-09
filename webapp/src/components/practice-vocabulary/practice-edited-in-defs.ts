@@ -1,6 +1,6 @@
 import { FolderGit2, PencilLine } from "lucide-react";
 
-import type { PracticeEditedIn } from "@/api/types.gen";
+import type { PracticeEditedIn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 /**

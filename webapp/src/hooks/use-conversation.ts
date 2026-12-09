@@ -8,16 +8,19 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
-import { useEffect } from "react";
+import { deleteConversationEntry } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type {
+	ConversationEntry,
+	ConversationTurnRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	clearConversationVoteMutation,
 	markConversationReadMutation,
 	setConversationVoteMutation,
 	submitConversationTurnMutation,
 	updateConversationTurnStatusMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { deleteConversationEntry } from "@/api/sdk.gen";
-import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
+import { useEffect } from "react";
 import type {
 	EarlierMessages,
 	ConversationThreadState,

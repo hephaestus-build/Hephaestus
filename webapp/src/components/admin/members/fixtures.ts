@@ -1,4 +1,8 @@
-import type { AccountRef, TeamInfo, WorkspaceMembership } from "@/api/types.gen";
+import type {
+	AccountRef,
+	TeamInfo,
+	WorkspaceMembership,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 function team(id: number, name: string, logins: string[]): TeamInfo {
 	return {

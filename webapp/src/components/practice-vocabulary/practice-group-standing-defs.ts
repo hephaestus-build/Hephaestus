@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/common/status-def";
 
-import type { PracticeGroupStanding } from "@/api/types.gen";
+import type { PracticeGroupStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type PracticeGroupStandingValue = PracticeGroupStanding["standing"];
 

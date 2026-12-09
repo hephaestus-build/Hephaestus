@@ -6,7 +6,7 @@ import type {
 	ReviewDetail,
 	ReviewFileCoverage,
 	ReviewJob,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";

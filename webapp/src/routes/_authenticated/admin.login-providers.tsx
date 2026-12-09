@@ -5,17 +5,17 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type {
+	CreateLoginProviderRequest,
+	LoginProviderView,
+	UpdateLoginProviderRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adminCreateLoginProviderMutation,
 	adminDeleteLoginProviderMutation,
 	adminListLoginProvidersOptions,
 	adminUpdateLoginProviderMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	CreateLoginProviderRequest,
-	LoginProviderView,
-	UpdateLoginProviderRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { LoginProviderFormDialog } from "@/components/admin/login-providers/LoginProviderFormDialog";
 import { LoginProvidersTable } from "@/components/admin/login-providers/LoginProvidersTable";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";

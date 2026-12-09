@@ -3,7 +3,7 @@ import type {
 	ConversationTurn,
 	WeeklyDigest,
 	WeeklyDigestFeedback,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { ReadyTimeline } from "@/components/conversation/ConversationTimeline";
 import { daysBefore, earlierToday, minutesBefore } from "@/stories/story-clock";
 

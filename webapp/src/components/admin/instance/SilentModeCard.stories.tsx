@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { InstanceSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 

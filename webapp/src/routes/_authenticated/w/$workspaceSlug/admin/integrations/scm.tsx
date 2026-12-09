@@ -4,8 +4,8 @@ import { useState } from "react";
 import { z } from "zod";
 import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getWorkspaceOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 import { isActiveSyncJob } from "@/components/admin/integrations/sync-format";
 import { WorkspaceConnectionStateNotice } from "@/components/admin/integrations/WorkspaceConnectionStateNotice";

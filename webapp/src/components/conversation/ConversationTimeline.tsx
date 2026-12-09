@@ -1,7 +1,10 @@
 import { ArrowDownIcon, MessageSquareWarningIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
-import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationTurn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { StreamAnnouncements } from "@/components/conversation/live/StreamAnnouncements";
 import { Button } from "@/components/ui/button";

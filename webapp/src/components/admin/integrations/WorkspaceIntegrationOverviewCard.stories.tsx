@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
-import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceIntegrationOverviewCard } from "./WorkspaceIntegrationOverviewCard";

@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatch } from "@tanstack/react-router";
 
-import { getWorkspaceOptions, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getWorkspaceOptions,
+	listWorkspacesQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { failedReadInFlight } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

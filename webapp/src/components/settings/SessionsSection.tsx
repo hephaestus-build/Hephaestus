@@ -1,7 +1,7 @@
 import { BotIcon, MonitorIcon, PuzzleIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
-import type { SessionView } from "@/api/types.gen";
+import type { SessionView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";
 import {

@@ -3,7 +3,7 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 import { propertyName } from "../property.ts";
 
 /** The module the generated client exports its key helpers from. */
-const GENERATED = "@/api/@tanstack/react-query.gen";
+const GENERATED = "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 /** `[…] as const` and `[…] satisfies readonly unknown[]` state a type; the array is still an array. */
 const unwrapStatedType = (value: ESTree.Node): ESTree.Node =>

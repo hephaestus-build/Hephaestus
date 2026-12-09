@@ -1,4 +1,4 @@
-import type { ReviewRef } from "@/api/types.gen";
+import type { ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { feedbackOf, type LineageRecords, type LineageResult } from "./lineage-chain";
 

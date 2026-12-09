@@ -462,8 +462,7 @@ void test("formatting agrees at the repository, webapp and extension entry point
 	assert.ok(outputs.every((output) => output === outputs[0]));
 	assert.match(outputs[0] ?? "", /className="flex bg-background p-4 text-2xs/u);
 	for (const args of [
-		["fmt", "--stdin-filepath", "webapp/src/api/toolchain.tsx"],
-		["-C", "webapp", "fmt", "--stdin-filepath", "src/api/toolchain.tsx"],
+		["fmt", "--stdin-filepath", "packages/sdk/src/generated/toolchain.tsx"],
 		["fmt", "--stdin-filepath", "extension/src/api/toolchain.tsx"],
 		["-C", "extension", "fmt", "--stdin-filepath", "src/api/toolchain.tsx"],
 		["fmt", "--stdin-filepath", "webapp/src/routeTree.gen.ts"],

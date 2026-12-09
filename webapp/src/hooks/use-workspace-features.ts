@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export interface WorkspaceFeaturesResult {

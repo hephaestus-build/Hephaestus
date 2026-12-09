@@ -1,7 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 
+import type { GroupRef, Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { GroupRef, Practice } from "@/api/types.gen";
 import { WorkspacePracticeDetailHoverCard } from "@/components/admin/practice-editor/WorkspacePracticeDetailHoverCard";
 import { InlineLink } from "@/components/common/InlineLink";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";

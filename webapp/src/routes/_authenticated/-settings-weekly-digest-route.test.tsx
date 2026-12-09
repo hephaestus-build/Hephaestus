@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { UpdateNotificationPreferences, UpdateUserSettings } from "@/api/types.gen";
+import type {
+	UpdateNotificationPreferences,
+	UpdateUserSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

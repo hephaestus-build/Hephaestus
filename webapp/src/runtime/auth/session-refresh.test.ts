@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { refresh } from "@/api/sdk.gen";
-import type { ProblemDetail } from "@/api/types.gen";
+import { refresh } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { ProblemDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { deferred } from "@/test/async";
 
 import {
@@ -10,7 +10,7 @@ import {
 	sessionRefreshedRecently,
 } from "./session-refresh";
 
-vi.mock("@/api/sdk.gen", () => ({ refresh: vi.fn() }));
+vi.mock("@tumaet/hephaestus-sdk/generated/sdk.gen", () => ({ refresh: vi.fn() }));
 
 const refreshMock = vi.mocked(refresh);
 const NOW = Date.parse("2026-10-28T05:17:00Z");

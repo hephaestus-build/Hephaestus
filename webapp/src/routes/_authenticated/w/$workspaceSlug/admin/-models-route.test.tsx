@@ -1,7 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http, type PathParams } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
 import {
 	getMemberOnboardingSettingsQueryKey,
 	workspaceListAvailableLlmModelsQueryKey,
@@ -9,7 +7,9 @@ import {
 	listModelAssignmentsQueryKey,
 	workspaceListLlmConnectionsQueryKey,
 	workspaceListLlmModelsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
+import { HttpResponse, http, type PathParams } from "msw";
+import { beforeAll, describe, expect, it } from "vitest";
 import { deferred } from "@/test/async";
 
 import type {
@@ -19,7 +19,7 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 	WorkspaceOnboarding,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { SERVED_ALONE } from "@/components/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

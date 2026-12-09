@@ -1,7 +1,7 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallationRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { STORY_NOW } from "@/stories/story-clock";
 
 import { AdminGitHubInstallationsTable } from "./AdminGitHubInstallationsTable";

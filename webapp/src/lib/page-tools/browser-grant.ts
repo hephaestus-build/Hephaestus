@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import type { AiChoice } from "@/api/types.gen";
+import type { AiChoice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 const STORAGE_PREFIX = "hephaestus:browser-assistant:";
 

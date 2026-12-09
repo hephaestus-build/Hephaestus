@@ -8,7 +8,7 @@ import type {
 	ProfileChange,
 	ProfileReviewRef,
 	TrendSupport,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { isSettledStanding } from "@/components/practice-vocabulary/practice-group-standing-defs";
 import { ITEM_KIND } from "@/lib/item-kinds";
 

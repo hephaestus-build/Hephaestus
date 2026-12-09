@@ -6,7 +6,7 @@ import type {
 	MemberReviewReadiness,
 	PracticeProfileOverview,
 	WorkspaceOnboarding,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import {

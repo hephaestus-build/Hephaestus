@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, onTestFinished } from "vitest";
 
-import { getAllTeamsQueryKey, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getAllTeamsQueryKey,
+	listWorkspacesQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { ProviderResourceRepair } from "@/api/types.gen";
+import type { ProviderResourceRepair } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

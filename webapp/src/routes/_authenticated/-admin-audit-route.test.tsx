@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { adminListAuthEventsInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { AuthEventView, ConfigAuditEntryView } from "@/api/types.gen";
+import type {
+	AuthEventView,
+	ConfigAuditEntryView,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminListAuthEventsInfiniteQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import * as download from "@/lib/download";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

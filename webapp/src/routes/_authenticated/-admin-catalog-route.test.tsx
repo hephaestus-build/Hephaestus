@@ -3,16 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it } from "vitest";
 
-import {
-	getInstanceCatalogQueryKey,
-	getInstanceDefinitionOptionsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	CatalogGroup,
 	CatalogPractice,
 	CatalogPracticeInput,
 	PracticeReleaseProposal,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getInstanceCatalogQueryKey,
+	getInstanceDefinitionOptionsQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	catalogGroup,
 	catalogPractice,

@@ -1,7 +1,7 @@
 import { ImagePlusIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 
-import type { PracticeGuide } from "@/api/types.gen";
+import type { PracticeGuide } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DocLink } from "@/components/common/DocLink";
 import { PracticeGuideMarkdown } from "@/components/practice-guidance/PracticeGuideMarkdown";
 import { PracticeVisual } from "@/components/practice-guidance/PracticeVisual";

@@ -1,4 +1,4 @@
-import type { ActivityPerson } from "@/api/types.gen";
+import type { ActivityPerson } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { Badge } from "@/components/ui/badge";

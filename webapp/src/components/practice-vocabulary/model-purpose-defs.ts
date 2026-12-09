@@ -2,7 +2,7 @@ import { ListChecksIcon } from "lucide-react";
 import { type ComponentType, createElement } from "react";
 import { UNKNOWN_STATUS_DEF, definitionFor, statusValues } from "@/components/common/status-def";
 
-import type { ModelAssignment } from "@/api/types.gen";
+import type { ModelAssignment } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 
 export type ModelPurpose = ModelAssignment["purpose"];

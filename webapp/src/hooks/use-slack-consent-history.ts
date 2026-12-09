@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { listSlackChannelConsentEventsOptions } from "@/api/@tanstack/react-query.gen";
+import { listSlackChannelConsentEventsOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ChannelHistory } from "@/components/admin/integrations/slack-channels/ChannelHistorySheet";
 import { readRetry } from "@/components/common/panel-state";
 

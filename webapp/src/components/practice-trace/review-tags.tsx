@@ -1,7 +1,7 @@
 import { LayersIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ReviewRef } from "@/api/types.gen";
+import type { ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";

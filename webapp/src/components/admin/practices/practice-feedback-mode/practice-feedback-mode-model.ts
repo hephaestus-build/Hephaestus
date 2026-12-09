@@ -1,4 +1,8 @@
-import type { FeedbackModeAssignment, Practice, PracticeGroup } from "@/api/types.gen";
+import type {
+	FeedbackModeAssignment,
+	Practice,
+	PracticeGroup,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import type { FeedbackMode, FeedbackModeLevel } from "@/lib/practice-feedback-mode";
 

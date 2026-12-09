@@ -1,4 +1,8 @@
-import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
+import type {
+	LabelInfo,
+	RepositoryInfo,
+	TeamInfo,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { LabelBadge } from "@/components/common/LabelBadge";
 import { Toggle } from "@/components/ui/toggle";
 

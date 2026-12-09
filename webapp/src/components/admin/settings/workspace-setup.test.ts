@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	SyncJob,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	repositoriesFact,

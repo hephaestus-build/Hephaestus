@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { Catalog } from "@/api/types.gen";
+import type { Catalog } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { placeCatalogPractice, reorderCatalogGroups } from "./catalog-cache";
 import { catalogGroup, catalogPractice, catalogPracticeDefinition } from "./fixtures";

@@ -1,4 +1,4 @@
-import { listMembershipsOptions } from "@/api/@tanstack/react-query.gen";
+import { listMembershipsOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { WorkspaceMembersTableView } from "@/components/admin/members/WorkspaceMembersTable";
 import { hasText } from "@/lib/text";
 

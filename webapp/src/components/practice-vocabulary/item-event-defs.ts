@@ -6,7 +6,7 @@ import {
 	NotebookPenIcon,
 } from "lucide-react";
 
-import type { ItemEvent } from "@/api/types.gen";
+import type { ItemEvent } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 

@@ -5,7 +5,7 @@ import type {
 	WorkspacePracticeSplit,
 	WorkspaceSplit,
 	WorkspaceTile,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 type GroupHead = Pick<WorkspaceGroupSplit, "groupSlug" | "groupName" | "groupIcon" | "groupColor">;
 

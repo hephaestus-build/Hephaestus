@@ -5,7 +5,7 @@ import {
 	listMcpClientGrantsOptions,
 	listMcpClientGrantsQueryKey,
 	revokeMcpClientGrantMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { accountName } from "@/components/admin/users/account-labels";
 import { problemStatusOf } from "@/lib/problem-detail";
 

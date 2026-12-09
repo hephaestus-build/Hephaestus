@@ -9,7 +9,7 @@ import type {
 	GitLabPreflightResponse,
 	GitLabProject,
 	CursorPageDtoGitLabProject,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { identityProviders } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

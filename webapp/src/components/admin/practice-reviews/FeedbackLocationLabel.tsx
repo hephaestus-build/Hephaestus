@@ -1,5 +1,5 @@
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewFeedback } from "@/api/types.gen";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";
 import {
 	FEEDBACK_LOCATION_DEFS,

@@ -1,4 +1,4 @@
-import type { ActivityRepository } from "@/api/types.gen";
+import type { ActivityRepository } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	Table,
 	TableBody,

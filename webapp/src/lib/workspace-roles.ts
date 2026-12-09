@@ -1,4 +1,4 @@
-import type { WorkspaceMembership } from "@/api/types.gen";
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type WorkspaceRole = NonNullable<WorkspaceMembership["role"]>;
 

@@ -2,7 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, ScanSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { PracticeEditedIn, PracticeScriptRun } from "@/api/types.gen";
+import type {
+	PracticeEditedIn,
+	PracticeScriptRun,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { reviewLevel } from "@/components/admin/practice-reviews/review-levels";
 import { InlineLink } from "@/components/common/InlineLink";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";

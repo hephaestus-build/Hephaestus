@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
+import type { ActivityWork, UserInfo, WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { workLogMarkdown, workLogTitle } from "./work-log-markdown";
 

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDashedIcon, HourglassIcon, SearchXIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ProblemChanges, ScanReportProblem } from "@/api/types.gen";
+import type { ProblemChanges, ScanReportProblem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { citationLocation } from "@/components/admin/practice-reviews/ResultEvidence";
 import { problemLevel } from "@/components/admin/practice-reviews/review-levels";
 import { EmptyState } from "@/components/common/EmptyState";

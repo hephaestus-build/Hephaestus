@@ -1,4 +1,8 @@
-import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
+import type {
+	GroupRef,
+	PracticeGroupStanding,
+	PracticeStanding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { statusValues } from "@/components/common/status-def";
 import { PRACTICE_GROUP_STANDING_DEFS } from "./practice-group-standing-defs";

@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { getConsentStatusQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { ResearchConsent } from "@/api/types.gen";
+import type { ResearchConsent } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getConsentStatusQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import { server } from "@/mocks/server";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";

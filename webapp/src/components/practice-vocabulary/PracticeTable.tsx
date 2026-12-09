@@ -7,8 +7,8 @@ import {
 	type ReactNode,
 } from "react";
 
+import type { PracticeStanding, TrendSupport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeStanding, TrendSupport } from "@/api/types.gen";
 import { ROW_CONTROL_FOCUS } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { SortButton } from "@/components/common/SortButton";

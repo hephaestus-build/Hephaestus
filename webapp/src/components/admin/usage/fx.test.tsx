@@ -2,7 +2,11 @@ import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
-import type { FxRateInfo, LlmUsageByDay, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	FxRateInfo,
+	LlmUsageByDay,
+	WorkspaceLlmUsageReport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	capConversion,

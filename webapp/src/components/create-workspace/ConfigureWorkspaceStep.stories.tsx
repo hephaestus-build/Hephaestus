@@ -1,7 +1,7 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GitLabGroup } from "@/api/types.gen";
+import type { GitLabGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { ConfigureWorkspaceStep } from "./ConfigureWorkspaceStep";
 import { ProjectScopeField } from "./ProjectScopeField";

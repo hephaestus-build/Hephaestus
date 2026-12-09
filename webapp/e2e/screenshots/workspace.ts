@@ -25,7 +25,7 @@ import type {
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { buildFeedbackModeFixture } from "@/components/admin/practices/practice-feedback-mode/fixtures";
 import { entry } from "@/components/conversation/fixtures";
 import type { Wire } from "@/lib/dates";

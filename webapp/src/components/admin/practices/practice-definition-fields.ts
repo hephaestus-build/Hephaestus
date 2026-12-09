@@ -6,7 +6,7 @@ import type {
 	PracticeVersion,
 	ReviewedBy,
 	ScanDefinition,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { aboutLabel } from "@/components/practice-vocabulary/about-role-labels";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import { hasText } from "@/lib/text";

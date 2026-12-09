@@ -1,7 +1,10 @@
 import { fireEvent, type queries, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
+import type {
+	ModelAssignment,
+	AvailableLlmModel,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { ModelAssignmentsPage, type ModelAssignmentsPageProps } from "./ModelAssignmentsPage";
 

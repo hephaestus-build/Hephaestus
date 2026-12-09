@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ResultList } from "@/api/types.gen";
+import type { ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { daysBefore } from "@/stories/story-clock";
 
 import { metOwnResult, notMetOwnResult, ownItemTrace, ownResults } from "./fixtures";

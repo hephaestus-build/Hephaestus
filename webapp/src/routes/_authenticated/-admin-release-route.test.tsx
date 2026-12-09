@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, describe, expect, it } from "vitest";
 
-import { adminGetReleaseQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { ReleaseStatus } from "@/api/types.gen";
+import type { ReleaseStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminGetReleaseQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

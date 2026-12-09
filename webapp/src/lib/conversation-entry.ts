@@ -8,14 +8,14 @@ import type {
 	ConversationRead,
 	ConversationTurn,
 	ConversationTurnRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	zConversation,
 	zConversationEntry,
 	zConversationRead,
 	zConversationTurn,
 	zConversationTurnRequest,
-} from "@/api/zod.gen";
+} from "@tumaet/hephaestus-sdk/generated/zod.gen";
 
 export type ConversationLiveEvent =
 	| { type: "snapshot"; conversation: Conversation }

@@ -2,8 +2,8 @@ import { Meter, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
 import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
 
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ItemRef } from "@/api/types.gen";
 import { FOCUS_RING } from "@/components/common/focus";
 import { InfoTip } from "@/components/common/InfoTip";
 import { InlineLink } from "@/components/common/InlineLink";

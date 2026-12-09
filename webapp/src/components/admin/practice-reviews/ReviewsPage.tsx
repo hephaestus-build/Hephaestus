@@ -2,7 +2,7 @@ import { WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
-import type { ItemRef, ReviewSummary } from "@/api/types.gen";
+import type { ItemRef, ReviewSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { ReviewDayTable, ReviewDayTableSkeleton } from "@/components/practice-trace/ReviewDayTable";

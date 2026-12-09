@@ -5,7 +5,11 @@ import { definitionFor } from "@/components/common/status-def";
 
 import { cn } from "cn";
 
-import type { ItemRef, ProfileReview, ReviewResultCounts } from "@/api/types.gen";
+import type {
+	ItemRef,
+	ProfileReview,
+	ReviewResultCounts,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ActionButton } from "@/components/common/ActionButton";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { useNow } from "@/components/common/use-now";

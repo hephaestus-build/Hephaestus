@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 
-import type { ReviewOverview, ReviewQueue } from "@/api/types.gen";
+import type { ReviewOverview, ReviewQueue } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	feedbackCounts,
 	idleReviewQueue,

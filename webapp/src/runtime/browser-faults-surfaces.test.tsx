@@ -12,11 +12,11 @@ import { act, Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createClient } from "@/api/client";
-import { client as appClient } from "@/api/client.gen";
-import * as sdk from "@/api/sdk.gen";
-import type { BrowserFault, BrowserFaultsReport } from "@/api/types.gen";
-import { zBrowserFaultsReport } from "@/api/zod.gen";
+import { createClient } from "@tumaet/hephaestus-sdk/generated/client";
+import { client as appClient } from "@tumaet/hephaestus-sdk/generated/client.gen";
+import * as sdk from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { BrowserFault, BrowserFaultsReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { zBrowserFaultsReport } from "@tumaet/hephaestus-sdk/generated/zod.gen";
 import type environment from "@/environment";
 import { server } from "@/mocks/server";
 import { installPreloadErrorReload } from "@/runtime/preload-error";

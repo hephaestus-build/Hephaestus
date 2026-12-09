@@ -1,5 +1,5 @@
+import type { PracticeGuide } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeGuide } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,

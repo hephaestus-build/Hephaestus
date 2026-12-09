@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import type { UserInfo } from "@/api/types.gen";
+import type { UserInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { MemberAvatar } from "@/components/activity/MemberAvatar";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";

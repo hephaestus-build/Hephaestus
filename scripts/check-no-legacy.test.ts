@@ -37,7 +37,7 @@ await describe("owned source and configuration", async () => {
 			'field: String @deprecated(reason: "upstream")',
 		],
 		["server/application/src/test/java/example/Test.java", "@Deprecated class Fixture {}"],
-		["webapp/src/api/types.gen.ts", "/** @deprecated */ type Generated = string;"],
+		["packages/sdk/src/generated/types.gen.ts", "/** @deprecated */ type Generated = string;"],
 		[
 			"server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/scm/github/jackson/GitHubIssueMixin.java",
 			'@JsonAlias("issueState")',

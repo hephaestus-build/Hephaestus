@@ -1,4 +1,4 @@
-import type { Catalog, CatalogPractice } from "@/api/types.gen";
+import type { Catalog, CatalogPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export function reorderCatalogGroups(catalog: Catalog, orderedSlugs: readonly string[]): Catalog {
 	const positions = new Map(orderedSlugs.map((slug, position) => [slug, position]));

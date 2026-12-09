@@ -1,6 +1,6 @@
 import { CalendarClockIcon, FlaskConicalIcon, HandIcon, HistoryIcon, ZapIcon } from "lucide-react";
 
-import type { ReviewRef } from "@/api/types.gen";
+import type { ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 

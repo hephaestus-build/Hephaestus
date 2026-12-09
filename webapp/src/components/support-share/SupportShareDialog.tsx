@@ -1,7 +1,7 @@
 import { CheckCircle2Icon } from "lucide-react";
 import { useId } from "react";
 
-import type { SupportShare, SupportSharePreview } from "@/api/types.gen";
+import type { SupportShare, SupportSharePreview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

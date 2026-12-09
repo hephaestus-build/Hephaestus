@@ -1,4 +1,4 @@
-import type { AdminListAuthEventsData } from "@/api/types.gen";
+import type { AdminListAuthEventsData } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { humanizeToken } from "@/lib/humanize";
 import { isRecord } from "@/lib/is-record";
 import { hasText } from "@/lib/text";

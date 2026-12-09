@@ -2,7 +2,7 @@ import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { hasText } from "@/lib/text";

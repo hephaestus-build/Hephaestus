@@ -2,8 +2,8 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
-import { getMemberOnboardingQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type { WorkspaceOnboarding } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getMemberOnboardingQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

@@ -1,7 +1,7 @@
 import { expect, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { TrendSupport } from "@/api/types.gen";
+import type { TrendSupport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { settledPopup } from "@/stories/overlay";
 import { wellSupported } from "@/stories/practice-profile-story-mock-data";
 

@@ -3,16 +3,19 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { toast } from "@/lib/toast";
 
 import {
-	getUsersWithTeamsOptions,
-	listHiddenContributorsQueryKey,
-	updateActivityAutomationMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { type Options, updatePublicActivityObjection } from "@/api/sdk.gen";
+	type Options,
+	updatePublicActivityObjection,
+} from "@tumaet/hephaestus-sdk/generated/sdk.gen";
 import type {
 	ActivityPerson,
 	ActivityTeam,
 	UpdatePublicActivityObjectionData,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getUsersWithTeamsOptions,
+	listHiddenContributorsQueryKey,
+	updateActivityAutomationMutation,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ACTIVITY_CATEGORY_DEFS } from "@/components/activity/activity-kind-defs";
 import {
 	type ActivityPeriod,

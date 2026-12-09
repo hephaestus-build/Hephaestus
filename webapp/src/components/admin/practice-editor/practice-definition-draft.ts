@@ -1,4 +1,7 @@
-import { CreatePracticeGroupRequestSchema, CreatePracticeRequestSchema } from "@/api/schemas.gen";
+import {
+	CreatePracticeGroupRequestSchema,
+	CreatePracticeRequestSchema,
+} from "@tumaet/hephaestus-sdk/generated/schemas.gen";
 
 import type {
 	PracticeDefinitionInput,
@@ -7,7 +10,7 @@ import type {
 	PracticeItemTypeOption,
 	PracticeVisual,
 	ScanDefinition,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FormError } from "@/components/common/FormErrorSummary";
 import type { AboutRole } from "@/components/practice-vocabulary/about-role-labels";
 import { hasText } from "@/lib/text";

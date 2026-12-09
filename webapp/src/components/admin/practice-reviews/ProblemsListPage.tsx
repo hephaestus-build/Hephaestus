@@ -1,4 +1,4 @@
-import type { ReviewProblem } from "@/api/types.gen";
+import type { ReviewProblem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewListRefresh } from "./ReviewListRefresh";

@@ -2,7 +2,7 @@
 // them from these. Nothing here comes from a workspace; every name, number and piece of work is made up, so a
 // story can never show a real developer's feedback.
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 
 import {

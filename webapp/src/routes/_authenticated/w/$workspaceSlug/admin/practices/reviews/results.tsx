@@ -5,7 +5,7 @@ import {
 	getReviewOverviewOptions,
 	listPracticesOptions,
 	listReviewResultsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { PracticeResultsSummary } from "@/components/admin/practice-reviews/PracticeResultsSummary";
 import { ResultsListPage } from "@/components/admin/practice-reviews/ResultsListPage";
 import { practiceReviewsHead } from "@/components/admin/practice-reviews/review-levels";

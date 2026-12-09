@@ -2,7 +2,11 @@
 
 import type { ReactNode } from "react";
 
-import type { GroupRef, PracticeStanding, ProfileReviewRef } from "@/api/types.gen";
+import type {
+	GroupRef,
+	PracticeStanding,
+	ProfileReviewRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import type { LoadState } from "@/components/common/panel-state";
 import {

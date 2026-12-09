@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { PublicActivityPersonDetail } from "@/api/types.gen";
+import type { PublicActivityPersonDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { publicActivitySpanLabel, publicCategoryChartState } from "./public-person-activity";
 

@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
+import type {
+	ItemEvent,
+	ItemFact,
+	ItemRef,
+	ReviewRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";

@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import type {
 	SlackChannelCandidate as ApiSlackChannelCandidate,
 	SlackMonitoredChannel,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { Button } from "@/components/ui/button";

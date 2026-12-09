@@ -1,4 +1,3 @@
-import { addDays } from "date-fns";
 import type {
 	AccountRef,
 	EvidenceCitation,
@@ -48,7 +47,8 @@ import type {
 	ReviewTiming,
 	ReviewUsage,
 	WorkspaceMembership,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { addDays } from "date-fns";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import {
 	chosenFeedbackMode,

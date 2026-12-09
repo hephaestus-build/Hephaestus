@@ -5,7 +5,7 @@ import {
 	type StatusDefs,
 } from "@/components/common/status-def";
 
-import type { CatalogPracticeSummary } from "@/api/types.gen";
+import type { CatalogPracticeSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type CatalogAvailability = NonNullable<CatalogPracticeSummary["availability"]>;
 

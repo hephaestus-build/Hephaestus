@@ -10,8 +10,8 @@ import { SearchIcon } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its column and row models on the identity of `columns`, `data` and controlled state, which the compiler memoises as an optimisation rather than a promise.
 import { type ReactElement, useMemo, useState } from "react";
 
+import type { ActivityPeople } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ActivityPeople } from "@/api/types.gen";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/common/data-table";
 import { DataTableHeader } from "@/components/common/DataTableHeader";
 import { InfiniteListEnd } from "@/components/common/InfiniteListEnd";

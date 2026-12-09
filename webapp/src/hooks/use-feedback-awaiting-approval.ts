@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listReviewFeedbackOptions } from "@/api/@tanstack/react-query.gen";
+import { listReviewFeedbackOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	type FeedbackSearch,
 	feedbackQuery,

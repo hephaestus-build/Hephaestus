@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { PracticeReviewSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getPracticeReviewSettingsQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { getPracticeReviewSettingsQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { PracticeReviewSettings } from "@/api/types.gen";
 import { reviewSettings } from "@/components/admin/practices/review/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
+import type {
+	FeedbackCopy,
+	FeedbackSend,
+	ReviewFeedbackDetail,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { uncertainWriteFeedbackDetail } from "@/components/admin/practice-reviews/fixtures";
 
 import { deliveryCheck } from "./feedback-send-defs";

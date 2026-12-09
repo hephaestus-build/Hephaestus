@@ -1,7 +1,10 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { getReviewLineageOptions } from "@/api/@tanstack/react-query.gen";
-import type { GetReviewLineageData, ReviewLineage } from "@/api/types.gen";
+import type {
+	GetReviewLineageData,
+	ReviewLineage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getReviewLineageOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";

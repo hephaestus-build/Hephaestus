@@ -2,7 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { assert, describe, expect, it } from "vitest";
 
-import type { LlmUsageByDay, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	LlmUsageByDay,
+	WorkspaceLlmUsageReport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Purse } from "@/components/practice-vocabulary/purse-defs";
 
 import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { getAllTeamsOptions } from "@/api/@tanstack/react-query.gen";
+import { getAllTeamsOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { queryLoadState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { TeamsPage, type TeamsPageProps } from "@/components/teams/TeamsPage";

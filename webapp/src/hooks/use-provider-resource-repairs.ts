@@ -8,13 +8,16 @@ import {
 import { useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
+import type {
+	OffsetPageDtoProviderResourceRepair,
+	ProviderResourceRepair,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	listConnectionProviderRepairsOptions,
 	listInstanceProviderRepairsOptions,
 	releaseConnectionProviderRepairMutation,
 	releaseOrphanProviderRepairMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { OffsetPageDtoProviderResourceRepair, ProviderResourceRepair } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type {
 	ProviderRepairItem,
 	ProviderResourceRepairsProps,

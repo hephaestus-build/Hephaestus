@@ -8,7 +8,7 @@ import {
 import { MessageSquarePlus, Minus, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 
-import type { FeedbackRequest } from "@/api/types.gen";
+import type { FeedbackRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogForm } from "@/components/ui/dialog";

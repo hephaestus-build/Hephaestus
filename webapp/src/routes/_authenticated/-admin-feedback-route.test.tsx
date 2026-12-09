@@ -8,7 +8,7 @@ import type {
 	LlmModel,
 	ProductFeedbackDestinations,
 	ProductFeedbackNeedsActionList,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";

@@ -6,7 +6,12 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type {
+	AccountRef,
+	CreateReviewBatchRequest,
+	ReviewSchedule,
+	UpdatePracticeReviewSettingsRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createReviewBatchMutation,
 	createReviewScheduleMutation,
@@ -27,13 +32,8 @@ import {
 	setReviewScheduleEnabledMutation,
 	updateReviewBatchStatusMutation,
 	updateReviewScheduleMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	AccountRef,
-	CreateReviewBatchRequest,
-	ReviewSchedule,
-	UpdatePracticeReviewSettingsRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
+import type { ReactNode } from "react";
 import {
 	type FeedbackModeTreeState,
 	PracticeFeedbackModePage,

@@ -24,7 +24,8 @@ import { environmentForGitFixture } from "./lib/git-environment.ts";
 const checker = path.join(import.meta.dirname, "assert-generated-clean.ts");
 const apiPaths = [
 	"server/openapi.yaml",
-	"webapp/src/api",
+	"packages/sdk/src/generated",
+	"packages/ui/src/generated/query",
 	"extension/src/api",
 	"figma-plugin/src/api",
 ];
@@ -46,7 +47,8 @@ function fixture() {
 	git("config", "user.email", "test@example.invalid");
 	for (const file of [
 		"server/openapi.yaml",
-		"webapp/src/api/client.ts",
+		"packages/sdk/src/generated/client.ts",
+		"packages/ui/src/generated/query/client.ts",
 		"extension/src/api/client.ts",
 		"figma-plugin/src/api/client.ts",
 		erdFile,
@@ -78,7 +80,8 @@ function fixture() {
 
 for (const file of [
 	"server/openapi.yaml",
-	"webapp/src/api/client.ts",
+	"packages/sdk/src/generated/client.ts",
+	"packages/ui/src/generated/query/client.ts",
 	"extension/src/api/client.ts",
 	erdFile,
 ]) {
@@ -107,9 +110,9 @@ for (const change of ["added", "renamed"]) {
 	void test(`rejects a generated client file that is ${change} without staging it`, (t) => {
 		const { repo, check, index } = fixture();
 		t.after(() => rmSync(repo, { recursive: true, force: true }));
-		const added = path.join(repo, "webapp/src/api/new.ts");
+		const added = path.join(repo, "packages/sdk/src/generated/new.ts");
 		if (change === "renamed") {
-			renameSync(path.join(repo, "webapp/src/api/client.ts"), added);
+			renameSync(path.join(repo, "packages/sdk/src/generated/client.ts"), added);
 		} else {
 			writeFileSync(added, "new client\n");
 		}
@@ -214,8 +217,8 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			symlinkSync(path.dirname(checker), path.join(repo, "scripts"), "dir");
 			const spec = "server/openapi.yaml";
 			const removed = "extension/src/api/client.ts";
-			const added = "webapp/src/api/new.bin";
-			const unchanged = "webapp/src/api/client.ts";
+			const added = "packages/sdk/src/generated/new.bin";
+			const unchanged = "packages/sdk/src/generated/client.ts";
 			const handwritten = "unrelated.txt";
 			const binary = Buffer.from([0, 0xff, 0x7f]);
 			writeFileSync(path.join(repo, spec), "generated spec\n");

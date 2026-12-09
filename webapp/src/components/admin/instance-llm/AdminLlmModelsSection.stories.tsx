@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { LlmModel } from "@/api/types.gen";
+import type { LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { AdminLlmModelsSection } from "./AdminLlmModelsSection";

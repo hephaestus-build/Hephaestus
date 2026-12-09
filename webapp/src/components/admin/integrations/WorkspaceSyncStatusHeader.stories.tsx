@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { buttonVariants } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";

@@ -93,7 +93,7 @@ The prefix identifies the scope in imports and in the Storybook sidebar.
 `scripts/check-presentational-components.ts` enforces two rules in `vp run check`:
 
 - **A component may not import the generated query layer or call a TanStack query hook.**
-  `@/api/types.gen` is pure types and stays allowed. Put `useQuery` in the route and pass plain props down.
+  `@tumaet/hephaestus-sdk/generated/types.gen` is pure types and stays allowed. Put `useQuery` in the route and pass plain props down.
 - **A story file may not install MSW handlers.** Autodocs mounts every story of a file into one page on one global worker.
   Thus, one error story silently breaks its siblings' Docs page while every isolated story still passes.
 
@@ -288,15 +288,19 @@ file is covered.
 
 ## Generated files
 
-`src/api.ts` is the owned type facade. See `docs/contributor/local-development.mdx` § OpenAPI client.
+The generated API is two workspace packages (ADR 0183).
+`@tumaet/hephaestus-sdk` (`packages/sdk/`) holds the types, the client and the SDK functions: import `@tumaet/hephaestus-sdk/generated/types.gen`, `@tumaet/hephaestus-sdk/generated/sdk.gen` and so on.
+`@tumaet/hephaestus-ui` (`packages/ui/`) holds the TanStack Query factories: import `@tumaet/hephaestus-ui/query/@tanstack/react-query.gen`.
+There is no `@/api` alias.
+See `docs/contributor/local-development.mdx` § OpenAPI client.
 
-Regenerating **empties** `src/api/`, so nothing hand-written survives there, not even a test about the
+Regenerating **empties** `packages/sdk/src/generated/` and `packages/ui/src/generated/query/`, so nothing hand-written survives there, not even a test about the
 generated client. `src/test/response-transformers.test.ts` lives outside that directory for exactly
 this reason.
 
 ### Dates from the API
 
-An SDK call returns a `format: date-time` field as a real `Date`, because `scripts/api-generator/webapp.config.ts` sets `transformer: true`.
+An SDK call returns a `format: date-time` field as a real `Date`, because `scripts/api-generator/api.config.ts` sets `transformer: true`.
 `tsc` cannot see that setting. `src/test/response-transformers.test.ts` fails if it is lost.
 
 - **Fixtures passed straight to a prop use `new Date(…)`.**

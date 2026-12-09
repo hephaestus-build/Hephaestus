@@ -5,7 +5,7 @@ import type {
 	ListReviewProblemsData,
 	ListReviewResultsData,
 	ListReviewsData,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { statusValues } from "@/components/common/status-def";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/components/practice-trace/trace-format";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";

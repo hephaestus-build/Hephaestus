@@ -1,7 +1,7 @@
 import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/common/status-def";
 
-import type { FeedbackResponse } from "@/api/types.gen";
+import type { FeedbackResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type FeedbackUsefulness = NonNullable<FeedbackResponse["usefulness"]>;
 

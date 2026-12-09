@@ -97,7 +97,7 @@ Parallel work stays parallel only when contributors avoid manufacturing shared d
      The task graph and its contract keep these in step.
    - Root `package.json` with `pnpm-lock.yaml`.
    - `CHANGELOG.md` and `MIGRATION.md`, for release automation only.
-   - `webapp/src/api/**` with `extension/src/api/**` and `figma-plugin/src/api/**`.
+   - `packages/sdk/src/generated/**` and `packages/ui/src/generated/query/**`, with `extension/src/api/**` and `figma-plugin/src/api/**`.
    - `server/application/src/main/resources/db/master.xml`.
 
    Migration fragments remove `MIGRATION.md` from feature work.

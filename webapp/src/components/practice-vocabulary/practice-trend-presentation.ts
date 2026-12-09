@@ -1,4 +1,4 @@
-import type { TrendSupport } from "@/api/types.gen";
+import type { TrendSupport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { itemKindNoun, type ItemProvider } from "@/lib/item-kinds";
 
 import { count as counted, spell } from "./feedback-text";

@@ -1,6 +1,6 @@
 import { ChevronsUpDownIcon, UsersIcon } from "lucide-react";
 
-import type { ActivityTeam } from "@/api/types.gen";
+import type { ActivityTeam } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	Combobox,
 	ComboboxContent,

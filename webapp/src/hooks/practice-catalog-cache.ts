@@ -1,4 +1,4 @@
-import type { Practice, PracticeGroup } from "@/api/types.gen";
+import type { Practice, PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export function practiceCatalogStructureScope(workspaceSlug: string) {
 	return { id: `practice-catalog:${workspaceSlug}:structure` };

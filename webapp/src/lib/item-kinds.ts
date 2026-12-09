@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { ComponentType } from "react";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { capitalise, hasText } from "@/lib/text";
 
 /** Wide enough for both icon sets in use: lucide and the provider registry's octicons. */

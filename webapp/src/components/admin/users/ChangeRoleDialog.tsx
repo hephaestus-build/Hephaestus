@@ -1,6 +1,6 @@
 import { AlertCircle, type LucideIcon } from "lucide-react";
 
-import type { AdminAccountView } from "@/api/types.gen";
+import type { AdminAccountView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
 	AlertDialog,

@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import { type SubmitEvent, useId, useState } from "react";
 
-import type { GitLabProject } from "@/api/types.gen";
+import type { GitLabProject } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

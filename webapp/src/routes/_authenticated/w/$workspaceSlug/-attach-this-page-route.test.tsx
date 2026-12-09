@@ -9,7 +9,7 @@ import type {
 	ResultDetail,
 	ReviewedPractice,
 	WorkspaceOnboarding,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { ATTACHABLE_PAGES } from "@/lib/page-tools/attachable-pages";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";

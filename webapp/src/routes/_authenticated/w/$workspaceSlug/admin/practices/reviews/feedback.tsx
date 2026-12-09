@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { listReviewFeedbackInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { listReviewFeedbackInfiniteOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { FeedbackListPage } from "@/components/admin/practice-reviews/FeedbackListPage";
 import { practiceReviewsHead } from "@/components/admin/practice-reviews/review-levels";
 import {

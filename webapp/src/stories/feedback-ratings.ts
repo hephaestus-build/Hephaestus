@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { FeedbackResponseRequest } from "@/api/types.gen";
+import type { FeedbackResponseRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type {
 	FeedbackBand,
 	FeedbackRatingProps,

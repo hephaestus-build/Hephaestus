@@ -1,7 +1,7 @@
 import { InfoIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { PersonalGoal } from "@/api/types.gen";
+import type { PersonalGoal } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import type { TrendSupport } from "@/api/types.gen";
+import type { TrendSupport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FOCUS_RING } from "@/components/common/focus";
 import {
 	definitionFor,

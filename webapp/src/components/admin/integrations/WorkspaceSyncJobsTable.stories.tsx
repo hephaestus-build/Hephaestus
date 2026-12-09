@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { SyncJob } from "@/api/types.gen";
+import type { SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { hoursBefore, minutesBefore, secondsAfter } from "@/stories/story-clock";
 

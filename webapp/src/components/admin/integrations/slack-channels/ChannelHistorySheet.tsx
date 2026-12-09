@@ -1,7 +1,10 @@
 import { format } from "date-fns";
 import { ArrowRightIcon, HistoryIcon } from "lucide-react";
 
-import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
+import type {
+	SlackChannelConsentEvent,
+	SlackMonitoredChannel,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import {
 	Empty,

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { HostGrant } from "@/api/types.gen";
+import type { HostGrant } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { HOST_KIND_LABELS } from "@/components/auth/host-kind";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";

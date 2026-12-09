@@ -1,8 +1,8 @@
 import { ChevronRightIcon } from "lucide-react";
 import { definitionFor, type BadgeVariant } from "@/components/common/status-def";
 
+import type { ProblemSummary, ReviewLineage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ProblemSummary, ReviewLineage } from "@/api/types.gen";
 
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";

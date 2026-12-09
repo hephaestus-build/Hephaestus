@@ -1,7 +1,7 @@
 import { useReducer } from "react";
 import { fn } from "storybook/test";
 
-import type { GitLabGroup } from "@/api/types.gen";
+import type { GitLabGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	createInitialWizardState,

@@ -1,11 +1,11 @@
 import { GitPullRequestIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { cn } from "cn";
 import type {
 	PracticesAcrossWorkspaceTiles,
 	WorkspaceTile as WorkspaceTileFigure,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { cn } from "cn";
 import { STALE } from "@/components/activity/activity-tones";
 import { STAT_TILE_GRID } from "@/components/common/StatTile";
 import { statusToneClass } from "@/components/common/status-def";

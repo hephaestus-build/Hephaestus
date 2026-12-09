@@ -1,7 +1,10 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
+import type {
+	PersonDataProvider,
+	PersonDataRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

@@ -3,7 +3,10 @@ import { HandshakeIcon, InfoIcon, Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { hasText } from "@/lib/text";
 
-import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
+import type {
+	WorkspaceOnboardingLink,
+	WorkspaceOnboardingSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

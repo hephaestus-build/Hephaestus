@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The API description is the contract under test, and no `@/` alias reaches it.
 import spec from "../../../server/openapi.yaml?raw";
 
-import { zProblemDetail } from "@/api/zod.gen";
+import { zProblemDetail } from "@tumaet/hephaestus-sdk/generated/zod.gen";
 
 import {
 	PROBLEM_TYPE_SLUGS,

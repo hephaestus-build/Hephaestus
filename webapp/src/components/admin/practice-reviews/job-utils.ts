@@ -1,5 +1,5 @@
+import type { ReviewJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { formatDistanceStrict } from "date-fns";
-import type { ReviewJob } from "@/api/types.gen";
 import { asDate } from "@/lib/dates";
 import { ITEM_KIND } from "@/lib/item-kinds";
 

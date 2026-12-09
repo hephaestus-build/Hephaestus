@@ -1,7 +1,7 @@
 import { LifeBuoyIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { SupportShareReceived } from "@/api/types.gen";
+import type { SupportShareReceived } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";

@@ -8,17 +8,17 @@ import {
 import { http, HttpResponse } from "msw";
 import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import {
-	getConversationQueryKey,
-	getConversationThreadInfiniteQueryKey,
-	listConversationEntriesInfiniteQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	Conversation,
 	ConversationEntry,
 	CursorPageDtoConversationEntry,
 	ConversationTurn,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getConversationQueryKey,
+	getConversationThreadInfiniteQueryKey,
+	listConversationEntriesInfiniteQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { scopeEpochHeader } from "@/test/conversation-server";

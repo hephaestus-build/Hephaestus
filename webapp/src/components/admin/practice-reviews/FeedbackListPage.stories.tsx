@@ -1,7 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { withStandardPage, withWidePage } from "@/stories/decorators";

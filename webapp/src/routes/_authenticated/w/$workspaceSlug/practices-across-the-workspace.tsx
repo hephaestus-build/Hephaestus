@@ -6,7 +6,7 @@ import type {
 	PracticesAcrossWorkspace,
 	PracticesAcrossWorkspaceTiles,
 	WorkspaceGroupSplit,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { type PanelState, panelState, queryLoadState } from "@/components/common/panel-state";
 import {
 	detailStackSchema,

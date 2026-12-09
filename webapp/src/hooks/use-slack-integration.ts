@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type { SlackScopes } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getIntegrationCatalogOptions,
 	getSlackScopesOptions,
@@ -13,8 +14,7 @@ import {
 	registerSlackChannelMutation,
 	updateConnectionStatusMutation,
 	updateSlackChannelConsentMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { SlackScopes } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { syncPollInterval } from "@/components/admin/integrations/sync-format";
 import type {
 	WorkspaceSlackChannelsSettingsProps,

@@ -4,12 +4,12 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { ReviewDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getReviewOverviewQueryKey,
 	getReviewTabCountsQueryKey,
 	listReviewsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { ReviewDetail } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { reviewDetailCompleted } from "@/components/admin/practice-reviews/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
 import { server } from "@/mocks/server";

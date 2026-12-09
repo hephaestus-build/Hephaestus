@@ -2,12 +2,12 @@ import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tansta
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
+import type { WorkspaceListItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPublicActivityOnboardingOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { PublicActivityNotice } from "@/components/onboarding/PublicActivityNotice";
 import { noticeCannotOpenWorkspace } from "@/components/workspace/cannot-open-workspace";

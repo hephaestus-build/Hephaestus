@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { Fragment } from "react";
 
-import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type { WorkspaceLlmUsageReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Purse } from "@/components/practice-vocabulary/purse-defs";
 import {
 	Table,

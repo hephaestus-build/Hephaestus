@@ -2,7 +2,7 @@ import { type ComponentProps, useState } from "react";
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
+import type { CatalogGroup, CatalogPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { mockIssueReviewFields } from "@/mocks/fixtures/practice";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";

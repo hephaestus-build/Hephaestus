@@ -1,8 +1,8 @@
 import { Plus, RotateCcw, Search, Shapes } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import type { CatalogGroup, CatalogPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import {
 	AlertDialog,

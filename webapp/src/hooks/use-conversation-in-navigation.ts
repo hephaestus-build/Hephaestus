@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { getMemberOnboardingOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice, isConversationOutOfReach } from "@/lib/conversation-availability";
 import { useAuth } from "@/runtime/auth/AuthContext";

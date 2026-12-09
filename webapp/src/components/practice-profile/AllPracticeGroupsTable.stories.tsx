@@ -1,7 +1,7 @@
 import preview from "#.storybook/preview";
 
+import type { GroupRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import type { GroupRef } from "@/api/types.gen";
 
 import {
 	DEFAULT_PRACTICE_GROUP_SORT,

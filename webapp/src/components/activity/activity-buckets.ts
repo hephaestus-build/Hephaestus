@@ -1,6 +1,6 @@
 import { addDays, addMonths, format, isSameYear, max, min } from "date-fns";
 
-import type { ReviewOverview } from "@/api/types.gen";
+import type { ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { formatDayRange, formatUtcDayRange, formatUtcShortDay } from "@/lib/dates";
 

@@ -3,18 +3,18 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
-import type * as ReactQueryGen from "@/api/@tanstack/react-query.gen";
+import type { Workspace, WorkspaceListItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import type * as ReactQueryGen from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	getWorkspaceQueryKey,
 	listWorkspacesQueryKey,
 	updateFeaturesMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { type Deferred, deferred } from "@/test/async";
 
 import { useUpdateWorkspaceFeatures } from "./use-update-workspace-features";
 
-vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
+vi.mock("@tumaet/hephaestus-ui/query/@tanstack/react-query.gen", async (importOriginal) => {
 	const actual = await importOriginal<typeof ReactQueryGen>();
 	return {
 		...actual,

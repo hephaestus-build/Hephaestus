@@ -148,6 +148,8 @@ function buildCommitPin(file: string, section: string, name: string, specifier: 
 for (const file of [
 	"package.json",
 	"docs/package.json",
+	"packages/sdk/package.json",
+	"packages/ui/package.json",
 	"webapp/package.json",
 	"extension/package.json",
 	"figma-plugin/package.json",
@@ -177,7 +179,13 @@ for (const file of [
 			if (name in BUNDLED_PINS && specifier !== "catalog:") {
 				throw new Error(`${file}#${section}.${name} must pin through the catalog`);
 			}
-			if (buildCommitPin(file, section, name, specifier) || specifier === "catalog:") {
+			// A workspace package of this repository links from the checkout and is never fetched.
+			const localPackage = name.startsWith("@tumaet/hephaestus-") && specifier === "workspace:*";
+			if (
+				localPackage ||
+				buildCommitPin(file, section, name, specifier) ||
+				specifier === "catalog:"
+			) {
 				continue;
 			}
 			if (typeof specifier !== "string" || !packageArgument.resolve(name, specifier).registry) {
@@ -211,6 +219,8 @@ function expectConfig(name: string, expected: unknown): void {
 }
 expectConfig("packages", [
 	".",
+	"packages/sdk",
+	"packages/ui",
 	"webapp",
 	"docs",
 	"extension",

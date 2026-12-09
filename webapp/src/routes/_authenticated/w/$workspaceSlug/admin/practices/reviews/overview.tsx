@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
+import { listPracticesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { PracticeReviewOverviewPage } from "@/components/admin/practice-reviews/PracticeReviewOverviewPage";
 import {
 	rangeToRestore,

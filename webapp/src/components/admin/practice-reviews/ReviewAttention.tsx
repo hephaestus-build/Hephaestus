@@ -1,8 +1,8 @@
 import { CircleCheckIcon, ClipboardCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewFeedback } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { statusToneClass } from "@/components/common/status-def";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";

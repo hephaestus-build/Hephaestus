@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getAllTeamsQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { TeamInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getAllTeamsQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";

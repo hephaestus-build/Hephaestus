@@ -1,7 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewSummary } from "@/api/types.gen";
+import type { ReviewSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
 import { formatWeekdayDay } from "@/lib/dates";

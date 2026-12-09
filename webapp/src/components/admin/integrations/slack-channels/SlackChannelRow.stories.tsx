@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { SlackMonitoredChannel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore } from "@/stories/story-clock";

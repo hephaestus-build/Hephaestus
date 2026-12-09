@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import { useState } from "react";
 import type {
 	FeedbackModeRollup,
 	Practice,
 	PracticeGroup,
 	PracticeReviewSettings,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { cn } from "cn";
+import { useState } from "react";
 import {
 	type BulkReviewer,
 	MAX_REASON_LENGTH,

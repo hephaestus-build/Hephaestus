@@ -1,4 +1,4 @@
-import type { RepositoryInfo, WorkItem } from "@/api/types.gen";
+import type { RepositoryInfo, WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type ProviderType = "GITHUB" | "GITLAB";
 

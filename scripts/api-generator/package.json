@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"generate:webapp": "openapi-ts -f webapp.config.ts",
+		"generate:api": "openapi-ts -f api.config.ts",
 		"generate:extension": "openapi-ts -f extension.config.ts",
 		"generate:figma-plugin": "openapi-ts -f figma-plugin.config.ts"
 	},

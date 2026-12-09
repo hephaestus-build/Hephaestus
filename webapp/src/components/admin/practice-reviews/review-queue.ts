@@ -1,4 +1,8 @@
-import type { ListReviewsData, ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
+import type {
+	ListReviewsData,
+	ReviewQueue,
+	ReviewQueueItem,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { QUEUE_WAIT_THRESHOLDS } from "./review-attention-thresholds";
 

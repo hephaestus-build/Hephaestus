@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { assert, describe, expect, it, vi } from "vitest";
 
-import type { LlmConnection } from "@/api/types.gen";
+import type { LlmConnection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { validateLlmConnectionForm } from "@/lib/llm-form-validation";
 import { hasText } from "@/lib/text";
 

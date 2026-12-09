@@ -2,7 +2,7 @@ import type {
 	LlmUnmeasuredUsage,
 	LlmUsageByJobType,
 	WorkspaceLlmUsageReport,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PURSES, type Purse } from "@/components/practice-vocabulary/purse-defs";
 import { DATE_LOCALE, asDate, type DateLike } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";

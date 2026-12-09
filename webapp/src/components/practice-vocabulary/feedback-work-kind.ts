@@ -1,4 +1,4 @@
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { type ItemKindIcon, itemKindIcon, itemKindNoun } from "@/lib/item-kinds";
 
 import { count } from "./feedback-text";

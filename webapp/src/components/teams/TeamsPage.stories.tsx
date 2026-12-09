@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { TeamInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";

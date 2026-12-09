@@ -2,17 +2,17 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
+import type {
+	PracticeRepository,
+	SetPracticeRepositoryError,
+	SetPracticeRepositoryRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getPracticeRepositoryQueryKey,
 	listReviewItemsInfiniteOptions,
 	setPracticeRepositoryMutation,
 	unsetPracticeRepositoryMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	PracticeRepository,
-	SetPracticeRepositoryError,
-	SetPracticeRepositoryRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type {
 	MonitoredRepositoryOptions,
 	PracticeRepositoryCardState,

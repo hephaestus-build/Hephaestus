@@ -2,6 +2,14 @@ import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack
 import { useEffect } from "react";
 
 import {
+	getActivityPerson,
+	getOwnActivity,
+	getActivityPersonWork,
+	getOwnActivityWork,
+	getActivityWork,
+} from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { ActivityPeople, ActivityWork } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
 	getActivityFacetsOptions,
 	getActivityPeopleOptions,
 	getActivityPeopleQueryKey,
@@ -15,15 +23,7 @@ import {
 	getOwnActivityQueryKey,
 	getOwnActivityWorkInfiniteQueryKey,
 	getOwnActivityWorkQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import {
-	getActivityPerson,
-	getOwnActivity,
-	getActivityPersonWork,
-	getOwnActivityWork,
-	getActivityWork,
-} from "@/api/sdk.gen";
-import type { ActivityPeople, ActivityWork } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ActivityOverviewState } from "@/components/activity/activity-buckets";
 import type { ActivityKind } from "@/components/activity/activity-kind-defs";
 import {

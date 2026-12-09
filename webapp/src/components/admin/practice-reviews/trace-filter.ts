@@ -1,4 +1,4 @@
-import type { ReviewLineage } from "@/api/types.gen";
+import type { ReviewLineage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 
 import { type LineageRecords, lineageRecords, silentNotMet, verdictCounts } from "./lineage-chain";

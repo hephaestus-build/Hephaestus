@@ -2,8 +2,11 @@ import { format } from "date-fns";
 import { AlertCircleIcon, DatabaseIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
+import type {
+	SyncResourceCount,
+	SyncResourceState,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { SyncResourceCount, SyncResourceState } from "@/api/types.gen";
 import { FOCUS_RING } from "@/components/common/focus";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";

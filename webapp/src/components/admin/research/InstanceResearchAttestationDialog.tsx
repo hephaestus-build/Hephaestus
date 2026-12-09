@@ -1,6 +1,6 @@
 import { type SubmitEvent, useId, useState } from "react";
 
-import type { CloseResearchDisclosure } from "@/api/types.gen";
+import type { CloseResearchDisclosure } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AlertDialog,
 	AlertDialogAction,

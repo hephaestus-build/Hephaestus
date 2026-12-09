@@ -1,7 +1,7 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { SyncJob } from "@/api/types.gen";
+import type { SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hoursBefore, secondsAfter } from "@/stories/story-clock";
 
 import { WorkspaceJobHistoryCard } from "./WorkspaceJobHistoryCard";

@@ -7,7 +7,7 @@ import {
 	Trash2Icon,
 } from "lucide-react";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { SlackMonitoredChannel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Button } from "@/components/ui/button";
 import {

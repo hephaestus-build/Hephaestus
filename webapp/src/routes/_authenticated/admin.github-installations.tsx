@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
+import type { GitHubInstallationRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adoptGitHubInstallationMutation,
 	declineGitHubInstallationMutation,
 	listGitHubInstallationsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { AdminGitHubInstallationsTable } from "@/components/admin/github-installations/AdminGitHubInstallationsTable";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";

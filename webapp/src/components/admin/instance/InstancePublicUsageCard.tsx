@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChartColumn } from "lucide-react";
 import { useId, useState } from "react";
 
-import type { PublicUsageWithdrawal } from "@/api/types.gen";
+import type { PublicUsageWithdrawal } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {

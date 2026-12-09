@@ -16,7 +16,7 @@ import {
 } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { client } from "@/api/client.gen";
+import { client } from "@tumaet/hephaestus-sdk/generated/client.gen";
 import environment from "@/environment";
 import { clearDrafts } from "@/lib/composer-drafts";
 import { handlerFailures, server, unansweredRequests } from "@/mocks/server";

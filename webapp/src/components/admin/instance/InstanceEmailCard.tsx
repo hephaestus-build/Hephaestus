@@ -3,7 +3,7 @@ import { MailIcon, SendIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { EmailTestResponse } from "@/api/types.gen";
+import type { EmailTestResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import {

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { EvidenceCitation, ResultDetail } from "@/api/types.gen";
+import type { EvidenceCitation, ResultDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
 import { detailResult, listedResult } from "@/stories/practice-detail-story-mock-data";
 

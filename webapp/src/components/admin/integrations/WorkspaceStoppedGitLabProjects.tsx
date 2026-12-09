@@ -1,7 +1,7 @@
 import { ArchiveIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { GitLabStoppedProject } from "@/api/types.gen";
+import type { GitLabStoppedProject } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {

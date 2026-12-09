@@ -1,4 +1,4 @@
-import type { FxRateInfo } from "@/api/types.gen";
+import type { FxRateInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DATE_LOCALE, asDate, type DateLike } from "@/lib/dates";
 
 /**

@@ -4,17 +4,17 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import {
-	getReviewLineageQueryKey,
-	getReviewQueryKey,
-	listReviewsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewDetail,
 	ReviewLineage,
 	ReviewRequestOutcome,
 	ReviewResult,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getReviewLineageQueryKey,
+	getReviewQueryKey,
+	listReviewsQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	practiceCounts,
 	problemDetail,

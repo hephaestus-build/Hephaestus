@@ -1,7 +1,7 @@
 import { useSearch } from "@tanstack/react-router";
+import type { PublicActivityPersonDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { PublicActivityPersonDetail } from "@/api/types.gen";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import type { PeopleTableState } from "./ActivityPeopleTable";
 

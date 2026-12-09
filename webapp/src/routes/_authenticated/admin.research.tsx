@@ -5,14 +5,14 @@ import { useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import { releaseResearchDataset } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
 import {
 	adminListWorkspacesOptions,
 	checkResearchRemovalsMutation,
 	closeResearchDisclosureMutation,
 	getConsentStatusOptions,
 	recordResearchRemovalsMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { releaseResearchDataset } from "@/api/sdk.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { InstanceResearchDisclosureListState } from "@/components/admin/research/InstanceResearchDisclosureList";
 import {
 	InstanceResearchPage,

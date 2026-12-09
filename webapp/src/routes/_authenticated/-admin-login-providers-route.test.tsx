@@ -3,8 +3,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { adminListLoginProvidersQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { LoginProviderView } from "@/api/types.gen";
+import type { LoginProviderView } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminListLoginProvidersQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";

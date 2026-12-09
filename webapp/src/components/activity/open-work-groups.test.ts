@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Reviewer, WorkItem } from "@/api/types.gen";
+import type { Reviewer, WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { groupOpenWork, OPEN_WORK_GROUPS } from "./open-work-groups";
 

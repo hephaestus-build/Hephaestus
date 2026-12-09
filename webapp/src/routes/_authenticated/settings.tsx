@@ -17,6 +17,15 @@ import { usePasskeySettings } from "@/hooks/use-passkey-settings";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
 
+import type {
+	HostGrant,
+	NotificationPreferences,
+	SessionView,
+	SlackUserPreferences,
+	UpdateNotificationPreferences,
+	UpdateUserSettings,
+	UserSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getAccountAiChoiceOptions,
 	getAccountAiChoiceQueryKey,
@@ -51,16 +60,7 @@ import {
 	updateProductFeedbackSharingMutation,
 	updateSlackUserPreferencesMutation,
 	updateUserSettingsMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	HostGrant,
-	NotificationPreferences,
-	SessionView,
-	SlackUserPreferences,
-	UpdateNotificationPreferences,
-	UpdateUserSettings,
-	UserSettings,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";

@@ -1,7 +1,7 @@
 import { formatDuration, intervalToDuration } from "date-fns";
 import type { ReactNode } from "react";
 
-import type { IdentityProviderView } from "@/api/types.gen";
+import type { IdentityProviderView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { SignInProviderButton } from "@/components/auth/SignInProviderButton";
 import { Button } from "@/components/ui/button";
 import {

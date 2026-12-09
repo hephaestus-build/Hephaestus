@@ -2,7 +2,10 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
+import type {
+	ModelAssignment,
+	AvailableLlmModel,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
 import {
 	PURPOSE_STATUS_DEFS,

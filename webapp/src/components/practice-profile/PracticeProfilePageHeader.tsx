@@ -2,7 +2,7 @@ import { ArrowRightIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 
 import { cn } from "cn";
 
-import type { ProfileReviewRef } from "@/api/types.gen";
+import type { ProfileReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import { InlineLink } from "@/components/common/InlineLink";

@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { SlackMonitoredChannel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ChannelHistorySheet } from "@/components/admin/integrations/slack-channels/ChannelHistorySheet";
 import { server } from "@/mocks/server";
 

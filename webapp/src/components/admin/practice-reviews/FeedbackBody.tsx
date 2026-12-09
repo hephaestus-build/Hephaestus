@@ -1,4 +1,4 @@
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { UNTRUSTED_MARKDOWN_PROSE, LazyMarkdown } from "@/components/common/UntrustedMarkdown";
 import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
 import { adminWithheldText } from "@/components/practice-vocabulary/feedback-destination-defs";

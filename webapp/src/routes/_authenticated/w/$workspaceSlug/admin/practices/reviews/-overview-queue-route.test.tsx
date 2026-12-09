@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getReviewQueueQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { ReviewQueue as ReviewQueueAnswer } from "@/api/types.gen";
+import type { ReviewQueue as ReviewQueueAnswer } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getReviewQueueQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	busyReviewQueue,
 	idleReviewQueue,

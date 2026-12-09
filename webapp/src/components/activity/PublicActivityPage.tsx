@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Globe } from "lucide-react";
 
-import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
+import type {
+	ActivityCoverage,
+	ActivityRepository,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { FilterToolbar } from "@/components/common/FilterToolbar";
 import { InlineLink } from "@/components/common/InlineLink";

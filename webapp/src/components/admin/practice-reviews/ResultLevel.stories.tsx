@@ -2,7 +2,11 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 
-import type { AccountRef, ResultMark, ReviewResultDetail } from "@/api/types.gen";
+import type {
+	AccountRef,
+	ResultMark,
+	ReviewResultDetail,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import {
 	DELIVERY_STATE_DEFS,

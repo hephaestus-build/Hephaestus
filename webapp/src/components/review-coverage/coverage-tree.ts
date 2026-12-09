@@ -1,6 +1,6 @@
 import { type TreeItemData, treeFromPaths } from "@/components/ui/tree";
 
-import type { ReviewCoverageFile, ReviewPair } from "@/api/types.gen";
+import type { ReviewCoverageFile, ReviewPair } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * What became of the pairs under one row of the coverage tree. `WITHHELD` is the mark only when every

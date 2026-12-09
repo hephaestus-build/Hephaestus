@@ -1,7 +1,7 @@
 import { ClipboardCheckIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
-import type { WorkspaceSplit } from "@/api/types.gen";
+import type { WorkspaceSplit } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PracticeGroupStandingValue } from "@/components/practice-vocabulary/practice-group-standing-defs";
 import {
 	OPEN_ROW_BAR,

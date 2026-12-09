@@ -1,6 +1,6 @@
 import { Bug, Lightbulb, MessageSquare } from "lucide-react";
 
-import type { FeedbackItem } from "@/api/types.gen";
+import type { FeedbackItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 /** What a member chose to send, as the report list badges it. */

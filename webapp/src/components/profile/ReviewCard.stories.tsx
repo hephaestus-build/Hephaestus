@@ -2,7 +2,11 @@ import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ItemRef, ProfileReview, ResultList } from "@/api/types.gen";
+import type {
+	ItemRef,
+	ProfileReview,
+	ResultList,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import {
 	detailFeedback,

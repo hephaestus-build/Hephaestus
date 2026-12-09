@@ -4,7 +4,7 @@ import type {
 	ActivityPersonDetail,
 	ActivityRepositoryCounts,
 	ActivitySparklineWeek,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { ActivityKind } from "./activity-kind-defs";
 

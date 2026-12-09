@@ -1,7 +1,7 @@
 import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import type { LlmConnection, LlmModel } from "@/api/types.gen";
+import type { LlmConnection, LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { AiMark } from "@/components/icons/AiMark";

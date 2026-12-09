@@ -1,8 +1,11 @@
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
+import type {
+	PracticeReadSource,
+	ReadSourceOption,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeReadSource, ReadSourceOption } from "@/api/types.gen";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

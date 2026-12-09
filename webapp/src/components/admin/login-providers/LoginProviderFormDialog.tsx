@@ -4,7 +4,7 @@ import type {
 	CreateLoginProviderRequest,
 	LoginProviderView,
 	UpdateLoginProviderRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,

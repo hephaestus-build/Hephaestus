@@ -1,6 +1,9 @@
 import { differenceInCalendarDays, isSameDay } from "date-fns";
 
-import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationTurn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import type { PendingMessage } from "@/lib/conversation-entry";
 import { formatWeekdayDay } from "@/lib/dates";

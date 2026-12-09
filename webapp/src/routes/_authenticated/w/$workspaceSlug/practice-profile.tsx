@@ -7,8 +7,12 @@ import {
 	stripSearchParams,
 } from "@tanstack/react-router";
 
-import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
-import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
+import type {
+	GroupRef,
+	ResultDetail,
+	ResultList,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getOwnResultOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import {
 	combinePanelStates,

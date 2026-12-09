@@ -3,7 +3,7 @@ import type {
 	ActivitySparklineWeek,
 	PublicActivity,
 	UserInfo,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";

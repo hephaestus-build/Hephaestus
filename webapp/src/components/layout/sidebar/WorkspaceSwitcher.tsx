@@ -1,7 +1,7 @@
 import { ChevronsUpDown, Plus } from "lucide-react";
 import { useState } from "react";
 
-import type { WorkspaceListItem } from "@/api/types.gen";
+import type { WorkspaceListItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
 	DropdownMenu,

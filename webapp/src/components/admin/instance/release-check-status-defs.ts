@@ -7,7 +7,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 
-import type { ReleaseStatus } from "@/api/types.gen";
+import type { ReleaseStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 export type ReleaseCheckStatus = ReleaseStatus["status"];

@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 
-import type { GroupRef, PracticeGroupStanding, ResultList } from "@/api/types.gen";
+import type {
+	GroupRef,
+	PracticeGroupStanding,
+	ResultList,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";

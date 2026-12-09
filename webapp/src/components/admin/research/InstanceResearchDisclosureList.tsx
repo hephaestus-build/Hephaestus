@@ -1,7 +1,10 @@
 import { ArchiveIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { CloseResearchDisclosure, ResearchRemovalObligation } from "@/api/types.gen";
+import type {
+	CloseResearchDisclosure,
+	ResearchRemovalObligation,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";

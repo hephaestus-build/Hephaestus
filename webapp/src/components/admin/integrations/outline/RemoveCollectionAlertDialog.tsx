@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AlertDialog,
 	AlertDialogAction,

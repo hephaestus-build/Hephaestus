@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type { WorkspaceLlmUsageReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { usageReport, withOwnProvider } from "./fixtures";
 import { usageAlerts } from "./usage-alerts";

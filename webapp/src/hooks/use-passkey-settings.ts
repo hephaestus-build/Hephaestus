@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
-import { getPasskeyStatusOptions } from "@/api/@tanstack/react-query.gen";
 import {
 	createPasskeyRecoveryCodes,
 	getPasskeyRegistrationOptions,
@@ -12,7 +11,8 @@ import {
 	removePasskey,
 	updatePasskeyProtection,
 	verifyPasskey,
-} from "@/api/sdk.gen";
+} from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import { getPasskeyStatusOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ConfirmAccessDialogProps } from "@/components/auth/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import {

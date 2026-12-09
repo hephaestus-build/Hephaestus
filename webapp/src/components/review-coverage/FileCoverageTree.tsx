@@ -1,7 +1,7 @@
 import { FolderXIcon } from "lucide-react";
 import { useId } from "react";
 
-import type { ReviewFileCoverage, ReviewPair } from "@/api/types.gen";
+import type { ReviewFileCoverage, ReviewPair } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/common/status-def";

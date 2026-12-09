@@ -9,7 +9,7 @@ import {
 	getConnectionSyncStatusQueryKey,
 	getIntegrationCatalogOptions,
 	triggerSyncJobMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { returnedJobMessage, syncPollInterval } from "@/components/admin/integrations/sync-format";
 import { WorkspaceIntegrationOverviewCard } from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
 import { readRetry, queryLoadState } from "@/components/common/panel-state";

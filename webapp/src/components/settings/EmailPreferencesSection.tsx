@@ -1,6 +1,9 @@
 import { useId } from "react";
 
-import type { NotificationPreferences, UpdateNotificationPreferences } from "@/api/types.gen";
+import type {
+	NotificationPreferences,
+	UpdateNotificationPreferences,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import {
 	Field,

@@ -7,11 +7,14 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import type {
+	FeedbackResponse,
+	FeedbackResponseRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	clearOwnFeedbackResponseMutation,
 	replaceOwnFeedbackResponseMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,

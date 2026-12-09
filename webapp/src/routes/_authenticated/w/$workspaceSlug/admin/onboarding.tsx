@@ -8,7 +8,7 @@ import {
 	getMemberOnboardingSettingsOptions,
 	getMemberOnboardingSettingsQueryKey,
 	updateMemberOnboardingSettingsMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	type SettingsSubmission,
 	type WorkspaceOnboardingSettingsPageProps,

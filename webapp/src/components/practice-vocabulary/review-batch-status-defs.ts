@@ -7,7 +7,7 @@ import {
 	PauseCircleIcon,
 } from "lucide-react";
 
-import type { ReviewBatch } from "@/api/types.gen";
+import type { ReviewBatch } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 export const REVIEW_BATCH_STATUS_DEFS = {

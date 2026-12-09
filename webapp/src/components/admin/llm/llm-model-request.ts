@@ -4,7 +4,7 @@ import type {
 	UpdateLlmModelPriceRequest,
 	UpdateLlmModelRequest,
 	UpdateWorkspaceLlmModelRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { reasoningEffortOf, reasoningEffortUpdateOf } from "@/lib/reasoning-effort";
 
 import type { LlmModelFieldsValue } from "./LlmModelFields";

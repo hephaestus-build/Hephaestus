@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { AuthEventView } from "@/api/types.gen";
+import type { AuthEventView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { RecentAuthActivityCard } from "./RecentAuthActivityCard";

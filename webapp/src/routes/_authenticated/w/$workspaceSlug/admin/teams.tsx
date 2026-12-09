@@ -4,6 +4,7 @@ import { z } from "zod";
 import { failedReadInFlight } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type { TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	addLabelToTeamMutation,
 	getAllTeamsOptions,
@@ -11,8 +12,7 @@ import {
 	removeLabelFromTeamMutation,
 	updateRepositoryVisibilityMutation,
 	updateTeamVisibilityMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { TeamInfo } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { WorkspaceTeamsTable } from "@/components/admin/teams/WorkspaceTeamsTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";

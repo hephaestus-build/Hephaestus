@@ -1,4 +1,8 @@
-import type { PracticeStanding, ResultList, TrendSupport } from "@/api/types.gen";
+import type {
+	PracticeStanding,
+	ResultList,
+	TrendSupport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 const NOTE = "A requested review is evidence only and does not change your standing.";
 

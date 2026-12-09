@@ -3,12 +3,15 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { deferred } from "@/test/async";
 
+import type {
+	WorkspaceOnboarding,
+	WorkspaceOnboardingLink,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getMemberOnboardingQueryKey,
 	getMemberOnboardingSettingsQueryKey,
 	getOwnPracticeProfileOverviewQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

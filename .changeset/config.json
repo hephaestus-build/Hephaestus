@@ -7,5 +7,12 @@
 		"version": true,
 		"tag": false
 	},
-	"ignore": ["webapp", "docs", "extension", "figma-plugin"]
+	"ignore": [
+		"@tumaet/hephaestus-sdk",
+		"@tumaet/hephaestus-ui",
+		"webapp",
+		"docs",
+		"extension",
+		"figma-plugin"
+	]
 }

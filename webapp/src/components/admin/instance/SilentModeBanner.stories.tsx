@@ -1,7 +1,7 @@
 import { Gauge } from "lucide-react";
 import preview from "#.storybook/preview";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { InstanceSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { minutesBefore } from "@/stories/story-clock";
 

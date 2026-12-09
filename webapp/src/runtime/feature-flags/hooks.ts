@@ -1,16 +1,16 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ZodError, z } from "zod";
 
-import { getUserFeaturesQueryKey } from "@/api/@tanstack/react-query.gen";
-import { getUserFeatures } from "@/api/sdk.gen";
-import type { FeatureFlags } from "@/api/types.gen";
+import { getUserFeatures } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { FeatureFlags } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getUserFeaturesQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 
 export type FeatureFlagName = keyof FeatureFlags;
 
 /**
- * Spelled out rather than imported from `@/api/zod.gen`: this module is in the entry bundle, and a
+ * Spelled out rather than imported from `@tumaet/hephaestus-sdk/generated/zod.gen`: this module is in the entry bundle, and a
  * lazy route also imports schemas from that one generated module. Rolldown cannot split a module
  * across chunks, so the import would move every schema that any route uses into the entry.
  * `satisfies` fails the build when `FeatureFlags` gains a flag that this list lacks. A flag the

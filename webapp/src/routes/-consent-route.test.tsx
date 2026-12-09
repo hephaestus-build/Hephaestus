@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { FirstLoginConsent } from "@/api/types.gen";
+import type { FirstLoginConsent } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { consentOutstanding } from "@/mocks/handlers";

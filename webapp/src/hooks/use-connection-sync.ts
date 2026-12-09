@@ -3,6 +3,7 @@ import { useState } from "react";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type { SyncJob, TriggerSyncJobData } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getConnectionSyncStatusOptions,
 	getConnectionSyncStatusQueryKey,
@@ -12,8 +13,7 @@ import {
 	listConnectionSyncResourcesQueryKey,
 	triggerSyncJobMutation,
 	updateConnectionSyncJobMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { SyncJob, TriggerSyncJobData } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	returnedJobMessage,
 	type SyncTriggerType,

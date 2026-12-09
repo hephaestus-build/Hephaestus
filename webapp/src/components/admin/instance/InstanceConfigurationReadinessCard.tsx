@@ -1,7 +1,7 @@
 import { ClipboardCheckIcon, ListChecksIcon } from "lucide-react";
 
+import type { ConfigurationFact } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ConfigurationFact } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import {

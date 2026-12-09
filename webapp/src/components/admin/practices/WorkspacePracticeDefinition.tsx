@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
+import type {
+	Practice,
+	PracticeDefinitionOptions,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { CatalogOriginNote } from "@/components/admin/practices/WorkspaceCatalogOriginBadge";
 import { WorkspacePracticeDefinitionPreview } from "@/components/admin/practices/WorkspacePracticeDefinitionPreview";
 import { FeedbackModeBadge } from "@/components/practice-vocabulary/FeedbackModeBadge";

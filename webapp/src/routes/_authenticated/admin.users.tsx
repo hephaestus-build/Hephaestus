@@ -12,13 +12,13 @@ import {
 import { z } from "zod";
 import { toast } from "@/lib/toast";
 
+import type { AdminAccountView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adminListUsersInfiniteOptions,
 	adminRevokeUserSessionsMutation,
 	adminUpdateUserMutation,
 	adminUpdateUserStatusMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { AdminAccountView } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	accountStatusLabel,
 	APP_ROLE_LABELS,

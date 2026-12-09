@@ -1,4 +1,8 @@
-import type { AppliesWhen, AppliesWhenClause, PracticeItemTypeOption } from "@/api/types.gen";
+import type {
+	AppliesWhen,
+	AppliesWhenClause,
+	PracticeItemTypeOption,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hasText } from "@/lib/text";
 
 const MAX_SCAN_PATTERN_LENGTH = 512;

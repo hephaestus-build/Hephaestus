@@ -1,4 +1,4 @@
-import type { TeamInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 type TeamNode = Pick<TeamInfo, "id" | "name" | "hidden" | "parentId">;
 

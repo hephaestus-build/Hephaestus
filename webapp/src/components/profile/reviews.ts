@@ -5,7 +5,7 @@ import type {
 	ProfileReview,
 	ResultList,
 	ReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { hasText } from "@/lib/text";
 import {

@@ -1,7 +1,10 @@
 import { Landmark } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import type { OperatorStatementSettings, UpdateOperatorStatementRequest } from "@/api/types.gen";
+import type {
+	OperatorStatementSettings,
+	UpdateOperatorStatementRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

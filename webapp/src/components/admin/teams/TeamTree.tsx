@@ -1,4 +1,4 @@
-import type { LabelInfo, TeamInfo } from "@/api/types.gen";
+import type { LabelInfo, TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { RepositoryCard } from "./RepositoryCard";
 import { TeamCard } from "./TeamCard";

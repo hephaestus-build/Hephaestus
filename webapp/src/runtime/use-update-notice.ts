@@ -2,7 +2,7 @@ import { type QueryFunctionContext, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { z } from "zod";
 
-import { createClient } from "@/api/client/client.gen";
+import { createClient } from "@tumaet/hephaestus-sdk/generated/client/client.gen";
 import environment from "@/environment";
 import { toast } from "@/lib/toast";
 

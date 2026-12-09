@@ -1,4 +1,4 @@
-import type { PracticeDefinition } from "@/api/types.gen";
+import type { PracticeDefinition } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /** A role a practice's result is about, or null when the practice is about the work itself. */
 export type AboutRole = NonNullable<PracticeDefinition["about"]>;

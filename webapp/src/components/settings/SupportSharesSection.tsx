@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { SupportShare } from "@/api/types.gen";
+import type { SupportShare } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";

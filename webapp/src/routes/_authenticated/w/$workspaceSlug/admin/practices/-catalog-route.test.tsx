@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
+import type { CatalogGroupAdoptionPreview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";

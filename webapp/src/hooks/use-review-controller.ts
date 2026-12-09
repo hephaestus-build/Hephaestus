@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import type {
+	FeedbackCheck,
+	ReviewDetail,
+	ReviewFileCoverage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	cancelReviewMutation,
 	getReviewFileCoverageOptions,
@@ -8,8 +13,7 @@ import {
 	getReviewTabCountsQueryKey,
 	listReviewFeedbackChecksOptions,
 	listReviewsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { FeedbackCheck, ReviewDetail, ReviewFileCoverage } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,

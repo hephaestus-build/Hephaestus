@@ -4,7 +4,7 @@ import type {
 	ReviewedBy,
 	ReviewedByInput,
 	ReviewLimitInput,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hasText } from "@/lib/text";
 
 import type { ReviewedByKind } from "./review-settings";

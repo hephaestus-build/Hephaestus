@@ -1,4 +1,4 @@
-import type { LlmConnection } from "@/api/types.gen";
+import type { LlmConnection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * Create-time presets, presentation only: a persisted connection keeps its endpoint, protocol and

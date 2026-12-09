@@ -2,7 +2,7 @@ import type {
 	ConnectionSyncStatus,
 	FeedbackModeRollup,
 	IntegrationCatalogEntry,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	type DataHandlingTier,
 	tierMembersPhrase,

@@ -4,7 +4,7 @@ import type {
 	ConversationAnswerRef,
 	ConversationAnswerUse,
 	ConversationUsedSource,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 
 import { AnswerUseDisclosure, UseGroup } from "./AnswerUseDisclosure";

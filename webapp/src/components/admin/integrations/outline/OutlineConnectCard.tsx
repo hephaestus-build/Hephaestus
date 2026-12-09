@@ -2,7 +2,7 @@ import { differenceInCalendarDays, format } from "date-fns";
 import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { OutlineTokenStatus } from "@/api/types.gen";
+import type { OutlineTokenStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	CONNECTION_STATE_LABEL,
 	type ConnectionState,

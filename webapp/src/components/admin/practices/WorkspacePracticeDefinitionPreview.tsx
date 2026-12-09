@@ -1,5 +1,8 @@
+import type {
+	PracticeDefinition,
+	PracticeDefinitionOptions,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeDefinition, PracticeDefinitionOptions } from "@/api/types.gen";
 import {
 	appliesWhenLines,
 	READ_NEED_LABELS,

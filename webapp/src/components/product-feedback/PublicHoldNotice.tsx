@@ -1,4 +1,4 @@
-import type { MyProductFeedback } from "@/api/types.gen";
+import type { MyProductFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useNow } from "@/components/common/use-now";
 import { formatTime } from "@/lib/dates";
 

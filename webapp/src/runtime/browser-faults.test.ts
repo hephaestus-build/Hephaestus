@@ -3,8 +3,8 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { BrowserFaultsReport } from "@/api/types.gen";
-import { zBrowserFaultsReport } from "@/api/zod.gen";
+import type { BrowserFaultsReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { zBrowserFaultsReport } from "@tumaet/hephaestus-sdk/generated/zod.gen";
 import type environment from "@/environment";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

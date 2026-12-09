@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listPracticeGroupsOptions, listPracticesOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	listPracticeGroupsOptions,
+	listPracticesOptions,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	groupFacetOptions,
 	type PracticeFacetOption,

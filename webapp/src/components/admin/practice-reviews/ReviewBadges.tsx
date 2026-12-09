@@ -1,4 +1,4 @@
-import type { ReviewResult } from "@/api/types.gen";
+import type { ReviewResult } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor, type StatusDef } from "@/components/common/status-def";
 
 import { StatusBadge } from "@/components/common/StatusBadge";

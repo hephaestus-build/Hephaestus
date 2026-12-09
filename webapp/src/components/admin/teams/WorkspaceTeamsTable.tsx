@@ -1,6 +1,6 @@
 import { Network, Search, Users } from "lucide-react";
 
-import type { LabelInfo, TeamInfo } from "@/api/types.gen";
+import type { LabelInfo, TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";

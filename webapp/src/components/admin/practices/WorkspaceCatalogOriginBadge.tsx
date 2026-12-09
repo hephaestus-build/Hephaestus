@@ -1,4 +1,4 @@
-import type { CatalogOrigin } from "@/api/types.gen";
+import type { CatalogOrigin } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Badge } from "@/components/ui/badge";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 

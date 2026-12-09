@@ -1,4 +1,4 @@
-import type { ActivityTeam } from "@/api/types.gen";
+import type { ActivityTeam } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export interface TeamOption {
 	/** The slug, or the empty string for everyone. */

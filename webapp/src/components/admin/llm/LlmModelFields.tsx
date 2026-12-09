@@ -1,7 +1,7 @@
 import { AlertTriangle, ChevronDown, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { LlmModelLimits } from "@/api/types.gen";
+import type { LlmModelLimits } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FactList } from "@/components/auth/FactList";
 import { definitionFor, type StatusDefs, statusValues } from "@/components/common/status-def";
 import {

@@ -1,4 +1,4 @@
-import type { IdentityProviderView } from "@/api/types.gen";
+import type { IdentityProviderView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { Button } from "@/components/ui/button";
 

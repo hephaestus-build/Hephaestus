@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	adminGetInstanceSettingsQueryKey,
 	getPublicActivityPolicyQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { setPublicUsagePublished } from "@/hooks/use-public-usage-published";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";

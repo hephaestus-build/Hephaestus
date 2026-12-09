@@ -1,4 +1,4 @@
-import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
+import type { AdminWorkspaceLlmUsage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { BudgetAmountDialog } from "./BudgetAmountDialog";
 import type { Fx } from "./fx";

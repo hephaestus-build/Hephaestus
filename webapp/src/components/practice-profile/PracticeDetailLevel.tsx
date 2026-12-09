@@ -8,7 +8,7 @@ import type {
 	ReviewedPractice,
 	ResultList,
 	ProfileReview,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AppliedFacetPills,
 	listFacet,

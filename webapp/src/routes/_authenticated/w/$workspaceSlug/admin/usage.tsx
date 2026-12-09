@@ -7,7 +7,7 @@ import {
 	getLlmUsageReportOptions,
 	getLlmUsageReportQueryKey,
 	updateWorkspaceLlmBudgetMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	monthOf,
 	USAGE_SEARCH_PARAMS,

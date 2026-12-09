@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { listOwnItemReviewsInfiniteOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ItemFeedbackPage } from "@/components/profile/ItemFeedbackPage";
 import { reviewFeedState } from "@/components/profile/reviews";
 import { buttonVariants } from "@/components/ui/button";

@@ -3,7 +3,7 @@ import type {
 	UpdateLlmModelPriceRequest,
 	UpdateLlmModelRequest,
 	UpdateLlmModelSharingRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export interface AdminLlmModelSaveBody {
 	metadata: CreateLlmModelRequest | UpdateLlmModelRequest;

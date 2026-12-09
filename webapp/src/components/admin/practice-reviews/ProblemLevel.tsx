@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ReviewProblemDetail } from "@/api/types.gen";
+import type { ReviewProblemDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";

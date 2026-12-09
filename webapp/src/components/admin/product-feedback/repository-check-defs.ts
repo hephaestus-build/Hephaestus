@@ -1,6 +1,6 @@
 import { CircleCheck, CircleDashed, CircleX, Eye, EyeOff, Split } from "lucide-react";
 
-import type { ProductFeedbackDestinations } from "@/api/types.gen";
+import type { ProductFeedbackDestinations } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 /** What the server found when it checked one destination repository. */

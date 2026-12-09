@@ -1,4 +1,4 @@
-import type { ItemEvent, ReviewRequestOutcome } from "@/api/types.gen";
+import type { ItemEvent, ReviewRequestOutcome } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { ReviewSectionId } from "@/components/admin/practices/review/review-sections";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 

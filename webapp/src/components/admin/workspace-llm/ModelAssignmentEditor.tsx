@@ -1,8 +1,12 @@
+import type {
+	ModelAssignment,
+	ModelAssignmentRequest,
+	AvailableLlmModel,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { z } from "zod";
-import type { ModelAssignment, ModelAssignmentRequest, AvailableLlmModel } from "@/api/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import {

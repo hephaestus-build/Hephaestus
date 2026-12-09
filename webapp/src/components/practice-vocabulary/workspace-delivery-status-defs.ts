@@ -1,5 +1,5 @@
+import type { PracticeReviewSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { CircleCheckIcon, CirclePauseIcon } from "lucide-react";
-import type { PracticeReviewSettings } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
 export type WorkspaceDeliveryStatus = PracticeReviewSettings["deliveryStatus"];

@@ -5,7 +5,7 @@ import type {
 	PracticeReadSource,
 	ReadSourceOption,
 	ReviewOn,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { itemKindRank } from "@/lib/item-kinds";
 
 export type ReadNeed = PracticeReadSource["need"];

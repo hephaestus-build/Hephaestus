@@ -13,7 +13,7 @@ import type {
 	ReviewFileCoverage,
 	ReviewPair,
 	ReviewPairStatus,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 
 import { FileCoverageTree } from "./FileCoverageTree";

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
+import type { RepositoryInfo, TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { pageBridge } from "@/lib/page-tools/bridge";
 
 import { RepositoryLabelsToggle } from "./RepositoryLabelsToggle";

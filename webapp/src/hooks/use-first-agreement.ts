@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { FirstAgreementAnswer } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	answerFirstAgreementMutation,
 	getFirstAgreementOptions,
 	getFirstAgreementQueryKey,
 	listCheckInsOptions,
 	listCheckInsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { FirstAgreementAnswer } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { combineReadFailures } from "@/components/common/panel-state";
 import type { FirstAgreementCardState } from "@/components/conversation/FirstAgreementCard";
 import { browserTimeZone } from "@/lib/dates";

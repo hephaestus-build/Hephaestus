@@ -1,4 +1,8 @@
-import type { AccountRef, AdminAccountView, ProviderIdentityRef } from "@/api/types.gen";
+import type {
+	AccountRef,
+	AdminAccountView,
+	ProviderIdentityRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import { firstNonBlank } from "@/lib/text";
 

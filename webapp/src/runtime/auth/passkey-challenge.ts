@@ -1,6 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
-import { client } from "@/api/client.gen";
+import { client } from "@tumaet/hephaestus-sdk/generated/client.gen";
 import { isProblemType } from "@/lib/problem-detail";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 

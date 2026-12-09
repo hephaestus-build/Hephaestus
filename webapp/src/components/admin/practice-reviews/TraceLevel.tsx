@@ -1,7 +1,12 @@
 import { type ReactNode, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ItemEvent, ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
+import type {
+	ItemEvent,
+	ItemRef,
+	ReviewDetail,
+	ReviewLineage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";

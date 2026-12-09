@@ -19,7 +19,7 @@ import {
 	UNKNOWN_STATUS_DEF,
 } from "@/components/common/status-def";
 
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
 

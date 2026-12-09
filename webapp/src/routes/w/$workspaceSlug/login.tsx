@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
+import { getWorkspaceOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { LoginPage } from "@/components/auth/LoginPage";
 import { useSignInProviders } from "@/hooks/use-sign-in-providers";
 import { pageHead } from "@/lib/page-title";

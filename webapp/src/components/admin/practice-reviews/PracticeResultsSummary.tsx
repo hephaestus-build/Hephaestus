@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 
+import type {
+	PracticeEditedIn,
+	ReviewPracticeCounts,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeEditedIn, ReviewPracticeCounts } from "@/api/types.gen";
 import { STALE } from "@/components/activity/activity-tones";
 import {
 	practiceSetupLevel,

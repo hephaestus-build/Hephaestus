@@ -4,7 +4,7 @@ import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { useCallback, useId, useState } from "react";
 import { conversationSearchSchema } from "@/lib/conversation-search";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { getMemberOnboardingOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ThreadFocus } from "@/components/conversation/ConversationTimeline";
 import { pixelsPerRem, ThreadPanel } from "@/components/conversation/ThreadPanel";
 import { PageBack } from "@/components/layout/PageBack";

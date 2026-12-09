@@ -1,7 +1,7 @@
 import { FileTextIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 
-import type { ConsentStatus } from "@/api/types.gen";
+import type { ConsentStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	ResearchDetails,
 	ResearchSummary,

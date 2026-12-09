@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConversationEntry } from "@/api/types.gen";
+import type { ConversationEntry } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 import type { PendingMessage } from "@/lib/conversation-entry";
 import { isRecord } from "@/lib/is-record";

@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { PracticeReviewSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getFeedbackModeRollupQueryKey,
 	getPracticeReviewSettingsQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
 	updatePracticeReviewSettingsMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeReviewSettings } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";

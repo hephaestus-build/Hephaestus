@@ -3,7 +3,10 @@ import { MessageSquareReplyIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { WeeklyDigest, WeeklyDigestFeedback } from "@/api/types.gen";
+import type {
+	WeeklyDigest,
+	WeeklyDigestFeedback,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";

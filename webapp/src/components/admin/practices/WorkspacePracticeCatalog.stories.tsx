@@ -2,7 +2,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import type { Practice, PracticeDefinition } from "@/api/types.gen";
+import type { Practice, PracticeDefinition } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";

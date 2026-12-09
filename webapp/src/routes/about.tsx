@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
+import { listGlobalContributorsOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { AboutPage } from "@/components/site/about/AboutPage";
 import type { ProjectManager } from "@/components/site/about/ProjectManagerCard";

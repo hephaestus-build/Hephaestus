@@ -2,6 +2,13 @@ import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-qu
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import type {
+	ItemEvent,
+	ItemTrace,
+	Practice,
+	ReviewLineage,
+	ReviewRequestOutcome,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getItemFactsOptions,
 	getItemTraceOptions,
@@ -14,14 +21,7 @@ import {
 	listPracticeVersionsOptions,
 	listReviewResultsOptions,
 	listReviewsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	ItemEvent,
-	ItemTrace,
-	Practice,
-	ReviewLineage,
-	ReviewRequestOutcome,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { eventLabel } from "@/components/admin/practice-editor/review-events";
 import { FeedbackLevel } from "@/components/admin/practice-reviews/FeedbackLevel";
 import { REVIEWABLE_ON_DEMAND } from "@/components/admin/practice-reviews/job-utils";

@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import type { Route as RootRoute } from "@/routes/__root";
 
-import { adminGetInstanceSettingsOptions } from "@/api/@tanstack/react-query.gen";
+import { adminGetInstanceSettingsOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { SilentModeBanner } from "@/components/admin/instance/SilentModeBanner";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";

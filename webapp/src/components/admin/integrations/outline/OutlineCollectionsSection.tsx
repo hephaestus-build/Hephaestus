@@ -1,7 +1,7 @@
 import { LibraryIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { swallow } from "@/components/admin/integrations/swallow";
 import { WorkspaceIntegrationCardHeading } from "@/components/admin/integrations/WorkspaceIntegrationCardHeading";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { FxRateInfo } from "@/api/types.gen";
+import type { FxRateInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { BudgetAmountDialog, type BudgetAmountDialogProps } from "./BudgetAmountDialog";
 

@@ -5,7 +5,7 @@ import {
 	MessageSquareWarningIcon,
 } from "lucide-react";
 
-import type { ResultMark } from "@/api/types.gen";
+import type { ResultMark } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDef, StatusDefs } from "@/components/common/status-def";
 

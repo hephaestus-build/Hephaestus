@@ -1,7 +1,7 @@
 import preview from "#.storybook/preview";
 
+import type { ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import type { ResultList } from "@/api/types.gen";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";

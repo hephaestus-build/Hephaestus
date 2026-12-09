@@ -49,7 +49,8 @@ jobs:
           name: generated-openapi-${{ github.run_id }}
           path: |
             server/openapi.yaml
-            webapp/src/api
+            packages/sdk/src/generated
+            packages/ui/src/generated/query
             extension/src/api
             figma-plugin/src/api
           if-no-files-found: error
@@ -75,7 +76,7 @@ jobs:
         with:
           install: "none"
       - name: Remove checked-in clients
-        run: rm -rf webapp/src/api extension/src/api figma-plugin/src/api
+        run: rm -rf packages/sdk/src/generated packages/ui/src/generated/query extension/src/api figma-plugin/src/api
       - name: Download generated files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -94,7 +95,7 @@ jobs:
             --branch "$HEAD_BRANCH" \
             --expected-head "$EXPECTED_HEAD" \
             --message "chore: update API specs and client" \
-            -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api
+            -- server/openapi.yaml packages/sdk/src/generated packages/ui/src/generated/query extension/src/api figma-plugin/src/api
 
   report:
     name: Report result

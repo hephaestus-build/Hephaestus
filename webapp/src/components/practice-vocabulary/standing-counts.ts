@@ -1,4 +1,4 @@
-import type { PracticeStanding } from "@/api/types.gen";
+import type { PracticeStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor, statusToneClass, statusValues } from "@/components/common/status-def";
 
 import { UNKNOWN_STANDING_DEF, PRACTICE_GROUP_STANDING_DEFS } from "./practice-group-standing-defs";

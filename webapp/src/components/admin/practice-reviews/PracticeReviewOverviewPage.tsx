@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { Practice } from "@/api/types.gen";
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,

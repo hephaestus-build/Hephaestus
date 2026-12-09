@@ -5,6 +5,11 @@ import type { ReactNode } from "react";
 import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
+import type {
+	Catalog,
+	CatalogGroup,
+	CatalogPractice,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getCatalogGroupQueryKey,
 	getCatalogPracticeQueryKey,
@@ -15,8 +20,7 @@ import {
 	resetCatalogOrderMutation,
 	setCatalogGroupStatusMutation,
 	setCatalogPracticeStatusMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { Catalog, CatalogGroup, CatalogPractice } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	placeCatalogPractice,
 	reorderCatalogGroups,

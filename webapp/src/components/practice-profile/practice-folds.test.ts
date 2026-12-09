@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PracticeStanding } from "@/api/types.gen";
+import type { PracticeStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { practiceStandingOf } from "@/stories/practice-profile-story-mock-data";
 
 import { standingDefs } from "@/components/practice-vocabulary/practice-group-standing-defs";

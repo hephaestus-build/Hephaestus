@@ -1,6 +1,6 @@
 import { ShieldAlertIcon } from "lucide-react";
 
-import type { EvidenceCitation } from "@/api/types.gen";
+import type { EvidenceCitation } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import {
 	codeCitationLocator,

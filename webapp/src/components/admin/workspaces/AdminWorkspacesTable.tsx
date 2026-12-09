@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Building2, Settings } from "lucide-react";
 
-import type { AdminWorkspaceView } from "@/api/types.gen";
+import type { AdminWorkspaceView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { definitionFor, isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";

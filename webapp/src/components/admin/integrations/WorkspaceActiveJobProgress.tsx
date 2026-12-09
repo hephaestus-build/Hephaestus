@@ -1,4 +1,4 @@
-import type { SyncJob } from "@/api/types.gen";
+import type { SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";

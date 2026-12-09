@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type { WorkspaceOnboarding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { combinePanelStates, type LoadState } from "@/components/common/panel-state";
 import { definitionFor } from "@/components/common/status-def";

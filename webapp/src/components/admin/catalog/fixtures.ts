@@ -1,4 +1,8 @@
-import type { CatalogGroup, CatalogPractice, PracticeDefinition } from "@/api/types.gen";
+import type {
+	CatalogGroup,
+	CatalogPractice,
+	PracticeDefinition,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/fixtures/practice";
 
 export function catalogPracticeDefinition(

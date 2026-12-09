@@ -1,4 +1,3 @@
-import { HttpResponse, http, type JsonBodyType } from "msw";
 import type {
 	Practice,
 	PracticeDefinition,
@@ -9,7 +8,8 @@ import type {
 	ScanReport,
 	ScanReportProblem,
 	ScanSummary,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { HttpResponse, http, type JsonBodyType } from "msw";
 import {
 	ADA,
 	COMPLETE_COUNTS,

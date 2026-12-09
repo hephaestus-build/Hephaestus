@@ -1,4 +1,4 @@
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type { WorkspaceOnboarding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 type MemberAiChoice = NonNullable<WorkspaceOnboarding["aiChoice"]>;
 

@@ -1,4 +1,4 @@
-import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
+import type { CatalogGroup, CatalogPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export type CatalogEntryStatus = Pick<
 	CatalogPractice | CatalogGroup,

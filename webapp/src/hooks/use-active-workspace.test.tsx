@@ -9,7 +9,7 @@ import {
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { Route as rootDefinition } from "@/routes/__root";

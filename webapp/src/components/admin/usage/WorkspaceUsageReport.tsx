@@ -2,7 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { CircleDollarSign } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { LlmUnmeasuredUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	LlmUnmeasuredUsage,
+	WorkspaceLlmUsageReport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { BudgetExhaustedAlert } from "@/components/admin/workspace-llm/BudgetExhaustedAlert";
 import { StatTile } from "@/components/common/StatTile";
 import { StatusBadge } from "@/components/common/StatusBadge";

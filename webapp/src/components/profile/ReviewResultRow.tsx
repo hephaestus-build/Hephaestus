@@ -8,7 +8,7 @@ import type {
 	ResultDetail,
 	ResultExample,
 	ResultList,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/common/focus";
 import { SectionLabel } from "@/components/common/SectionLabel";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";

@@ -21,7 +21,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 - React 19 on Vite. Read the pinned versions from `webapp/package.json`. They move faster than this page.
 - `webapp/vite.shared.ts` enables React Compiler. Every build of app source imports it. Leave it on.
 - Routing uses TanStack Router file routes in `src/routes/**` with the generated `routeTree.gen.ts`.
-- TanStack Query v5 initializes in `src/runtime/tanstack-query/root-provider.tsx`. OpenAPI helpers live in `src/api/@tanstack/react-query.gen.ts`.
+- TanStack Query v5 initializes in `src/runtime/tanstack-query/root-provider.tsx`. OpenAPI helpers live in `packages/ui/src/generated/query/@tanstack/react-query.gen.ts` and import as `@tumaet/hephaestus-ui/query/@tanstack/react-query.gen`.
 - There is no global store: where each kind of state lives is the table in `webapp/AGENTS.md` § Data fetching.
 - Tailwind CSS 4 supplies styles. Tokens live in `src/styles/theme-tokens.css`. The Chrome extension also imports this file. `src/styles.css` is the entry stylesheet. shadcn/ui primitives live in `src/components/ui/**`. `webapp/DESIGN.md` § Behavior layer says where their behavior comes from. Record a deliberate difference from upstream in the file.
 - Storybook, Chromatic, Vitest, oxlint, and oxfmt cover tooling.

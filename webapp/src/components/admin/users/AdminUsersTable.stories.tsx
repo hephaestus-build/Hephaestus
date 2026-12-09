@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { AdminAccountView } from "@/api/types.gen";
+import type { AdminAccountView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
 
 import { AdminUsersTable } from "./AdminUsersTable";

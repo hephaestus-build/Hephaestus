@@ -1,5 +1,5 @@
+import type { AdminAccountView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Ban, LogOut, MoreHorizontal, UserCheck, UserCog, Users } from "lucide-react";
-import type { AdminAccountView } from "@/api/types.gen";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";

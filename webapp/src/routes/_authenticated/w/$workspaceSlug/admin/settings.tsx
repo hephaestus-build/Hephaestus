@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useWorkspaceMcpClientGrants } from "@/hooks/use-workspace-mcp-client-grants";
 import { useWorkspacePasskeySettings } from "@/hooks/use-workspace-passkey-settings";
 
-import { updateStatusMutation } from "@/api/@tanstack/react-query.gen";
+import { updateStatusMutation } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { SuspendedWorkspaceCard } from "@/components/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/components/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/components/admin/settings/WorkspaceMcpClientGrantsSection";

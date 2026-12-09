@@ -1,4 +1,4 @@
-import type { ActivityCoverage } from "@/api/types.gen";
+import type { ActivityCoverage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { formatDate } from "@/lib/dates";
 
 /**

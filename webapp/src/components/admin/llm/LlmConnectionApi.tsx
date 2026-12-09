@@ -1,4 +1,4 @@
-import type { LlmConnection } from "@/api/types.gen";
+import type { LlmConnection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,

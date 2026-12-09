@@ -1,4 +1,4 @@
-import type { ItemRef, ScanSummary } from "@/api/types.gen";
+import type { ItemRef, ScanSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { accountName } from "@/components/admin/users/account-labels";
 import { definitionFor } from "@/components/common/status-def";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";

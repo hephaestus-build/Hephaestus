@@ -3,7 +3,7 @@ import type {
 	CheckIn,
 	ConversationEntry,
 	CreateCheckInRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * One choice that the first agreement card offers. The goal item (#4991) and the initiative level

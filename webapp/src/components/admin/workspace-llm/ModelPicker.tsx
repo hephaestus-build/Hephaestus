@@ -1,6 +1,6 @@
 import { definitionFor } from "@/components/common/status-def";
 
-import type { AvailableLlmModel } from "@/api/types.gen";
+import type { AvailableLlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { AiMark } from "@/components/icons/AiMark";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,

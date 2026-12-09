@@ -1,4 +1,4 @@
-import type { ReviewOverview } from "@/api/types.gen";
+import type { ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	FINISHED_REVIEW_STATUSES,

@@ -1,4 +1,8 @@
-import type { ItemEvent, ReviewDetail, ReviewRef } from "@/api/types.gen";
+import type {
+	ItemEvent,
+	ReviewDetail,
+	ReviewRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor, type StatusDef, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import {
 	REVIEW_STATUS_DEFS,

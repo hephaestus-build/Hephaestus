@@ -4,7 +4,10 @@ import {
 	type LlmModelCapabilitiesProps,
 } from "@/components/admin/llm/LlmModelCapabilities";
 
-import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
+import type {
+	LlmModel,
+	UpdateLlmModelSharingRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { Button } from "@/components/ui/button";
 import {

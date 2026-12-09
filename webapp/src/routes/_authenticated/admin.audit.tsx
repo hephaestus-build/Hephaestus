@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ScrollTextIcon } from "lucide-react";
 
-import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { adminListWorkspacesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	AdminAuthAuditPanel,
 	type AdminAuthAuditPanelProps,

@@ -6,7 +6,7 @@ import type {
 	FxRateInfo,
 	LlmUsageByDay,
 	WorkspaceLlmUsageReport,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	AdminInstanceLlmUsageTable,

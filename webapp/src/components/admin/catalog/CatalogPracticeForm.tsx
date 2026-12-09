@@ -1,7 +1,10 @@
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 
-import type { CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
+import type {
+	CatalogPractice,
+	PracticeDefinitionOptions,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,

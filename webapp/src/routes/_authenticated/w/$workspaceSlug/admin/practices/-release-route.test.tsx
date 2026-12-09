@@ -2,8 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
-import type { PracticeReleaseProposal } from "@/api/types.gen";
+import type { PracticeReleaseProposal } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getPracticeGuidanceOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";

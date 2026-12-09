@@ -5,11 +5,11 @@ import { test } from "node:test";
 /* eslint-disable import/no-relative-parent-imports */
 import { buildClientParams as extensionParams } from "../extension/src/api/core/params.gen.ts";
 import { buildClientParams as figmaPluginParams } from "../figma-plugin/src/api/core/params.gen.ts";
-import { buildClientParams as webappParams } from "../webapp/src/api/core/params.gen.ts";
+import { buildClientParams as apiParams } from "../packages/sdk/src/generated/core/params.gen.ts";
 /* eslint-enable import/no-relative-parent-imports */
 
 for (const [name, buildClientParams] of [
-	["webapp", webappParams],
+	["sdk", apiParams],
 	["extension", extensionParams],
 	["figma-plugin", figmaPluginParams],
 ] as const) {

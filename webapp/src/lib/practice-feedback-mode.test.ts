@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { FeedbackModeAssignment } from "@/api/types.gen";
+import type { FeedbackModeAssignment } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	feedbackModeCounts,

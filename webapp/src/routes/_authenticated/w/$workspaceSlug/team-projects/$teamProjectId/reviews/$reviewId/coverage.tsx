@@ -4,7 +4,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
 	getTeamReviewFileCoverageOptions,
 	getTeamReviewOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";

@@ -1,6 +1,10 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import type {
+	ConnectionSummary,
+	IntegrationCatalogEntry,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getConnectionSyncStatusQueryKey,
 	getIntegrationCatalogQueryKey,
@@ -14,8 +18,7 @@ import {
 	listQueryKey,
 	listSlackChannelCandidatesQueryKey,
 	listSlackChannelsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSummary, IntegrationCatalogEntry } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import environment from "@/environment";
 import { usePageVisible } from "@/hooks/use-page-visible";
 import { openEventStream } from "@/lib/event-stream";

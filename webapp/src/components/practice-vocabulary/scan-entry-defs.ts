@@ -7,7 +7,7 @@ import {
 	RecycleIcon,
 } from "lucide-react";
 
-import type { ScanExcludedFile } from "@/api/types.gen";
+import type { ScanExcludedFile } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDef, StatusDefs } from "@/components/common/status-def";
 
 // File status describes one practice-file pair in the scan report.

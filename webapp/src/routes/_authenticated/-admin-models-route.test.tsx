@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, afterEach, describe, expect, it } from "vitest";
 
-import type { LlmConnection, LlmModel } from "@/api/types.gen";
+import type { LlmConnection, LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";

@@ -1,4 +1,4 @@
-import type { ResultList } from "@/api/types.gen";
+import type { ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 
 export type Currentness = ResultList["currentness"];
@@ -11,7 +11,8 @@ export interface Freshness {
 	currentness: ResultList["currentness"];
 	/** A listed result leaves a missing value out; a detail read still sends null. */
 	unverifiableReason?: ResultList["unverifiableReason"] | null;
-	capturedAt?: ResultList["capturedAt"] | null;
+	/** The extension passes the wire's ISO string; the web app passes the `Date` that its client makes. */
+	capturedAt?: ResultList["capturedAt"] | string | null;
 }
 
 export interface CurrentnessCopy {

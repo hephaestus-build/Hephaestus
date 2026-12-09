@@ -5,7 +5,7 @@ import type {
 	LlmConnection,
 	LlmProbeResult,
 	UpdateLlmConnectionRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

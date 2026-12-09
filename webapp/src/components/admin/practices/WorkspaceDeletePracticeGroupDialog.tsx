@@ -1,4 +1,4 @@
-import type { PracticeGroup } from "@/api/types.gen";
+import type { PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AlertDialog,
 	AlertDialogAction,

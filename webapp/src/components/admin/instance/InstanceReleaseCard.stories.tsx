@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { visibleText } from "@/test/dom";
 
-import type { ReleaseStatus } from "@/api/types.gen";
+import type { ReleaseStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { daysBefore, hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 

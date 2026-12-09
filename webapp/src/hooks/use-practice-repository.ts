@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 
+import type {
+	PracticeFileProblem,
+	PracticeRepository,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	changePracticeEditedInMutation,
 	getPracticeOptions,
@@ -8,8 +12,7 @@ import {
 	getPracticeRepositoryOptions,
 	getPracticeRepositoryQueryKey,
 	listPracticesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeFileProblem, PracticeRepository } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type {
 	MoveToRepositoryControl,
 	MoveToRepositoryRequest,

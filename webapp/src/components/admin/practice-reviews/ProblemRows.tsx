@@ -1,7 +1,7 @@
 import { CircleAlertIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ReviewProblem } from "@/api/types.gen";
+import type { ReviewProblem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useNow } from "@/components/common/use-now";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { ReviewItemCell } from "@/components/practice-trace/ReviewDayTable";

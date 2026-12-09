@@ -17,7 +17,10 @@ import {
 	MessagesSquareIcon,
 } from "lucide-react";
 
-import type { ItemEventOption, PracticeItemTypeOption } from "@/api/types.gen";
+import type {
+	ItemEventOption,
+	PracticeItemTypeOption,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * Where an event sits in the life of one item.

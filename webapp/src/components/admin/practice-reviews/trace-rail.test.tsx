@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ItemEvent } from "@/api/types.gen";
+import type { ItemEvent } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { isSlowGap, lineageRecords } from "./lineage-chain";
 import {

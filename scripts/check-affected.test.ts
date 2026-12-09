@@ -149,7 +149,6 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 await test("generated files select the trees that read them, not every scope", () => {
 	// CI's generated-artifact check proves each one against its source; locally, its readers run.
 	assert.deepEqual(scopesFor(["docs/contributor/erd/integration.mmd"]), ["docs"]);
-	assert.deepEqual(scopesFor(["webapp/src/api/core/a.ts"]), ["webapp"]);
 	assert.deepEqual(scopesFor(["webapp/src/routeTree.gen.ts"]), ["webapp"]);
 	assert.deepEqual(scopesFor(["extension/src/api/sdk.gen.ts"]), ["extension"]);
 	// A schema change: an entity, its migration and the regenerated diagram.

@@ -1,6 +1,9 @@
 import { cn } from "cn";
 
-import type { PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
+import type {
+	PracticeGuidanceDto,
+	PracticeStanding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { LabelledBlock, LevelLead } from "@/components/practice-profile/practice-profile-blocks";
 import { Button } from "@/components/ui/button";

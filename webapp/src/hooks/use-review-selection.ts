@@ -1,13 +1,13 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getItemTraceOptions,
 	getReviewFeedbackOptions,
 	getReviewOptions,
 	getReviewResultOptions,
 	listPracticesOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { ItemRef } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { resultSummary } from "@/components/admin/practice-reviews/result-words";
 import { developerLabel } from "@/components/admin/practice-reviews/review-format";
 import { type RecordRef, selectionRecord } from "@/components/admin/practice-reviews/review-layers";

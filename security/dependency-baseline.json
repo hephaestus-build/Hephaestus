@@ -33,7 +33,7 @@
 	},
 	"pnpm-lock.yaml": {
 		"envPackages": 15,
-		"packages": 1902,
+		"packages": 1894,
 		"importers": {
 			".": {
 				"direct": {
@@ -75,6 +75,26 @@
 					"all": 108
 				}
 			},
+			"packages/sdk": {
+				"direct": {
+					"prod": 1,
+					"dev": 1
+				},
+				"transitive": {
+					"prod": 1,
+					"all": 22
+				}
+			},
+			"packages/ui": {
+				"direct": {
+					"prod": 3,
+					"dev": 1
+				},
+				"transitive": {
+					"prod": 4,
+					"all": 25
+				}
+			},
 			"scripts/api-generator": {
 				"direct": {
 					"prod": 0,
@@ -87,12 +107,12 @@
 			},
 			"webapp": {
 				"direct": {
-					"prod": 29,
+					"prod": 25,
 					"dev": 45
 				},
 				"transitive": {
-					"prod": 216,
-					"all": 1144
+					"prod": 202,
+					"all": 1131
 				}
 			}
 		}

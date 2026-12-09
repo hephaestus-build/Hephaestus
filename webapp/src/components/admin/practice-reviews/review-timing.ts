@@ -1,4 +1,8 @@
-import type { ReviewTimeShares, ReviewTiming, ReviewTimingStage } from "@/api/types.gen";
+import type {
+	ReviewTimeShares,
+	ReviewTiming,
+	ReviewTimingStage,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { TRACE_SPAN_LABELS, type TraceSpanKind } from "./trace-bottleneck";
 

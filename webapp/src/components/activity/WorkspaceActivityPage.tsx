@@ -1,7 +1,7 @@
 import { Building2 } from "lucide-react";
 
+import type { ActivityPeople } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ActivityPeople } from "@/api/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { FilterToolbar } from "@/components/common/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";

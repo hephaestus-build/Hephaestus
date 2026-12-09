@@ -9,7 +9,7 @@ import {
 	PeopleIcon,
 } from "@primer/octicons-react";
 
-import type { OpenWork, WorkItem } from "@/api/types.gen";
+import type { OpenWork, WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	GitLabCheckIcon,
 	GitLabGroupIcon,

@@ -3,7 +3,10 @@ import preview from "#.storybook/preview";
 import { expectAlertUpdate } from "@/stories/alert-update";
 import { pending } from "@/test/async";
 
-import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
+import type {
+	WorkspaceOnboardingLink,
+	WorkspaceOnboardingSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Button } from "@/components/ui/button";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";

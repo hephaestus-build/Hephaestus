@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it } from "vitest";
 
-import { adminGetConfigurationReadinessQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { ConfigurationFact } from "@/api/types.gen";
+import type { ConfigurationFact } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminGetConfigurationReadinessQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { renderRouteAt, ROUTE_RENDER_WAIT, loadRouteCode } from "@/test/router-harness";
 

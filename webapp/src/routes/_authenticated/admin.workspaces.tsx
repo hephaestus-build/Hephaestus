@@ -4,8 +4,8 @@ import { Building2 } from "lucide-react";
 import { useDeferredValue } from "react";
 import { z } from "zod";
 
-import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import type { AdminWorkspaceView } from "@/api/types.gen";
+import type { AdminWorkspaceView } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminListWorkspacesOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { AdminWorkspacesTable } from "@/components/admin/workspaces/AdminWorkspacesTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";

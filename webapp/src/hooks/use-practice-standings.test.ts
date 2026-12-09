@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GroupRef, PracticeGroupStanding } from "@/api/types.gen";
+import type { GroupRef, PracticeGroupStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { packagingStanding, practiceStandings } from "@/stories/practice-profile-story-mock-data";
 
 import { groupsOfStandings, partitionGroupsByPractices } from "./use-practice-standings";

@@ -7,6 +7,14 @@ import { readRetry } from "@/components/common/panel-state";
 import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 
+import type {
+	CreateLlmConnectionRequest,
+	LlmConnection,
+	LlmModel,
+	UpdateInstanceLlmSettingsRequest,
+	UpdateLlmConnectionRequest,
+	UpdateLlmModelSharingRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adminCreateLlmConnectionMutation,
 	adminCreateLlmModelMutation,
@@ -27,15 +35,7 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	CreateLlmConnectionRequest,
-	LlmConnection,
-	LlmModel,
-	UpdateInstanceLlmSettingsRequest,
-	UpdateLlmConnectionRequest,
-	UpdateLlmModelSharingRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { AdminLlmConnectionFormDialog } from "@/components/admin/instance-llm/AdminLlmConnectionFormDialog";
 import { AdminLlmConnectionsTable } from "@/components/admin/instance-llm/AdminLlmConnectionsTable";
 import { AdminLlmModelAccessDialog } from "@/components/admin/instance-llm/AdminLlmModelAccessDialog";

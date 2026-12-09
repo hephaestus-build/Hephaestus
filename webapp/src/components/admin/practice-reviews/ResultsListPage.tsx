@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
-import type { ReviewResult } from "@/api/types.gen";
+import type { ReviewResult } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 

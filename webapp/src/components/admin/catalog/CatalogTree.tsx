@@ -1,6 +1,6 @@
 import { MoreHorizontal } from "lucide-react";
 
-import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
+import type { CatalogGroup, CatalogPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	type ActionTriggerRef,
 	type CatalogEntryMoveActions,

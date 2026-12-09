@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import type { PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
+import type { PracticeVisual as PracticeVisualValue } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hasText } from "@/lib/text";
 
 import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "./PracticeVisual";

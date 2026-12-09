@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ScanSummary } from "@/api/types.gen";
+import type { ScanSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";

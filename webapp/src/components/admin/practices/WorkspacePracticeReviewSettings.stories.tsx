@@ -1,6 +1,9 @@
+import type {
+	ModelAssignment,
+	PracticeReviewScopePreview,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";
 import { expectGenuinelyDisabled, expectUnavailable } from "@/test/controls";

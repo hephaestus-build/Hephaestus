@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { ProviderResourceRepair } from "@/api/types.gen";
+import type { ProviderResourceRepair } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 
 import { currentUser } from "@/mocks/fixtures/auth";

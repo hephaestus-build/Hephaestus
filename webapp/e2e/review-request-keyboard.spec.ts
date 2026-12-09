@@ -12,7 +12,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { getResponse, http, HttpResponse } from "msw";
 
-import type { ReviewDetail } from "@/api/types.gen";
+import type { ReviewDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { reviewDetail, reviewDetailRunning } from "@/components/admin/practice-reviews/fixtures";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 

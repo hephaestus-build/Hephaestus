@@ -8,8 +8,8 @@ import path from "node:path";
 
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { getResponse } from "msw";
-import type { WorkspaceMembership } from "@/api/types.gen";
 import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 
 import { asReturningReader } from "./first-visit.ts";

@@ -3,7 +3,7 @@ import type {
 	CreateWorkspaceLlmConnectionRequest,
 	UpdateLlmConnectionRequest,
 	UpdateWorkspaceLlmConnectionRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { AiConnectionPlatform } from "@/components/icons/ai-connection-platform-logos";
 
 import type { LlmConnectionFieldsValue } from "./LlmConnectionFields";

@@ -1,6 +1,6 @@
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
-import type { ActivityPersonDetail } from "@/api/types.gen";
+import type { ActivityPersonDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { utcWeekLabel } from "./activity-buckets";
 import { contributionWeekRows, overviewOf, weekStarts } from "./activity-tally";

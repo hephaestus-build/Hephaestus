@@ -1,8 +1,8 @@
 import { SplitIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { ReasonCount, ReviewFeedbackCounts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReasonCount, ReviewFeedbackCounts } from "@/api/types.gen";
 import { STALE } from "@/components/activity/activity-tones";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";

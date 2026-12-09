@@ -1,8 +1,8 @@
 import { ChevronsUpDownIcon, LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { SlackChannelCandidate } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { SlackChannelCandidate } from "@/api/types.gen";
 import { Badge } from "@/components/ui/badge";
 import {
 	Combobox,

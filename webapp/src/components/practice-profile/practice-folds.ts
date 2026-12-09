@@ -4,7 +4,7 @@
 
 import { CircleDashedIcon } from "lucide-react";
 
-import type { PracticeStanding } from "@/api/types.gen";
+import type { PracticeStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { StatusDef } from "@/components/common/status-def";
 import {
 	isSettledStanding,

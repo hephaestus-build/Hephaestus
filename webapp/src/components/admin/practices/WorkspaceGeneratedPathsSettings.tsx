@@ -1,6 +1,9 @@
+import type {
+	PracticeReviewSettings,
+	UpdatePracticeReviewSettingsRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type { PracticeReviewSettings, UpdatePracticeReviewSettingsRequest } from "@/api/types.gen";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";

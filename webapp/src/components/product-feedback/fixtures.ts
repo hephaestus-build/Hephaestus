@@ -1,4 +1,4 @@
-import type { MyProductFeedback } from "@/api/types.gen";
+import type { MyProductFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { daysBefore, hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 const base = {

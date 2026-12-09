@@ -1,8 +1,8 @@
 import { use } from "react";
 import { definitionFor, type BadgeVariant } from "@/components/common/status-def";
 
+import type { ItemRef, ReviewRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ItemRef, ReviewRef } from "@/api/types.gen";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { hasText } from "@/lib/text";

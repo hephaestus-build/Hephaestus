@@ -1,4 +1,7 @@
-import type { PracticeGuide, PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
+import type {
+	PracticeGuide,
+	PracticeVisual as PracticeVisualValue,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PracticeVisual } from "@/components/practice-guidance/PracticeVisual";
 
 import { figureDescription } from "./practice-guidance-draft";

@@ -1,7 +1,7 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { HostGrant } from "@/api/types.gen";
+import type { HostGrant } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";

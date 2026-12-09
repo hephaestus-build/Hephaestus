@@ -2,7 +2,10 @@ import { ArrowRightIcon, CircleSlashIcon, MessageSquareTextIcon, SparklesIcon } 
 import type { ReactElement, ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
+import type {
+	MemberReviewReadiness,
+	ProfileReviewRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { reviewEventPhrases } from "@/components/practice-vocabulary/review-event-defs";

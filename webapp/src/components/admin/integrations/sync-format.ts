@@ -1,7 +1,11 @@
 import { formatDistance } from "date-fns";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	SyncJob,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FreshnessTone } from "@/components/common/RelativeTime";
 import { asDate } from "@/lib/dates";
 

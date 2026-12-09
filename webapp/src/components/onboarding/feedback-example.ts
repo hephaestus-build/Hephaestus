@@ -1,4 +1,9 @@
-import type { EvidenceCitation, ItemRef, Problem, ResultDetail } from "@/api/types.gen";
+import type {
+	EvidenceCitation,
+	ItemRef,
+	Problem,
+	ResultDetail,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";

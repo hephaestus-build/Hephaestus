@@ -1,5 +1,5 @@
+import type { ActivitySparklineWeek } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ActivitySparklineWeek } from "@/api/types.gen";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { contributionWeekRows } from "./activity-tally";

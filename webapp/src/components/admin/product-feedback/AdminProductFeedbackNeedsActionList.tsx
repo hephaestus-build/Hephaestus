@@ -2,7 +2,10 @@ import { CircleCheck } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
+import type {
+	ProductFeedbackCleanupAction,
+	ProductFeedbackNeedsAction,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";

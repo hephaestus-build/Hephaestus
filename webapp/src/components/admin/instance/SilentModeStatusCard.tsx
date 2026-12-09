@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Volume2, VolumeX } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { InstanceSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";

@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
-import type { PracticeGuidanceDto } from "@/api/types.gen";
+import type { PracticeGuidanceDto } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { getPracticeGuidanceOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { mockPractice } from "@/components/admin/practices/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

@@ -34,14 +34,14 @@ export const Configured = meta.story({
 	args: {
 		settings: reviewSettings({
 			generatedPaths: {
-				"101": ["webapp/src/api/**", "**/*.generated.ts"],
+				"101": ["packages/sdk/src/**", "**/*.generated.ts"],
 				"102": ["client/**"],
 			},
 		}),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: "owner/repo" })).toHaveValue(
-			"webapp/src/api/**\n**/*.generated.ts",
+			"packages/sdk/src/**\n**/*.generated.ts",
 		);
 		await expect(canvas.getByRole("textbox", { name: "group/nested/project" })).toHaveValue(
 			"client/**",

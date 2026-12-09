@@ -8,7 +8,7 @@ import type {
 	ReviewProblem,
 	ReviewResult,
 	ReviewSummary,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { itemTrace } from "@/components/practice-trace/fixtures";
 import { isPartialDelivery } from "@/components/practice-vocabulary/delivery-state-defs";
 import { hasText } from "@/lib/text";

@@ -6,7 +6,7 @@ import {
 	approveMcpConsentRequestMutation,
 	getMcpConsentRequestOptions,
 	refuseMcpConsentRequestMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	type McpAuthorizationError,
 	McpConsentPage,

@@ -1,7 +1,11 @@
 import { ChevronDownIcon, DatabaseIcon, GaugeIcon, WebhookIcon, ZapOffIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode, useState } from "react";
 
-import type { ConnectionSyncStatus, RateLimitSnapshot, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	RateLimitSnapshot,
+	SyncJob,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";

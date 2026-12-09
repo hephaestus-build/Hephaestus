@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { getCurrentUserQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getCurrentUserQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 import { currentUserQueryOptions } from "./guard";
 import { redirectToLogin, sessionRefused } from "./session-expiry";

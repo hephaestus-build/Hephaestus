@@ -1,8 +1,8 @@
 import { Trash2Icon, UploadIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
+import type { PracticeVisual as PracticeVisualValue } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
 import { PracticeVisual } from "@/components/practice-guidance/PracticeVisual";
 import { Button } from "@/components/ui/button";
 import {

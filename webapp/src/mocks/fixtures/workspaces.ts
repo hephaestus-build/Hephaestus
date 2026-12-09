@@ -1,4 +1,7 @@
-import type { WorkspaceListItem, WorkspaceMembership } from "@/api/types.gen";
+import type {
+	WorkspaceListItem,
+	WorkspaceMembership,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 
 /**

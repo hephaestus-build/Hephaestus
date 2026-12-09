@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { ProfileReview } from "@/api/types.gen";
+import type { ProfileReview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { formatDay, formatShortDay } from "@/lib/dates";
 import {
 	detailResult,

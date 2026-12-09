@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { readRetry } from "@/components/common/panel-state";
 
-import { getOperatorStatementOptions } from "@/api/@tanstack/react-query.gen";
+import { getOperatorStatementOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 import type {
 	OperatorStatementSectionProps,

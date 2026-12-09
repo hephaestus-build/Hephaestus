@@ -1,5 +1,6 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
+import type { Workspace } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getConnectionSyncStatusOptions,
 	getFeedbackModeRollupOptions,
@@ -9,8 +10,7 @@ import {
 	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { Workspace } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	memberTiers,
 	unservedReviewTiers,

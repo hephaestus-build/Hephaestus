@@ -3,8 +3,8 @@ import { formatDistanceStrict } from "date-fns";
 import { AlertCircleIcon, ChevronDownIcon, HistoryIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
+import type { SyncJob } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { SyncJob } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { FOCUS_RING } from "@/components/common/focus";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

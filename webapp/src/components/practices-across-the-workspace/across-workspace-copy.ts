@@ -1,6 +1,9 @@
 import { CircleDashedIcon } from "lucide-react";
 
-import type { PracticesAcrossWorkspaceTiles, WorkspaceSplit } from "@/api/types.gen";
+import type {
+	PracticesAcrossWorkspaceTiles,
+	WorkspaceSplit,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FilterOption } from "@/components/common/FilterToggle";
 import { definitionFor, statusValues } from "@/components/common/status-def";
 import {

@@ -1,14 +1,18 @@
 import { noop, type QueryClient, queryOptions } from "@tanstack/react-query";
 
+import { getCurrentUser } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type {
+	ConsentStatus,
+	CurrentUserView,
+	WorkspaceMembership,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getConsentStatusQueryKey,
 	getCurrentUserOptions,
 	getMemberOnboardingOptions,
 	getOwnMembershipOptions,
 	listWorkspacesOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { getCurrentUser } from "@/api/sdk.gen";
-import type { ConsentStatus, CurrentUserView, WorkspaceMembership } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { isRecord } from "@/lib/is-record";
 import { clearAccountDeletedNoticeUnlessFor } from "@/runtime/auth/account-deleted-notice";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";

@@ -1,12 +1,12 @@
 import { hashKey, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import { adminExportAuthEvents } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { AdminExportAuthEventsData } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adminCountAuthEventsOptions,
 	adminListAuthEventsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { adminExportAuthEvents } from "@/api/sdk.gen";
-import type { AdminExportAuthEventsData } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { AdminAuthAuditPanelProps } from "@/components/admin/audit/AdminAuthAuditPanel";
 import { auditRows } from "@/components/admin/audit/audit-list";
 import type { AuditSearch } from "@/components/admin/audit/audit-search";

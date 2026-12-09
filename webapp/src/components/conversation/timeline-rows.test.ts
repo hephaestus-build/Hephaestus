@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationTurn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { dayLabel, timelineRows } from "./timeline-rows";
 

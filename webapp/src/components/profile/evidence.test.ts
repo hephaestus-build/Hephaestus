@@ -1,5 +1,5 @@
+import type { EvidenceCitation, ResultEvidence } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { describe, expect, it } from "vitest";
-import type { EvidenceCitation, ResultEvidence } from "@/api/types.gen";
 import {
 	evidenceLineRangeLabel,
 	splitPath,

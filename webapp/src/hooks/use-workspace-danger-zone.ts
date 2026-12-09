@@ -3,8 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
-import { listWorkspacesQueryKey, purgeWorkspaceMutation } from "@/api/@tanstack/react-query.gen";
-import type { ListWorkspacesResponse } from "@/api/types.gen";
+import type { ListWorkspacesResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	listWorkspacesQueryKey,
+	purgeWorkspaceMutation,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { WorkspaceDangerZoneSettingsProps } from "@/components/admin/settings/WorkspaceDangerZoneSettings";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";

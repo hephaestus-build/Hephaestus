@@ -2,7 +2,7 @@ import { ClipboardCheckIcon } from "lucide-react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PracticeStanding } from "@/api/types.gen";
+import type { PracticeStanding } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InfoTip } from "@/components/common/InfoTip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";

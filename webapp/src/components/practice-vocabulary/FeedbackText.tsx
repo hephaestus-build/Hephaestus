@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 
-import type { GroupRef } from "@/api/types.gen";
+import type { GroupRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 
 import type { FeedbackTextSegment } from "./feedback-text";

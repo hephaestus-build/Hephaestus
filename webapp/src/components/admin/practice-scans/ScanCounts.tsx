@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { ScanCounts as ScanCountsData } from "@/api/types.gen";
+import type { ScanCounts as ScanCountsData } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SCAN_ENTRY_DEFS } from "@/components/practice-vocabulary/scan-entry-defs";
 

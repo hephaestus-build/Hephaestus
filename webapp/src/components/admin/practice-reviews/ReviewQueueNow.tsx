@@ -1,8 +1,8 @@
 import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { ReviewQueue, ReviewQueueItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/common/InfoTip";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";

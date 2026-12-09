@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import type { ProfileReviewDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ProfileReviewDetail } from "@/api/types.gen";
 import { InLevelStack } from "@/stories/level-stack";
 import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import { ProfileReviewLevel } from "./ProfileReviewLevel";

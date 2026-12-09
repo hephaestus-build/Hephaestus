@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GitHubInstallationRequest, InstanceSettings } from "@/api/types.gen";
+import type {
+	GitHubInstallationRequest,
+	InstanceSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";

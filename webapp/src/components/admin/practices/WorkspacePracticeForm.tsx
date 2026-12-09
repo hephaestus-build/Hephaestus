@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import { cn } from "cn";
 import type {
 	CreatePracticeRequest,
 	Practice,
@@ -10,7 +9,8 @@ import type {
 	PracticeGroup,
 	PracticeVersion,
 	UpdatePracticeRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { cn } from "cn";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionValue,

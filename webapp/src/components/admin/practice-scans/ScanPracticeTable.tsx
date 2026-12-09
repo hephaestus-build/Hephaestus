@@ -1,7 +1,7 @@
 import { ListChecksIcon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ScanPracticeReport } from "@/api/types.gen";
+import type { ScanPracticeReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { REVIEW_PRACTICE_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";

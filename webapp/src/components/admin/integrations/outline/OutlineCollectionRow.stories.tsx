@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { OutlineCollection } from "@/api/types.gen";
+import type { OutlineCollection } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Table, TableBody } from "@/components/ui/table";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";

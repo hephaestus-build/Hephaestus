@@ -224,42 +224,52 @@ void describe("ci-contract: tooling", () => {
 		assert.deepEqual(exposed, []);
 	});
 
-	void test("the extension's and the Figma plugin's generated clients are regenerated, checked and committed with the webapp's", async () => {
+	void test("the generated clients of `@tumaet/hephaestus-sdk`, the extension and the Figma plugin are regenerated, checked and committed together", async () => {
 		const tasks = await loadTasks();
 		const [generate] = commandsOf(tasks["generate:api:client"]);
 		assert.ok(isSet(generate));
 		assert.match(
 			generate,
-			/^node scripts\/rm\.ts webapp\/src\/api extension\/src\/api figma-plugin\/src\/api && /u,
+			/^node scripts\/rm\.ts packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api && /u,
 		);
-		for (const client of ["webapp", "extension", "figma-plugin"]) {
+		for (const client of ["@tumaet/hephaestus-sdk", "extension", "figma-plugin"]) {
 			assert.ok(generate.includes(`vp run --filter ${client} generate:api`), client);
 		}
 		const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
 		const openapi = runScript(build, ["jobs", "server-api"], "OpenAPI specification and client");
 		assert.match(
 			openapi,
-			/assert-generated-clean\.ts server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/assert-generated-clean\.ts server\/openapi\.yaml packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
-		for (const client of ["extension", "figma-plugin"]) {
-			assert.match(job(api, "generate"), new RegExp(`^ {12}${client}/src/api$`, "mu"), client);
+		for (const client of [
+			"packages/sdk/src/generated",
+			"packages/ui/src/generated/query",
+			"extension/src/api",
+			"figma-plugin/src/api",
+		]) {
+			assert.match(job(api, "generate"), new RegExp(`^ {12}${client}$`, "mu"), client);
 		}
 		assert.match(
 			job(api, "commit"),
-			/rm -rf webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/rm -rf packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		assert.match(
 			job(api, "commit"),
-			/-- server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/-- server\/openapi\.yaml packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const filter = step(orchestrator, ["jobs", "detect-changes"], "dorny/paths-filter");
 		const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");
 		const clients = asArray(filters["api-clients"], "api-clients paths");
-		for (const client of ["webapp", "extension", "figma-plugin"]) {
-			assert.ok(clients.includes(`${client}/src/api/**`), client);
+		for (const client of [
+			"packages/sdk/src/generated",
+			"packages/ui/src/generated/query",
+			"extension/src/api",
+			"figma-plugin/src/api",
+		]) {
+			assert.ok(clients.includes(`${client}/**`), client);
 		}
 		assert.ok(clients.includes("scripts/api-generator/**"));
 		for (const [name, location] of [

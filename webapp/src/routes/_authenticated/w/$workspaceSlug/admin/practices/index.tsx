@@ -6,13 +6,21 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
+import { downloadPracticeFiles } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
 import { ListChecks } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { downloadPracticeFiles } from "@/api/sdk.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
 import { toast } from "@/lib/toast";
 
+import type {
+	CatalogGroupAdoptionPreview,
+	CatalogPracticePreview,
+	Practice,
+	PracticeGroup,
+	UpdatePracticeGroupRequest,
+	UpdatePracticeRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	adoptGroupMutation,
 	adoptPracticeMutation,
@@ -27,15 +35,7 @@ import {
 	listPracticeReleasesOptions,
 	previewGroupAdoptionOptions,
 	previewPracticeAdoptionOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	CatalogGroupAdoptionPreview,
-	CatalogPracticePreview,
-	Practice,
-	PracticeGroup,
-	UpdatePracticeGroupRequest,
-	UpdatePracticeRequest,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { generateSlug } from "@/components/admin/practice-editor/constants";
 import {
 	type GroupAdoptionPreview,

@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { getProvidersOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { DocLink } from "@/components/common/DocLink";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { InstallActionSkeleton } from "@/components/create-workspace/CreateWorkspaceSkeletons";

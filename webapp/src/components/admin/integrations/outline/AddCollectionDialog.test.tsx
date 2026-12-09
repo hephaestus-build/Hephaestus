@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it } from "vitest";
 
-import type { OutlineCollectionCandidate } from "@/api/types.gen";
+import type { OutlineCollectionCandidate } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { deferred } from "@/test/async";
 
 import { AddCollectionDialog } from "./AddCollectionDialog";

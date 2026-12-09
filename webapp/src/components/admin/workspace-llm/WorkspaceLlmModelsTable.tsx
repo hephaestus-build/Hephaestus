@@ -1,7 +1,7 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import type { WorkspaceLlmModel } from "@/api/types.gen";
+import type { WorkspaceLlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { AiMark } from "@/components/icons/AiMark";
 import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";

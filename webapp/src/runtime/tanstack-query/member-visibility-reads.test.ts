@@ -5,7 +5,7 @@ import {
 	getActivityPeopleQueryKey,
 	getAllTeamsQueryKey,
 	getPublicActivityQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 import { resetWorkspaceReads } from "./invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "./member-visibility-reads";

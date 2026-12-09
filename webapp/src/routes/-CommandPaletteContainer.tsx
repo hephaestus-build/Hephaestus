@@ -5,7 +5,7 @@ import {
 	getOwnPracticeStandingsOptions,
 	getRepositoriesToMonitorOptions,
 	listPracticesOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { CommandPalette } from "@/components/command-palette/CommandPalette";
 import {
 	type DataPage,

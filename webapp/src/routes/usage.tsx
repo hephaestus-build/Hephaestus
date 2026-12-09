@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
-import { getPublicUsageOptions } from "@/api/@tanstack/react-query.gen";
+import { getPublicUsageOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import {
 	PublicUsagePage,

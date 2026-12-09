@@ -1,4 +1,4 @@
-import type { LlmModelCapabilities } from "@/api/types.gen";
+import type { LlmModelCapabilities } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 export type ToolChoiceTestState =

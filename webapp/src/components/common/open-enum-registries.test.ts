@@ -24,7 +24,7 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 	WorkspaceStatusSchema,
-} from "@/api/schemas.gen";
+} from "@tumaet/hephaestus-sdk/generated/schemas.gen";
 import {
 	CONFIGURATION_REQUIREMENT_DEFS,
 	CONFIGURATION_STATUS_DEFS,

@@ -6,7 +6,7 @@ import type {
 	FeedbackCopy,
 	FeedbackSend,
 	ReviewFeedbackDetail,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
 import { withPageBehind } from "@/stories/decorators";

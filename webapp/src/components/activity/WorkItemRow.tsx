@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { PlayIcon } from "lucide-react";
 
-import type { WorkItem } from "@/api/types.gen";
+import type { WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { MetaRow } from "@/components/common/MetaRow";
 import { RelativeTime } from "@/components/common/RelativeTime";

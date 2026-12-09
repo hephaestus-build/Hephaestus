@@ -1,4 +1,8 @@
-import type { ReviewFeedbackCounts, ReviewResultCounts, ReviewStatusCounts } from "@/api/types.gen";
+import type {
+	ReviewFeedbackCounts,
+	ReviewResultCounts,
+	ReviewStatusCounts,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { type StatusDef, statusValues } from "@/components/common/status-def";
 import {
 	DELIVERY_FAMILY_DEFS,

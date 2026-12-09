@@ -10,7 +10,7 @@ import type {
 	SupportSharePreviewRequest,
 	SupportShareRequest,
 	SupportShareTurn,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { conversationEntriesOptions, conversationOptions } from "@/hooks/conversation-cache";
 import type { Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

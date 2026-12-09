@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { cleanProgress, TIMELINE_WORK_LIMIT, timelinePieces } from "./practice-feedback-timeline";
 

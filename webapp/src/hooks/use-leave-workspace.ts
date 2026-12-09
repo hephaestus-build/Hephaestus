@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { ListWorkspacesResponse } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getOwnMembershipQueryKey,
 	leaveWorkspaceMutation,
 	listWorkspacesOptions,
 	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { ListWorkspacesResponse } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { LeaveWorkspaceSectionProps } from "@/components/settings/LeaveWorkspaceSection";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

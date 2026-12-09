@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { Practice } from "@/api/types.gen";
+import type { Practice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { buildFeedbackModeFixture } from "./fixtures";
 import {

@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { EditProductFeedbackDraft } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	allowMyProductFeedbackPublicMutation,
 	editMyProductFeedbackDraftMutation,
 	keepMyProductFeedbackPrivateMutation,
 	listMyProductFeedbackQueryKey,
 	makeMyProductFeedbackPrivateMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { EditProductFeedbackDraft } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ProductFeedbackAction } from "@/components/product-feedback/sharing-copy";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

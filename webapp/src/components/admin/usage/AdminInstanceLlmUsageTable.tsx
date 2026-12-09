@@ -10,12 +10,12 @@ import { ChevronDown, ChevronRight, CircleDollarSign, Info, Search } from "lucid
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
 import { type ReactNode, useMemo } from "react";
 
-import { cn } from "cn";
 import type {
 	AdminWorkspaceLlmUsage,
 	LlmUnmeasuredUsage,
 	WorkspaceLlmUsageReport,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { cn } from "cn";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/common/data-table";
 import { DataTableHeader } from "@/components/common/DataTableHeader";
 import { FilterToolbar } from "@/components/common/FilterToolbar";

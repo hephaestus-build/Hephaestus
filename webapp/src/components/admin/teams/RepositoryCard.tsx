@@ -1,8 +1,12 @@
 import { Eye, EyeOff, Settings } from "lucide-react";
 import type { ComponentProps } from "react";
 
+import type {
+	LabelInfo,
+	RepositoryInfo,
+	TeamInfo,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { LabelBadge } from "@/components/common/LabelBadge";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { Button } from "@/components/ui/button";

@@ -1,6 +1,8 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import { getPracticeGroup } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { Practice, PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createPracticeGroupMutation,
 	deletePracticeGroupMutation,
@@ -22,9 +24,7 @@ import {
 	resetGroupToCatalogMutation,
 	resetPracticeToCatalogMutation,
 	updatePracticeGroupMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { getPracticeGroup } from "@/api/sdk.gen";
-import type { Practice, PracticeGroup } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	applyPositions,
 	applyPracticePositions,

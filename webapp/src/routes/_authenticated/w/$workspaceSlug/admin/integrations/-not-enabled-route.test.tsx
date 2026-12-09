@@ -2,7 +2,10 @@ import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
+import type {
+	IntegrationCatalogEntry,
+	Workspace,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { testReadRetry } from "@/test/read-retry";

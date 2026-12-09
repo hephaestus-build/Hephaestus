@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type { FeedbackDecision } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getReviewOverviewQueryKey,
 	listReviewResultsQueryKey,
 	listReviewsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { FeedbackDecision } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	awaitingApprovalFeedback,
 	awaitingApprovalFeedbackDetail,

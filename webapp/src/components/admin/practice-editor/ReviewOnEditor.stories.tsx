@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
+import type { PracticeItemTypeOption, ReviewOn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 

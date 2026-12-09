@@ -7,8 +7,8 @@ import type {
 	TTFBMetricWithAttribution,
 } from "web-vitals/attribution";
 
-import { reportWebVitals } from "@/api/sdk.gen";
-import type { WebVital } from "@/api/types.gen";
+import { reportWebVitals } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { WebVital } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FileRoutesById } from "@/routeTree.gen";
 import { featureFlagsQueryOptions } from "@/runtime/feature-flags/hooks";
 

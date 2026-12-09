@@ -4,6 +4,10 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type {
+	GitLabStoppedProject,
+	IntegrationCatalogEntry,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getConnectionSyncStatusQueryKey,
 	getIntegrationCatalogQueryKey,
@@ -17,8 +21,7 @@ import {
 	listOutlineCollectionsQueryKey,
 	listSlackChannelsOptions,
 	listSlackChannelsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { GitLabStoppedProject, IntegrationCatalogEntry } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 import { server } from "@/mocks/server";
 import { FakeEventSource } from "@/test/fake-event-source";

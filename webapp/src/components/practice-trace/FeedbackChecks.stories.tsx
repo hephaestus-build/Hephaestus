@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { FeedbackCheck } from "@/api/types.gen";
+import type { FeedbackCheck } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { FeedbackChecks } from "./FeedbackChecks";

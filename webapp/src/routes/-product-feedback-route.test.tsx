@@ -8,8 +8,8 @@ import type {
 	FeedbackRequest,
 	MyProductFeedback,
 	ProductFeedbackSharing,
-} from "@/api/types.gen";
-import { zFeedbackRequest } from "@/api/zod.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { zFeedbackRequest } from "@tumaet/hephaestus-sdk/generated/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

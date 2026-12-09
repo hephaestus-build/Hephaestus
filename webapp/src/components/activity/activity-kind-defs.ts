@@ -13,7 +13,7 @@ import {
 } from "@primer/octicons-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ActivityAction } from "@/api/types.gen";
+import type { ActivityAction } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	GitLabCheckCircleIcon,
 	GitLabCodeIcon,

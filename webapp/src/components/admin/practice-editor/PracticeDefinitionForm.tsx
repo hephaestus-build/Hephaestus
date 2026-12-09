@@ -7,7 +7,7 @@ import type {
 	PracticeDefinitionInput,
 	PracticeDefinitionOptions,
 	PracticeItemTypeOption,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { CodeEditor } from "@/components/common/CodeEditor";
 import { DocLink } from "@/components/common/DocLink";
 import { FormErrorSummary } from "@/components/common/FormErrorSummary";

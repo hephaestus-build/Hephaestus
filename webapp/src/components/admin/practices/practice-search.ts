@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { PracticeEditedIn } from "@/api/types.gen";
+import type { PracticeEditedIn } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import {
 	type DetailStackEntry,

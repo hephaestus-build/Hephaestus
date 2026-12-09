@@ -11,7 +11,7 @@ import {
 	listPracticesOptions,
 	listPracticesQueryKey,
 	listPracticeVersionsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	WorkspaceCatalogUpdatesPage,
 	type WorkspaceCatalogUpdatesPageProps,

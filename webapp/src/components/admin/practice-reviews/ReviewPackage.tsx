@@ -1,7 +1,10 @@
 import { FileCode2Icon } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { FeedbackCopy, ReviewFeedbackDetail } from "@/api/types.gen";
+import type {
+	FeedbackCopy,
+	ReviewFeedbackDetail,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
 import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
 import {

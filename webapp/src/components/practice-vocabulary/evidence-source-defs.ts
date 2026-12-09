@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { definitionFor, type StatusDef } from "@/components/common/status-def";
 
-import type { EvidenceCitation } from "@/api/types.gen";
+import type { EvidenceCitation } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /** Code coordinates name source lines; object coordinates belong to serialized context, not the source UI. */
 export type EvidenceLocator = "code" | "object";

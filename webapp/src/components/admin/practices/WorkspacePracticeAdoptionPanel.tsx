@@ -1,8 +1,8 @@
 import { CircleAlert, Copy, ShieldCheck } from "lucide-react";
 import { definitionFor } from "@/components/common/status-def";
 
+import type { PracticeDefinitionOptions } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { PracticeDefinitionOptions } from "@/api/types.gen";
 import type { PracticeAdoptionPreview } from "@/components/admin/practices/catalog-adoption";
 import { PRACTICE_SETUP_LEVEL_LABELS } from "@/components/admin/practices/practice-search";
 import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";

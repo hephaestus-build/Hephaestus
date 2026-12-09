@@ -1,4 +1,4 @@
-import type { ConfigAuditEntryView } from "@/api/types.gen";
+import type { ConfigAuditEntryView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { AuditListState } from "@/components/admin/audit/audit-list";
 import {
 	type ConfigAuditSearch,

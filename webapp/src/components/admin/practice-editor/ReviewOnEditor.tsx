@@ -1,5 +1,9 @@
+import type {
+	ItemEventOption,
+	PracticeItemTypeOption,
+	ReviewOn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ItemEventOption, PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 

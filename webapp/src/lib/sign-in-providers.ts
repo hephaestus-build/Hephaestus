@@ -1,4 +1,4 @@
-import type { IdentityProviderView } from "@/api/types.gen";
+import type { IdentityProviderView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /** Synthetic provider type the server emits for the optional passwordless dev sign-in. */
 export const DEV_PROVIDER_TYPE = "DEV";

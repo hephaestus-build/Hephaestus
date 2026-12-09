@@ -5,18 +5,6 @@ import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import {
-	getConnectionSyncStatusQueryKey,
-	getGitLabRepositorySelectionQueryKey,
-	getIntegrationCatalogQueryKey,
-	getRepositoriesToMonitorQueryKey,
-	getStoppedGitLabProjectsQueryKey,
-	listConnectionSyncJobsQueryKey,
-	listConnectionSyncResourcesQueryKey,
-	listSlackChannelsQueryKey,
-	getWorkspaceQueryKey,
-	readQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionSyncStatus,
 	ConnectionDetail,
@@ -28,8 +16,20 @@ import type {
 	SyncJob,
 	SyncResourceState,
 	Workspace,
-} from "@/api/types.gen";
-import { zGitLabRepositorySelection } from "@/api/zod.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { zGitLabRepositorySelection } from "@tumaet/hephaestus-sdk/generated/zod.gen";
+import {
+	getConnectionSyncStatusQueryKey,
+	getGitLabRepositorySelectionQueryKey,
+	getIntegrationCatalogQueryKey,
+	getRepositoriesToMonitorQueryKey,
+	getStoppedGitLabProjectsQueryKey,
+	listConnectionSyncJobsQueryKey,
+	listConnectionSyncResourcesQueryKey,
+	listSlackChannelsQueryKey,
+	getWorkspaceQueryKey,
+	readQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

@@ -13,6 +13,7 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "@/lib/toast";
 
+import type { WorkspaceListItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	createWorkspaceMutation,
 	getProvidersOptions,
@@ -21,8 +22,7 @@ import {
 	listGitLabProjectsMutation,
 	listIdentityProvidersOptions,
 	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { ConfigureWorkspaceStep } from "@/components/create-workspace/ConfigureWorkspaceStep";
 import { ConnectGitLabStep } from "@/components/create-workspace/ConnectGitLabStep";
 import { GitLabWizardSkeleton } from "@/components/create-workspace/CreateWorkspaceSkeletons";

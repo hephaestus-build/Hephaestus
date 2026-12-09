@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 
+import type {
+	WorkspaceRange,
+	WorkspaceTile as WorkspaceTileFigure,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { WorkspaceRange, WorkspaceTile as WorkspaceTileFigure } from "@/api/types.gen";
 import { StatTile } from "@/components/common/StatTile";
 import { NEUTRAL_GREY } from "@/components/practice-vocabulary/standing-counts";
 import { NO_TYPICAL_RANGE } from "@/components/practices-across-the-workspace/across-workspace-copy";

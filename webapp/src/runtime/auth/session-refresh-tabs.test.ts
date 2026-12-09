@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "@/test/async";
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
-vi.mock("@/api/sdk.gen", () => ({ refresh: refreshMock }));
+vi.mock("@tumaet/hephaestus-sdk/generated/sdk.gen", () => ({ refresh: refreshMock }));
 
 const rotated = { response: new Response(null, { status: 204 }) };
 

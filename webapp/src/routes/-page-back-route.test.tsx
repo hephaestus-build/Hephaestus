@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type RequestHandler } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
-import type { WorkspaceMembership } from "@/api/types.gen";
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";

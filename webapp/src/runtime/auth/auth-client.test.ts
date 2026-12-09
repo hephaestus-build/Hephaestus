@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, describe, expect, it } from "vitest";
 
-import type { CurrentUserView } from "@/api/types.gen";
+import type { CurrentUserView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hasText } from "@/lib/text";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";

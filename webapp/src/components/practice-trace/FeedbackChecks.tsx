@@ -1,6 +1,6 @@
 import { CheckCircle2Icon, CircleStopIcon } from "lucide-react";
 
-import type { FeedbackCheck, FeedbackCheckFacts } from "@/api/types.gen";
+import type { FeedbackCheck, FeedbackCheckFacts } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ReviewDayTime } from "@/components/admin/practice-reviews/ReviewDayTime";
 import { statusValues } from "@/components/common/status-def";
 import {

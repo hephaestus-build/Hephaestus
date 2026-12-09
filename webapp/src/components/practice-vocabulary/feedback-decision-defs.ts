@@ -1,6 +1,6 @@
 import { CircleCheckIcon, EyeIcon, EyeOffIcon, XCircleIcon } from "lucide-react";
 
-import type { FeedbackDecision } from "@/api/types.gen";
+import type { FeedbackDecision } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import type { StatusDefs } from "@/components/common/status-def";
 

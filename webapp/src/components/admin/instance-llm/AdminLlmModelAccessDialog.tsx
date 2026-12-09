@@ -1,7 +1,10 @@
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
-import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
+import type {
+	LlmModel,
+	UpdateLlmModelSharingRequest,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";

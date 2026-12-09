@@ -6,7 +6,7 @@ import type {
 	ReviewLineage,
 	ReviewLineageNode,
 	ReviewRef,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	definitionFor,
 	UNKNOWN_STATUS_DEF,

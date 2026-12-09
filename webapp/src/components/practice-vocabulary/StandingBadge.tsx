@@ -1,4 +1,4 @@
-import type { PracticeStanding, TrendSupport } from "@/api/types.gen";
+import type { PracticeStanding, TrendSupport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useWorkProvider } from "@/lib/work-provider-context";
 

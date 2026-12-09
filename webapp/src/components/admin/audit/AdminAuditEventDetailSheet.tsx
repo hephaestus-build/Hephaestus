@@ -1,4 +1,4 @@
-import type { AuthEventView } from "@/api/types.gen";
+import type { AuthEventView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ELEVATION_DESCRIPTION, ElevationBadge } from "@/components/admin/audit/ElevationBadge";
 import { prettyJson } from "@/components/admin/audit/pretty-json";
 import { refLabel, workspaceLabel } from "@/components/admin/audit/ref-label";

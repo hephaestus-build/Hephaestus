@@ -6,7 +6,7 @@ import {
 	NetworkIcon,
 } from "lucide-react";
 
-import type { ReadSourceOption } from "@/api/types.gen";
+import type { ReadSourceOption } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 export function canReadComplete(option: ReadSourceOption): boolean {
 	return option.needs.includes("COMPLETE");

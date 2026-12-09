@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 
-import { getAccountAiChoiceOptions } from "@/api/@tanstack/react-query.gen";
+import { getAccountAiChoiceOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { commandList } from "@/lib/commands/command-list";

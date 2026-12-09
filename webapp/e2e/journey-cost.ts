@@ -23,8 +23,8 @@ import {
 	type Request as PageRequest,
 } from "@playwright/test";
 
+import type { WorkspaceMembership } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { getResponse } from "msw";
-import type { WorkspaceMembership } from "@/api/types.gen";
 
 import { watchCspViolations } from "./fixtures.ts";
 import { asReturningReader } from "./screenshots/first-visit.ts";

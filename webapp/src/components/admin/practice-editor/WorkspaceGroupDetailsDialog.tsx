@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 
-import type { PracticeGroup } from "@/api/types.gen";
+import type { PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { CatalogOriginNote } from "@/components/admin/practices/WorkspaceCatalogOriginBadge";
 import { Button } from "@/components/ui/button";
 import {

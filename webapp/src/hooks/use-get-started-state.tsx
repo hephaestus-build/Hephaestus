@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
 	getMemberOnboardingOptions,
 	getOwnPracticeProfileOverviewOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { queryLoadState } from "@/components/common/panel-state";
 import { reviewFromOverview } from "@/components/onboarding/get-started-open";
 import { useExampleFollowed } from "@/components/onboarding/get-started-record";

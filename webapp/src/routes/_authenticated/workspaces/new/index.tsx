@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 
-import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { getProvidersOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	type WorkspaceProvider,
 	WorkspaceProviderChoice,

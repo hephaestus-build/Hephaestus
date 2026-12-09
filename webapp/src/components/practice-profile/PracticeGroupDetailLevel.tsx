@@ -3,7 +3,11 @@ import { Fragment, type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 
-import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
+import type {
+	GroupRef,
+	PracticeGroupStanding,
+	PracticeStanding,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InfoTip } from "@/components/common/InfoTip";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";

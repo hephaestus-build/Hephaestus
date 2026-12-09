@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import type { AiChoice } from "@/api/types.gen";
+import type { AiChoice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { nextFrame } from "@/test/async";

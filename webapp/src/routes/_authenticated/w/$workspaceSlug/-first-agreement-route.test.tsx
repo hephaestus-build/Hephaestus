@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type PathParams } from "msw";
 import { afterEach, assert, beforeAll, expect, it } from "vitest";
 
-import type { AnswerFirstAgreementRequest, CheckIn } from "@/api/types.gen";
+import type {
+	AnswerFirstAgreementRequest,
+	CheckIn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { browserTimeZone, type Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

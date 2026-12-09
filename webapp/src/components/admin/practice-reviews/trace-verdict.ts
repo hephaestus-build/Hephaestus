@@ -1,4 +1,9 @@
-import type { ItemEvent, ItemRef, ReviewLineage, ReviewRef } from "@/api/types.gen";
+import type {
+	ItemEvent,
+	ItemRef,
+	ReviewLineage,
+	ReviewRef,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor, type BadgeVariant } from "@/components/common/status-def";
 
 import {

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ReviewFileCoverage, ReviewPair } from "@/api/types.gen";
+import type { ReviewFileCoverage, ReviewPair } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { reviewResults, reviews } from "@/components/admin/practice-reviews/fixtures";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { server } from "@/mocks/server";

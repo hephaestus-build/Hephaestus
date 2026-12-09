@@ -23,7 +23,7 @@ import {
 	listWorkspacesQueryKey,
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { EMAIL_TEST_OUTCOME_DEFS } from "@/components/admin/instance/email-test-outcome-defs";
 import { InstanceEmailCard } from "@/components/admin/instance/InstanceEmailCard";
 import {

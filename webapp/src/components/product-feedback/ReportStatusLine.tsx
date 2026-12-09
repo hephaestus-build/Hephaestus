@@ -1,4 +1,4 @@
-import type { MyProductFeedback } from "@/api/types.gen";
+import type { MyProductFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { hasText } from "@/lib/text";

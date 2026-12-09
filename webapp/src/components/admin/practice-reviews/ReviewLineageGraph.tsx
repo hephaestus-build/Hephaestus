@@ -2,7 +2,7 @@ import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ReviewDetail, ReviewLineage } from "@/api/types.gen";
+import type { ReviewDetail, ReviewLineage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useNow } from "@/components/common/use-now";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";

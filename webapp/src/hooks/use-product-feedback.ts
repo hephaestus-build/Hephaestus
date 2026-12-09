@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { FeedbackReceipt, FeedbackRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getProductFeedbackSharingOptions,
 	getProductFeedbackSharingQueryKey,
 	listMyProductFeedbackQueryKey,
 	submitInstanceProductFeedbackMutation,
 	submitWorkspaceProductFeedbackMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { FeedbackReceipt, FeedbackRequest } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { ProductFeedbackSharingChoice } from "@/components/product-feedback/ProductFeedbackDialog";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";

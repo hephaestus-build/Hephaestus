@@ -1,6 +1,6 @@
 import { differenceInCalendarDays, subDays } from "date-fns";
 
-import type { GetActivityPeopleData } from "@/api/types.gen";
+import type { GetActivityPeopleData } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { FilterOption } from "@/components/common/FilterToggle";
 import {
 	dayAfterInstant,

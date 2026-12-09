@@ -4,8 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
-import { getScanQueryKey, getScanReportQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { ScanReport, ScanSummary } from "@/api/types.gen";
+import type { ScanReport, ScanSummary } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import {
+	getScanQueryKey,
+	getScanReportQueryKey,
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";

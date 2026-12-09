@@ -1,7 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ReviewOverview } from "@/api/types.gen";
+import type { ReviewOverview } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 

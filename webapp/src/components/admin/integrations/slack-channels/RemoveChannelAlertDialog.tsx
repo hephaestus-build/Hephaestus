@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { SlackMonitoredChannel } from "@/api/types.gen";
+import type { SlackMonitoredChannel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AlertDialog,
 	AlertDialogAction,

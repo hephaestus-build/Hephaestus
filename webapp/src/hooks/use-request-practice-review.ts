@@ -2,8 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 
-import { requestReviewMutation } from "@/api/@tanstack/react-query.gen";
-import type { CreateReviewRequest, RequestReviewData, ReviewRequestOutcome } from "@/api/types.gen";
+import type {
+	CreateReviewRequest,
+	RequestReviewData,
+	ReviewRequestOutcome,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { requestReviewMutation } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { PRACTICE_REVIEW_READS } from "@/components/admin/practice-reviews/review-search";
 import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
 import { problemDetailOf } from "@/lib/problem-detail";

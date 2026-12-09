@@ -338,6 +338,7 @@ jobs:
           filters: |
             webapp:
               - 'webapp/**'
+              - 'packages/sdk/**'
               - 'docs/images/readme/**'
               # The shared brand exporter also owns the extension's generated icons.
               - 'extension/public/icon/**'
@@ -375,6 +376,7 @@ jobs:
             # holds this list and the scripts/check-affected.ts scope in step.
             extension:
               - 'extension/**'
+              - 'packages/sdk/**'
               - 'patches/**'
               - 'webapp/brand/hephaestus-mark.svg'
               - 'webapp/src/components/brand/HephaestusLogo.tsx'
@@ -649,7 +651,8 @@ jobs:
               - '.github/ci-tools/openapi-generator-cli.json'
               - '.github/workflows/ci-quality-gates.yml'
             api-clients:
-              - 'webapp/src/api/**'
+              - 'packages/sdk/src/generated/**'
+              - 'packages/ui/src/generated/query/**'
               - 'extension/src/api/**'
               - 'figma-plugin/src/api/**'
               - 'scripts/api-generator/**'

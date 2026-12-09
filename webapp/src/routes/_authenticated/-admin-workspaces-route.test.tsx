@@ -4,8 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { adminListWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { AdminWorkspaceView, InstanceSettings } from "@/api/types.gen";
+import type {
+	AdminWorkspaceView,
+	InstanceSettings,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { adminListWorkspacesQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

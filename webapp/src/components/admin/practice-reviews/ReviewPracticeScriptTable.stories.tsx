@@ -1,7 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PracticeScriptRun, ReviewPractice } from "@/api/types.gen";
+import type { PracticeScriptRun, ReviewPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import { expectNoPageOverflow, horizontalScrollParentOf } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";

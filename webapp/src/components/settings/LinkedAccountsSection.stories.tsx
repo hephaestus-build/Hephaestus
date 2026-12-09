@@ -1,7 +1,10 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
+import type {
+	IdentityProviderView,
+	IdentityView,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { LinkedAccountsSection } from "./LinkedAccountsSection";
 

@@ -1,4 +1,4 @@
-import { getMemberOnboardingQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getMemberOnboardingQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 /**
  * The setup cache across every workspace. The AI choice is one answer per account, so saving it

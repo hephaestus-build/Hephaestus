@@ -1,4 +1,4 @@
-import type { PracticeScriptRun, ReviewPractice } from "@/api/types.gen";
+import type { PracticeScriptRun, ReviewPractice } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor } from "@/components/common/status-def";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";

@@ -11,7 +11,7 @@ import type {
 	IdentityProviderView,
 	IdentityView,
 	SessionView,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
 import type { Wire } from "@/lib/dates";
 

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { VolumeX } from "lucide-react";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { InstanceSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";

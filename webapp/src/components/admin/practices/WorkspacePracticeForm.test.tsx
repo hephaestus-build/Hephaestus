@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
-import type { UpdatePracticeRequest } from "@/api/types.gen";
+import type { UpdatePracticeRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
 import { renderWithRouter } from "@/test/router-harness";
 

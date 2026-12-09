@@ -1,7 +1,11 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { LlmUsageByDay, LlmUsageByJobType, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type {
+	LlmUsageByDay,
+	LlmUsageByJobType,
+	WorkspaceLlmUsageReport,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 

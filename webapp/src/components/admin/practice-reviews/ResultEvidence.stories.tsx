@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { EvidenceCitation } from "@/api/types.gen";
+import type { EvidenceCitation } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { knownEvidenceSourceKinds } from "@/components/practice-vocabulary/evidence-source-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 

@@ -3,11 +3,15 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 
 import {
+	deleteCurrentUser,
+	downloadDataExport,
+	downloadPersonDataDelivery,
+} from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import {
 	getDataExportStatusOptions,
 	listPersonDataDeliveriesOptions,
 	requestDataExportMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { deleteCurrentUser, downloadDataExport, downloadPersonDataDelivery } from "@/api/sdk.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type {
 	DangerZoneSectionProps,
 	DataExportState,

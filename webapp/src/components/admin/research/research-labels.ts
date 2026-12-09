@@ -1,4 +1,7 @@
-import type { CloseResearchDisclosure, ResearchRemovalObligation } from "@/api/types.gen";
+import type {
+	CloseResearchDisclosure,
+	ResearchRemovalObligation,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 
 /** Why the research team must remove a participant's rows from a copy. The one owner of these words. */

@@ -1,8 +1,8 @@
 import { PanelRightOpenIcon } from "lucide-react";
 import { createContext, type ReactElement, type ReactNode, use } from "react";
 
+import type { ReviewDetail, ReviewLineage } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { cn } from "cn";
-import type { ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";
 
 import type { NumberedById, NumberedResult } from "./lineage-chain";

@@ -7,7 +7,7 @@ import { readRetry } from "@/components/common/panel-state";
 import {
 	listReceivedSupportSharesOptions,
 	readSupportShareOptions,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import {
 	type ReadSupportShareState,
 	type ReceivedSupportSharesState,

@@ -1,4 +1,7 @@
-import type { SupportShareMessage, SupportShareTurn } from "@/api/types.gen";
+import type {
+	SupportShareMessage,
+	SupportShareTurn,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hasText } from "@/lib/text";
 
 import { diagnosticLines } from "./support-share-words";

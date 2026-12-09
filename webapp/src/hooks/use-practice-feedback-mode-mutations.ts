@@ -2,14 +2,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 
+import type { PracticeGroup } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getFeedbackModeRollupQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
 	setGroupFeedbackModeMutation,
 	setPracticeFeedbackModeMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeGroup } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { problemDetailOf } from "@/lib/problem-detail";

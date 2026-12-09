@@ -3,7 +3,10 @@ import { MessageSquarePlus } from "lucide-react";
 import { useId, useState } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { EditProductFeedbackDraft, MyProductFeedback } from "@/api/types.gen";
+import type {
+	EditProductFeedbackDraft,
+	MyProductFeedback,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { FEEDBACK_KIND_DEFS } from "@/components/admin/product-feedback/feedback-kind-defs";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

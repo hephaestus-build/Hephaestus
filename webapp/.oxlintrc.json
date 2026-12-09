@@ -15,7 +15,6 @@
 
 	"ignorePatterns": [
 		// Generated.
-		"src/api",
 		"src/routeTree.gen.ts",
 		// Vendored by `msw init`.
 		".storybook/public/mockServiceWorker.js",

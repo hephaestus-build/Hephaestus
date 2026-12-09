@@ -1,7 +1,7 @@
 import { CircleCheckIcon, EyeIcon, EyeOffIcon, OctagonXIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { GitLabPreflightRequest } from "@/api/types.gen";
+import type { GitLabPreflightRequest } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

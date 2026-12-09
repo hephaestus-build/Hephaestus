@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { adminListProductFeedbackOptions } from "@/api/@tanstack/react-query.gen";
+import { adminListProductFeedbackOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 /**
  * How many reports wait in the instance console. An instance without email tells nobody about them,

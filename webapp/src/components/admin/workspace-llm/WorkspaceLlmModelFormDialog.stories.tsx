@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within, mocked } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { WorkspaceLlmModel } from "@/api/types.gen";
+import type { WorkspaceLlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
 import { expectSettledVisible } from "@/stories/overlay";

@@ -1,6 +1,6 @@
+import type { FeedbackCopy } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { FeedbackCopy } from "@/api/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { PRIVATE_FEEDBACK_TEXT, reviewFeedbackDetail } from "./fixtures";

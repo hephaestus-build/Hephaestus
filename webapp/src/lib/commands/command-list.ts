@@ -1,6 +1,6 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 
-import type { WorkspaceListItem } from "@/api/types.gen";
+import type { WorkspaceListItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	FEEDBACK_SHORTCUT,
 	goToShortcut,

@@ -10,7 +10,7 @@ import type {
 	ReviewResultCounts,
 	ReviewUsage,
 	ReviewUsageAttempt,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { formatTokens } from "@/components/admin/usage/usage-utils";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";

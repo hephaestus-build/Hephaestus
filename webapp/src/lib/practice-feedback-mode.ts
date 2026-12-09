@@ -1,4 +1,7 @@
-import type { FeedbackModeAssignment, FeedbackModeRollup } from "@/api/types.gen";
+import type {
+	FeedbackModeAssignment,
+	FeedbackModeRollup,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { andList } from "@/lib/text";
 

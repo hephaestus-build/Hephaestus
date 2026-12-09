@@ -1,5 +1,5 @@
-import { logout } from "@/api/sdk.gen";
-import type { CurrentUserView } from "@/api/types.gen";
+import { logout } from "@tumaet/hephaestus-sdk/generated/sdk.gen";
+import type { CurrentUserView } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import environment from "@/environment";
 import { hasText } from "@/lib/text";
 import { safeReturnTo } from "@/runtime/auth/return-to";

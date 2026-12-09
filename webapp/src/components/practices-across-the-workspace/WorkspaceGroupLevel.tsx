@@ -1,4 +1,4 @@
-import type { WorkspaceGroupSplit } from "@/api/types.gen";
+import type { WorkspaceGroupSplit } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";

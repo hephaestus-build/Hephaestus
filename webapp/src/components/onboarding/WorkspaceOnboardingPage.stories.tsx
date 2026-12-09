@@ -6,7 +6,7 @@ import type {
 	WorkspaceAiModel,
 	WorkspaceOnboarding,
 	WorkspaceOnboardingLink,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";

@@ -1,7 +1,10 @@
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
+import type {
+	ProductFeedbackCleanupAction,
+	ProductFeedbackNeedsAction,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { AdminProductFeedbackNeedsActionList } from "./AdminProductFeedbackNeedsActionList";

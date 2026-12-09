@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { FeedbackResponse, OwnFeedbackRef } from "@/api/types.gen";
+import type { FeedbackResponse, OwnFeedbackRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { detailFeedback } from "@/stories/practice-detail-story-mock-data";
 
 import { OwnFeedbackList } from "./OwnFeedbackList";

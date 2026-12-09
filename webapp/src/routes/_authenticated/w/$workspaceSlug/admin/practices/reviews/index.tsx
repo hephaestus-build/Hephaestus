@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { listReviewsInfiniteOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/components/admin/practice-reviews/job-utils";
 import {
 	parsePracticeReviewLevels,

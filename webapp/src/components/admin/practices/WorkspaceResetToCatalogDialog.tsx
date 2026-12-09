@@ -1,6 +1,9 @@
 import { CircleAlert } from "lucide-react";
 
-import type { GroupDefinition, PracticeDefinition } from "@/api/types.gen";
+import type {
+	GroupDefinition,
+	PracticeDefinition,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	definitionDifferences,
 	PRACTICE_DEFINITION_FIELDS,

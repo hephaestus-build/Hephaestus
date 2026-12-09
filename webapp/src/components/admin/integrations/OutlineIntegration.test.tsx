@@ -5,7 +5,7 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
-import { listOutlineCollectionsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listOutlineCollectionsQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOutlineIntegration } from "@/hooks/use-outline-integration";

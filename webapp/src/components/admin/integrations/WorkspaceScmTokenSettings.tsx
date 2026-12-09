@@ -1,5 +1,5 @@
+import type { ConnectionDetail } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { useId, useState } from "react";
-import type { ConnectionDetail } from "@/api/types.gen";
 
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";

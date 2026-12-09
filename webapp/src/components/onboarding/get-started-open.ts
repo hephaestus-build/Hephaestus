@@ -2,7 +2,7 @@ import type {
 	MemberReviewReadiness,
 	PracticeProfileOverview,
 	WorkspaceOnboarding,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { GetStartedStatus } from "@/components/practice-vocabulary/get-started-status-defs";
 import { openRequiredLinks } from "@/lib/onboarding-links";
 

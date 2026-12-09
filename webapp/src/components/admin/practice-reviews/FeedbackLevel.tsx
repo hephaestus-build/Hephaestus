@@ -8,7 +8,7 @@ import type {
 	FeedbackDecision,
 	FeedbackSend,
 	ReviewFeedbackDetail,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { accountName } from "@/components/admin/users/account-labels";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";

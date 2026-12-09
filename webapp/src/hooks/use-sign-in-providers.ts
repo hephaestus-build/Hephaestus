@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
+import { listIdentityProvidersOptions } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { SignInOptions } from "@/components/auth/SignInButtons";
 import { queryLoadState } from "@/components/common/panel-state";
 

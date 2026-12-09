@@ -1,7 +1,7 @@
 import { Users } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect } from "react";
 
-import type { TeamInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { type Contributor, ContributorGrid } from "@/components/common/ContributorGrid";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

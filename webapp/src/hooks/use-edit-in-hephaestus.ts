@@ -6,7 +6,7 @@ import {
 	changePracticeEditedInMutation,
 	getPracticeOptions,
 	getPracticeQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import type { EditInHephaestusControl } from "@/components/admin/practices/WorkspaceEditInHephaestusDialog";
 import {
 	usePracticeRepositoryRead,

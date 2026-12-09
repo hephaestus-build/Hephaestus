@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { formatNumber } from "@/lib/numbers";
 
-import type { LlmModel } from "@/api/types.gen";
+import type { LlmModel } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PricingMode } from "@/lib/llm-pricing";
 import { hasText } from "@/lib/text";
 

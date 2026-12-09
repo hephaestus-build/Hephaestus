@@ -1,4 +1,4 @@
-import type { ActivityAction } from "@/api/types.gen";
+import type { ActivityAction } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 
 import type { ActivityOverviewState, DateSpan } from "./activity-buckets";

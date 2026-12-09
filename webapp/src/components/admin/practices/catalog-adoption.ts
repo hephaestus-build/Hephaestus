@@ -9,7 +9,7 @@ import type {
 	GroupDefinition,
 	PracticeDefinition,
 	ReviewedBy,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * The adoption payloads, with the fields the server always sends marked present. The generated

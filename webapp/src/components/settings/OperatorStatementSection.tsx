@@ -1,4 +1,4 @@
-import type { OperatorStatement } from "@/api/types.gen";
+import type { OperatorStatement } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
 import { PlainTextWithLinks } from "@/components/common/PlainTextWithLinks";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";

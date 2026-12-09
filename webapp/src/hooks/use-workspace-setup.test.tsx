@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { assert, expect, it } from "vitest";
 
-import { listPracticesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listPracticesQueryKey } from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { holdReadRetry } from "@/test/read-retry";
 import { testQueryClient } from "@/test/router-harness";

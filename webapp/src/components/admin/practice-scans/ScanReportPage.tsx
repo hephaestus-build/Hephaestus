@@ -3,7 +3,12 @@ import { AlertCircleIcon, ArrowLeftIcon, DownloadIcon, InfoIcon, OctagonXIcon } 
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ScanDetail, ScanReport, ScanReportItem, ScanReportProblem } from "@/api/types.gen";
+import type {
+	ScanDetail,
+	ScanReport,
+	ScanReportItem,
+	ScanReportProblem,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { ReviewDayTime } from "@/components/admin/practice-reviews/ReviewDayTime";
 import {
 	PracticeTabsList,

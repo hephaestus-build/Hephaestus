@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 
-import type { WorkspaceLlmUsageReport } from "@/api";
+import type { WorkspaceLlmUsageReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { budgetResetDayLabel, currentMonthUtc } from "@/components/admin/usage/usage-utils";
 import { DocLink } from "@/components/common/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";

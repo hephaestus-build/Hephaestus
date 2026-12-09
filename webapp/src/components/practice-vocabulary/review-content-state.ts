@@ -1,4 +1,4 @@
-import type { ReviewContentState } from "@/api/types.gen";
+import type { ReviewContentState } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 /**
  * What a review says in place of the content that a read does not show (ADR 0167 decision 3). The

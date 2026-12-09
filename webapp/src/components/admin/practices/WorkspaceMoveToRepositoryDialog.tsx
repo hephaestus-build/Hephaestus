@@ -1,7 +1,10 @@
 import { CircleAlert } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import type { PracticeFileProblem, PracticeRepository } from "@/api/types.gen";
+import type {
+	PracticeFileProblem,
+	PracticeRepository,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,

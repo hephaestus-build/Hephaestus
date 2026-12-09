@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TrendSupport } from "@/api/types.gen";
+import type { TrendSupport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { wellSupported } from "@/stories/practice-profile-story-mock-data";
 
 import {

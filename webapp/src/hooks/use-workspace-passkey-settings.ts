@@ -4,7 +4,7 @@ import {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
 	updateWorkspacePasskeyPolicyMutation,
-} from "@/api/@tanstack/react-query.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 

@@ -8,7 +8,7 @@ import type {
 	ScanReportItem,
 	ScanReportProblem,
 	ScanSummary,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { utcDayOf } from "@/components/admin/practice-reviews/fixtures";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 

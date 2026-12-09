@@ -1,7 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { Practice, PracticeDefinitionOptions, PracticeVersion } from "@/api/types.gen";
+import type {
+	Practice,
+	PracticeDefinitionOptions,
+	PracticeVersion,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { PRACTICE_DEFINITION_FIELDS } from "@/components/admin/practices/practice-definition-fields";
 import { practiceSetupLevelFor } from "@/components/admin/practices/practice-search";
 import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";

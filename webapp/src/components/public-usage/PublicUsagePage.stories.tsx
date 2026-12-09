@@ -1,7 +1,7 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { PublicUsagePeriod } from "@/api/types.gen";
+import type { PublicUsagePeriod } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { Stateful } from "@/stories/stateful";
 
 import { PublicUsagePage, type PublicUsagePageState } from "./PublicUsagePage";

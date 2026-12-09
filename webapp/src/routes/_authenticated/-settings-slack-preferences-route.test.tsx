@@ -8,7 +8,7 @@ import type {
 	IdentityProviderView,
 	IdentityView,
 	SlackUserWorkspacePreferences,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 import { identityProviders, linkedIdentities } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";

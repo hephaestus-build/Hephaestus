@@ -2,7 +2,7 @@ import { InfoIcon, PackageIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
-import type { ReleaseStatus } from "@/api/types.gen";
+import type { ReleaseStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";

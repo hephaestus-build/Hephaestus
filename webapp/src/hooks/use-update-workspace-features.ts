@@ -1,12 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
+import type {
+	UpdateWorkspaceFeaturesRequest,
+	Workspace,
+	WorkspaceListItem,
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	getWorkspaceQueryKey,
 	listWorkspacesQueryKey,
 	updateFeaturesMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { UpdateWorkspaceFeaturesRequest, Workspace, WorkspaceListItem } from "@/api/types.gen";
+} from "@tumaet/hephaestus-ui/query/@tanstack/react-query.gen";
 
 export interface UpdateWorkspaceFeaturesMessages {
 	success: string;

@@ -4,7 +4,7 @@ import type {
 	PracticeItemTypeOption,
 	ReadSourceOption,
 	ReviewedBy,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 type ReviewFields = Pick<PracticeDefinition, "reviewOn" | "about" | "reads" | "appliesWhen">;
 

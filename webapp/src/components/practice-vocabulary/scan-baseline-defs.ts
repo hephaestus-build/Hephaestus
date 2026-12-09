@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
 
-import type { RemovalGuard, ScanReport } from "@/api/types.gen";
+import type { RemovalGuard, ScanReport } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 // Compare scan problems against the preceding scan; absence alone establishes no fix.
 export type ProblemBaselineState = "NEW" | "UNCHANGED" | "UPDATED" | "ABSENT";

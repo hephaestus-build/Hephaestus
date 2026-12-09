@@ -1,7 +1,7 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { InstanceSettings } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {

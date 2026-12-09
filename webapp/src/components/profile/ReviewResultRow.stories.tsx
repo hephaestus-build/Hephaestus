@@ -1,7 +1,7 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ResultDetail, ResultList } from "@/api/types.gen";
+import type { ResultDetail, ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { formatDate, formatDay, formatTime } from "@/lib/dates";

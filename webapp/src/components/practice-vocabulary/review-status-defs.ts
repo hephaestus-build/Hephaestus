@@ -19,7 +19,7 @@ import type {
 	ReviewStage,
 	ReviewRef,
 	ReviewSummary,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
 

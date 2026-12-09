@@ -1,4 +1,4 @@
-import type { ActivityWork, WorkItem } from "@/api/types.gen";
+import type { ActivityWork, WorkItem } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
 

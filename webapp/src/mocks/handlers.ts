@@ -20,7 +20,7 @@ import type {
 	ReviewFileCoverage,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
-} from "@/api/types.gen";
+} from "@tumaet/hephaestus-sdk/generated/types.gen";
 import type { Wire } from "@/lib/dates";
 
 import { workspaceOnboarding } from "./fixtures/onboarding";

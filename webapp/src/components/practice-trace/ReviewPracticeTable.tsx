@@ -2,7 +2,7 @@ import { type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
 
-import type { GroupRef, ResultList } from "@/api/types.gen";
+import type { GroupRef, ResultList } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import {
 	AppliedFacetPills,
 	listFacet,

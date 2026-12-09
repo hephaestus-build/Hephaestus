@@ -1,7 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 
-import type { CatalogGroup, CatalogGroupInput } from "@/api/types.gen";
+import type { CatalogGroup, CatalogGroupInput } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { generateSlug, isValidSlug } from "@/components/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/components/admin/practice-editor/GroupVisualPicker";
 import { type FormError, FormErrorSummary } from "@/components/common/FormErrorSummary";

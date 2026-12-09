@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { SlackChannelCandidate } from "@/api/types.gen";
+import type { SlackChannelCandidate } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { pending } from "@/test/async";
 
 import { AddChannelDialog } from "./AddChannelDialog";

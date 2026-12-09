@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GroupRef } from "@/api/types.gen";
+import type { GroupRef } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { text, work } from "@/components/practice-vocabulary/feedback-text";
 import { withPageBehind, withProvider } from "@/stories/decorators";

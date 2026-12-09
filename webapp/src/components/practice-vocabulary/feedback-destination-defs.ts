@@ -1,6 +1,6 @@
 import { BotMessageSquareIcon, MessageSquareQuoteIcon, UserRoundIcon } from "lucide-react";
 
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { ReviewFeedback } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import { isKnownValue, type StatusDefs } from "@/components/common/status-def";
 

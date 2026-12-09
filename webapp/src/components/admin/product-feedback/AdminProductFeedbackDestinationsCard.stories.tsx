@@ -1,7 +1,7 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ProductFeedbackDestinations } from "@/api/types.gen";
+import type { ProductFeedbackDestinations } from "@tumaet/hephaestus-sdk/generated/types.gen";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { AdminProductFeedbackDestinationsCard } from "./AdminProductFeedbackDestinationsCard";

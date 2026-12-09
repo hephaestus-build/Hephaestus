@@ -1,4 +1,4 @@
-import type { PracticeDefinition } from "@/api/types.gen";
+import type { PracticeDefinition } from "@tumaet/hephaestus-sdk/generated/types.gen";
 
 import bundledCatalog from "@bundled-practices";
 
