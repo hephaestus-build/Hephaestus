@@ -2,10 +2,10 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 
 import { propertyName } from "../property.ts";
 
-/** Whether an expression can evaluate to the literal `"destructive"`: the literal, or a branch of `?:`, `&&` or `||`. */
+/** Whether an expression can evaluate to a destructive variant, such as `"destructive-outline"`: the literal, or a branch of `?:`, `&&` or `||`. */
 function canBeDestructive(node: ESTree.Node): boolean {
 	if (node.type === "Literal") {
-		return node.value === "destructive";
+		return typeof node.value === "string" && node.value.startsWith("destructive");
 	}
 	if (node.type === "ConditionalExpression") {
 		return canBeDestructive(node.consequent) || canBeDestructive(node.alternate);

@@ -17,6 +17,10 @@ ruleTester.run("destructive-is-a-button", destructiveIsAButton, {
 			errors: [{ messageId: "notAButton", line: 1, column: 35 }],
 		},
 		{
+			code: '<Link className={buttonVariants({ variant: "destructive-outline" })} to="/" />',
+			errors: [{ messageId: "notAButton" }],
+		},
+		{
 			code: '<a className={buttonVariants({ variant: danger ? "destructive" : "outline" })} href="/" />',
 			errors: [{ messageId: "notAButton" }],
 		},

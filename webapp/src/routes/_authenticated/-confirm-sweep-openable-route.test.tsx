@@ -1,16 +1,30 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { server } from "@/mocks/server";
-import { unmarkedControlsOn } from "@/test/confirm-sweep";
+import { sweepControlsOn } from "@/test/confirm-sweep";
 import {
 	accountHandlers,
 	instanceHandlers,
 	workspaceHandlers,
 } from "@/test/confirm-sweep-fixtures";
-import { openablePageRoutes } from "@/test/confirm-sweep-routes";
+import { type OpenablePage, openablePageRoutes } from "@/test/confirm-sweep-routes";
 import { loadRouteCode, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 const PAGES = openablePageRoutes();
+
+/** The openable page of a command id; a missing id is a broken fixture, not a pass. */
+function pageOf(id: string): OpenablePage {
+	const page = PAGES.find(({ name }) => name.endsWith(`(${id})`));
+	if (page === undefined) {
+		throw new Error(`open_page lists no page for the command "${id}".`);
+	}
+	return page;
+}
+
+async function sweep(page: OpenablePage) {
+	server.use(...accountHandlers, ...instanceHandlers, ...workspaceHandlers());
+	return sweepControlsOn(page);
+}
 
 describe("the confirm sweep over the pages that open_page opens", () => {
 	beforeAll(async () => {
@@ -20,12 +34,23 @@ describe("the confirm sweep over the pages that open_page opens", () => {
 	it.each(PAGES)(
 		"$name marks each submit and destructive control that page tools reach",
 		async (page) => {
-			server.use(...accountHandlers, ...instanceHandlers, ...workspaceHandlers());
-			await expect(
-				unmarkedControlsOn(page),
-				"A control that writes or sends on a press takes data-agent-confirm with one sentence that says what it does, on the control itself (ADR 0170 decision 3).",
-			).resolves.toStrictEqual([]);
+			const { unmarked } = await sweep(page);
+			expect(
+				unmarked,
+				"A control whose press writes takes data-agent-confirm with one sentence that says what it does (ADR 0170 decision 3).",
+			).toStrictEqual([]);
 		},
 		60_000,
 	);
+
+	it("reaches the controls it checks, so an empty result is not a pass by default", async () => {
+		const settings = await sweep(pageOf("user-settings"));
+		expect(settings.checked).toStrictEqual(
+			expect.arrayContaining([expect.stringMatching(/: "Delete account"$/u)]),
+		);
+		const form = await sweep(pageOf("create-practice"));
+		expect(form.checked).toStrictEqual(
+			expect.arrayContaining([expect.stringMatching(/: "Create practice"$/u)]),
+		);
+	}, 60_000);
 });

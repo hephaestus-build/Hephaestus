@@ -407,26 +407,36 @@ function accessibleNameOf(control: HTMLElement): string {
 	return (control.getAttribute("aria-label") ?? control.textContent).trim() || "(no name)";
 }
 
+/** The consequential controls that page tools can reach on a route, and those of them without a mark. */
+export interface ControlSweep {
+	/** Each consequential control that page tools can reach, by `<path>: "<name>"`. */
+	checked: string[];
+	/** Those of them with no `data-agent-confirm` on themselves or on an ancestor. */
+	unmarked: string[];
+}
+
 /**
- * Renders a signed-in route and names each submit button and each destructive button that page tools
- * can reach and that carries no `data-agent-confirm`, on itself or on an ancestor (ADR 0170
- * decision 3). The sweep over a change never finds these, since a press is refused before it reaches
- * the control.
+ * Renders a signed-in route and names each consequential control that page tools can reach, and each
+ * of them that carries no `data-agent-confirm` on itself or on an ancestor (ADR 0170 decision 3). The
+ * sweep over a change never finds these, since a press is refused before it reaches the control.
  */
-export async function unmarkedControlsOn({ url: path, heading }: SweptRoute): Promise<string[]> {
+export async function sweepControlsOn({ url: path, heading }: SweptRoute): Promise<ControlSweep> {
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
 	try {
 		await settle(queryClient, router);
-		return [...document.querySelectorAll<HTMLElement>(CONSEQUENTIAL_CONTROLS)]
-			.filter(
-				(control) =>
-					control.closest("[data-agent-confirm]") === null &&
-					control.closest(NOT_CONSEQUENTIAL_HERE) === null,
-			)
-			.map((control) => `${path}: "${accessibleNameOf(control)}"`);
+		const reachable = [...document.querySelectorAll<HTMLElement>(CONSEQUENTIAL_CONTROLS)].filter(
+			(control) => control.closest(NOT_CONSEQUENTIAL_HERE) === null,
+		);
+		const named = (control: HTMLElement) => `${path}: "${accessibleNameOf(control)}"`;
+		return {
+			checked: reachable.map(named),
+			unmarked: reachable
+				.filter((control) => control.closest("[data-agent-confirm]") === null)
+				.map(named),
+		};
 	} finally {
 		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 	}
