@@ -20,13 +20,13 @@ public class ConversationReceiptAnswers {
     private final OwnerScope owners;
 
     /**
-     * The answer entry that showed each piece of feedback, by feedback id ({@link ConversationTurnService#answer}), or
+     * The answer entry that showed each piece of feedback, by feedback id ({@link ConversationTurnService#findAnswer}), or
      * empty when the turn cannot be read as {@code personAccountId}, the account that the claimed feedback stores.
      */
     @Transactional(readOnly = true)
     public Optional<Map<UUID, UUID>> shownIn(long workspaceId, long personAccountId, UUID turnId) {
         owners.ofJob(personAccountId);
-        if (!turns.readable(workspaceId, turnId)) return Optional.empty();
-        return Optional.of(turns.answer(workspaceId, turnId).shownIn());
+        // One read: a turn that an erasure removes between two reads must not fail the settlement.
+        return turns.findAnswer(workspaceId, turnId).map(ConversationTurnService.Answer::shownIn);
     }
 }
