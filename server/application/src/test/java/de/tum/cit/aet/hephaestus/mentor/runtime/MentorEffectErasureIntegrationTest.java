@@ -445,10 +445,10 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     private void action(UUID effect, String key, int attempts) {
         UUID action = UUID.randomUUID();
         owner.update("""
-                INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, payload, subject_account_id,
-                    state, attempts, max_attempts, next_attempt_at, created_at, updated_at)
-                VALUES (?, ?, 'MENTOR_EFFECT', ?, ?, jsonb_build_object('effectId', ?::text), ?, 'ADMITTED', ?, 3,
-                    now() + interval '1 hour', now(), now())
+                INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, payload,
+                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at)
+                VALUES (?, ?, 'MENTOR_EFFECT', ?, ?, 'v0:' || gen_random_uuid(), jsonb_build_object('effectId', ?::text),
+                    ?, 'ADMITTED', ?, 3, now() + interval '1 hour', now(), now())
                 """, action, workspace, key, key, effect.toString(), member, attempts);
         owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, effect);
     }
