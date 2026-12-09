@@ -14,5 +14,12 @@ public final class MentorMetrics {
      */
     public static final String REVIEW_PASS_FAILURES = "mentor.review.pass.failures";
 
+    /**
+     * A review request that the mentor settled, by its work {@code outcome}: the code that the request records, such as
+     * {@code SUBMITTED}, {@code NOTHING_TO_SAY} or {@code SUPERSEDED}, and {@code NOT_RUN} for one that failed or ran out
+     * of time.
+     */
+    public static final String REVIEW_OUTCOME = "mentor.review.outcome";
+
     private MentorMetrics() {}
 }

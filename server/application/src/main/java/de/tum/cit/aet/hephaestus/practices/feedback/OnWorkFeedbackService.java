@@ -26,6 +26,11 @@ class OnWorkFeedbackService implements OnWorkFeedback {
     }
 
     @Override
+    public boolean superseded(long workspaceId, UUID reviewId) {
+        return store.superseded(workspaceId, reviewId);
+    }
+
+    @Override
     public PreparedPackage submit(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         try {
             return store.prepareSealed(workspaceId, reviewId, drafts);
@@ -46,6 +51,7 @@ class OnWorkFeedbackService implements OnWorkFeedback {
             case NOT_SEALED -> Reason.NOT_SEALED;
             case RECIPIENT_UNAVAILABLE -> Reason.RECIPIENT_UNAVAILABLE;
             case OTHER_CONTENT -> Reason.OTHER_CONTENT;
+            case SUPERSEDED -> Reason.SUPERSEDED;
         };
     }
 }

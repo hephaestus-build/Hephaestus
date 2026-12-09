@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
@@ -119,6 +121,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MentorCallSourceRepository callSourceRows;
 
+    @Autowired
+    private WorkPlaceCompositions workPlaces;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -138,6 +143,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     /** The runtime with the review kind on this test's route port; the server's own wiring denies every route. */
     private MentorAttempts reviews;
 
+    /** The send fence on this test's runtime, whose route port admits the test's made-up model. */
+    private MentorDispatchFence dispatch;
+
+    /** The job that sealed the review of the last {@link #leased()} attempt. */
+    private UUID sealedJob = UUID.randomUUID();
+
     @BeforeEach
     void setUp() {
         seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
@@ -147,6 +158,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         routesNow = true;
         teamAiPermits = true;
         reviews = runtime(rules(onWork));
+        dispatch = new MentorReviewDispatch(
+                callSourceRows, reviews, reviewRows, workPlaces, onWork, copies, new TransactionTemplate(transactions));
     }
 
     /** The review kind on this test's route port and team AI rule, submitting through {@code feedback}. */
@@ -275,6 +288,15 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(current(credential(lease, FrozenRoute.workspace(seeds.workspace(), 11L, 99L))))
                 .isFalse();
+        // Follow-up 6: the payer is part of the route, as the connection is.
+        assertThat(current(payer(lease, AttemptCredential.PayerKind.PERSONAL_PURSE, null)))
+                .as("the person's purse")
+                .isFalse();
+        assertThat(current(payer(lease, AttemptCredential.PayerKind.WORKSPACE, seeds.workspace() + 1_000_000)))
+                .as("another workspace")
+                .isFalse();
+        assertThat(current(payer(lease, AttemptCredential.PayerKind.WORKSPACE, seeds.workspace())))
+                .isTrue();
         lapse(lease);
         assertThat(current(credential(lease, route))).isFalse();
     }
@@ -496,9 +518,6 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldSendOnlyWhileTheFenceHoldsTheAttempt() {
-        // The fence on this test's runtime, whose route port admits the test's made-up model.
-        MentorDispatchFence dispatch =
-                new MentorReviewDispatch(callSourceRows, reviews, copies, new TransactionTemplate(transactions));
         AttemptLease lease = leased();
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
@@ -524,6 +543,202 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(1);
+    }
+
+    /**
+     * Follow-up 17: the prompt holds the work's public history from its read until the send, so the send fence rechecks
+     * the sealed job's receipt, on which that read indexed every copy. A person on the receipt who was erased after the
+     * read, or a receipt that an erasure revoked, ends the call before anything is sent.
+     */
+    @Test
+    void shouldSendNothingOnceThePromptsCopiesLostTheirReceipt() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        String subject = "erased-after-the-read-" + UUID.randomUUID();
+        UUID receipt = seeds.receipt(
+                sealedJob, List.of(new PersonCopyIdentity("GITHUB", "https://github.com", subject, null)));
+        owner.update("DELETE FROM person_evidence_copy WHERE job_id = ? AND id <> ?", sealedJob, receipt);
+        var sent = new AtomicInteger();
+        Runnable send = sent::incrementAndGet;
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.SENT);
+
+        owner.update(
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                        + " SELECT gen_random_uuid(), p.id, ?, '', 'ERASED' FROM identity_provider p"
+                        + " WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'",
+                subject);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .as("a person erased after the read")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+
+        owner.update(
+                "UPDATE person_evidence_copy SET payload = jsonb_set(payload, '{identities}', '[]') WHERE id = ?",
+                receipt);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.SENT);
+        owner.update("UPDATE person_evidence_copy SET state = 'ERASED', payload = '{}'::jsonb WHERE id = ?", receipt);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .as("a revoked receipt")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(sent).hasValue(2);
+    }
+
+    /**
+     * Follow-up 17: the prompt holds the work-place handoff from its read until the send, so the send fence rechecks
+     * that the handoff is still there. A handoff removed after the read, or one that expired, ends the call before
+     * anything is sent.
+     */
+    @Test
+    void shouldSendNothingOnceThePromptsHandoffWasRemoved() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        var sent = new AtomicInteger();
+        Runnable send = sent::incrementAndGet;
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.SENT);
+
+        owner.update(
+                "UPDATE work_place_handoff SET expires_at = now() - interval '1 second' WHERE job_id = ?", sealedJob);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .as("an expired handoff")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        owner.update("DELETE FROM work_place_handoff WHERE job_id = ?", sealedJob);
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .as("a removed handoff")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(sent).hasValue(1);
+    }
+
+    /**
+     * V6: a newer review of the same work that sealed after the prompt's read ends the call at the send fence, so the
+     * older review's feedback never reaches the model. The commit refuses it too, through preparation.
+     */
+    @Test
+    void shouldSendNothingOnceANewerReviewOfTheWorkHasSealed() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        var sent = new AtomicInteger();
+        Runnable send = sent::incrementAndGet;
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.SENT);
+
+        owner.update(
+                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                        + " audience, status, completed_at, sealed_at)"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
+                        + " FROM review r WHERE r.id = ?",
+                request(lease).get("review_id"));
+
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(sent).hasValue(1);
+    }
+
+    /**
+     * Follow-up 7: an attempt's work deadline is never after its request's, and a held lease needs its work deadline
+     * ahead, so a commit after the request's deadline holds no lease. It writes nothing, and the control pass expires
+     * the request.
+     */
+    @Test
+    void shouldLoseACommitAfterTheDeadlineAndLeaveTheExpiryToTheControlPass() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", lease.requestId());
+        owner.update(
+                "UPDATE mentor_attempt SET deadline = now() - interval '1 second' WHERE id = ?", lease.attemptId());
+
+        assertThat(commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING");
+
+        assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
+                .isOne();
+        assertThat(request(lease)).containsEntry("state", "EXPIRED").containsEntry("work_outcome", "NOT_RUN");
+        assertThat(attempt(lease)).containsEntry("end_reason", "REQUEST_EXPIRED");
+    }
+
+    /**
+     * Follow-up 9: the recorder holds the attempt's basis row until its transaction ends, so a second writer of the same
+     * attempt waits for the first and numbers its edge after the first's.
+     */
+    @Test
+    void shouldHoldTheBasisWhileItNumbersAnAttemptsEdges() {
+        AttemptLease lease = leased();
+        Instant read = Instant.parse("2026-11-30T10:00:00Z");
+        record(lease, new BasisEdge(BasisKind.REVIEW, "r1", null, read));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            record(lease, new BasisEdge(BasisKind.RESULT, "x1", "3", read));
+            // The edge's key check alone takes only a key share, which this lock does not wait for.
+            assertThatThrownBy(() -> owner.queryForList(
+                            "SELECT 1 FROM mentor_attempt_basis WHERE attempt_id = ? FOR NO KEY UPDATE NOWAIT",
+                            Integer.class,
+                            lease.attemptId()))
+                    .as("another writer waits")
+                    .hasStackTraceContaining("could not obtain lock");
+        });
+        record(lease, new BasisEdge(BasisKind.PROBLEM, "p1", null, null));
+
+        assertThat(owner.queryForList(
+                        "SELECT ordinal || ' ' || ref_id FROM mentor_attempt_basis_edge WHERE attempt_id = ?"
+                                + " ORDER BY ordinal",
+                        String.class,
+                        lease.attemptId()))
+                .containsExactly("0 r1", "1 x1", "2 p1");
+    }
+
+    /** Records one edge for the lease's attempt, in the caller's transaction or its own. */
+    private void record(AttemptLease lease, BasisEdge edge) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(seeds.account());
+            MentorAttempt attempt = Objects.requireNonNull(entities.find(MentorAttempt.class, lease.attemptId()));
+            basis.record(attempt, List.of(edge));
+        });
+    }
+
+    /**
+     * V6 at the commit, through the real preparation: a newer review of the same work that sealed before the commit makes
+     * preparation refuse the package as superseded, the whole commit rolls back, and the work outcome superseded is then
+     * committed with no feedback.
+     */
+    @Test
+    void shouldCommitSupersededWhenANewerReviewSealedBeforeTheCommit() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
+        // The seal closes the review: it runs, then completes.
+        owner.update("UPDATE review SET status = 'RUNNING' WHERE id = ?", review);
+        owner.update(
+                "UPDATE review SET status = 'COMPLETE', completed_at = now(), sealed_at = now() WHERE id = ?", review);
+        owner.update(
+                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                        + " audience, status, completed_at, sealed_at)"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
+                        + " FROM review r WHERE r.id = ?",
+                review);
+        var submitted = new Outcome.Reviewed(
+                new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
+                List.of(draft(review)));
+
+        assertThatThrownBy(() -> commit(lease, submitted))
+                .isInstanceOfSatisfying(
+                        OnWorkFeedback.Refused.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(OnWorkFeedback.Reason.SUPERSEDED));
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING").containsEntry("work_outcome", null);
+
+        assertThat(commit(
+                        lease,
+                        new Outcome.Reviewed(
+                                new ReviewDecision(ReviewOutcome.SUPERSEDED, null, ReviewOutcome.NO_CHECK_IN, null))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(request(lease)).containsEntry("work_outcome", "SUPERSEDED");
+        assertThat(owner.queryForObject("SELECT count(*) FROM feedback WHERE review_id = ?", Long.class, review))
+                .isZero();
     }
 
     /**
@@ -677,6 +892,39 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(intake.due(10_000)).as("a lapsed lease with claims left").contains(seeds.account());
     }
 
+    /**
+     * 1b-1 review note: an account whose background attempt runs under a live lease is not listed, even while another
+     * of its review attempts is due, because an account runs one background lease at a time. Once that lease lapses,
+     * the account is listed again.
+     */
+    @Test
+    void shouldListNoAccountWhileAnotherOfItsBackgroundAttemptsRuns() {
+        AttemptLease running = leased();
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+
+        assertThat(intake.due(10_000)).as("another attempt runs").doesNotContain(seeds.account());
+
+        lapse(running);
+        assertThat(intake.due(10_000)).as("its lease lapsed").contains(seeds.account());
+    }
+
+    /** 1b-1 review note: a claim of one kind takes only that kind's attempts; a claim of any kind takes them all. */
+    @Test
+    void shouldClaimOnlyTheAttemptsOfTheKindItNames() {
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+
+        List<AttemptLease> other = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status ->
+                        attempts.claim(seeds.account(), MentorRequest.Kind.MESSAGE, WorkClass.BACKGROUND, 1, LEASE)));
+        assertThat(other).as("another kind").isEmpty();
+        List<AttemptLease> own = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status ->
+                        attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE)));
+        assertThat(own).as("its own kind").hasSize(1);
+    }
+
     private boolean holdForCall(AttemptLease lease) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactions)
                 .execute(status -> callSources.holdForCall(lease.attemptId(), lease.leaseEpoch())));
@@ -725,9 +973,13 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 null);
     }
 
-    /** A review request opened by intake, and its one background attempt leased. */
+    /** A review request opened by intake, and its one background attempt leased. Its sealed job holds a receipt. */
     private AttemptLease leased() {
-        seeds.event(seeds.sealed("MENTOR"), "now()");
+        var sealed = seeds.sealed("MENTOR");
+        sealedJob = sealed.job();
+        seeds.receipt(sealedJob, List.of());
+        seeds.handoff(sealedJob);
+        seeds.event(sealed, "now()");
         assertThat(intake.admit(seeds.account(), 20)).isOne();
         return claim();
     }
@@ -770,6 +1022,20 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 frozen.connectionId(),
                 AttemptCredential.PayerKind.valueOf(frozen.payer().name()),
                 frozen.workspaceId());
+    }
+
+    /** The credential of the frozen model and connection, with another payer. */
+    private AttemptCredential payer(
+            AttemptLease lease, AttemptCredential.PayerKind payer, @Nullable Long payerWorkspaceId) {
+        return new AttemptCredential(
+                lease.accountId(),
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                lease.leaseToken(),
+                route.modelId(),
+                route.connectionId(),
+                payer,
+                payerWorkspaceId);
     }
 
     /** Takes away the author's consent, or the author's membership of the workspace. */

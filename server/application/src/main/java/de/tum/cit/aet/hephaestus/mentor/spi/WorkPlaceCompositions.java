@@ -23,6 +23,15 @@ public interface WorkPlaceCompositions {
     Check check(SealedReviewRef review, Prompt prompt, String arguments);
 
     /**
+     * Whether a prompt of the review may still be sent: the review's handoff is still there, and the sealed job's
+     * receipt still vouches for every copy that the prompt read, so it is held and names no person erased since. Each
+     * read indexed its copies on that receipt, so this is the check that no text in the prompt was erased after the
+     * read. It runs in the caller's transaction, which holds the person-data copy fence, so an erasure that starts
+     * after it waits for that transaction.
+     */
+    boolean vouches(SealedReviewRef review);
+
+    /**
      * One session: the system and input text and the one tool the model may call.
      *
      * @param handoffDigest the digest of the handoff the session read, its basis edge

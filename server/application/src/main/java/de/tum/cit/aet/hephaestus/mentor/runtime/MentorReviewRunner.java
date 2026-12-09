@@ -36,8 +36,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Runs the due review attempts (RV3a2-1): the work call of a sealed review. It has its own schedule, apart from the
  * review pass, so a slow model call never delays intake, the timeouts or the team endings. Each tick takes the accounts
- * whose live review request ends first, across every account, and runs at most {@link #SLOTS} of them at once, each on
- * its own virtual thread. An account that still runs is not started again.
+ * that have a review attempt to claim now, the one whose request ends first leading, across every account, and runs at
+ * most {@link #SLOTS} of them at once, each on its own virtual thread. An account that still runs is not started again.
+ * A failed listing is counted as the step {@code run} and tried again at the next tick.
  *
  * <p>Each step runs in its own transaction and the runner holds none: the claim, the prepare, the work-place read, the
  * model call, the check and the commit. A caller that held one while the model answers could hold the person's fences
@@ -48,6 +49,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway could not make for a passing reason commits nothing:
  * the lease lapses, and a later claim tries the attempt again until its claims run out.
+ *
+ * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
+ * the decision's code, or {@code NOT_RUN} for a request that failed.
  */
 @Component
 @ConditionalOnAgentRuntime
@@ -70,6 +74,7 @@ class MentorReviewRunner {
     private final TransactionTemplate transactions;
     private final WorkPlaceCompositions workPlaces;
     private final ReviewModelCalls calls;
+    private final OnWorkFeedback onWork;
     private final MentorReviewProperties properties;
     private final MeterRegistry meters;
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
@@ -83,7 +88,15 @@ class MentorReviewRunner {
     @Scheduled(fixedDelay = 15, initialDelay = 45, timeUnit = TimeUnit.SECONDS)
     public void tick() {
         if (!properties.enabled()) return;
-        for (long account : intake.due(SLOTS * 4)) {
+        List<Long> due;
+        try {
+            due = intake.due(SLOTS * 4);
+        } catch (RuntimeException failed) {
+            meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run").increment();
+            log.warn("The mentor's review runner could not list the due accounts; the next tick tries again", failed);
+            return;
+        }
+        for (long account : due) {
             if (running.size() >= SLOTS) return;
             if (!running.add(account)) continue;
             threads.execute(() -> {
@@ -117,12 +130,16 @@ class MentorReviewRunner {
     }
 
     private @Nullable CommitResult answer(AttemptLease lease) {
-        if (!(attempts.prepare(lease) instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
+        var prepared = attempts.prepare(lease);
+        if (prepared instanceof PrepareResult.Refused) settled(ReviewOutcome.NOT_RUN);
+        if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = sealed(lease).orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
         WorkPlaceCompositions.@Nullable Prompt prompt =
                 workPlaces.prompt(review).orElse(null);
         if (prompt == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
+        // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
+        if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
         var answer = calls.ask(new ReviewModelCalls.Call(
                 lease.attemptId(),
                 lease.leaseEpoch(),
@@ -156,12 +173,13 @@ class MentorReviewRunner {
      */
     private CommitResult submit(AttemptLease lease, ReviewOutcome work, List<FeedbackDraft> drafts) {
         try {
-            return attempts.commit(lease, new Outcome.Reviewed(decision(work), drafts));
+            return commit(lease, new Outcome.Reviewed(decision(work), drafts));
         } catch (OnWorkFeedback.Refused refused) {
             return decide(
                     lease,
                     switch (refused.reason()) {
                         case NOT_SEALED -> ReviewOutcome.NOT_ENABLED;
+                        case SUPERSEDED -> ReviewOutcome.SUPERSEDED;
                         case RECIPIENT_UNAVAILABLE -> ReviewOutcome.OWNER_UNAVAILABLE;
                         case OTHER_CONTENT -> ReviewOutcome.DIGEST_CONFLICT;
                         case NOT_PUBLISHABLE -> ReviewOutcome.GATE_REFUSED;
@@ -181,11 +199,31 @@ class MentorReviewRunner {
             case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> Refusal.NOT_ADMITTED;
             default -> Refusal.STALE_ATTEMPT;
         };
-        return attempts.commit(lease, new Outcome.Failed(refusal));
+        return commit(lease, new Outcome.Failed(refusal));
     }
 
     private CommitResult decide(AttemptLease lease, ReviewOutcome work) {
-        return attempts.commit(lease, new Outcome.Reviewed(decision(work)));
+        return commit(lease, new Outcome.Reviewed(decision(work)));
+    }
+
+    /** The commit, counted when it settled the request: a fenced or stale attempt settled nothing. */
+    private CommitResult commit(AttemptLease lease, Outcome outcome) {
+        var result = attempts.commit(lease, outcome);
+        if (result instanceof CommitResult.Settled(MentorAttempt.EndReason end, MentorRequest.State state)
+                && end != MentorAttempt.EndReason.FENCED
+                && end != MentorAttempt.EndReason.VERSION_STALE) {
+            @Nullable
+            ReviewOutcome work = outcome instanceof Outcome.Reviewed(ReviewDecision decision, var ignored)
+                            && state == MentorRequest.State.ANSWERED
+                    ? decision.work()
+                    : null;
+            settled(work == null ? ReviewOutcome.NOT_RUN : work);
+        }
+        return result;
+    }
+
+    private void settled(ReviewOutcome work) {
+        meters.counter(MentorMetrics.REVIEW_OUTCOME, "outcome", work.name()).increment();
     }
 
     /** The work outcome; advice is not run in this layer, and no check-in is agreed. */
@@ -221,6 +259,11 @@ class MentorReviewRunner {
                 draft.composition(),
                 draft.page(),
                 model);
+    }
+
+    private boolean superseded(SealedReviewRef review) {
+        return Boolean.TRUE.equals(
+                transactions.execute(status -> onWork.superseded(review.workspaceId(), review.reviewId())));
     }
 
     /** The sealed review that the attempt's request answers, read under the account's owner scope. */

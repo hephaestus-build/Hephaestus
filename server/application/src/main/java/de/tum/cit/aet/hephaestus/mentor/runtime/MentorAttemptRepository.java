@@ -413,7 +413,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT (a.state = 'LEASED' AND a.lease_epoch = :epoch AND a.lease_token = :token
                     AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()) AS held,
                 r.state IN ('OPEN', 'RUNNING') AS live, r.version = a.request_version AS current,
-                r.deadline <= clock_timestamp() AS expired, r.state AS "requestState"
+                r.state AS "requestState"
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
@@ -499,8 +499,6 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         boolean getLive();
 
         boolean getCurrent();
-
-        boolean getExpired();
 
         String getRequestState();
     }

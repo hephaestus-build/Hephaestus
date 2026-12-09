@@ -94,6 +94,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
+    /** Whether a newer review of the same item, not a trial, has sealed complete or partial (RV3 V6). */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
+          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
+            AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+        """, nativeQuery = true)
+    boolean existsNewerSealedReview(long workspaceId, UUID reviewId);
+
     /** The item's queued event reviews, oldest first: each one a newer occasion can replace before its claim. */
     @Query(value = """
         SELECT r.id FROM review r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.kind='ITEM'

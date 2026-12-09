@@ -32,6 +32,8 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -98,7 +100,13 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var session = WorkPlaceComposer.session(
                 WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()),
                 mapper.readTree(prompt.publicHistory()));
-        var checked = WorkPlaceComposer.check(session, mapper.readTree(arguments));
+        JsonNode answer;
+        try {
+            answer = mapper.readTree(arguments);
+        } catch (JacksonException malformed) {
+            return new Check.Refused(List.of("The answer is not JSON"));
+        }
+        var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
         if (composed == null) return new Check.Refused(checked.errors());
         var request = CompositionPackages.review(composed, prompt.publicationContext());
@@ -126,6 +134,19 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             return new Check.Refused(List.of(
                     Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName())));
         }
+    }
+
+    @Override
+    public boolean vouches(SealedReviewRef review) {
+        if (!handoffs.existsByWorkspaceIdAndReviewIdAndJobIdAndProducerAndExpiresAtAfter(
+                review.workspaceId(),
+                review.reviewId(),
+                review.jobId(),
+                WorkPlaceHandoffRow.Producer.COMPOSER,
+                clock.instant())) return false;
+        return jobs.admittedAttempt(review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest())
+                .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
+                .isPresent();
     }
 
     /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */

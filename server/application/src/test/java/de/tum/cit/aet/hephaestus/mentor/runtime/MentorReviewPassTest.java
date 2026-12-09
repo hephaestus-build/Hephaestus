@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +46,21 @@ class MentorReviewPassTest {
         verify(attempts).control(8L, MentorRequest.Kind.REVIEW, MentorReviewPass.EVENTS_PER_ACCOUNT);
         assertThat(failures("timeouts")).isEqualTo(1.0);
         assertThat(failures("intake")).isZero();
+    }
+
+    /** Each review request that the control pass ends counts as not run in the outcome metric. */
+    @Test
+    void shouldCountTheReviewsThatTheControlPassEndedAsNotRun() {
+        when(intake.owners(anyLong(), anyInt())).thenReturn(List.of(7L));
+        when(attempts.control(7L, MentorRequest.Kind.REVIEW, MentorReviewPass.EVENTS_PER_ACCOUNT))
+                .thenReturn(2);
+
+        pass.run();
+
+        var counter = Objects.requireNonNull(meters.find(MentorMetrics.REVIEW_OUTCOME)
+                .tag("outcome", "NOT_RUN")
+                .counter());
+        assertThat(counter.count()).isEqualTo(2.0);
     }
 
     private double failures(String step) {

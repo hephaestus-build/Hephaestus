@@ -202,8 +202,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 || attempts.lockRequest(account, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
         var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
-        // A request that settled, moved or expired is ended by the claim and the control pass, which never wait.
-        if (!held.getHeld() || !held.getLive() || !held.getCurrent() || held.getExpired()) {
+        // A request that settled or moved is ended by the claim and the control pass, which never wait.
+        if (!held.getHeld() || !held.getLive() || !held.getCurrent()) {
             return new PrepareResult.Lost();
         }
         var request = attempts.requestOf(account, OwnerKind.PERSONAL, lease.requestId())
@@ -241,8 +241,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
      *
      * <p>Lock order: the copy fence shared, the account's write fence, the owner row, what the kind locks before the
      * request ({@link MentorRequestKindRules#holdSources}), the request, the attempt, then what the kind takes. The
-     * lease is checked before the kind's guards, so a holder that lost it learns only that. The time that decides is
-     * read after every guard. An outcome of another kind than the request's is refused before the owner row.
+     * lease is checked before the kind's guards, so a holder that lost it learns only that. An outcome of another kind
+     * than the request's is refused before the owner row.
      */
     @Transactional
     public CommitResult commit(AttemptLease lease, Outcome outcome) {
@@ -317,6 +317,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return Optional.of(held);
     }
 
+    /** The request that the account's attempt answers. It locks nothing; the request never changes after intake. */
+    Optional<UUID> requestOf(long account, UUID attempt) {
+        return attempts.answers(account, attempt).map(MentorAttemptRepository.Answers::getRequest);
+    }
+
     /** Whether the attempt that the lease holds belongs to the lease's request; a lease names it, the row decides. */
     private boolean names(AttemptLease lease) {
         return attempts.answers(lease.accountId(), lease.attemptId())
@@ -352,16 +357,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
-    /** § 2.2's rules that come before any outcome: the request settled or moved on, or its deadline passed. */
+    /**
+     * § 2.2's rules that come before any outcome: the request settled or moved on. Its deadline is not among them: every
+     * attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still ahead, so
+     * a held attempt's request has not expired. The control pass expires it once the lease is gone.
+     */
     private static @Nullable End precedence(MentorAttemptRepository.Held held) {
         if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
-        if (held.getExpired()) {
-            return new End(
-                    MentorAttempt.EndReason.REQUEST_EXPIRED,
-                    MentorRequest.State.EXPIRED,
-                    MentorRequest.EndReason.DEADLINE_PASSED);
-        }
         return null;
     }
 

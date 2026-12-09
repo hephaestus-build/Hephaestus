@@ -476,6 +476,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * Follow-up 7: a question's attempt, and the attempt that answers its edit, end their work by the request's deadline.
+     * A held lease therefore never sees an expired request, which the commit relies on. The review intake's attempt
+     * takes the request's deadline itself ({@code MentorReviewIntakeIntegrationTest}).
+     */
+    @Test
+    void shouldQueueEveryAttemptOfAQuestionWithinItsRequestsDeadline() {
+        String message = message();
+        UUID request = ask(message);
+        admit(IngressKind.MESSAGE_EDITED, "d" + message, message, "1700000009.000100");
+
+        assertThat(owner.queryForList(
+                        "SELECT a.deadline <= r.deadline FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id"
+                                + " WHERE a.request_id = ?",
+                        Boolean.class,
+                        request))
+                .as("the question's attempt and the edit's")
+                .hasSize(2)
+                .containsOnly(true);
+    }
+
+    /**
      * A delete that intake never admitted, because its retries ran out while the request was held, still refuses: the
      * Slack store's tombstone is read before each dispatch.
      */
