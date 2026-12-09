@@ -10801,6 +10801,10 @@ export const ProblemDetailSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		minPeople: {
+			type: "integer",
+			format: "int64",
+		},
 		problems: {
 			type: "array",
 			description:
@@ -10913,6 +10917,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",

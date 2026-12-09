@@ -3175,6 +3175,14 @@ paths:
                 type: string
                 format: binary
           description: Research dataset JSON attachment
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "research-too-few-participants: the dataset would have fewer\
+            \ participants than hephaestus.research.min-people. Or the window holds\
+            \ too many records. Nothing was recorded."
         "4XX":
           content:
             application/problem+json:
@@ -28638,6 +28646,9 @@ components:
         maxAgeSeconds:
           type: integer
           format: int64
+        minPeople:
+          type: integer
+          format: int64
         problems:
           type: array
           description: "Why a practice folder cannot become a practice: each problem\
@@ -28732,6 +28743,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
+      - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
       - https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens
       - https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict

@@ -2989,6 +2989,7 @@ export const zProblemDetail = z.object({
 	jobId: z.int().optional(),
 	label: zLabel.optional(),
 	maxAgeSeconds: z.int().optional(),
+	minPeople: z.int().optional(),
 	problems: z.array(zPracticeFileProblem).optional(),
 	requestId: z
 		.string()

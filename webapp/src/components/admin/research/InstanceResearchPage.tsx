@@ -22,6 +22,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { lastDayBefore, type ResearchReleaseReceipt } from "@/lib/research-release";
 import { hasText } from "@/lib/text";
 
@@ -240,18 +241,30 @@ function ReleaseCard({
 						)}
 					</>
 				)}
-				{release.error !== undefined && (
-					<>
-						<QueryErrorAlert
-							error={release.error}
-							title="The dataset was not delivered to this browser"
-						/>
-						<p className="text-sm text-muted-foreground">
-							The export may have been recorded before the download failed. Check open datasets
-							before you export again. A recorded export appears there and can be closed.
-						</p>
-					</>
-				)}
+				{release.error !== undefined &&
+					(isProblemType(release.error, "research-too-few-participants") ? (
+						<Alert variant="destructive">
+							<AlertTitle>We could not export the dataset</AlertTitle>
+							<AlertDescription>
+								{problemDetailOf(
+									release.error,
+									"This dataset has too few participants to export. Nothing was exported.",
+								)}{" "}
+								Choose a longer window or another workspace.
+							</AlertDescription>
+						</Alert>
+					) : (
+						<>
+							<QueryErrorAlert
+								error={release.error}
+								title="The dataset was not delivered to this browser"
+							/>
+							<p className="text-sm text-muted-foreground">
+								The export may have been recorded before the download failed. Check open datasets
+								before you export again. A recorded export appears there and can be closed.
+							</p>
+						</>
+					))}
 				<AlertRegion>
 					{release.outcome?.kind === "downloaded" && (
 						<Alert>

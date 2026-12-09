@@ -40,6 +40,7 @@ export const PROBLEM_TYPE_SLUGS = [
 	"grant-unavailable",
 	"journal-pending",
 	"passkey-required",
+	"research-too-few-participants",
 	"step-up-required",
 ] as const;
 

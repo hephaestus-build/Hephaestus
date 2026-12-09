@@ -81,6 +81,7 @@ export type ProblemDetail = {
 	jobId?: number;
 	label?: Label;
 	maxAgeSeconds?: number;
+	minPeople?: number;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
 	 */

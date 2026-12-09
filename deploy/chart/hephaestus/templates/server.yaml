@@ -164,6 +164,8 @@ spec:
             {{- end }}
             - name: HEPHAESTUS_RESEARCH_ORGANIZATION
               value: {{ $config.researchOrganization | quote }}
+            - name: HEPHAESTUS_RESEARCH_MIN_PEOPLE
+              value: {{ $config.researchMinPeople | quote }}
             - name: HEPHAESTUS_WORKSPACE_CREATIONPOLICY
               value: {{ $config.workspaceCreationPolicy | quote }}
             - name: HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED
