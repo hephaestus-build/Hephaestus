@@ -171,6 +171,7 @@ export function wirePractice(
 			override: "OFF",
 			source: "WORKSPACE",
 			workCopyEnabled: true,
+			workCopyInEffect: true,
 		},
 		catalogOrigin: { catalogSlug: null, localEdits: [], offeredDigest: null, state: "YOURS" },
 		editedIn: "HEPHAESTUS" as const,

@@ -20,8 +20,9 @@ const preview: PracticeAdoptionPreview = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"adoption-plan"',
-	initialFeedbackMode: "AUTOMATIC",
-	initialWorkCopyEnabled: false,
+	inheritedFeedbackMode: "AUTOMATIC",
+	inheritedFeedbackModeSource: "WORKSPACE",
+	inheritedWorkCopyEnabled: false,
 	offeredDigest: "sha256:describe-what-and-why",
 	group: {
 		slug: "review-ready-work",
@@ -82,6 +83,7 @@ export const Available = meta.story({
 		const adopt = await screen.findByRole("button", { name: "Add practice" });
 		await expectSettledVisible(adopt);
 		await expect(screen.getByText("Automatic")).toBeVisible();
+		await expect(screen.getByText("Follows the workspace default")).toBeVisible();
 		await expect(screen.getByText("Create “Review-ready work”")).toBeVisible();
 		await userEvent.click(adopt);
 		await expect(args.onAdopt).toHaveBeenCalledOnce();
@@ -147,8 +149,9 @@ export const UnassignedAndOff = meta.story({
 		state: ready({
 			preview: {
 				...preview,
-				initialFeedbackMode: "OFF",
-				initialWorkCopyEnabled: false,
+				inheritedFeedbackMode: "OFF",
+				inheritedFeedbackModeSource: "WORKSPACE",
+				inheritedWorkCopyEnabled: false,
 				group: { disposition: "UNASSIGNED" },
 			},
 		}),

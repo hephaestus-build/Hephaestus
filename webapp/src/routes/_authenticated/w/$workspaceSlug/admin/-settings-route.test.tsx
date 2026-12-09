@@ -177,6 +177,8 @@ function serveSetupReads(workspaceSlug: string) {
 				automatic: 0,
 				automaticWorkCopyOff: 0,
 				defaultMode: "APPROVE_FIRST",
+				defaultModeChosen: false,
+				defaultWorkCopyEnabled: false,
 			});
 		}),
 		http.get(`*/workspaces/${workspaceSlug}/practices/reviews`, ({ request }) => {

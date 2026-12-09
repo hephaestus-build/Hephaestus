@@ -881,6 +881,30 @@ export const FeedbackModeLevels = meta.story({
 	},
 });
 
+/** Automatic with the work copy off at some level: the row says nothing is posted on the work. */
+export const AutomaticWithTheWorkCopyOff = meta.story({
+	args: {
+		groups: mockGroups,
+		practices: [
+			{
+				...withDefinition(prDescriptionPractice, { name: "Quiet on the work" }),
+				slug: "quiet-on-the-work",
+				groupSlug: reviewReadyGroup.slug,
+				feedbackMode: inheritedFeedbackMode("AUTOMATIC", "WORKSPACE", false),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const listitem = canvas.getByText("Quiet on the work").closest('[role="listitem"]');
+		if (!(listitem instanceof HTMLElement)) {
+			throw new Error("No row for the practice");
+		}
+		const row = within(listitem);
+		await expect(row.getByText("Automatic")).toBeVisible();
+		await expect(row.getByText("Nothing is posted on the work")).toBeVisible();
+	},
+});
+
 export const FeedbackModeIsReadOnlyHere = meta.story({
 	args: {
 		groups: mockGroups,

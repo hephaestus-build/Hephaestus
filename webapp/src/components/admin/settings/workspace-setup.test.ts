@@ -22,6 +22,8 @@ const ready: WorkspaceSetupFacts = {
 		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
+		defaultModeChosen: true,
+		defaultWorkCopyEnabled: true,
 	},
 	firstReview: { status: "none" },
 };
@@ -106,13 +108,36 @@ describe("workspace setup summary", () => {
 				automaticWorkCopyOff: 0,
 				off: 0,
 				defaultMode: "AUTOMATIC",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.summary).toMatch(/^Automatic\. /u);
 		expect(row?.status).toBe("done");
 	});
 
-	it("marks Automatic with the work copy off as incomplete and says nothing is posted", () => {
+	it("marks the step done once a default mode is chosen, and says whether copies post on the work", () => {
+		const row = (defaultWorkCopyEnabled: boolean) =>
+			workspaceSetupRows({
+				...ready,
+				feedbackMode: {
+					status: "known",
+					approveFirst: 0,
+					onRequest: 0,
+					automatic: 0,
+					automaticWorkCopyOff: 3,
+					off: 0,
+					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled,
+				},
+			}).find((candidate) => candidate.id === "feedbackMode");
+		expect(row(false)?.status).toBe("done");
+		expect(row(false)?.summary).toMatch(/Copies on the work are off, so nothing is posted there\.$/u);
+		expect(row(true)?.summary).toMatch(/Copies on the work are on\.$/u);
+	});
+
+	it("leaves the step incomplete while no default mode is chosen", () => {
 		const row = workspaceSetupRows({
 			...ready,
 			feedbackMode: {
@@ -120,16 +145,18 @@ describe("workspace setup summary", () => {
 				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
-				automaticWorkCopyOff: 3,
+				automaticWorkCopyOff: 0,
 				off: 0,
 				defaultMode: "AUTOMATIC",
+				defaultModeChosen: false,
+				defaultWorkCopyEnabled: false,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.status).toBe("incomplete");
 		expect(row?.summary).toMatch(/nothing is posted on the work\.$/u);
 	});
 
-	it("counts Automatic with and without the work copy apart", () => {
+	it("counts Automatic with and without the work copy as one mode", () => {
 		const row = workspaceSetupRows({
 			...ready,
 			feedbackMode: {
@@ -138,17 +165,18 @@ describe("workspace setup summary", () => {
 				onRequest: 0,
 				automatic: 2,
 				automaticWorkCopyOff: 1,
-				off: 0,
+				off: 1,
 				defaultMode: "AUTOMATIC",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
-		expect(row?.status).toBe("done");
 		expect(row?.summary).toBe(
-			"Automatic for 2 practices and automatic with no copy on the work for 1 practice.",
+			"Automatic for 3 practices and off for 1 practice. Copies on the work are on.",
 		);
 	});
 
-	it("marks feedback off for every practice as incomplete", () => {
+	it("marks feedback off for every practice as done, since an admin chose it", () => {
 		const row = workspaceSetupRows({
 			...ready,
 			feedbackMode: {
@@ -159,9 +187,11 @@ describe("workspace setup summary", () => {
 				automaticWorkCopyOff: 0,
 				off: 3,
 				defaultMode: "OFF",
+				defaultModeChosen: true,
+				defaultWorkCopyEnabled: true,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
-		expect(row?.status).toBe("incomplete");
+		expect(row?.status).toBe("done");
 	});
 });
 

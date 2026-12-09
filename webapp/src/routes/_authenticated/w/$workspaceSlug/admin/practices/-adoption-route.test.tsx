@@ -45,8 +45,9 @@ const preview: Wire<PracticeAdoptionPreview> = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"reviewed-plan"',
-	initialFeedbackMode: "AUTOMATIC",
-	initialWorkCopyEnabled: false,
+	inheritedFeedbackMode: "AUTOMATIC",
+	inheritedFeedbackModeSource: "WORKSPACE",
+	inheritedWorkCopyEnabled: false,
 	offeredDigest: "sha256:describe-what-and-why",
 	group: {
 		slug: "review-ready-work",

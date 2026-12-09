@@ -646,6 +646,8 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 
 const feedbackModes = {
 	defaultMode: "APPROVE_FIRST",
+	defaultModeChosen: true,
+	defaultWorkCopyEnabled: false,
 	approveFirst: 3,
 	automatic: 2,
 	automaticWorkCopyOff: 0,

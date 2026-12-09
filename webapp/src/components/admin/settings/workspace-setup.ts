@@ -9,7 +9,6 @@ import {
 } from "@/components/practice-vocabulary/data-handling-defs";
 import type { WorkspaceSetupStatus } from "@/components/practice-vocabulary/workspace-setup-status-defs";
 import {
-	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
 	type FeedbackMode,
@@ -223,44 +222,42 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	if (fact.status === "unknown") {
 		return row("feedbackMode", title, "unknown", UNKNOWN_SUMMARY);
 	}
-	// Automatic splits in two: with its copy on the work on, and with it off, which posts nothing there.
-	const counts: [FeedbackMode | "AUTOMATIC_WORK_COPY_OFF", number][] = [
+	// Set up means an admin chose a default mode, with the work copy on or off. With no choice, nothing is
+	// posted on the work.
+	if (!fact.defaultModeChosen) {
+		return row(
+			"feedbackMode",
+			title,
+			"incomplete",
+			"No default mode is chosen yet, so nothing is posted on the work.",
+		);
+	}
+	const counts: [FeedbackMode, number][] = [
 		["APPROVE_FIRST", fact.approveFirst],
-		["AUTOMATIC", fact.automatic],
-		["AUTOMATIC_WORK_COPY_OFF", fact.automaticWorkCopyOff],
+		["AUTOMATIC", fact.automatic + fact.automaticWorkCopyOff],
 		["OFF", fact.off],
 		["ON_REQUEST", fact.onRequest],
 	];
 	const used = counts.filter(([, count]) => count > 0);
-	const postsNothing = used.every(([mode]) => mode === "OFF" || mode === "AUTOMATIC_WORK_COPY_OFF");
+	let summary: string;
 	if (used.length <= 1) {
 		// With no practice yet, the workspace default is what the first practices get.
 		const mode = used[0]?.[0] ?? fact.defaultMode;
-		const summary =
-			mode === "AUTOMATIC_WORK_COPY_OFF"
-				? `${FEEDBACK_MODE_LABELS.AUTOMATIC}. ${AUTOMATIC_WORK_COPY_OFF_DESCRIPTION}`
-				: `${FEEDBACK_MODE_LABELS[mode]}. ${FEEDBACK_MODE_DESCRIPTIONS[mode]}`;
-		return row(
-			"feedbackMode",
-			title,
-			mode === "OFF" || mode === "AUTOMATIC_WORK_COPY_OFF" ? "incomplete" : "done",
-			summary,
+		summary = `${FEEDBACK_MODE_LABELS[mode]}. ${FEEDBACK_MODE_DESCRIPTIONS[mode]}`;
+	} else {
+		const parts = used.map(
+			([mode, count]) =>
+				`${FEEDBACK_MODE_LABELS[mode].toLowerCase()} for ${count} ${count === 1 ? "practice" : "practices"}`,
 		);
+		const list = andList.format(parts);
+		summary = `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
 	}
-	const parts = used.map(([mode, count]) => {
-		const label =
-			mode === "AUTOMATIC_WORK_COPY_OFF"
-				? `${FEEDBACK_MODE_LABELS.AUTOMATIC} with no copy on the work`
-				: FEEDBACK_MODE_LABELS[mode];
-		return `${label.toLowerCase()} for ${count} ${count === 1 ? "practice" : "practices"}`;
-	});
-	const summary = andList.format(parts);
-	return row(
-		"feedbackMode",
-		title,
-		postsNothing ? "incomplete" : "done",
-		`${summary.charAt(0).toUpperCase()}${summary.slice(1)}.`,
-	);
+	if (!used.every(([mode]) => mode === "OFF")) {
+		summary += fact.defaultWorkCopyEnabled
+			? " Copies on the work are on."
+			: " Copies on the work are off, so nothing is posted there.";
+	}
+	return row("feedbackMode", title, "done", summary);
 }
 
 function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {

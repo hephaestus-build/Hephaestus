@@ -43,6 +43,18 @@ export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 export const AUTOMATIC_WORK_COPY_OFF_DESCRIPTION =
 	"Feedback reaches practice pages and conversations. Post on the work is off, so nothing is posted on the work.";
 
+/** Whether a mode that sends feedback has its copy on the work turned off at some level. */
+export function postsNothingOnTheWork(assignment: FeedbackModeAssignment): boolean {
+	return assignment.effective === "AUTOMATIC" && !assignment.workCopyInEffect;
+}
+
+/** The description of the mode in force, true with the work copy on or off. */
+export function feedbackModeDescription(assignment: FeedbackModeAssignment): string {
+	return postsNothingOnTheWork(assignment)
+		? AUTOMATIC_WORK_COPY_OFF_DESCRIPTION
+		: FEEDBACK_MODE_DESCRIPTIONS[assignment.effective];
+}
+
 export const WORKSPACE_DEFAULT_SOURCE = "the workspace default";
 
 /**

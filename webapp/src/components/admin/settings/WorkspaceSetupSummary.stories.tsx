@@ -19,6 +19,8 @@ const ready: WorkspaceSetupFacts = {
 		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
+		defaultModeChosen: true,
+		defaultWorkCopyEnabled: true,
 	},
 	firstReview: { status: "done" },
 };
@@ -40,6 +42,8 @@ const fresh: WorkspaceSetupFacts = {
 		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
+		defaultModeChosen: false,
+		defaultWorkCopyEnabled: false,
 	},
 	firstReview: { status: "none" },
 };
@@ -200,6 +204,8 @@ export const MixedFeedbackModes = meta.story({
 					automaticWorkCopyOff: 0,
 					off: 1,
 					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: true,
 				},
 			},
 		},
@@ -256,13 +262,15 @@ export const FeedbackOff = meta.story({
 					automaticWorkCopyOff: 0,
 					off: 9,
 					defaultMode: "OFF",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: true,
 				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
-			"Incomplete",
+			"Done",
 		);
 		await expect(canvas.getByText(/^Off\. Off keeps observations/u)).toBeVisible();
 	},
@@ -283,6 +291,8 @@ export const FeedbackAutomatic = meta.story({
 					automaticWorkCopyOff: 0,
 					off: 0,
 					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: true,
 				},
 			},
 		},
@@ -293,13 +303,13 @@ export const FeedbackAutomatic = meta.story({
 		);
 		await expect(
 			canvas.getByText(
-				"Automatic. Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on.",
+				"Automatic. Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on. Copies on the work are on.",
 			),
 		).toBeVisible();
 	},
 });
 
-/** Every practice is Automatic, but the work copy is off: the row says nothing is posted on the work. */
+/** The admin chose Automatic and left the work copy off: the row is done and says nothing is posted there. */
 export const FeedbackAutomaticWorkCopyOff = meta.story({
 	args: {
 		state: {
@@ -314,15 +324,17 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 					automaticWorkCopyOff: 9,
 					off: 0,
 					defaultMode: "AUTOMATIC",
+					defaultModeChosen: true,
+					defaultWorkCopyEnabled: false,
 				},
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
-			"Incomplete",
+			"Done",
 		);
-		await expect(canvas.getByText(/so nothing is posted on the work\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/so nothing is posted there\.$/u)).toBeVisible();
 	},
 });
 

@@ -40,8 +40,9 @@ function assignment(
 	effective: FeedbackMode,
 	source: FeedbackModeAssignment["source"],
 	workCopyEnabled = true,
+	workCopyInEffect = workCopyEnabled,
 ): FeedbackModeAssignment {
-	return { effective, override: override ?? null, source, workCopyEnabled };
+	return { effective, override: override ?? null, source, workCopyEnabled, workCopyInEffect };
 }
 
 const CATALOG_ORIGIN = {
@@ -134,6 +135,8 @@ export function buildFeedbackModeFixture({
 
 	for (const group of groups) {
 		const groupEffective = group.override ?? effectiveDefault;
+		// A level that sets no mode follows the level above, so its own switch does not count.
+		const groupCopyInEffect = workCopy && (group.override ? (group.workCopy ?? true) : true);
 		if (group.slug !== null) {
 			practiceGroups.push({
 				id: `group-${practiceGroups.length + 1}`,
@@ -150,6 +153,7 @@ export function buildFeedbackModeFixture({
 					groupEffective,
 					group.override ? "GROUP" : "WORKSPACE",
 					group.workCopy ?? true,
+					groupCopyInEffect,
 				),
 				createdAt: new Date("2026-01-01T00:00:00Z"),
 				updatedAt: null,
@@ -169,10 +173,21 @@ export function buildFeedbackModeFixture({
 					group.slug,
 					practices.length,
 				),
-				feedbackMode: assignment(spec.override, effective, source, spec.workCopy ?? true),
+				feedbackMode: assignment(
+					spec.override,
+					effective,
+					source,
+					spec.workCopy ?? true,
+					groupCopyInEffect && (spec.override ? (spec.workCopy ?? true) : true),
+				),
 			});
 		}
 	}
+
+	const automaticOff = practices.filter(
+		(practice) =>
+			practice.feedbackMode.effective === "AUTOMATIC" && !practice.feedbackMode.workCopyInEffect,
+	).length;
 
 	return {
 		settings: reviewSettings({
@@ -184,9 +199,11 @@ export function buildFeedbackModeFixture({
 			off: counts.OFF,
 			onRequest: counts.ON_REQUEST,
 			approveFirst: counts.APPROVE_FIRST,
-			automatic: counts.AUTOMATIC,
-			automaticWorkCopyOff: 0,
+			automatic: counts.AUTOMATIC - automaticOff,
+			automaticWorkCopyOff: automaticOff,
 			defaultMode: effectiveDefault,
+			defaultModeChosen: workspaceDefault !== undefined,
+			defaultWorkCopyEnabled: workspaceDefault !== undefined && workCopy,
 		},
 		groups: practiceGroups,
 		practices,

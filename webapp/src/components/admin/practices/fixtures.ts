@@ -23,15 +23,16 @@ export const mockAdmin: AccountRef = {
 export function inheritedFeedbackMode(
 	effective: FeedbackMode = "AUTOMATIC",
 	source: "GROUP" | "WORKSPACE" = "WORKSPACE",
+	workCopyInEffect = true,
 ): FeedbackModeAssignment {
-	return { effective, override: null, source, workCopyEnabled: true };
+	return { effective, override: null, source, workCopyEnabled: true, workCopyInEffect };
 }
 
 export function chosenFeedbackMode(
 	effective: FeedbackMode,
 	source: "PRACTICE" | "GROUP" = "PRACTICE",
 ): FeedbackModeAssignment {
-	return { effective, override: effective, source, workCopyEnabled: true };
+	return { effective, override: effective, source, workCopyEnabled: true, workCopyInEffect: true };
 }
 
 export const OWN_ORIGIN: CatalogOrigin = {

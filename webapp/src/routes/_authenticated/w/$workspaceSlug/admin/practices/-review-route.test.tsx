@@ -550,6 +550,7 @@ describe("review route", () => {
 					override: "OFF",
 					source: "GROUP",
 					workCopyEnabled: true,
+					workCopyInEffect: true,
 				},
 			},
 			hygiene,

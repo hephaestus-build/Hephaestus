@@ -753,7 +753,7 @@ function GroupSection({
 									bucket.name,
 									group.feedbackMode,
 									"GROUP",
-									WORKSPACE_DEFAULT_SOURCE,
+									null,
 								)}
 								lockedBecause={
 									groupCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[groupCopy.lock]
@@ -898,7 +898,7 @@ function PracticeFeedbackModeRow({
 						name,
 						practice.feedbackMode,
 						"PRACTICE",
-						groupName ?? WORKSPACE_DEFAULT_SOURCE,
+						groupName ?? null,
 					)}
 					pending={pending}
 					onChange={(enabled) => onSetWorkCopy(practice, enabled)}
@@ -917,11 +917,13 @@ function alsoSetsSentence(
 	name: string,
 	assignment: FeedbackModeAssignment,
 	level: FeedbackModeLevel,
-	inheritedFrom: string,
+	groupName: string | null,
 ): string | null {
-	return isOverridden(assignment, level)
+	// The mode comes from the group only when the group sets one. Otherwise it is the workspace default.
+	const source = feedbackModeSourceOf(assignment, level, groupName);
+	return source.kind === "chosen"
 		? null
-		: `This also sets ${name} to ${FEEDBACK_MODE_LABELS[assignment.effective]}, so it stops following ${inheritedFrom}.`;
+		: `This also sets ${name} to ${FEEDBACK_MODE_LABELS[assignment.effective]}, so it stops following ${source.from}.`;
 }
 
 function OffNote() {

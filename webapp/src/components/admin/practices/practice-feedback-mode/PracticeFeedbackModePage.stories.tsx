@@ -333,9 +333,14 @@ export const PostOnTheWorkSavesTheChange = meta.story({
 			false,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
-		await userEvent.click(
-			await canvas.findByRole("switch", { name: "Post on the work for States the motivation" }),
+		const practice = await canvas.findByRole("switch", {
+			name: "Post on the work for States the motivation",
+		});
+		// The group sets no mode, so the practice follows the workspace default, and the sentence says that.
+		await expect(practice).toHaveAccessibleDescription(
+			"This also sets States the motivation to Automatic, so it stops following the workspace default.",
 		);
+		await userEvent.click(practice);
 		await expect(args.onSetPracticeWorkCopy).toHaveBeenCalledWith(
 			expect.objectContaining({ slug: "pull-request-hygiene-states-the-motivation" }),
 			false,

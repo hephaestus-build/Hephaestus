@@ -25,6 +25,7 @@ const FOLLOWS_WORKSPACE: FeedbackModeAssignment = {
 	override: null,
 	source: "WORKSPACE",
 	workCopyEnabled: true,
+	workCopyInEffect: true,
 };
 
 interface WirePracticeInput {
