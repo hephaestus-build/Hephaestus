@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
+import java.time.Instant;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The catalog label of each status, outcome, severity and reason word that a practice response carries as an enum.
@@ -20,8 +23,19 @@ public final class PracticeLabels {
         return MentoringCopy.label(MentoringCopy.code("practice.severity.", severity));
     }
 
-    public static LabelDTO currentness(Currentness currentness) {
-        return MentoringCopy.label(MentoringCopy.code("practice.currentness.", currentness));
+    /**
+     * An observation whose record exists but whose work cannot be read now says so, and carries the time of the work
+     * that it is based on. Every other case is named by the currentness alone.
+     */
+    public static LabelDTO currentness(
+            Currentness currentness, @Nullable UnverifiableReason reason, @Nullable Instant capturedAt) {
+        if (currentness != Currentness.UNVERIFIABLE || reason != UnverifiableReason.WORK_UNREADABLE) {
+            return MentoringCopy.label(MentoringCopy.code("practice.currentness.", currentness));
+        }
+        var label = MentoringCopy.label("practice.currentness.cannot-verify-now");
+        if (capturedAt == null) return label;
+        var time = new LabelDTO.LabelParamDTO("instant", null, capturedAt, null, null);
+        return new LabelDTO(label.code(), Map.of("capturedAt", time), label.text());
     }
 
     public static LabelDTO unverifiableReason(UnverifiableReason reason) {

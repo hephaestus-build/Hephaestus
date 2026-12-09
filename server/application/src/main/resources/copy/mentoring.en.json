@@ -26,6 +26,7 @@
   "feedback.copy-kind.file-note": "File note",
   "feedback.copy-kind.line-note": "Line note",
   "feedback.copy-kind.summary": "Summary",
+  "practice.currentness.cannot-verify-now": "Cannot verify now",
   "practice.currentness.current": "Current",
   "practice.currentness.stale": "Historical observation",
   "practice.currentness.unverifiable": "Unverified observation",
@@ -106,7 +107,7 @@
   "review-request.reason.subject-unlinked": "The person the work is about has no account in this workspace.",
   "review-request.reason.version-superseded": "The work changed before this version could be reviewed.",
   "review-request.reason.workspace-inactive": "The workspace is not active.",
-  "review-request.status.refused": "Review not started",
+  "review-request.status.refused": "No review started",
   "review-request.status.submitted": "Review requested",
   "review.origin.backfill": "Backfilled",
   "review.origin.event": "Event",
@@ -114,9 +115,9 @@
   "review.origin.schedule": "Scheduled",
   "review.origin.trial": "Trial",
   "review.status.cancelled": "Cancelled",
-  "review.status.complete": "Complete",
+  "review.status.complete": "Completed",
   "review.status.failed": "Failed",
   "review.status.partial": "Partial",
-  "review.status.queued": "Queued",
+  "review.status.queued": "Waiting",
   "review.status.running": "Running"
 }

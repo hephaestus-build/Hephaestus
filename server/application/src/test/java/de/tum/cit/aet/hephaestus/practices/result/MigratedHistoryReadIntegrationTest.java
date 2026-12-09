@@ -219,7 +219,13 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.content[0].results[0].currentness")
                 .isEqualTo("UNVERIFIABLE")
                 .jsonPath("$.content[0].results[0].unverifiableReason")
-                .isEqualTo("RECORD_MISSING");
+                .isEqualTo("RECORD_MISSING")
+                .jsonPath("$.content[0].results[0].currentnessLabel.code")
+                .isEqualTo("practice.currentness.unverifiable")
+                .jsonPath("$.content[0].results[0].unverifiableReasonLabel.code")
+                .isEqualTo("practice.unverifiable-reason.record-missing")
+                .jsonPath("$.content[0].results[0].unverifiableReasonLabel.text")
+                .isEqualTo("We cannot verify what this observation was based on.");
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(

@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +13,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.json.JsonMapper;
 
 class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -33,9 +29,6 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     SyncTargetProvider syncTargets;
-
-    @Autowired
-    JsonMapper json;
 
     Scenario scenario;
 
@@ -95,27 +88,36 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLabelTheReasonARequestIsNotAllowedAndOnlyThen() {
+    void shouldGiveNoRefusalLabelWhenTheCallerMayRequestAReview() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        var answer = json.readTree(new String(
-                Objects.requireNonNull(context(url(item))
-                        .expectStatus()
-                        .isOk()
-                        .expectBody()
-                        .returnResult()
-                        .getResponseBody()),
-                StandardCharsets.UTF_8));
 
-        boolean allowed = answer.get("requestAllowed").asBoolean();
-        assertThat(answer.path("reasonLabel").isMissingNode()
-                        || answer.path("reasonLabel").isNull())
-                .isEqualTo(allowed);
-        if (!allowed) {
-            assertThat(answer.get("reasonLabel").get("code").asString())
-                    .isEqualTo("review-context.request-not-allowed");
-            assertThat(answer.get("reasonLabel").get("text").asString())
-                    .isEqualTo(answer.get("reasonDescription").asString());
-        }
+        context(url(item))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.requestAllowed")
+                .isEqualTo(true)
+                .jsonPath("$.reasonLabel")
+                .doesNotExist();
+    }
+
+    @Test
+    void shouldLabelTheRefusalWhenTheCallerIsNeitherAHolderOfTheWorkNorAnAdmin() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        var member = data.member(scenario.workspace().getId());
+
+        context(url(item), "mock-jwt-member-" + member.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.requestAllowed")
+                .isEqualTo(false)
+                .jsonPath("$.reasonLabel.code")
+                .isEqualTo("review-context.request-not-allowed")
+                .jsonPath("$.reasonLabel.text")
+                .isEqualTo("Only the author or an assignee, or a workspace admin, can request this review.")
+                .jsonPath("$.reasonDescription")
+                .isEqualTo("Only the author or an assignee, or a workspace admin, can request this review.");
     }
 
     @Test
@@ -146,11 +148,15 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec context(String url) {
+        return context(url, ReviewIntegrationData.memberToken(scenario));
+    }
+
+    private WebTestClient.ResponseSpec context(String url, String token) {
         return http.get()
                 .uri(b -> b.path(root() + "/practices/review-context")
                         .queryParam("url", url)
                         .build())
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 

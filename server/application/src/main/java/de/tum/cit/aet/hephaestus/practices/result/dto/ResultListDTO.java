@@ -95,7 +95,7 @@ public record ResultListDTO(
                 problems,
                 PracticeLabels.outcome(outcome),
                 severity == null ? null : PracticeLabels.severity(severity),
-                PracticeLabels.currentness(currentness),
+                PracticeLabels.currentness(currentness, unverifiableReason, capturedAt),
                 unverifiableReason == null ? null : PracticeLabels.unverifiableReason(unverifiableReason),
                 PracticeLabels.reviewOrigin(origin));
     }

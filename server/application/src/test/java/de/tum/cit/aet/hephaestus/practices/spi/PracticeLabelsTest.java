@@ -46,7 +46,10 @@ class PracticeLabelsTest {
         var labels = Stream.of(
                         every(ResultOutcome.class, PracticeLabels::outcome),
                         every(Severity.class, PracticeLabels::severity),
-                        every(Currentness.class, PracticeLabels::currentness),
+                        every(Currentness.class, value -> PracticeLabels.currentness(value, null, null)),
+                        every(
+                                UnverifiableReason.class,
+                                reason -> PracticeLabels.currentness(Currentness.UNVERIFIABLE, reason, null)),
                         every(UnverifiableReason.class, PracticeLabels::unverifiableReason),
                         every(ReviewStatus.class, PracticeLabels::reviewStatus),
                         every(ReviewOrigin.class, PracticeLabels::reviewOrigin),
@@ -63,6 +66,36 @@ class PracticeLabelsTest {
             assertThat(german).containsKey(label.code());
             assertThat(label.text()).isNotBlank();
         }
+    }
+
+    @Test
+    void shouldSayCannotVerifyNowWithTheTimeOfTheWorkWhenTheWorkCannotBeRead() {
+        var capturedAt = Instant.parse("2026-01-02T03:04:05Z");
+
+        var label =
+                PracticeLabels.currentness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, capturedAt);
+
+        assertThat(label.code()).isEqualTo("practice.currentness.cannot-verify-now");
+        assertThat(label.text()).isEqualTo("Cannot verify now");
+        assertThat(label.params())
+                .containsExactly(
+                        Map.entry("capturedAt", new LabelDTO.LabelParamDTO("instant", null, capturedAt, null, null)));
+    }
+
+    @Test
+    void shouldSayUnverifiedObservationWhenTheRecordIsMissing() {
+        var label =
+                PracticeLabels.currentness(Currentness.UNVERIFIABLE, UnverifiableReason.RECORD_MISSING, Instant.now());
+
+        assertThat(label.code()).isEqualTo("practice.currentness.unverifiable");
+        assertThat(label.text()).isEqualTo("Unverified observation");
+        assertThat(label.params()).isNull();
+    }
+
+    @Test
+    void shouldNameAReviewStatusAsTheDeveloperSurfaceDoes() {
+        assertThat(PracticeLabels.reviewStatus(ReviewStatus.QUEUED).text()).isEqualTo("Waiting");
+        assertThat(PracticeLabels.reviewStatus(ReviewStatus.COMPLETE).text()).isEqualTo("Completed");
     }
 
     @Test
