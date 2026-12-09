@@ -244,10 +244,22 @@ Their own work is their changes, their items and their messages.
 It does not govern the repository files that a review reads as context for someone else's work.
 The repository belongs to the team, and an admin connects it.
 
-- **Who is checked.** Capture checks the item's author, assignees, review author and merger.
-  For a diff, tree or commit record, it checks the authors, committers and co-authors of the commits.
-  It checks thread resolvers and the people that an event review retained.
-  It also checks the authors of the comments, threads and replies that a source holds.
+- **Who is checked.** Capture asks the AI choice of the subjects.
+  They are the item's author and the people that an event review retained.
+  For a diff, tree or commit record, they include the authors, committers and co-authors of the commits.
+  For a submitted review, the author of the item is the review's author.
+- **Shared items.** The coordinator decided this on 2026-12-09.
+  A person who is not a subject cannot refuse a shared item.
+  Capture puts a fixed marker in place of their words and keeps the rest.
+  The source is then partial, so only a practice that needs it complete is withheld.
+  The marker names no person, AI choice or account state.
+- **What a refusal is.** A person refuses with **No AI**, an erasure or a conflicting identity link.
+  A blocked account is not a refusal.
+- **Names are not words.** Capture keeps the logins of assignees, the merger and thread resolvers.
+  Only erasure withholds a source for these people.
+- **Documents.** Hephaestus cannot attribute the words in an Outline document, so it reads the document whole.
+  Only erasure and the connection close it.
+- **Rejected: a refusal for the whole item.** One member with **No AI** would withhold every team review of shared work.
 - **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
 - **Erased past authors.** The coordinator decided this on 2026-12-09.
   Erasure removes the person from commit rows and evidence copies.

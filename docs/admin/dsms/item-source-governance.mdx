@@ -75,8 +75,11 @@ approval. The existing visibility, consent, withdrawal, tenancy, processor, rete
 The folder is not permission to disclose a refused record or to retain a source after its deletion boundary.
 
 The member AI choice gates reviews about the developer and access to their person-scoped history.
-It is not a per-person filter on shared repository context ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
+In a shared discussion, capture also leaves out the words of a person who chose No AI.
+It is not a per-person filter on shared repository files or documents ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 A teammate's review can read the repository's files and Git history, including commits with a person's name.
+It can read Outline documents that the person edited, and records that only name them.
+
 Treat this separately in necessity, transparency and objection handling. Do not
 present No AI as removal from every model input.
 
