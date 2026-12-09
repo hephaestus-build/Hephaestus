@@ -34,8 +34,10 @@ void test("close accepts a retryable refusal or terminal unrecorded completion",
 
 	assert.equal(await retry.gateway.close(new Map()), "UNEXPECTED");
 	assert.equal(await terminal.gateway.close(new Map()), null);
-	assert.deepEqual(JSON.parse(String(terminal.sent[0]?.body)), { stops: {} });
-	await assert.rejects(old.gateway.close(new Map()), /unreadable hand-on cause/);
+	const body = terminal.sent[0]?.body;
+	assert.ok(typeof body === "string");
+	assert.deepEqual(JSON.parse(body), { stops: {} });
+	await assert.rejects(old.gateway.close(new Map()), /unreadable hand-on cause/u);
 });
 
 void test("a streamed call answers with the gateway's recorded answer, not with the provider's events", async () => {
