@@ -3866,6 +3866,24 @@ export const CursorPageDTOScanReportProblemSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOTeamEntrySchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamEntry",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
@@ -18384,6 +18402,167 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
 } as const;
 
+export const TeamAnchorSchema = {
+	type: "object",
+	description: "The element of a reviewed version that a citation opens.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		snapshotId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionSequence: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["elementId", "label", "snapshotId", "versionId", "versionSequence"],
+} as const;
+
+export const TeamAnswerUseSchema = {
+	type: "object",
+	description: "What Hephaestus used for a message, as counts from rows.",
+	properties: {
+		decisions: {
+			type: "integer",
+			format: "int32",
+		},
+		messages: {
+			type: "integer",
+			format: "int32",
+		},
+		observations: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["decisions", "messages", "observations"],
+} as const;
+
+export const TeamAuthorSchema = {
+	type: "object",
+	description:
+		"A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.",
+	properties: {
+		accountId: {
+			type: "integer",
+			format: "int64",
+		},
+		displayName: {
+			type: "string",
+		},
+		former: {
+			type: "boolean",
+		},
+		you: {
+			type: "boolean",
+		},
+	},
+	required: ["former", "you"],
+} as const;
+
+export const TeamChoicePointSchema = {
+	type: "object",
+	description:
+		"The one strategy choice that a review leaves the team on one problem. Two or three options.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
+		options: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamOption",
+			},
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["citations", "options", "problemId"],
+} as const;
+
+export const TeamCitationSchema = {
+	type: "object",
+	description:
+		"One place in the work that a message cites. Every citation of a composed message is available.",
+	properties: {
+		anchor: {
+			$ref: "#/components/schemas/TeamAnchor",
+		},
+		available: {
+			type: "boolean",
+		},
+		observationId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["available", "observationId"],
+} as const;
+
+export const TeamDiscussionSchema = {
+	type: "object",
+	description:
+		"The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
+	properties: {
+		entries: {
+			$ref: "#/components/schemas/CursorPageDTOTeamEntry",
+		},
+		threadId: {
+			type: "string",
+			format: "uuid",
+			description: "The review's thread; absent while the review has no discussion",
+		},
+	},
+	required: ["entries"],
+} as const;
+
+export const TeamEntrySchema = {
+	type: "object",
+	description:
+		"One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,\n and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts\n <code>createdAt</code> to a date only outside a union.",
+	properties: {
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			$ref: "#/components/schemas/TeamMessageKind",
+		},
+		member: {
+			$ref: "#/components/schemas/TeamMemberPart",
+			description: "Only for the kind MEMBER",
+		},
+		mentor: {
+			$ref: "#/components/schemas/TeamMentorPart",
+			description: "Only for the kinds REVIEW_FEEDBACK and ANSWER",
+		},
+		seq: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["createdAt", "id", "kind", "seq"],
+} as const;
+
 export const TeamInfoSchema = {
 	type: "object",
 	description: "Detailed information about a team including members, repositories, and labels",
@@ -18470,6 +18649,81 @@ export const TeamInfoSchema = {
 		"repositories",
 		"slug",
 	],
+} as const;
+
+export const TeamMemberPartSchema = {
+	type: "object",
+	description:
+		"A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing\n shows it as anyone's.",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/TeamAuthor",
+		},
+		deleted: {
+			type: "boolean",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["deleted"],
+} as const;
+
+export const TeamMentorMessageStatusSchema = {
+	type: "string",
+	enum: ["COMPOSED", "NOT_COMPOSED", "STALE"],
+} as const;
+
+export const TeamMentorPartSchema = {
+	type: "object",
+	description:
+		"Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read\n it. It then has no body, citations, choice or revisits, and its list of what it used is empty.",
+	properties: {
+		answerUse: {
+			$ref: "#/components/schemas/TeamAnswerUse",
+		},
+		body: {
+			type: "string",
+			description: "Only when COMPOSED",
+		},
+		choicePoint: {
+			$ref: "#/components/schemas/TeamChoicePoint",
+		},
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
+		revisits: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamRevisit",
+			},
+		},
+		status: {
+			$ref: "#/components/schemas/TeamMentorMessageStatus",
+		},
+	},
+	required: ["answerUse", "citations", "revisits", "status"],
+} as const;
+
+export const TeamMessageKindSchema = {
+	type: "string",
+	enum: ["MEMBER", "REVIEW_FEEDBACK", "ANSWER"],
+} as const;
+
+export const TeamOptionSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["id", "text"],
 } as const;
 
 export const TeamPrivacySchema = {
@@ -18720,6 +18974,40 @@ export const TeamReviewSetupSchema = {
 		},
 	},
 	required: ["id", "practiceId"],
+} as const;
+
+export const TeamRevisitSchema = {
+	type: "object",
+	description:
+		"What a later review says about a decision that the team recorded. The decision itself is read where it lives.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
+		conclusion: {
+			$ref: "#/components/schemas/TeamRevisitConclusion",
+		},
+		decisionId: {
+			type: "string",
+			format: "uuid",
+		},
+		decisionRecordId: {
+			type: "string",
+			format: "uuid",
+		},
+		statement: {
+			type: "string",
+		},
+	},
+	required: ["citations", "conclusion", "decisionId", "decisionRecordId", "statement"],
+} as const;
+
+export const TeamRevisitConclusionSchema = {
+	type: "string",
+	enum: ["CHANGE_SHOWN", "STILL_UNCERTAIN", "TRADE_OFF", "FULLY_EVIDENCED"],
 } as const;
 
 export const TeamSummarySchema = {

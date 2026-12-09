@@ -661,6 +661,9 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
+	GetTeamDiscussionData,
+	GetTeamDiscussionErrors,
+	GetTeamDiscussionResponses,
 	GetTeamProjectData,
 	GetTeamProjectErrors,
 	GetTeamProjectJoinLinkData,
@@ -10591,6 +10594,28 @@ export const compareTeamReview = <ThrowOnError extends boolean = false>(
 				},
 			],
 			url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare",
+			...options,
+		},
+	);
+
+/**
+ * Read the discussion of a team review
+ *
+ * The messages of the review's discussion, oldest first, from the first message that the cursor names. A review without a discussion has no thread id and no message. A message of Hephaestus that rests on something this reader may not read, or that is gone, is STALE and shows no content. Reading records nothing.
+ */
+export const getTeamDiscussion = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamDiscussionData, ThrowOnError>,
+): RequestResult<GetTeamDiscussionResponses, GetTeamDiscussionErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetTeamDiscussionResponses, GetTeamDiscussionErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion",
 			...options,
 		},
 	);

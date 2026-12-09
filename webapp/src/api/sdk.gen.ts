@@ -237,6 +237,7 @@ export { getScanReport } from "./sdk/getScanReport.gen.js";
 export { getSlackScopes } from "./sdk/getSlackScopes.gen.js";
 export { getSlackUserPreferences } from "./sdk/getSlackUserPreferences.gen.js";
 export { getStoppedGitLabProjects } from "./sdk/getStoppedGitLabProjects.gen.js";
+export { getTeamDiscussion } from "./sdk/getTeamDiscussion.gen.js";
 export { getTeamProject } from "./sdk/getTeamProject.gen.js";
 export { getTeamProjectJoinLink } from "./sdk/getTeamProjectJoinLink.gen.js";
 export { getTeamReview } from "./sdk/getTeamReview.gen.js";

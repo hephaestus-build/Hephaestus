@@ -83,6 +83,10 @@ class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageInte
         assertThat(read(ownExport, author).getPayload()).isNull();
         assertThat(read(otherExport, other).getStatus()).isEqualTo(AccountExport.Status.READY);
         assertThat(payload(readyExport(author), author)).doesNotContain("We keep the route");
+        assertThat(payload(otherExport, other)).contains("Their own words").doesNotContain("We keep the route");
+        assertThat(payload(readyExport(other), other))
+                .contains("Their own words")
+                .doesNotContain("We keep the route");
     }
 
     @Test

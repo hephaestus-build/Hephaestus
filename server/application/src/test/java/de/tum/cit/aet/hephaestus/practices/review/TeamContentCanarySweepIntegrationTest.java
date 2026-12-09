@@ -985,6 +985,23 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         // The asker's own conversation: the plain member's answer is their control, the member's must stay theirs.
         answer(ws, plain, TWIN);
         answer(ws, member, TEAM);
+        // The review's discussion: a member's message carries the team's marker, the discussion route's control.
+        UUID discussion = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
+                        + " VALUES (?, ?, ?, 'REVIEW', ?, 1, now())",
+                discussion,
+                ws,
+                team,
+                teamReview);
+        jdbc.update(
+                "INSERT INTO team_message(id, created_at, workspace_id, team_id, thread_id, seq, kind,"
+                        + " author_account_id, body) VALUES (gen_random_uuid(), now(), ?, ?, ?, 1, 'MEMBER', ?, ?)",
+                ws,
+                team,
+                discussion,
+                member,
+                TEAM);
 
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);

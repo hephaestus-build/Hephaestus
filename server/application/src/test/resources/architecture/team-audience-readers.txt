@@ -196,3 +196,4 @@ WeeklyDigestRepository#conversationCopies CHECKED_IN_JAVA the digest reads the m
 WeeklyDigestRepository#feedbackBetween ALL_ROWS NEVER_SERVED the digest scheduler asks whether the week had any feedback, a boolean; compose decides what a digest holds through FeedbackVisibilityService.shown
 WeeklyDigestRepository#findReached CHECKED_IN_JAVA WeeklyDigestFacts keeps only pieces that FeedbackVisibilityService.shown admits
 WeeklyDigestRepository#findReachedBetween CHECKED_IN_JAVA WeeklyDigestFacts keeps only pieces that FeedbackVisibilityService.shown admits
+ChoiceProblemRepository#findIn ALL_ROWS AGGREGATE_NO_TEXT problem, result and practice ids only, for the sources and choices of a discussion that the content audience guard admitted

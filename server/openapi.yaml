@@ -111,6 +111,8 @@ tags:
   name: Support share
 - description: Integration sync observability and manual controls
   name: Sync
+- description: "The discussion of a team review, as its readers see it"
+  name: Team discussion
 - description: "A team project's reviews, as its current members read them"
   name: Team reviews
 - description: "The work that a team project submitted, as its current members act\
@@ -18037,6 +18039,72 @@ paths:
       summary: Compare a review of your team project with its baseline
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion:
+    get:
+      description: "The messages of the review's discussion, oldest first, from the\
+        \ first message that the cursor names. A review without a discussion has no\
+        \ thread id and no message. A message of Hephaestus that rests on something\
+        \ this reader may not read, or that is gone, is STALE and shows no content.\
+        \ Reading records nothing."
+      operationId: getTeamDiscussion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamDiscussion"
+          description: A page of the discussion
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No review that the reader may read
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the discussion of a team review
+      tags:
+      - Team discussion
   /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
     get:
       description: Newest first.
@@ -22893,6 +22961,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScanReportProblem"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOTeamEntry:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamEntry"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -34844,6 +34925,141 @@ components:
       - REPOSITORY
       - CHANNEL
       - COLLECTION
+    TeamAnchor:
+      type: object
+      description: The element of a reviewed version that a citation opens.
+      properties:
+        elementId:
+          type: string
+        label:
+          type: string
+        snapshotId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        versionSequence:
+          type: integer
+          format: int32
+      required:
+      - elementId
+      - label
+      - snapshotId
+      - versionId
+      - versionSequence
+    TeamAnswerUse:
+      type: object
+      description: "What Hephaestus used for a message, as counts from rows."
+      properties:
+        decisions:
+          type: integer
+          format: int32
+        messages:
+          type: integer
+          format: int32
+        observations:
+          type: integer
+          format: int32
+      required:
+      - decisions
+      - messages
+      - observations
+    TeamAuthor:
+      type: object
+      description: "A member as the discussion shows them. A member who left the team\
+        \ keeps their name, and <code>former</code> is true."
+      properties:
+        accountId:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+        former:
+          type: boolean
+        you:
+          type: boolean
+      required:
+      - former
+      - you
+    TeamChoicePoint:
+      type: object
+      description: The one strategy choice that a review leaves the team on one problem.
+        Two or three options.
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamCitation"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamOption"
+        problemId:
+          type: string
+          format: uuid
+      required:
+      - citations
+      - options
+      - problemId
+    TeamCitation:
+      type: object
+      description: One place in the work that a message cites. Every citation of a
+        composed message is available.
+      properties:
+        anchor:
+          $ref: "#/components/schemas/TeamAnchor"
+        available:
+          type: boolean
+        observationId:
+          type: string
+          format: uuid
+      required:
+      - available
+      - observationId
+    TeamDiscussion:
+      type: object
+      description: |-
+        The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+         only through the content audience guard (ADR 0167 decision 3).
+      properties:
+        entries:
+          $ref: "#/components/schemas/CursorPageDTOTeamEntry"
+        threadId:
+          type: string
+          format: uuid
+          description: The review's thread; absent while the review has no discussion
+      required:
+      - entries
+    TeamEntry:
+      type: object
+      description: |-
+        One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
+         and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
+         <code>createdAt</code> to a date only outside a union.
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/TeamMessageKind"
+        member:
+          $ref: "#/components/schemas/TeamMemberPart"
+          description: Only for the kind MEMBER
+        mentor:
+          $ref: "#/components/schemas/TeamMentorPart"
+          description: Only for the kinds REVIEW_FEEDBACK and ANSWER
+        seq:
+          type: integer
+          format: int64
+      required:
+      - createdAt
+      - id
+      - kind
+      - seq
     TeamInfo:
       type: object
       description: "Detailed information about a team including members, repositories,\
@@ -34912,6 +35128,70 @@ components:
       - repoPermissionCount
       - repositories
       - slug
+    TeamMemberPart:
+      type: object
+      description: |-
+        A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
+         shows it as anyone's.
+      properties:
+        author:
+          $ref: "#/components/schemas/TeamAuthor"
+        deleted:
+          type: boolean
+        text:
+          type: string
+      required:
+      - deleted
+    TeamMentorMessageStatus:
+      type: string
+      enum:
+      - COMPOSED
+      - NOT_COMPOSED
+      - STALE
+    TeamMentorPart:
+      type: object
+      description: |-
+        Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
+         it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
+      properties:
+        answerUse:
+          $ref: "#/components/schemas/TeamAnswerUse"
+        body:
+          type: string
+          description: Only when COMPOSED
+        choicePoint:
+          $ref: "#/components/schemas/TeamChoicePoint"
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamCitation"
+        revisits:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamRevisit"
+        status:
+          $ref: "#/components/schemas/TeamMentorMessageStatus"
+      required:
+      - answerUse
+      - citations
+      - revisits
+      - status
+    TeamMessageKind:
+      type: string
+      enum:
+      - MEMBER
+      - REVIEW_FEEDBACK
+      - ANSWER
+    TeamOption:
+      type: object
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - text
     TeamPrivacy:
       type: string
       enum:
@@ -35124,6 +35404,38 @@ components:
       required:
       - id
       - practiceId
+    TeamRevisit:
+      type: object
+      description: What a later review says about a decision that the team recorded.
+        The decision itself is read where it lives.
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamCitation"
+        conclusion:
+          $ref: "#/components/schemas/TeamRevisitConclusion"
+        decisionId:
+          type: string
+          format: uuid
+        decisionRecordId:
+          type: string
+          format: uuid
+        statement:
+          type: string
+      required:
+      - citations
+      - conclusion
+      - decisionId
+      - decisionRecordId
+      - statement
+    TeamRevisitConclusion:
+      type: string
+      enum:
+      - CHANGE_SHOWN
+      - STILL_UNCERTAIN
+      - TRADE_OFF
+      - FULLY_EVIDENCED
     TeamSummary:
       type: object
       description: Lightweight summary of a team without member/repository details

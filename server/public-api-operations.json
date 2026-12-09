@@ -1071,6 +1071,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		"access": "internal"
 	},

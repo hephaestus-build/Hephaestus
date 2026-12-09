@@ -109,6 +109,7 @@ import type {
 	GetScanReportResponse,
 	GetScanResponse,
 	GetSlackUserPreferencesResponse,
+	GetTeamDiscussionResponse,
 	GetTeamProjectJoinLinkResponse,
 	GetTeamReviewResponse,
 	GetTeamWorkRetentionResponse,
@@ -3444,6 +3445,28 @@ export const compareTeamReviewResponseTransformer = async (
 	data: any,
 ): Promise<CompareTeamReviewResponse> => {
 	data = reviewComparisonSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamEntrySchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const cursorPageDtoTeamEntrySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => teamEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+const teamDiscussionSchemaResponseTransformer = (data: any) => {
+	data.entries = cursorPageDtoTeamEntrySchemaResponseTransformer(data.entries);
+	return data;
+};
+
+export const getTeamDiscussionResponseTransformer = async (
+	data: any,
+): Promise<GetTeamDiscussionResponse> => {
+	data = teamDiscussionSchemaResponseTransformer(data);
 	return data;
 };
 
