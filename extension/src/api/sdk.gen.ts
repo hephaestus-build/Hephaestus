@@ -364,6 +364,9 @@ import type {
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
+	DismissRestoreNoticeData,
+	DismissRestoreNoticeErrors,
+	DismissRestoreNoticeResponses,
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
@@ -649,6 +652,9 @@ import type {
 	GetRepositoriesToMonitorData,
 	GetRepositoriesToMonitorErrors,
 	GetRepositoriesToMonitorResponses,
+	GetRestoreNoticeData,
+	GetRestoreNoticeErrors,
+	GetRestoreNoticeResponses,
 	GetReviewData,
 	GetReviewErrors,
 	GetReviewFeedbackData,
@@ -5743,6 +5749,52 @@ export const answerPublicActivityOnboarding = <ThrowOnError extends boolean = fa
 			},
 		],
 		url: "/user/public-activity/workspaces/{slug}/onboarding",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read the notice of the last restore
+ */
+export const getRestoreNotice = <ThrowOnError extends boolean = false>(
+	options?: Options<GetRestoreNoticeData, ThrowOnError>,
+): RequestResult<GetRestoreNoticeResponses, GetRestoreNoticeErrors, ThrowOnError> =>
+	(options?.client ?? client).get<GetRestoreNoticeResponses, GetRestoreNoticeErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/restore-notice",
+		...options,
+	});
+
+/**
+ * Dismiss the notice of the last restore
+ *
+ * Hides the notice on every device. A restoredAt of an older restore changes nothing.
+ */
+export const dismissRestoreNotice = <ThrowOnError extends boolean = false>(
+	options: Options<DismissRestoreNoticeData, ThrowOnError>,
+): RequestResult<DismissRestoreNoticeResponses, DismissRestoreNoticeErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		DismissRestoreNoticeResponses,
+		DismissRestoreNoticeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/restore-notice",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
