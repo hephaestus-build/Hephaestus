@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.agent.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.agent.composer.Js.string;
 import static de.tum.cit.aet.hephaestus.agent.composer.Js.textOf;
 
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -101,7 +102,7 @@ final class CapturedWork {
             "linked_work_items.json");
 
     private static final String OMITTED_PARENT_QUALIFICATION =
-            "inReplyToOmittedReason names the capture rule that left the linked in_reply_to record out: DELIVERED_FEEDBACK a recorded Hephaestus delivery, FEEDBACK_MARKER the Hephaestus marker in its words, which a person can quote, so it names no author; the reply keeps its own author and words";
+            "inReplyToOmittedReason names the capture rule that left the linked in_reply_to record out: DELIVERED_FEEDBACK a recorded Hephaestus delivery, FEEDBACK_MARKER the Hephaestus marker in its words, which a person can quote, so it names no author, WORDS_LEFT_OUT words that may not be read; the reply keeps its own author and words";
 
     private static final Pattern POSITIVE_ID = Pattern.compile("^[1-9]\\d*$");
     private static final Pattern BACKTICKS = Pattern.compile("`+");
@@ -600,7 +601,7 @@ final class CapturedWork {
         int undated = 0;
         for (int ordinal = 0; ordinal < entries.size(); ordinal++) {
             JsonNode entry = entries.get(ordinal);
-            if (!isRecord(entry) || textOf(entry.path("body")) == null) {
+            if (!isRecord(entry) || textOf(entry.path("body")) == null || leftOut(entry, file)) {
                 unworded++;
                 continue;
             }
@@ -675,6 +676,11 @@ final class CapturedWork {
         return new Statements(statements, qualifications);
     }
 
+    /** Whether the entry is the marker that stands where a message was left out: it is nobody's statement. */
+    private static boolean leftOut(JsonNode entry, DiscussionFile file) {
+        return LeftOutWords.MARKER.equals(string(entry.path("body"))) && !entry.has(file.author());
+    }
+
     /** The captured mirror links and position of one pull request comment, as its collector writes them. */
     private static void pullRequestCommentHandles(JsonNode entry, ObjectNode statement) {
         statement.put("capturedId", idOf(entry.path("id")));
@@ -682,8 +688,9 @@ final class CapturedWork {
         statement.put("inReplyToId", idOf(entry.path("in_reply_to")));
         String reason = string(entry.path("in_reply_to_omitted_reason"));
         if (idOf(entry.path("in_reply_to")) != null
-                && ("DELIVERED_FEEDBACK".equals(reason) || "FEEDBACK_MARKER".equals(reason)))
-            statement.put("inReplyToOmittedReason", reason);
+                && ("DELIVERED_FEEDBACK".equals(reason)
+                        || "FEEDBACK_MARKER".equals(reason)
+                        || LeftOutWords.LIMITATION.equals(reason))) statement.put("inReplyToOmittedReason", reason);
         statement.put("path", textOf(entry.path("path")));
         statement.set("line", lineOf(entry.path("line")));
         String side = string(entry.path("side"));

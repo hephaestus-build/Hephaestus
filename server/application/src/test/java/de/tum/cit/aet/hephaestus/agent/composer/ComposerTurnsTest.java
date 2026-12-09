@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -242,6 +244,33 @@ class ComposerTurnsTest {
         assertThat(marked.privateTurn())
                 .contains(marked.body())
                 .containsPattern("\"quotesHephaestusMarker\"\\s*:\\s*true");
+    }
+
+    @Test
+    void shouldTakeNoStatementFromALeftOutCommentAndKeepWhyTheReplyHasNoParent() throws Exception {
+        Path scenario = scenario("pull-request");
+        var inputs = workspace(scenario.resolve("workspace"));
+        var comments = (ArrayNode) MAPPER.readTree(Objects.requireNonNull(inputs.get("context/comments.json")));
+        var reply = ((ObjectNode) comments.get(0).deepCopy())
+                .put("in_reply_to", 7)
+                .put("in_reply_to_omitted_reason", LeftOutWords.LIMITATION);
+        comments.removeAll();
+        comments.addObject().put("body", LeftOutWords.MARKER);
+        comments.add(reply);
+        inputs.put("context/comments.json", MAPPER.writeValueAsBytes(comments));
+
+        var history = new CapturedWork(new ComposerFiles(inputs), MAPPER)
+                .publicReviewHistory(
+                        json(scenario.resolve("workspace/INDEX.json")), new CapturedWork.Framing(null, null));
+
+        var statements = history.path("statements").valueStream().toList();
+        assertThat(statements)
+                .extracting(statement -> statement.path("body").asString())
+                .doesNotContain(LeftOutWords.MARKER);
+        assertThat(statements)
+                .extracting(
+                        statement -> statement.path("inReplyToOmittedReason").asString(""))
+                .contains(LeftOutWords.LIMITATION);
     }
 
     /** The pull-request scenario with a first comment that quotes a Hephaestus marker it did not write. */
