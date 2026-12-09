@@ -44,6 +44,8 @@ public class FeedbackModeRollupService {
                 approval,
                 automatic,
                 automaticWorkCopyOff,
-                workspace == null ? WorkspaceReviewDefaults.UNSET.defaultFeedbackMode() : workspace);
+                workspace == null ? WorkspaceReviewDefaults.UNSET.defaultFeedbackMode() : workspace,
+                workspace != null,
+                workspace != null && workspaceWorkCopy);
     }
 }

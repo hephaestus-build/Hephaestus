@@ -45,6 +45,8 @@ class FeedbackModeRollupServiceTest extends BaseUnitTest {
         assertThat(rollup.off()).isEqualTo(1);
         assertThat(rollup.onRequest()).isZero();
         assertThat(rollup.approveFirst()).isZero();
+        assertThat(rollup.defaultModeChosen()).isTrue();
+        assertThat(rollup.defaultWorkCopyEnabled()).isTrue();
     }
 
     @Test
@@ -73,6 +75,8 @@ class FeedbackModeRollupServiceTest extends BaseUnitTest {
 
         assertThat(rollup.automatic()).isZero();
         assertThat(rollup.automaticWorkCopyOff()).isEqualTo(2);
+        assertThat(rollup.defaultModeChosen()).isFalse();
+        assertThat(rollup.defaultWorkCopyEnabled()).isFalse();
     }
 
     private void workspace(FeedbackMode mode, boolean workCopy) {
