@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory.AccountView;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,19 +24,36 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The developer's active flags on their own feedback. A page that lists feedback reads the flags of all its pieces at
- * once, so the flag travels with the feedback and the page sends no read per piece.
+ * The developer's own state on their feedback: their answer and their active flag. A page that lists feedback reads
+ * the state of all its pieces at once, so it travels with the feedback and the page sends no read per piece.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
-public class OwnFeedbackFlags {
+public class OwnFeedbackState {
     private final FeedbackFlagRepository flags;
+    private final FeedbackResponseRepository responses;
     private final AccountDirectory accounts;
 
+    /** The current answer of each of these pieces that has one. The caller checked access. */
+    @Transactional(readOnly = true)
+    public Map<UUID, FeedbackResponseDTO> answers(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        return responses.findCurrentForFeedbackIds(workspaceId, feedbackIds).stream()
+                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+    }
+
+    /** The answer that each of these replaced pieces held when newer feedback replaced it. */
+    @Transactional(readOnly = true)
+    public Map<UUID, FeedbackResponseDTO> answersAtReplacement(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        return responses.findAtReplacement(workspaceId, feedbackIds).stream()
+                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+    }
+
     /** The active flag of each of these pieces that has one, as the developer sees it. The caller checked access. */
-    public Map<UUID, OwnFeedbackFlagDTO> of(long workspaceId, long developerId, Collection<UUID> feedbackIds) {
+    @Transactional(readOnly = true)
+    public Map<UUID, OwnFeedbackFlagDTO> flags(long workspaceId, long developerId, Collection<UUID> feedbackIds) {
         var active = active(workspaceId, feedbackIds);
         Map<UUID, OwnFeedbackFlagDTO> views = new LinkedHashMap<>();
         active.forEach((id, flag) -> views.put(id, flag.view(developerId)));

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.practices.feedback.OwnFeedbackFlags;
+import de.tum.cit.aet.hephaestus.practices.feedback.OwnFeedbackState;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultCommunicationRepository;
@@ -28,7 +28,7 @@ class ResultProofPrivacyTest extends BaseUnitTest {
                 mock(ProductReferenceQuery.class),
                 mock(ResultCommunicationRepository.class),
                 mock(FeedbackVisibilityService.class),
-                mock(OwnFeedbackFlags.class),
+                mock(OwnFeedbackState.class),
                 new JsonMapper());
         var result =
                 Result.builder().evidence(new JsonMapper().createObjectNode()).build();

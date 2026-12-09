@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
-import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
-import de.tum.cit.aet.hephaestus.practices.profile.OwnReviewFilter;
-import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -45,11 +42,14 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.profile.OverviewWindow;
+import de.tum.cit.aet.hephaestus.practices.profile.OwnReviewFilter;
+import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.practices.profile.ProfileChangeQuery;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.practices.result.ResultCommunicationRepository;
@@ -1014,13 +1014,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         long ws = workspace.getId();
         var fixture = pageScenario();
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
-                ws,
-                "card-flag",
-                fixture.item().getKind(),
-                DefinitionTestFixtures.definition(),
-                null,
-                2,
-                developerId));
+                ws, "card-flag", fixture.item().getKind(), DefinitionTestFixtures.definition(), null, 2, developerId));
         practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
         practices.saveAndFlush(practice);
         var scenario = new ReviewIntegrationData.Scenario(workspace, fixture.account(), practice, fixture.item());
@@ -1043,7 +1037,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 ws,
                 developerId);
 
-        assertThat(page.getOwnPracticePageFeedback(ws).stream().filter(shown -> shown.id().equals(card.id())))
+        assertThat(page.getOwnPracticePageFeedback(ws).stream()
+                        .filter(shown -> shown.id().equals(card.id())))
                 .singleElement()
                 .satisfies(shown -> assertThat(shown.flag()).isNotNull().satisfies(sent -> {
                     assertThat(sent.note()).isEqualTo("Check the version.");
@@ -1051,11 +1046,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 }));
         assertThat(ownFeedbackOn(result.getItemId(), card.id()))
                 .singleElement()
-                .satisfies(link -> assertThat(link.flag()).isNotNull().satisfies(sent -> assertThat(sent.readers())
-                        .containsExactly("you")));
+                .satisfies(link -> assertThat(link.flag())
+                        .isNotNull()
+                        .satisfies(sent -> assertThat(sent.readers()).containsExactly("you")));
 
         jdbc.update("UPDATE feedback_flag SET withdrawn_at = now(), note = NULL WHERE id = ?", flag);
-        assertThat(page.getOwnPracticePageFeedback(ws).stream().filter(shown -> shown.id().equals(card.id())))
+        assertThat(page.getOwnPracticePageFeedback(ws).stream()
+                        .filter(shown -> shown.id().equals(card.id())))
                 .singleElement()
                 .satisfies(shown -> assertThat(shown.flag()).isNull());
         assertThat(ownFeedbackOn(result.getItemId(), card.id()))

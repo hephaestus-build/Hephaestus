@@ -8,15 +8,13 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.practices.feedback.OwnFeedbackFlags;
+import de.tum.cit.aet.hephaestus.practices.feedback.OwnFeedbackState;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageEvidenceDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
-import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
@@ -43,7 +41,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -63,8 +60,7 @@ public class PracticePageFeedbackService {
 
     private final FeedbackRepository feedbackRepository;
     private final PracticePageFeedbackBasis basis;
-    private final FeedbackResponseRepository responses;
-    private final OwnFeedbackFlags ownFlags;
+    private final OwnFeedbackState own;
     private final FeedbackVisibilityService visibility;
     private final ResultVisibilityPolicy resultVisibility;
     private final ProductReferenceQuery items;
@@ -101,8 +97,10 @@ public class PracticePageFeedbackService {
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
-        var flags = ownFlags.of(
-                workspaceId, developerId, page.stream().map(card -> card.feedback().getId()).toList());
+        var flags = own.flags(
+                workspaceId,
+                developerId,
+                page.stream().map(card -> card.feedback().getId()).toList());
         return page.stream()
                 .map(card -> {
                     Instant readAt = card.feedback().getDeliveredAt();
@@ -111,7 +109,8 @@ public class PracticePageFeedbackService {
                             && store.recordFirstRead(card.feedback(), developerId, now)) {
                         readAt = now;
                     }
-                    return toCard(card, references, readAt, flags.get(card.feedback().getId()));
+                    return toCard(
+                            card, references, readAt, flags.get(card.feedback().getId()));
                 })
                 .toList();
     }
@@ -192,16 +191,12 @@ public class PracticePageFeedbackService {
         var changed = basis.practiceChangedAt(evidence);
         var resolutions = basis.workResolutions(workspaceId, feedback, evidence, changed, now);
         var withdrawn = visibility.withdrawnAt(workspaceId, ids);
-        var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
-                .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+        var answers = own.answers(workspaceId, ids);
         var replaced = feedback.stream()
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
                 .map(Feedback::getId)
                 .toList();
-        var answersAtReplacement = replaced.isEmpty()
-                ? Map.<UUID, FeedbackResponseDTO>of()
-                : responses.findAtReplacement(workspaceId, replaced).stream()
-                        .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
+        var answersAtReplacement = own.answersAtReplacement(workspaceId, replaced);
         FeedbackMode workspaceMode = defaults.forWorkspace(workspaceId).defaultFeedbackMode();
         return feedback.stream()
                 .filter(piece -> evidence.containsKey(piece.getId()))
@@ -248,10 +243,7 @@ public class PracticePageFeedbackService {
     }
 
     private PracticePageFeedbackDTO toCard(
-            Card card,
-            Map<Long, ItemRefDTO> references,
-            @Nullable Instant readAt,
-            @Nullable OwnFeedbackFlagDTO flag) {
+            Card card, Map<Long, ItemRefDTO> references, @Nullable Instant readAt, @Nullable OwnFeedbackFlagDTO flag) {
         var feedback = card.feedback();
         var practice = card.practice();
         var group = practice.getGroup();

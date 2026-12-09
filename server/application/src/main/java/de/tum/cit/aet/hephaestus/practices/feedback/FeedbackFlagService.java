@@ -47,7 +47,7 @@ class FeedbackFlagService {
     private final AccountDirectory accounts;
     private final Clock clock;
     private final PracticeTrustMeters trust;
-    private final OwnFeedbackFlags own;
+    private final OwnFeedbackState own;
 
     @Transactional(readOnly = true)
     public List<FeedbackFlagReaderDTO> readers(long workspaceId, UUID feedbackId) {
@@ -80,7 +80,8 @@ class FeedbackFlagService {
         if (readers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No workspace admins can read this flag.");
         }
-        var active = Optional.ofNullable(own.active(workspaceId, List.of(feedbackId)).get(feedbackId));
+        var active =
+                Optional.ofNullable(own.active(workspaceId, List.of(feedbackId)).get(feedbackId));
         String cleaned = DeveloperTextSanitizer.sanitize(request.note());
         var note = cleaned.isBlank() ? null : cleaned;
         if (active.isPresent()) {
@@ -98,7 +99,7 @@ class FeedbackFlagService {
         flags.insertReaders(
                 workspaceId, flagId, readers.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}")));
         TransactionCallbacks.afterCommit(trust::flagged);
-        var saved = new OwnFeedbackFlags.ActiveFlag(at, note, readers.size(), own.readers(readers));
+        var saved = new OwnFeedbackState.ActiveFlag(at, note, readers.size(), own.readers(readers));
         return saved.view(developerId);
     }
 
