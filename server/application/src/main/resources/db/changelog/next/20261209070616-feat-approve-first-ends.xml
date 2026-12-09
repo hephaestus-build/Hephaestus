@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1796770452000-1" author="hephaestus">
-        <comment>Each scope that stores a feedback mode also stores whether a copy may appear on the work: the workspace default, a group override and a practice override. False keeps Results and the private destinations and drops only the work. Existing rows keep today's behavior until the data corrections below.</comment>
+        <comment>Each scope that stores a feedback mode also stores whether a copy may appear on the work: the workspace default, a group override and a practice override. False keeps Results and the private destinations and drops only the work. Existing rows keep today's behavior until the data corrections below. A new workspace stores no default mode, so its switch starts off, which is what it shows.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';
             ALTER TABLE workspace ADD COLUMN work_copy_enabled BOOLEAN NOT NULL DEFAULT true;
+            ALTER TABLE workspace ALTER COLUMN work_copy_enabled SET DEFAULT false;
             ALTER TABLE practice_group ADD COLUMN work_copy_enabled BOOLEAN NOT NULL DEFAULT true;
             ALTER TABLE practice ADD COLUMN work_copy_enabled BOOLEAN NOT NULL DEFAULT true;
         </sql>

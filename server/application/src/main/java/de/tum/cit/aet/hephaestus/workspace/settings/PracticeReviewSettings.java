@@ -57,9 +57,9 @@ public class PracticeReviewSettings {
     /**
      * Whether a copy may appear on the work for a practice that follows this default. False keeps Results and the
      * private destinations. A workspace that stores no default mode stores false, so the column agrees with what the
-     * workspace shows. The database default only covers rows that predate the entity.
+     * workspace shows.
      */
-    @ColumnDefault("true")
+    @ColumnDefault("false")
     @Column(name = "work_copy_enabled", nullable = false)
     private boolean workCopyEnabled;
 
