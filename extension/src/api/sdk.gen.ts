@@ -505,9 +505,6 @@ import type {
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
-	GetOwnFeedbackFlagData,
-	GetOwnFeedbackFlagErrors,
-	GetOwnFeedbackFlagResponses,
 	GetOwnFeedbackResponseData,
 	GetOwnFeedbackResponseErrors,
 	GetOwnFeedbackResponseResponses,
@@ -8717,28 +8714,6 @@ export const withdrawOwnFeedbackFlag = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).delete<
 		WithdrawOwnFeedbackFlagResponses,
 		WithdrawOwnFeedbackFlagErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag",
-		...options,
-	});
-
-/**
- * Get the current flag on delivered feedback
- */
-export const getOwnFeedbackFlag = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnFeedbackFlagData, ThrowOnError>,
-): RequestResult<GetOwnFeedbackFlagResponses, GetOwnFeedbackFlagErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOwnFeedbackFlagResponses,
-		GetOwnFeedbackFlagErrors,
 		ThrowOnError
 	>({
 		security: [

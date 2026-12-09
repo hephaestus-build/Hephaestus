@@ -283,6 +283,7 @@ function feedback(
 			reviewId: `${id}-review-${index}`,
 			summary: piece.summary,
 		})),
+		flag: null,
 		groupName: practice.group.name,
 		groupSlug: practice.group.slug,
 		headline: text.headline,

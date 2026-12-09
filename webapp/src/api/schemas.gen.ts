@@ -8537,15 +8537,6 @@ export const OwnFeedbackFlagSchema = {
 	required: ["flaggedAt", "readers"],
 } as const;
 
-export const OwnFeedbackFlagStateSchema = {
-	type: "object",
-	properties: {
-		flag: {
-			$ref: "#/components/schemas/OwnFeedbackFlag",
-		},
-	},
-} as const;
-
 export const OwnFeedbackRefSchema = {
 	type: "object",
 	properties: {
@@ -8561,6 +8552,10 @@ export const OwnFeedbackRefSchema = {
 		},
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
+		},
+		flag: {
+			$ref: "#/components/schemas/OwnFeedbackFlag",
+			description: "The developer's active flag on this feedback, if they sent one.",
 		},
 		id: {
 			type: "string",
@@ -9721,6 +9716,16 @@ export const PracticePageFeedbackSchema = {
 				$ref: "#/components/schemas/PracticePageEvidence",
 			},
 		},
+		flag: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/OwnFeedbackFlag",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		groupName: {
 			type: ["string", "null"],
 		},
@@ -9781,6 +9786,7 @@ export const PracticePageFeedbackSchema = {
 		"closedAt",
 		"closedBy",
 		"evidence",
+		"flag",
 		"groupName",
 		"groupSlug",
 		"headline",

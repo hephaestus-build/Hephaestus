@@ -2527,14 +2527,11 @@ export const zOwnFeedbackFlag = z.object({
 	readers: z.array(z.string()),
 });
 
-export const zOwnFeedbackFlagState = z.object({
-	flag: zOwnFeedbackFlag.optional(),
-});
-
 export const zOwnFeedbackRef = z.object({
 	copies: z.array(zOwnFeedbackCopyRef),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	destination: zFeedbackDestination,
+	flag: zOwnFeedbackFlag.optional(),
 	id: z.uuid(),
 	response: zFeedbackResponse.optional(),
 	state: zFeedbackState,
@@ -2772,6 +2769,7 @@ export const zPracticePageFeedback = z.object({
 	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	closedBy: zFeedbackClosedBy.nullable(),
 	evidence: z.array(zPracticePageEvidence),
+	flag: zOwnFeedbackFlag.nullable(),
 	groupName: z.string().nullable(),
 	groupSlug: z.string().nullable(),
 	headline: z.string(),

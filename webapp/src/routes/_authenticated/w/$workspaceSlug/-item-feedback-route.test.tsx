@@ -16,6 +16,7 @@ beforeAll(async () => loadRouteCode("/w/acme/feedback/1902"), ROUTE_RENDER_WAIT.
 const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/reviews";
 const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
 const FLAG_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/flag";
+const ALEX_FLAG = { flaggedAt: daysBefore(1), readers: ["Alex Reader"] };
 
 const ratedReview: ProfileReview = {
 	...detailReview,
@@ -35,7 +36,6 @@ let reads: { workspaceSlug: string; itemId: string }[] = [];
 beforeEach(() => {
 	reads = [];
 	server.use(
-		http.get(FLAG_PATH, () => HttpResponse.json({})),
 		http.get(REVIEWS_PATH, ({ params }) => {
 			reads.push({ workspaceSlug: String(params.workspaceSlug), itemId: String(params.itemId) });
 			return HttpResponse.json({
@@ -79,13 +79,7 @@ function serveFlagWithAStalePreview() {
 	const writes: unknown[] = [];
 	const previews: string[] = [];
 	const withdrawals: string[] = [];
-	let sent = false;
 	server.use(
-		http.get(FLAG_PATH, () =>
-			HttpResponse.json(
-				sent ? { flag: { flaggedAt: daysBefore(1), readers: [readerB.name] } } : {},
-			),
-		),
 		http.get(`${FLAG_PATH}/readers`, ({ params }) => {
 			previews.push(String(params.feedbackId));
 			return HttpResponse.json([writes.length === 0 ? readerA : readerB]);
@@ -98,12 +92,10 @@ function serveFlagWithAStalePreview() {
 					{ status: 409 },
 				);
 			}
-			sent = true;
 			return HttpResponse.json({ flaggedAt: daysBefore(1), readers: [readerB.name] });
 		}),
 		http.delete(FLAG_PATH, ({ params }) => {
 			withdrawals.push(String(params.feedbackId));
-			sent = false;
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
@@ -266,7 +258,7 @@ describe("the page a comment on the work links to", () => {
 	it("removes the edited receipt after withdrawal and returns focus to the page heading", async () => {
 		const withdrawals: string[] = [];
 		let feedback: ProfileReview["feedback"] = [
-			{ ...detailFeedback, state: "REPLACED", copies: [] },
+			{ ...detailFeedback, state: "REPLACED", copies: [], flag: ALEX_FLAG },
 		];
 		server.use(
 			http.get(REVIEWS_PATH, () =>
@@ -282,9 +274,6 @@ describe("the page a comment on the work links to", () => {
 					totalElements: 1,
 					totalPages: 1,
 				}),
-			),
-			http.get(FLAG_PATH, () =>
-				HttpResponse.json({ flag: { flaggedAt: daysBefore(1), readers: ["Alex Reader"] } }),
 			),
 			http.delete(FLAG_PATH, ({ params }) => {
 				withdrawals.push(String(params.feedbackId));
@@ -307,7 +296,7 @@ describe("the page a comment on the work links to", () => {
 	});
 
 	it("returns focus to the heading when an edit races withdrawal", async () => {
-		let feedback: ProfileReview["feedback"] = [detailFeedback];
+		let feedback: ProfileReview["feedback"] = [{ ...detailFeedback, flag: ALEX_FLAG }];
 		server.use(
 			http.get(REVIEWS_PATH, () =>
 				HttpResponse.json({
@@ -317,9 +306,6 @@ describe("the page a comment on the work links to", () => {
 					totalElements: 1,
 					totalPages: 1,
 				}),
-			),
-			http.get(FLAG_PATH, () =>
-				HttpResponse.json({ flag: { flaggedAt: daysBefore(1), readers: ["Alex Reader"] } }),
 			),
 			http.delete(FLAG_PATH, () => {
 				feedback = [{ ...detailFeedback, state: "REPLACED", copies: [] }];
@@ -344,6 +330,28 @@ describe("the page a comment on the work links to", () => {
 				screen.getByRole("heading", { level: 1, name: "Your feedback on pull request #902" }),
 			);
 		});
+	});
+
+	it("shows each piece's flag from the reviews it already reads, with no read per piece", async () => {
+		const flagReads: string[] = [];
+		server.use(
+			http.get(REVIEWS_PATH, () =>
+				HttpResponse.json({
+					content: [{ ...detailReview, feedback: [{ ...detailFeedback, flag: ALEX_FLAG }] }],
+					page: 0,
+					size: 10,
+					totalElements: 1,
+					totalPages: 1,
+				}),
+			),
+			http.get(FLAG_PATH, ({ params }) => {
+				flagReads.push(String(params.feedbackId));
+				return HttpResponse.json({});
+			}),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+		await screen.findByText("Sent to Alex Reader");
+		expect(flagReads).toStrictEqual([]);
 	});
 
 	it("explains why a flag cannot be sent when the preview has no readers", async () => {

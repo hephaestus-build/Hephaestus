@@ -77,7 +77,6 @@ import type {
 	GetOwnActivityResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
-	GetOwnFeedbackFlagResponse,
 	GetOwnFeedbackResponseResponse,
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
@@ -2133,6 +2132,11 @@ const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const ownFeedbackFlagSchemaResponseTransformer = (data: any) => {
+	data.flaggedAt = new Date(data.flaggedAt);
+	return data;
+};
+
 const feedbackResponseSchemaResponseTransformer = (data: any) => {
 	if (data.createdAt) {
 		data.createdAt = new Date(data.createdAt);
@@ -2144,6 +2148,9 @@ const ownFeedbackRefSchemaResponseTransformer = (data: any) => {
 	data.copies = data.copies.map((item: any) => ownFeedbackCopyRefSchemaResponseTransformer(item));
 	if (data.deliveredAt) {
 		data.deliveredAt = new Date(data.deliveredAt);
+	}
+	if (data.flag) {
+		data.flag = ownFeedbackFlagSchemaResponseTransformer(data.flag);
 	}
 	if (data.response) {
 		data.response = feedbackResponseSchemaResponseTransformer(data.response);
@@ -2384,6 +2391,9 @@ const practicePageFeedbackSchemaResponseTransformer = (data: any) => {
 	data.evidence = data.evidence.map((item: any) =>
 		practicePageEvidenceSchemaResponseTransformer(item),
 	);
+	if (data.flag) {
+		data.flag = ownFeedbackFlagSchemaResponseTransformer(data.flag);
+	}
 	data.preparedAt = new Date(data.preparedAt);
 	if (data.readAt) {
 		data.readAt = new Date(data.readAt);
@@ -2398,25 +2408,6 @@ export const getOwnPracticePageFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnPracticePageFeedbackResponse> => {
 	data = data.map((item: any) => practicePageFeedbackSchemaResponseTransformer(item));
-	return data;
-};
-
-const ownFeedbackFlagSchemaResponseTransformer = (data: any) => {
-	data.flaggedAt = new Date(data.flaggedAt);
-	return data;
-};
-
-const ownFeedbackFlagStateSchemaResponseTransformer = (data: any) => {
-	if (data.flag) {
-		data.flag = ownFeedbackFlagSchemaResponseTransformer(data.flag);
-	}
-	return data;
-};
-
-export const getOwnFeedbackFlagResponseTransformer = async (
-	data: any,
-): Promise<GetOwnFeedbackFlagResponse> => {
-	data = ownFeedbackFlagStateSchemaResponseTransformer(data);
 	return data;
 };
 

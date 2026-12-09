@@ -13454,52 +13454,6 @@ paths:
       summary: Withdraw a feedback flag and clear its note
       tags:
       - feedback-flag
-    get:
-      operationId: getOwnFeedbackFlag
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OwnFeedbackFlagState"
-          description: Current flag state returned
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the current flag on delivered feedback
-      tags:
-      - feedback-flag
     put:
       operationId: sendOwnFeedbackFlag
       parameters:
@@ -27142,11 +27096,6 @@ components:
       required:
       - flaggedAt
       - readers
-    OwnFeedbackFlagState:
-      type: object
-      properties:
-        flag:
-          $ref: "#/components/schemas/OwnFeedbackFlag"
     OwnFeedbackRef:
       type: object
       properties:
@@ -27159,6 +27108,10 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
+        flag:
+          $ref: "#/components/schemas/OwnFeedbackFlag"
+          description: "The developer's active flag on this feedback, if they sent\
+            \ one."
         id:
           type: string
           format: uuid
@@ -28059,6 +28012,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PracticePageEvidence"
+        flag:
+          anyOf:
+          - $ref: "#/components/schemas/OwnFeedbackFlag"
+          - type: "null"
         groupName:
           type:
           - string
@@ -28111,6 +28068,7 @@ components:
       - closedAt
       - closedBy
       - evidence
+      - flag
       - groupName
       - groupSlug
       - headline

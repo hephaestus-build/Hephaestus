@@ -70,9 +70,6 @@ export const reviewCoverageHandler = http.get(
 );
 
 export const handlers = [
-	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/flag", () =>
-		HttpResponse.json({}),
-	),
 	http.get("*/admin/provider-resource-repairs", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),

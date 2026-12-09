@@ -2,21 +2,21 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"gzipBytes": 55458,
+			"gzipBytes": 55463,
 			"acceptedBy": "branch e5278e/something-wrong-onto-6316",
-			"reason": "A developer can now flag delivered feedback to named workspace admins (Something's wrong): the feedback, practice profile and example pages load the flag action with its reader preview, send and withdraw, about 2 to 5 gzip KB each"
+			"reason": "A developer can now flag delivered feedback to named workspace admins (Something's wrong): the feedback, practice profile and example pages load the flag action with its reader preview, send and withdraw, and its hook; the flag rides on the reads the pages already make"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
-			"gzipBytes": 53772,
+			"gzipBytes": 52116,
 			"acceptedBy": "branch e5278e/something-wrong-onto-6316",
-			"reason": "A developer can now flag delivered feedback to named workspace admins (Something's wrong): the feedback, practice profile and example pages load the flag action with its reader preview, send and withdraw, about 2 to 5 gzip KB each"
+			"reason": "A developer can now flag delivered feedback to named workspace admins (Something's wrong): the feedback, practice profile and example pages load the flag action with its reader preview, send and withdraw, and its hook; the flag rides on the reads the pages already make"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
-			"gzipBytes": 245711,
+			"gzipBytes": 244064,
 			"acceptedBy": "branch e5278e/something-wrong-onto-6316",
-			"reason": "A developer can now flag delivered feedback to named workspace admins (Something's wrong): the feedback, practice profile and example pages load the flag action with its reader preview, send and withdraw, about 2 to 5 gzip KB each"
+			"reason": "A developer can now flag delivered feedback to named workspace admins (Something's wrong): the feedback, practice profile and example pages load the flag action with its reader preview, send and withdraw, and its hook; the flag rides on the reads the pages already make"
 		}
 	]
 }

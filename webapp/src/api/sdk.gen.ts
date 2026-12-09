@@ -185,7 +185,6 @@ export { getOutlineTokenStatus } from "./sdk/getOutlineTokenStatus.gen.js";
 export { getOwnActivity } from "./sdk/getOwnActivity.gen.js";
 export { getOwnActivityWork } from "./sdk/getOwnActivityWork.gen.js";
 export { getOwnDeliveredWorkFeedback } from "./sdk/getOwnDeliveredWorkFeedback.gen.js";
-export { getOwnFeedbackFlag } from "./sdk/getOwnFeedbackFlag.gen.js";
 export { getOwnFeedbackResponse } from "./sdk/getOwnFeedbackResponse.gen.js";
 export { getOwnGroupStandings } from "./sdk/getOwnGroupStandings.gen.js";
 export { getOwnItemTrace } from "./sdk/getOwnItemTrace.gen.js";

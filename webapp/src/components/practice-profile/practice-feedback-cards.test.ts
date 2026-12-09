@@ -67,6 +67,7 @@ const feedback: PracticePageFeedback = {
 	closedBy: null,
 	readAt: null,
 	response: null,
+	flag: null,
 	whyItMatters: null,
 	whatGoodLooksLike: null,
 	withdrawn: false,

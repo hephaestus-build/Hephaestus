@@ -4594,14 +4594,14 @@ export type OwnFeedbackFlag = {
 	readers: Array<string>;
 };
 
-export type OwnFeedbackFlagState = {
-	flag?: OwnFeedbackFlag;
-};
-
 export type OwnFeedbackRef = {
 	copies: Array<OwnFeedbackCopyRef>;
 	deliveredAt?: string;
 	destination: FeedbackDestination;
+	/**
+	 * The developer's active flag on this feedback, if they sent one.
+	 */
+	flag?: OwnFeedbackFlag;
 	id: string;
 	response?: FeedbackResponse;
 	state: FeedbackState;
@@ -4992,6 +4992,7 @@ export type PracticePageFeedback = {
 	closedAt: string | null;
 	closedBy: FeedbackClosedBy | null;
 	evidence: Array<PracticePageEvidence>;
+	flag: OwnFeedbackFlag | null;
 	groupName: string | null;
 	groupSlug: string | null;
 	headline: string;
@@ -21920,46 +21921,6 @@ export type WithdrawOwnFeedbackFlagResponses = {
 
 export type WithdrawOwnFeedbackFlagResponse =
 	WithdrawOwnFeedbackFlagResponses[keyof WithdrawOwnFeedbackFlagResponses];
-
-export type GetOwnFeedbackFlagData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag";
-};
-
-export type GetOwnFeedbackFlagErrors = {
-	/**
-	 * Delivered feedback not found for the current recipient
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnFeedbackFlagError = GetOwnFeedbackFlagErrors[keyof GetOwnFeedbackFlagErrors];
-
-export type GetOwnFeedbackFlagResponses = {
-	/**
-	 * Current flag state returned
-	 */
-	200: OwnFeedbackFlagState;
-};
-
-export type GetOwnFeedbackFlagResponse =
-	GetOwnFeedbackFlagResponses[keyof GetOwnFeedbackFlagResponses];
 
 export type SendOwnFeedbackFlagData = {
 	body: FeedbackFlagRequest;

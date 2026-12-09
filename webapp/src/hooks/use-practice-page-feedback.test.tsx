@@ -104,6 +104,7 @@ function practicePageFeedback(
 		cleanWork: [],
 		evidence: [],
 		response: response ?? null,
+		flag: null,
 	};
 }
 

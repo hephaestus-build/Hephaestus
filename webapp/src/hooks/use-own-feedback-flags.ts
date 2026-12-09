@@ -1,14 +1,12 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
-	getOwnFeedbackFlagOptions,
-	getOwnFeedbackFlagQueryKey,
 	listOwnFeedbackFlagReadersOptions,
 	sendOwnFeedbackFlagMutation,
 	withdrawOwnFeedbackFlagMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { OwnFeedbackFlagState } from "@/api/types.gen";
+import type { OwnFeedbackFlag } from "@/api/types.gen";
 import type { FeedbackFlagActionProps } from "@/components/practice-vocabulary/FeedbackFlagAction";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
@@ -20,8 +18,16 @@ const STAFF_FLAG_READS = new Set([
 	"listReviewProblems",
 ]);
 
+// The reads whose feedback carries the developer's own flag.
+const OWN_FLAG_READS = new Set([
+	"getOwnPracticePageFeedback",
+	"listOwnItemReviews",
+	"listOwnReviews",
+]);
+
 const WITHDRAWAL_READS = new Set([
 	...STAFF_FLAG_READS,
+	...OWN_FLAG_READS,
 	"getOwnPracticeProfileOverview",
 	"getOwnReview",
 	"listOwnReviews",
@@ -33,22 +39,24 @@ const WITHDRAWAL_READS = new Set([
 
 export type FeedbackFlagPropsOf = (feedbackId: string) => FeedbackFlagActionProps | undefined;
 
+/**
+ * The flag action of each piece of the developer's feedback. Each piece carries its active flag in the read that lists
+ * it, so the page sends no read per piece. A send or a withdrawal shows at once and then refreshes those reads.
+ */
 export function useOwnFeedbackFlags(
 	workspaceSlug: string,
-	targets: readonly { id: string; withdrawn?: boolean | null }[],
+	targets: readonly { id: string; withdrawn?: boolean | null; flag?: OwnFeedbackFlag | null }[],
 	onWithdrawn?: (feedbackId: string) => void,
 ): FeedbackFlagPropsOf {
 	const client = useQueryClient();
 	const [openId, setOpenId] = useState<string>();
 	const [failure, setFailure] = useState<{ id: string; detail: string }>();
+	// What this page last sent or withdrew, until the refreshed reads carry it.
+	const [changed, setChanged] = useState<ReadonlyMap<string, OwnFeedbackFlag | null>>(new Map());
 	const pathOf = (feedbackId: string) => ({ workspaceSlug, feedbackId });
-	const unique = [...new Map(targets.map((target) => [target.id, target])).values()];
-	const flags = useQueries({
-		queries: unique.map(({ id }) => getOwnFeedbackFlagOptions({ path: pathOf(id) })),
-	});
-	const current = new Map(
-		unique.map((target, index) => [target.id, { target, query: flags[index] }]),
-	);
+	const current = new Map(targets.map((target) => [target.id, target]));
+	const change = (feedbackId: string, flag: OwnFeedbackFlag | null) =>
+		setChanged((previous) => new Map(previous).set(feedbackId, flag));
 	const readers = useQuery({
 		...listOwnFeedbackFlagReadersOptions({ path: pathOf(openId ?? "") }),
 		enabled: openId !== undefined,
@@ -59,11 +67,13 @@ export function useOwnFeedbackFlags(
 	const send = useMutation({
 		...sendOwnFeedbackFlagMutation(),
 		onSuccess: async (flag, { path }) => {
-			const queryKey = getOwnFeedbackFlagQueryKey({ path });
-			await client.cancelQueries({ queryKey });
-			client.setQueryData<OwnFeedbackFlagState>(queryKey, { flag });
+			change(path.feedbackId, flag);
 			setOpenId(undefined);
-			await invalidateWorkspaceReads(client, workspaceSlug, STAFF_FLAG_READS);
+			await invalidateWorkspaceReads(
+				client,
+				workspaceSlug,
+				new Set([...STAFF_FLAG_READS, ...OWN_FLAG_READS]),
+			);
 		},
 		onError: async (error, { path }) => {
 			setFailure({
@@ -78,9 +88,7 @@ export function useOwnFeedbackFlags(
 	const withdraw = useMutation({
 		...withdrawOwnFeedbackFlagMutation(),
 		onSuccess: async (_, { path }) => {
-			const queryKey = getOwnFeedbackFlagQueryKey({ path });
-			await client.cancelQueries({ queryKey });
-			client.setQueryData<OwnFeedbackFlagState>(queryKey, {});
+			change(path.feedbackId, null);
 			onWithdrawn?.(path.feedbackId);
 			await invalidateWorkspaceReads(client, workspaceSlug, WITHDRAWAL_READS);
 		},
@@ -115,14 +123,14 @@ export function useOwnFeedbackFlags(
 	};
 
 	return (id) => {
-		const entry = current.get(id);
-		if (entry === undefined || entry.query?.isError === true) {
+		const target = current.get(id);
+		if (target === undefined) {
 			return;
 		}
 		const open = openId === id;
 		return {
-			current: entry.query?.data?.flag,
-			withdrawn: entry.target.withdrawn === true,
+			current: (changed.has(id) ? changed.get(id) : target.flag) ?? undefined,
+			withdrawn: target.withdrawn === true,
 			open,
 			pending:
 				(send.isPending && send.variables.path.feedbackId === id) ||
