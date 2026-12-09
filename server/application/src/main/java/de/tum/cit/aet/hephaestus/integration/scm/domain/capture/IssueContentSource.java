@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,31 +121,37 @@ public class IssueContentSource {
             CommentCapture commentCapture = reviewedComments(issueId, issue);
             List<StoredComment> ordered = commentCapture.comments();
             ArrayNode commentsArr = objectMapper.createArrayNode();
+            boolean wordsLeftOut = false;
             for (StoredComment c : ordered) {
                 ObjectNode cn = objectMapper.createObjectNode();
                 cn.put("native_id", c.getNativeId());
-                cn.put("author", c.getAuthorLogin());
-                cn.put("author_id", c.getAuthorNativeId());
-                if (c.getAuthorType() == User.Type.BOT) {
-                    cn.put("bot", true);
+                boolean leftOut =
+                        c.getAuthorUserId() != null && capture.leftOut().contains(c.getAuthorUserId());
+                wordsLeftOut |= leftOut;
+                if (!leftOut) {
+                    cn.put("author", c.getAuthorLogin());
+                    cn.put("author_id", c.getAuthorNativeId());
+                    if (c.getAuthorType() == User.Type.BOT) {
+                        cn.put("bot", true);
+                    }
                 }
                 cn.put("created_at", c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
                 cn.put("updated_at", c.getUpdatedAt() != null ? c.getUpdatedAt().toString() : null);
-                cn.put("body", c.getBody());
+                cn.put("body", leftOut ? LeftOutWords.MARKER : c.getBody());
                 commentsArr.add(cn);
             }
             commentCount = ordered.size();
+            List<String> missing = new ArrayList<>();
             if (!commentCapture.complete()) {
-                limitations.put(
-                        COMMENTS,
-                        List.of(
-                                issue.getCommentsCount() == null
-                                        ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN
-                                        : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE));
+                missing.add(
+                        issue.getCommentsCount() == null
+                                ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN
+                                : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE);
             }
+            if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
+            if (!missing.isEmpty()) limitations.put(COMMENTS, missing);
             writeJson(files, "comments.json", commentsArr);
-            completeness.put(
-                    COMMENTS, commentCapture.complete() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            completeness.put(COMMENTS, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
             contentStates.put(COMMENTS, ordered.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
 

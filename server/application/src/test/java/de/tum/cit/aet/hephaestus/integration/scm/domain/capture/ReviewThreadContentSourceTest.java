@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -395,6 +396,30 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(decision.get("author").asString()).isEqualTo("reviewer-a");
         // submittedAt is emitted raw so the agent (not this connector) can compute supersession.
         assertThat(decision.get("submittedAt").asString()).isEqualTo("2025-06-01T10:00:00Z");
+    }
+
+    @Test
+    void shouldKeepARefusingReviewersDecisionWithoutTheirWordsAndName() throws Exception {
+        PullRequestReview refused =
+                review(PullRequestReview.State.CHANGES_REQUESTED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
+        refused.setBody("The retry loses the cause.");
+        Objects.requireNonNull(refused.getAuthor()).setId(22L);
+        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), any(), any()))
+                .thenReturn(List.of(refused));
+
+        var captured =
+                provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
+
+        JsonNode decision = objectMapper
+                .readTree(captured.files().get(FILE_KEY))
+                .path("reviewDecisions")
+                .get(0);
+        assertThat(decision.path("state").asString()).isEqualTo("CHANGES_REQUESTED");
+        assertThat(decision.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(decision.has("author")).isFalse();
+        assertThat(captured.completeness()).containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.PARTIAL);
+        assertThat(captured.limitations())
+                .containsEntry(ReviewThreadContentSource.KIND, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test

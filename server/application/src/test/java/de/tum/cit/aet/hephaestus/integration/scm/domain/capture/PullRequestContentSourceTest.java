@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
@@ -856,6 +857,26 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldLeaveOutARefusingCommentersWordsAndNameAndKeepTheReply() throws Exception {
+            PullRequestReviewComment refused = comment(1L, 81L, "This loses the cause.", "refusing");
+            Objects.requireNonNull(refused.getAuthor()).setId(22L);
+            mirroredComments = List.of(refused, reply(2L, 82L, refused));
+
+            var captured =
+                    provider.capture(ScmCaptureFixtures.leavingOut(request(sampleMetadata()), 22L), Set.of(COMMENTS));
+
+            JsonNode comments = objectMapper.readTree(captured.files().get("context/comments.json"));
+            assertThat(comments.get(0).path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+            assertThat(comments.get(0).has("author")).isFalse();
+            assertThat(comments.get(1).path("author").asString()).isEqualTo("author");
+            assertThat(captured.files().values())
+                    .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
+                            .doesNotContain("refusing", "This loses the cause."));
+            assertThat(captured.completeness()).containsEntry(COMMENTS, SourceCompleteness.PARTIAL);
+            assertThat(captured.limitations().get(COMMENTS)).contains(LeftOutWords.LIMITATION);
+        }
+
+        @Test
         void shouldNameDeliveredFeedbackAsTheReasonAReplysParentIsLeftOut() throws Exception {
             PullRequestReviewComment delivered = comment(1L, 81L, "Throw instead of returning zero.", "hephaestus-app");
             PullRequestReviewComment answer = reply(2L, 82L, delivered);
@@ -942,6 +963,26 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 assertThat(kept.has("in_reply_to_omitted_reason")).isFalse();
             }
         }
+    }
+
+    /** On a submitted review the pull request's author is no subject, so their title and body can be left out. */
+    @Test
+    void shouldLeaveOutARefusingAuthorsTitleAndBodyFromTheCoreRecord() throws Exception {
+        var author = user("refusing");
+        author.setId(11L);
+        Objects.requireNonNull(mirroredPullRequest).setAuthor(author);
+
+        var captured = provider.capture(ScmCaptureFixtures.leavingOut(request(sampleMetadata()), 11L), Set.of(CORE));
+
+        JsonNode record = objectMapper.readTree(captured.files().get("context/metadata.json"));
+        assertThat(record.path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(record.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(record.has("author")).isFalse();
+        assertThat(captured.files().values())
+                .allSatisfy(file -> assertThat(new String(file, StandardCharsets.UTF_8))
+                        .doesNotContain("refusing", "Fix authentication bug", "This PR fixes the login issue"));
+        assertThat(captured.completeness()).containsEntry(CORE, SourceCompleteness.PARTIAL);
+        assertThat(captured.limitations().get(CORE)).contains(LeftOutWords.LIMITATION);
     }
 
     private ScmCaptureContext coreWithDiffPlan() {

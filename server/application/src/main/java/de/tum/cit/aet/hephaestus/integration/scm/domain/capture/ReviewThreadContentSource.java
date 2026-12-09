@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
@@ -85,7 +86,11 @@ public class ReviewThreadContentSource {
      *     review as stored now, which may have been edited since
      */
     private ObjectNode collect(
-            long workspaceId, long pullRequestId, ScmCapturedWork metadata, @Nullable ObjectNode occasionDecision) {
+            ScmCaptureContext request,
+            long pullRequestId,
+            ScmCapturedWork metadata,
+            @Nullable ObjectNode occasionDecision) {
+        long workspaceId = request.workspaceId();
         try {
             var posted = deliveredComments.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
             List<Long> threadIds =
@@ -147,8 +152,12 @@ public class ReviewThreadContentSource {
                     occasionStaged = true;
                     continue;
                 }
-                if (decides(review.getState(), review.getBody()) && !delivered(posted.reviews(), review.getNativeId()))
-                    decisionArray.add(decision(review));
+                if (decides(review.getState(), review.getBody())
+                        && !delivered(posted.reviews(), review.getNativeId())) {
+                    ObjectNode decision = decision(review);
+                    if (request.leftOut(review.getAuthor()) && !isBlank(review.getBody())) leaveOutWords(decision);
+                    decisionArray.add(decision);
+                }
             }
             if (!occasionStaged
                     && occasionDecision != null
@@ -182,8 +191,7 @@ public class ReviewThreadContentSource {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         var occasion = request.occasion();
-        ObjectNode root =
-                collect(request.workspaceId(), pullRequestId, metadata, occasion == null ? null : occasion.decision());
+        ObjectNode root = collect(request, pullRequestId, metadata, occasion == null ? null : occasion.decision());
         if (occasion != null) {
             JsonNode decision = occasion.record().get("review_decision");
             if (decision != null) root.set("review_decision", decision);
@@ -197,10 +205,16 @@ public class ReviewThreadContentSource {
         files.put(
                 OUTPUT_PREFIX + FILE_NAME,
                 objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
-        boolean partial = root.path("truncated").asBoolean();
+        List<String> missing = new ArrayList<>();
+        if (root.path("truncated").asBoolean()) missing.add(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
+        if (root.path("reviewDecisions")
+                .valueStream()
+                .anyMatch(decision ->
+                        LeftOutWords.MARKER.equals(decision.path("body").asString(""))))
+            missing.add(LeftOutWords.LIMITATION);
         return new CaptureContribution(
                 files,
-                Map.of(KIND, partial ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE),
+                Map.of(KIND, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL),
                 Map.of(),
                 Map.of(),
                 Map.of(),
@@ -208,7 +222,7 @@ public class ReviewThreadContentSource {
                 Map.of(),
                 Map.of(),
                 null,
-                partial ? Map.of(KIND, List.of(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE)) : Map.of(),
+                missing.isEmpty() ? Map.of() : Map.of(KIND, missing),
                 List.of(),
                 List.of(),
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
@@ -311,6 +325,12 @@ public class ReviewThreadContentSource {
             flagMarker(node);
         }
         return node;
+    }
+
+    /** A reviewer who refuses: the decision stays, without their words and their name. */
+    private static void leaveOutWords(ObjectNode decision) {
+        decision.remove(List.of("author", "authorId", "bot", "quotesHephaestusMarker"));
+        decision.put("body", LeftOutWords.MARKER);
     }
 
     private static void flagMarker(ObjectNode node) {

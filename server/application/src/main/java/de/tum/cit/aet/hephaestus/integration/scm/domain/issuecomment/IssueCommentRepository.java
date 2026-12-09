@@ -137,8 +137,8 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
      * set, while the column holds them as PostgreSQL rounded them, so a digest of entities would differ from the
      * same digest taken after commit.
      */
-    @Query("SELECT ic.id AS id, ic.nativeId AS nativeId, a.login AS authorLogin, a.nativeId AS authorNativeId, "
-            + "a.type AS authorType, ic.createdAt AS createdAt, ic.updatedAt AS updatedAt, ic.body AS body "
+    @Query("SELECT ic.id AS id, ic.nativeId AS nativeId, a.id AS authorUserId, a.login AS authorLogin, "
+            + "a.nativeId AS authorNativeId, a.type AS authorType, ic.createdAt AS createdAt, ic.updatedAt AS updatedAt, ic.body AS body "
             + "FROM IssueComment ic LEFT JOIN ic.author a "
             + "WHERE ic.issue.id = :issueId AND ic.body IS NOT NULL AND TRIM(ic.body) <> '' "
             + "ORDER BY ic.createdAt ASC NULLS LAST, ic.id ASC")
@@ -151,6 +151,10 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
         Long getId();
 
         Long getNativeId();
+
+        /** The mirror id of the author; the issue revision digest does not include it. */
+        @Nullable
+        Long getAuthorUserId();
 
         @Nullable
         String getAuthorLogin();

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
@@ -91,15 +92,22 @@ public class GeneralReviewCommentContentSource {
         if (!pullRequestRepository.existsByIdAndDeletedAtIsNull(pullRequestId)) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
-        ObjectNode root = collect(request.workspaceId(), pullRequestId);
+        ObjectNode root = collect(request, pullRequestId);
         boolean truncated = root.path("truncated").asBoolean(false);
+        List<String> missing = new ArrayList<>();
+        if (truncated) missing.add(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
+        if (root.path("comments")
+                .valueStream()
+                .anyMatch(comment ->
+                        LeftOutWords.MARKER.equals(comment.path("body").asString(""))))
+            missing.add(LeftOutWords.LIMITATION);
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put(
                 OUTPUT_PREFIX + FILE_NAME,
                 objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
         return new CaptureContribution(
                 files,
-                Map.of(KIND, truncated ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE),
+                Map.of(KIND, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL),
                 Map.of(),
                 Map.of(),
                 Map.of(),
@@ -107,13 +115,14 @@ public class GeneralReviewCommentContentSource {
                 Map.of(),
                 Map.of(),
                 null,
-                truncated ? Map.of(KIND, List.of(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE)) : Map.of(),
+                missing.isEmpty() ? Map.of() : Map.of(KIND, missing),
                 List.of(),
                 List.of(),
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
-    private ObjectNode collect(long workspaceId, long pullRequestId) {
+    private ObjectNode collect(ScmCaptureContext request, long pullRequestId) {
+        long workspaceId = request.workspaceId();
         try {
             Set<Long> postedComments = deliveredCommentLookup
                     .findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST)
@@ -132,7 +141,7 @@ public class GeneralReviewCommentContentSource {
 
             ArrayNode commentArray = objectMapper.createArrayNode();
             for (IssueComment c : comments) {
-                commentArray.add(toComment(c, c.getBody()));
+                commentArray.add(request.leftOut(c.getAuthor()) ? toLeftOutComment(c) : toComment(c, c.getBody()));
             }
             ObjectNode root = objectMapper.createObjectNode();
             root.set("comments", commentArray);
@@ -169,6 +178,17 @@ public class GeneralReviewCommentContentSource {
         }
         if (c.getUpdatedAt() != null) {
             node.put("updatedAt", c.getUpdatedAt().toString());
+        }
+        return node;
+    }
+
+    /** A message whose author refuses: that it exists and when, never who wrote it or what it says. */
+    private ObjectNode toLeftOutComment(IssueComment c) {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put("nativeId", c.getNativeId());
+        node.put("body", LeftOutWords.MARKER);
+        if (c.getCreatedAt() != null) {
+            node.put("createdAt", c.getCreatedAt().toString());
         }
         return node;
     }

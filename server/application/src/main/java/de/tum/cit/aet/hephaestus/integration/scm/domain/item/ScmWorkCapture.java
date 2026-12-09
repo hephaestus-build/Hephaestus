@@ -82,9 +82,9 @@ public class ScmWorkCapture {
     }
 
     /**
-     * Captures {@code work} as pinned, or what {@code occasion} retained of it. Every contributor must consent,
-     * including the people only the occasion still names. {@code preparation} holds the fetch that ran before the
-     * transaction.
+     * Captures {@code work} as pinned, or what {@code occasion} retained of it. Every subject must consent, including
+     * one only the occasion still names; the capture leaves out the words of anyone else who refuses.
+     * {@code preparation} holds the fetch that ran before the transaction.
      */
     CaptureContribution capture(
             ItemSnapshot pinned,
@@ -93,12 +93,13 @@ public class ScmWorkCapture {
             @Nullable PullRequestReview review,
             @Nullable ScmOccasionEvidence occasion,
             ScmCapturePreparation preparation) {
-        List<ScmCaptureConsent.Contributor> retained = occasion == null
-                ? List.of()
-                : occasion.participants().stream()
-                        .map(ScmOccasionEvidence.Participant::contributor)
-                        .toList();
-        contributors.require(work, review, request.sources(), retained);
+        List<ScmCaptureConsent.Contributor> retained = new ArrayList<>();
+        List<ScmCaptureConsent.Contributor> retainedOthers = new ArrayList<>();
+        if (occasion != null)
+            for (var participant : occasion.participants())
+                (occasion.subject(participant) ? retained : retainedOthers).add(participant.contributor());
+        var leftOut = contributors.require(work, review, request.sources(), retained);
+        contributors.requireNamed(retainedOthers);
         var permittedRequest = request;
         if (request.sources().contains(PullRequestContentSource.CORE)
                 && !request.sources().contains(PullRequestContentSource.DIFF)
@@ -115,7 +116,8 @@ public class ScmWorkCapture {
                 occasion != null ? occasion.work() : ScmCapturedWork.of(work, review),
                 preparation,
                 clock.instant(),
-                occasion != null ? occasion.captured() : null);
+                occasion != null ? occasion.captured() : null,
+                leftOut);
         return compose(context);
     }
 

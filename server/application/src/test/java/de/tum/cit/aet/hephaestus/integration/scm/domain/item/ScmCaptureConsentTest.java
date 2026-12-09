@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadCont
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -63,7 +64,7 @@ import tools.jackson.databind.ObjectMapper;
 
 class ScmCaptureConsentTest extends BaseUnitTest {
     @Test
-    void shouldWithholdWhenAnotherContributorDeclinesRegardlessOfTheAboutHolder() {
+    void shouldRefuseTheCaptureWhenOneOfTheSubjectsChoseNoAi() {
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(AccountDirectory.class);
         var suppression = mock(PersonProcessingSuppression.class);
@@ -443,6 +444,98 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                     assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
                     assertThat(refusal.getMessage()).doesNotContain("11");
                 });
+    }
+
+    @Test
+    void shouldLeaveOutOnlyTheWordsOfACommenterWhoChoseNoAiAndReadABlockedOne() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var refusing = people.add(22, Account.Status.ACTIVE, AiChoice.NO_AI);
+        var blocked = people.add(33, Account.Status.BLOCKED, AiChoice.CLOUD);
+        var merger = people.add(44, Account.Status.ACTIVE, AiChoice.NO_AI);
+        when(people.users.findAllById(List.of(22L, 33L))).thenReturn(List.of(refusing, blocked));
+        when(people.queries.reviewCommentAuthors(456)).thenReturn(List.of(22L, 33L));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        work.setMergedBy(merger);
+        work.getAssignees().add(merger);
+
+        var leftOut = people.contributors().require(work, null, Set.of(PullRequestContentSource.COMMENTS), List.of());
+
+        assertThat(leftOut).containsExactly(22L);
+        verify(people.copies, never())
+                .recordIdentity(ScmCaptureConsent.Contributor.of(refusing).copy());
+        verify(people.copies, never())
+                .recordIdentity(ScmCaptureConsent.Contributor.of(merger).copy());
+        verify(people.copies)
+                .recordIdentity(ScmCaptureConsent.Contributor.of(blocked).copy());
+    }
+
+    /** On a submitted review the reviewer is the subject; the pull request's author wrote context for it. */
+    @Test
+    void shouldLeaveOutThePullRequestAuthorsWordsOnAReviewSomeoneElseSubmitted() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.NO_AI);
+        var reviewer = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        var review = new PullRequestReview();
+        review.setAuthor(reviewer);
+
+        var leftOut = people.contributors().require(work, review, Set.of(PullRequestContentSource.CORE), List.of());
+
+        assertThat(leftOut).containsExactly(11L);
+    }
+
+    @Test
+    void shouldStillRefuseACaptureThatOnlyNamesAnErasedMerger() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var merger = people.add(44, Account.Status.ACTIVE, AiChoice.CLOUD);
+        when(people.suppression.isSuppressed(1L, "44", null)).thenReturn(true);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        work.setMergedBy(merger);
+
+        assertThatThrownBy(() ->
+                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+    }
+
+    /** Mirror people on one GitHub provider, each with an account of the given state and AI choice. */
+    private final class People {
+        final IdentityProvider provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
+        final AccountDirectory accounts = mock(AccountDirectory.class);
+        final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+        final PersonDataCopyRecorder copies = mock(PersonDataCopyRecorder.class);
+        final UserRepository users = mock(UserRepository.class);
+        final ScmContributorQueryRepository queries = mock(ScmContributorQueryRepository.class);
+
+        People() {
+            provider.setId(1L);
+        }
+
+        User add(long id, Account.Status status, AiChoice choice) {
+            var user = person(provider, id);
+            user.setId(id);
+            when(identities.accountFor(new PersonIdentity(1L, Long.toString(id), null)))
+                    .thenReturn(Optional.of(100 + id));
+            when(accounts.find(100 + id))
+                    .thenReturn(Optional.of(
+                            new AccountDirectory.AccountView(100 + id, status, "Person", choice, Instant.now(), true)));
+            return user;
+        }
+
+        ScmCaptureContributors contributors() {
+            return new ScmCaptureContributors(
+                    users, new ScmCaptureConsent(identities, accounts, suppression, copies), queries);
+        }
     }
 
     private User person(IdentityProvider provider, long nativeId) {

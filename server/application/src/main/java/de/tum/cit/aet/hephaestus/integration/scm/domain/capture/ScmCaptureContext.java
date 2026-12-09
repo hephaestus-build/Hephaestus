@@ -3,18 +3,24 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** @param occasion what an event review's occasion retained; null when the capture reads the current work */
+/**
+ * @param occasion what an event review's occasion retained; null when the capture reads the current work
+ * @param leftOut the mirror ids of the people whose own words the capture leaves out
+ */
 public record ScmCaptureContext(
         ItemSnapshot pinned,
         CaptureRequest request,
         ScmCapturedWork work,
         ScmCapturePreparation preparation,
         Instant capturedAt,
-        @Nullable ScmCapturedOccasion occasion) {
+        @Nullable ScmCapturedOccasion occasion,
+        Set<Long> leftOut) {
     public static final String OUTPUT_PREFIX = "context/";
 
     public ScmCaptureContext(
@@ -23,7 +29,22 @@ public record ScmCaptureContext(
             ScmCapturedWork work,
             ScmCapturePreparation preparation,
             Instant capturedAt) {
-        this(pinned, request, work, preparation, capturedAt, null);
+        this(pinned, request, work, preparation, capturedAt, null, Set.of());
+    }
+
+    public ScmCaptureContext(
+            ItemSnapshot pinned,
+            CaptureRequest request,
+            ScmCapturedWork work,
+            ScmCapturePreparation preparation,
+            Instant capturedAt,
+            @Nullable ScmCapturedOccasion occasion) {
+        this(pinned, request, work, preparation, capturedAt, occasion, Set.of());
+    }
+
+    /** Whether the capture leaves out what this person wrote. */
+    public boolean leftOut(@Nullable User author) {
+        return author != null && leftOut.contains(author.getId());
     }
 
     public long workspaceId() {

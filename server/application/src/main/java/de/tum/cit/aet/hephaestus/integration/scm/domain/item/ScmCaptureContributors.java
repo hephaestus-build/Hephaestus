@@ -16,16 +16,20 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Enforces consent for every known human whose own work or messages the selected SCM content can export: the item's
- * people, the authors of its comments and reviews, and, for a diff or a tree capture, the authors, committers and
- * co-authors of the pull request's commits. No source checks past committers (ADR 0178 § Update — 2026-12-09).
+ * Applies AI choice to the people whose content the selected SCM sources can export (ADR 0178 § Update — 2026-12-09).
+ * A refusing subject refuses the capture: the item's author, or the reviewer of a submitted review, and for a diff or a
+ * tree the authors, committers and co-authors of the pull request's commits. Anyone else who refuses has their own words
+ * left out. An assignee, a merger or a thread resolver is only named: their AI choice decides nothing, and their erasure
+ * still refuses. No source checks past committers.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,6 +39,7 @@ public class ScmCaptureContributors {
     private final ScmCaptureConsent consent;
     private final ScmContributorQueryRepository queries;
 
+    /** Commit records are the messages of the diff's change authors, so one refusal keeps all of them out. */
     boolean permitsCommitRecords(
             Issue work, @Nullable PullRequestReview review, Collection<ScmCaptureConsent.Contributor> retained) {
         try {
@@ -47,34 +52,61 @@ public class ScmCaptureContributors {
     }
 
     /**
-     * @param retained the people whose identities and words an event review's occasion retained, also when they no
-     *     longer appear on the work or in the mirror
+     * Refuses the capture when a subject refuses.
+     *
+     * @param retained the subjects an event review's occasion retained, also when they no longer appear on the work or
+     *     in the mirror
+     * @return the mirror ids of the people whose own words the capture leaves out
      */
-    void require(
+    Set<Long> require(
             Issue work,
             @Nullable PullRequestReview review,
             Set<SourceKind> selected,
             Collection<ScmCaptureConsent.Contributor> retained) {
-        List<User> contributors = new ArrayList<>(work.getAssignees());
-        if (work.getAuthor() != null) contributors.add(work.getAuthor());
-        if (review != null && review.getAuthor() != null) contributors.add(review.getAuthor());
-        if (work instanceof PullRequest pull && pull.getMergedBy() != null) contributors.add(pull.getMergedBy());
-        List<Long> ids = new ArrayList<>();
-        if (selected.contains(IssueContentSource.COMMENTS) || selected.contains(GeneralReviewCommentContentSource.KIND))
-            ids.addAll(queries.issueCommentAuthors(work.getId()));
-        if (selected.contains(PullRequestContentSource.COMMENTS) || selected.contains(ReviewThreadContentSource.KIND))
-            ids.addAll(queries.reviewCommentAuthors(work.getId()));
-        if (selected.contains(GeneralReviewCommentContentSource.KIND)) ids.addAll(queries.reviewAuthors(work.getId()));
-        if (selected.contains(ReviewThreadContentSource.KIND)) ids.addAll(queries.threadResolvers(work.getId()));
+        List<User> subjects = new ArrayList<>();
+        User author = review == null ? work.getAuthor() : review.getAuthor();
+        if (author != null) subjects.add(author);
         // The reviewed head holds these people's changes, so a tree of it exports their work as the diff does.
         if (work instanceof PullRequest
                 && (selected.contains(PullRequestContentSource.DIFF)
                         || selected.contains(RepositoryTreeContentSource.KIND)))
-            ids.addAll(queries.diffContributors(work.getId()));
-        users.findAllById(ids.stream().distinct().toList()).forEach(contributors::add);
-        var everyone = new ArrayList<ScmCaptureConsent.Contributor>();
-        contributors.forEach(user -> everyone.add(ScmCaptureConsent.Contributor.of(user)));
-        everyone.addAll(retained);
-        consent.requireContributors(everyone);
+            users.findAllById(queries.diffContributors(work.getId()).stream()
+                            .distinct()
+                            .toList())
+                    .forEach(subjects::add);
+        var required = new ArrayList<ScmCaptureConsent.Contributor>();
+        subjects.forEach(user -> required.add(ScmCaptureConsent.Contributor.of(user)));
+        required.addAll(retained);
+        consent.requireContributors(required);
+
+        var named = new ArrayList<User>(work.getAssignees());
+        if (work instanceof PullRequest pull && pull.getMergedBy() != null) named.add(pull.getMergedBy());
+        if (selected.contains(ReviewThreadContentSource.KIND))
+            users.findAllById(queries.threadResolvers(work.getId()).stream()
+                            .distinct()
+                            .toList())
+                    .forEach(named::add);
+        consent.requireNamed(
+                named.stream().map(ScmCaptureConsent.Contributor::of).toList());
+
+        var writers = new LinkedHashSet<Long>();
+        if (selected.contains(IssueContentSource.COMMENTS) || selected.contains(GeneralReviewCommentContentSource.KIND))
+            writers.addAll(queries.issueCommentAuthors(work.getId()));
+        if (selected.contains(PullRequestContentSource.COMMENTS))
+            writers.addAll(queries.reviewCommentAuthors(work.getId()));
+        if (selected.contains(ReviewThreadContentSource.KIND)) writers.addAll(queries.reviewAuthors(work.getId()));
+        var others = new ArrayList<User>();
+        users.findAllById(List.copyOf(writers)).forEach(others::add);
+        // On a submitted review the pull request's author is no subject, and the title and body are their words.
+        if (review != null && work.getAuthor() != null) others.add(work.getAuthor());
+        return others.stream()
+                .filter(user -> !consent.admits(ScmCaptureConsent.Contributor.of(user)))
+                .map(User::getId)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** The people an occasion retained who are no subjects of it; see {@link ScmCaptureConsent#requireNamed}. */
+    void requireNamed(Collection<ScmCaptureConsent.Contributor> retained) {
+        consent.requireNamed(retained);
     }
 }
