@@ -2,13 +2,21 @@ package de.tum.cit.aet.hephaestus.integration.outline.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +40,15 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
 
     private long workspaceId;
     private long connectionId;
@@ -93,6 +110,31 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
         List<OutlineDocument> hits = documentRepository.searchByRelevance(other.getId(), "deployment OR rollback", 10);
 
         assertThat(hits).extracting(OutlineDocument::getDocumentId).containsExactly("doc-foreign");
+    }
+
+    @Test
+    void shouldNotReadADocumentWhoseCreatorsAccountIsBeingDeleted() {
+        var document = documentRepository
+                .findByWorkspaceIdAndReferenceIn(workspaceId, List.of("doc-strong"))
+                .getFirst();
+        document.setCreatedBySubject("outline-creator");
+        documentRepository.saveAndFlush(document);
+        var provider =
+                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://wiki.example.com"));
+        var account = new Account("Creator");
+        account.startDeletion(Instant.parse("2026-01-01T00:00:00Z"));
+        var identity = new Identity();
+        identity.setAccount(accounts.saveAndFlush(account));
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey("outline-creator");
+        identities.saveAndFlush(identity);
+
+        // Both guards: the full-text search is native SQL, the lookup by reference is JPQL.
+        assertThat(documentRepository.searchByRelevance(workspaceId, "deployment OR rollback", 10))
+                .extracting(OutlineDocument::getDocumentId)
+                .containsExactly("doc-weak");
+        assertThat(documentRepository.findByWorkspaceIdAndReferenceIn(workspaceId, List.of("doc-strong")))
+                .isEmpty();
     }
 
     @Test

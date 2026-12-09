@@ -29,15 +29,28 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               OR FUNCTION('jsonb_exists',d.collaboratorSubjects,s.providerUserKey)=TRUE)
             AND s.teamKey""" + OutlinePersonTeam.JPQL_MATCH + ") ";
 
+    /** No creator, editor or collaborator has an account that is being deleted or was deleted. */
+    String DELETED_GUARD = """
+        AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider ip, Connection ic, Account a
+          WHERE i.providerId=ip.id AND i.account.id=a.id AND ic.id=d.connectionId AND ic.workspace.id=:workspaceId
+            AND ip.type=de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType.OUTLINE
+            AND ip.outlineOrigin=ic.outlineOrigin
+            AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
+              OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE)
+            AND i.teamKey IN ('', ic.instanceKey)
+            AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,
+              de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)) """;
+
     /**
-     * AI readers see a document of an active connection that names no erased creator, editor or collaborator. A
-     * contributor's AI choice does not close a document. Mirror writes use no guard.
+     * AI readers see a document of an active connection that names no creator, editor or collaborator who was erased or
+     * whose account is being or was deleted, as {@code OutlineDocumentPermission} decides it. A contributor's AI choice
+     * does not close a document. Mirror writes use no guard.
      */
     String PERSON_PROJECTION_GUARD = """
             AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspace.id=:workspaceId
               AND active.kind=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.OUTLINE
               AND active.state=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE)
-        """ + ERASED_GUARD;
+        """ + ERASED_GUARD + DELETED_GUARD;
 
     String PERSON_PROJECTION_SQL_GUARD = """
             AND EXISTS (SELECT 1 FROM connection active WHERE active.id=d.connection_id AND active.workspace_id=:workspaceId
@@ -48,7 +61,17 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
           WHERE s.kind='ERASED' AND p.type='OUTLINE' AND p.outline_origin=c.outline_origin
             AND (s.provider_user_key=d.created_by_subject OR s.provider_user_key=d.updated_by_subject
               OR jsonb_exists(d.collaborator_subjects,s.provider_user_key))
-            AND s.team_key""" + OutlinePersonTeam.SQL_MATCH + ") ";
+            AND s.team_key""" + OutlinePersonTeam.SQL_MATCH + """
+        )
+        AND NOT EXISTS (SELECT 1 FROM identity i
+          JOIN identity_provider ip ON i.provider_id=ip.id
+          JOIN connection ic ON ic.id=d.connection_id AND ic.workspace_id=:workspaceId
+          JOIN account a ON a.id=i.account_id
+          WHERE ip.type='OUTLINE' AND ip.outline_origin=ic.outline_origin
+            AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
+              OR jsonb_exists(d.collaborator_subjects,i.provider_user_key))
+            AND i.team_key IN ('', ic.instance_key)
+            AND a.status IN ('DELETING','DELETED')) """;
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 
@@ -250,7 +273,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(
             "SELECT d.id AS id, d.title AS title, col.name AS collectionName FROM OutlineDocument d LEFT JOIN OutlineCollection col ON col.workspaceId = d.workspaceId AND col.connectionId = d.connectionId AND col.collectionId = d.collectionId WHERE d.workspaceId = :workspaceId AND d.id IN (:ids) "
-                    + ERASED_GUARD)
+                    + ERASED_GUARD
+                    + DELETED_GUARD)
     List<DocumentLabel> findLabels(@Param("workspaceId") long workspaceId, @Param("ids") Collection<Long> ids);
 
     interface DocumentLabel {
