@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
+import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
@@ -60,6 +61,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
@@ -129,7 +131,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         return captured(TEXT, registered);
     }
 
-    private CapturedEvidence captured(String text, boolean registered) {
+    /** One readable document, captured with whatever else the attempt listed. */
+    private CapturedEvidence captured(String text, boolean registered, SourceCapture... also) {
         String digest = ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8));
         var file = new CapturedSource(
                 "context/body.txt", "text/plain", digest, text.getBytes(StandardCharsets.UTF_8).length);
@@ -144,7 +147,11 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 "a".repeat(64),
                 KIND.value(),
                 now,
-                List.of(new SourceCapture(SOURCE, state, EvidenceSnapshotFixtures.citation(SOURCE), List.of(file))),
+                Stream.concat(
+                                Stream.of(new SourceCapture(
+                                        SOURCE, state, EvidenceSnapshotFixtures.citation(SOURCE), List.of(file))),
+                                Stream.of(also))
+                        .toList(),
                 List.of(),
                 List.of(new FolderSource(SOURCE, file)),
                 registered
@@ -518,6 +525,33 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal ->
                                 assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_REVISION_UNSUPPORTED));
+    }
+
+    @Test
+    void shouldRefuseAResultThatSearchedAWithheldSource() {
+        var verifier = verifier(TEXT);
+        var comments = new SourceKind("scm.pull-request.comments");
+        var captured = captured(
+                TEXT,
+                true,
+                new SourceCapture(
+                        comments,
+                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED),
+                        EvidenceSnapshotFixtures.citation(comments),
+                        List.of()));
+        var silence = CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"MET","summary":"Nobody objected","explanation":"The discussion holds no objection",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":2,"endLine":2,"quote":"Exact quote"}],
+             "evidence":{"search":{"consulted":["scm.pull-request.comments"],
+             "lookedFor":"an objection","boundary":"every comment"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """));
+
+        assertThatThrownBy(() -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, silence, captured))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.SOURCE_UNAVAILABLE));
     }
 
     @Test
