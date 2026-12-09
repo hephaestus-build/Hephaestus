@@ -132,7 +132,11 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         when(models.models(eq(event.workspaceId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
 
-        assertRefused(target, "no AI model is available for practice review.");
+        assertRefused(
+                target,
+                "an AI review is not available for this "
+                        + (kind == IntegrationKind.GITHUB ? "pull request" : "merge request")
+                        + " now.");
     }
 
     private void assertRefused(ReplyTarget target, String reason) {

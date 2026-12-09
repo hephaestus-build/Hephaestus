@@ -422,7 +422,7 @@ The choice is none made, No AI, or a tier that no ready model is within:
   An admin reads the real reason in the item events and the job views.
 - A retry cannot pass until the person chooses.
 
-Admission does not check erasure, and the check for the choice treats a person under erasure as neither stop.
+The check for the choice does not look at erasure, so a person under erasure who reaches the planner gives `MODEL_UNAVAILABLE`.
 The claim cancels such a job with the erasure reason.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.

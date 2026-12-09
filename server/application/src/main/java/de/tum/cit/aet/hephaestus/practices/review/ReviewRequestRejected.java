@@ -31,8 +31,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         /** The requester asked for as many reviews in the last hour as one person may. */
         REQUESTER_QUOTA_EXHAUSTED,
         /**
-         * The workspace has a ready review model, and the AI choice of a reviewed person (none made, No AI, or a tier
-         * ceiling) keeps every one from the work. A retry fails until the person chooses.
+         * The workspace has a ready review model, and the AI choice of a person the review is about (none made, No AI,
+         * or a tier ceiling) keeps every one from the work. A retry fails until that person chooses.
          */
         MEMBER_AI_DECLINED;
 
