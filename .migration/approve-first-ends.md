@@ -34,6 +34,25 @@ SELECT
   (SELECT count(*) FROM practice WHERE feedback_mode = 'APPROVE_FIRST') AS practices_to_rewrite;
 ```
 
+Before the upgrade, run this query too. It counts the explicit Automatic overrides that posted on the work before and stop posting after the upgrade:
+
+```sql
+SELECT
+  (SELECT count(*) FROM practice_group g JOIN workspace w ON w.id = g.workspace_id
+    WHERE g.feedback_mode = 'AUTOMATIC'
+      AND (w.practice_default_feedback_mode = 'APPROVE_FIRST'
+           OR w.practice_default_feedback_mode IS NULL)) AS automatic_groups_that_stop_posting,
+  (SELECT count(*) FROM practice p JOIN workspace w ON w.id = p.workspace_id
+    WHERE p.feedback_mode = 'AUTOMATIC'
+      AND (w.practice_default_feedback_mode = 'APPROVE_FIRST'
+           OR w.practice_default_feedback_mode IS NULL)) AS automatic_practices_that_stop_posting;
+```
+
+The workspace switch is off after the upgrade, so the work copy of each such group and practice turns off too.
+That result is safe, but those scopes post nothing on the work until an admin turns on **Post on the work** for the workspace.
+Their own mode and switch stay as they were.
+The migration does not change them.
+
 Before the upgrade, the third query counts the scopes that change. After the upgrade, it returns 0 in every column.
 This query then counts the work copies that are off. Each column equals the number that the third query counted before:
 
