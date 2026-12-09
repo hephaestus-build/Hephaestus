@@ -93,7 +93,7 @@ describe("check-ins on Our work", () => {
 		await userEvent.click(await checkIns.findByRole("button", { name: "Pause" }));
 		await checkIns.findByRole("button", { name: "Resume" });
 		expect(received.updates).toStrictEqual([{ state: "PAUSED", revision: 2 }]);
-		checkIns.getByText("Paused. Resume it to get the next one.");
+		checkIns.getByText("Paused. Resume it to make it active again.");
 	});
 
 	it("adds a check-in with one request id and shows the next occurrence the server returns", async () => {
