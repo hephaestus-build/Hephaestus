@@ -173,8 +173,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
                 .thenReturn(List.of(reviewBinding(DataHandlingTier.IN_HOUSE, 8L)));
 
-        assertThat(routing.choiceExcludesEveryReadyModel(
-                        1L, ModelPurpose.PRACTICE_REVIEW, Arrays.asList(20L, null)))
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, Arrays.asList(20L, null)))
                 .isTrue();
     }
 
