@@ -11,7 +11,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { bundleChanges } from "./lib/bundle-changes.ts";
+import { BUNDLE_INPUTS, BUNDLED_PACKAGES, bundleChanges } from "./lib/bundle-changes.ts";
 import { isSet } from "./lib/env.ts";
 import { staleInstall } from "./lib/install.ts";
 import { isRecord } from "./lib/json.ts";
@@ -19,14 +19,6 @@ import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const METADATA = "webapp/dist/.vite/bundle-metadata.json";
-/** What decides the bundle besides the webapp tree. */
-const BUNDLE_INPUTS = [
-	"webapp",
-	"package.json",
-	"pnpm-lock.yaml",
-	"pnpm-workspace.yaml",
-	"patches",
-];
 
 function git(...args: string[]): string {
 	const result = spawnSync("git", args, {
@@ -164,7 +156,9 @@ function build(commit: string): Built {
 	const copy = path.join(directory, tree);
 	git("archive", `--prefix=${tree}/`, `--output=${archive}`, commit);
 	run("tar", ["-xf", archive, "-C", directory], ROOT);
-	if (differs(commit, "pnpm-lock.yaml")) {
+	// This checkout's install links each workspace package to this checkout's source, so a base
+	// whose packages differ takes its own install.
+	if (differs(commit, "pnpm-lock.yaml", ...BUNDLED_PACKAGES)) {
 		refuseStaleInstall("its build cannot be compared with the base's own install");
 		// The head's Node.js builds both trees, so the comparison measures only the code. A change
 		// of the Node.js pin would otherwise fail the base's own `devEngines` check here.

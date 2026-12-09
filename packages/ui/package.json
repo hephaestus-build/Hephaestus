@@ -7,13 +7,13 @@
 		"./query/*": "./src/generated/query/*.ts"
 	},
 	"dependencies": {
-		"@tanstack/react-query": "5.102.8",
 		"@tumaet/hephaestus-sdk": "workspace:*"
 	},
 	"devDependencies": {
 		"typescript": "catalog:"
 	},
 	"peerDependencies": {
+		"@tanstack/react-query": "catalog:",
 		"react": "catalog:"
 	}
 }

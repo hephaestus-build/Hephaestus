@@ -313,7 +313,12 @@ void test("routine update groups preserve repository boundaries", () => {
 		[
 			"webapp and extension dependencies",
 			["npm"],
-			["webapp/package.json", "extension/package.json"],
+			[
+				"packages/sdk/package.json",
+				"packages/ui/package.json",
+				"webapp/package.json",
+				"extension/package.json",
+			],
 		],
 		["server dependencies", ["gradle", "gradle-wrapper"], undefined],
 		["Practice runtime", ["npm"], ["docker/agents/practice-scripts/package.json"]],

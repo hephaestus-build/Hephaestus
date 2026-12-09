@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
+import { minimatch } from "minimatch";
 import { isMap, isScalar, isSeq, visit } from "yaml";
 import {
 	assertNeeds,
@@ -31,10 +32,16 @@ import {
 	VP_INVOCATION,
 	workflowSources,
 } from "./ci-contract-support.ts";
+import { BUNDLE_INPUTS } from "./lib/bundle-changes.ts";
 import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
+
+async function packageManifest(directory: string) {
+	const file = path.join(directory, "package.json");
+	return asRecord(JSON.parse(await readFile(file, "utf8")), file);
+}
 
 // Check scripts that are local tools, not verdicts: `check:ports` reports the ports of a developer's
 // stack, `check:push` is the pre-push hook, which runs checks that CI also runs, `check-install`
@@ -224,39 +231,38 @@ void describe("ci-contract: tooling", () => {
 		assert.deepEqual(exposed, []);
 	});
 
-	void test("the generated clients of `@tumaet/hephaestus-sdk`, the extension and the Figma plugin are regenerated, checked and committed together", async () => {
+	void test("the generated clients of `@tumaet/hephaestus-sdk` and the extension are regenerated, checked and committed together", async () => {
 		const tasks = await loadTasks();
 		const [generate] = commandsOf(tasks["generate:api:client"]);
 		assert.ok(isSet(generate));
 		assert.match(
 			generate,
-			/^node scripts\/rm\.ts packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api && /u,
+			/^node scripts\/rm\.ts packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api && /u,
 		);
-		for (const client of ["@tumaet/hephaestus-sdk", "extension", "figma-plugin"]) {
+		for (const client of ["@tumaet/hephaestus-sdk", "extension"]) {
 			assert.ok(generate.includes(`vp run --filter ${client} generate:api`), client);
 		}
 		const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
 		const openapi = runScript(build, ["jobs", "server-api"], "OpenAPI specification and client");
 		assert.match(
 			openapi,
-			/assert-generated-clean\.ts server\/openapi\.yaml packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api/u,
+			/assert-generated-clean\.ts server\/openapi\.yaml packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api/u,
 		);
 		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
 		for (const client of [
 			"packages/sdk/src/generated",
 			"packages/ui/src/generated/query",
 			"extension/src/api",
-			"figma-plugin/src/api",
 		]) {
 			assert.match(job(api, "generate"), new RegExp(`^ {12}${client}$`, "mu"), client);
 		}
 		assert.match(
 			job(api, "commit"),
-			/rm -rf packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api/u,
+			/rm -rf packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api/u,
 		);
 		assert.match(
 			job(api, "commit"),
-			/-- server\/openapi\.yaml packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api figma-plugin\/src\/api/u,
+			/-- server\/openapi\.yaml packages\/sdk\/src\/generated packages\/ui\/src\/generated\/query extension\/src\/api/u,
 		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -267,7 +273,6 @@ void describe("ci-contract: tooling", () => {
 			"packages/sdk/src/generated",
 			"packages/ui/src/generated/query",
 			"extension/src/api",
-			"figma-plugin/src/api",
 		]) {
 			assert.ok(clients.includes(`${client}/**`), client);
 		}
@@ -281,6 +286,65 @@ void describe("ci-contract: tooling", () => {
 				/needs\.detect-changes\.outputs\.api-clients == 'true'/u,
 				name,
 			);
+		}
+	});
+
+	// The web app compiles the workspace packages it depends on, so a change to one must select every
+	// leg that builds or judges the web app.
+	void test("each workspace dependency of the web app is in the filters that build and check it", async () => {
+		const workspace = asRecord(
+			parseDocument(await readFile("pnpm-workspace.yaml", "utf8")).toJSON(),
+			"pnpm-workspace.yaml",
+		);
+		const directories = new Map<string, string>();
+		for (const entry of asArray(workspace.packages, "workspace packages")) {
+			const directory = asString(entry, "workspace package");
+			const { name } = await packageManifest(directory);
+			directories.set(asString(name, directory), directory);
+		}
+		const dependencies = new Set<string>();
+		const pending = ["webapp"];
+		for (const directory of pending) {
+			const { dependencies: direct = {} } = await packageManifest(directory);
+			for (const [name, specifier] of Object.entries(asRecord(direct, "dependencies"))) {
+				const dependency = directories.get(name);
+				if (asString(specifier, name).startsWith("workspace:")) {
+					assert.ok(isSet(dependency), `${name} must be a workspace package`);
+					if (!dependencies.has(dependency)) {
+						dependencies.add(dependency);
+						pending.push(dependency);
+					}
+				}
+			}
+		}
+		assert.ok(dependencies.size > 0);
+		// The bundle budget skips a change that touches no bundle input.
+		for (const directory of dependencies) {
+			assert.ok(BUNDLE_INPUTS.includes(directory), `BUNDLE_INPUTS must list ${directory}`);
+		}
+
+		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const filter = step(orchestrator, ["jobs", "detect-changes"], "dorny/paths-filter");
+		const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");
+		for (const directory of dependencies) {
+			const files = await posixGlob(`${directory}/src/**/*.{ts,tsx,css}`);
+			const sources = files.filter((file) => !/\.(?:test|stories)\./u.test(file));
+			assert.ok(sources.length > 0, `${directory} has no sources`);
+			for (const name of ["webapp", "server-image", "e2e", "tooling"]) {
+				const patterns = asArray(filters[name], name).map((pattern) => asString(pattern, name));
+				// paths-filter's `some-with-excludes`: a pattern matches, and no `!` pattern does.
+				const missed = [`${directory}/package.json`, ...sources].filter(
+					(file) =>
+						!patterns.some(
+							(pattern) => !pattern.startsWith("!") && minimatch(file, pattern, { dot: true }),
+						) ||
+						patterns.some(
+							(pattern) =>
+								pattern.startsWith("!") && minimatch(file, pattern.slice(1), { dot: true }),
+						),
+				);
+				assert.deepEqual(missed.slice(0, 3), [], `the ${name} filter must select ${directory}`);
+			}
 		}
 	});
 

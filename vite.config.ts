@@ -62,12 +62,12 @@ const group = (dependsOn: readonly string[]) => ({
 const webappSources = "'webapp/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 const extensionSources = "'extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 const agentSources =
-	"'server/application/src/{main,test}/resources/agent/**/*.ts' 'server/application/src/main/resources/practices/scripts/**/*.ts' 'docker/agents/{practice-scripts,pi}/**/*.ts' 'scripts/**/*.ts' 'figma-plugin/**/*.{ts,json}'";
+	"'server/application/src/{main,test}/resources/agent/**/*.ts' 'server/application/src/main/resources/practices/scripts/**/*.ts' 'docker/agents/{practice-scripts,pi}/**/*.ts' 'scripts/**/*.ts' 'figma-plugin/**/*.{ts,json}' 'packages/**/*.{ts,json}'";
 const loadSources = "'load-tests/**/*.js'";
 const docsSources = "'docs/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 // Two passes: a negation applies to the whole invocation, so `!*/**` would also drop the nested set.
 const rootConfigSources = "'*.{json,jsonc,ts,code-workspace}' '!*/**'";
-const nestedConfigSources = "'{.changeset,.vscode,packages/sdk,scripts,.vale}/*.{cjs,json}'";
+const nestedConfigSources = "'{.changeset,.vscode,scripts,.vale}/*.{cjs,json}'";
 // The chart's plain JSON and YAML, and the platform files beside it. `.oxfmtrc.json` ignores the
 // chart's templates: they are Go templates, not YAML, and Helm rendering judges them.
 const chartConfigSources = "'deploy/{chart,platform}/**/*.{json,yaml}'";
@@ -78,7 +78,7 @@ const configFormatCommand = (mode: "--check" | "--write") =>
 // Every tree the root config governs: `webapp/` and `docs/` carry their own configs and gates, and
 // `security/semgrep/` holds fixtures that are wrong on purpose.
 const oxlintTargets =
-	"server docker scripts figma-plugin packages/sdk load-tests .changeset .github commitlint.config.ts vite.config.ts";
+	"server docker scripts figma-plugin packages load-tests .changeset .github commitlint.config.ts vite.config.ts";
 // Decided when the config loads; a command never uses shell expansion.
 const oxlintFormat = process.env.GITHUB_ACTIONS === "true" ? "-f github " : "";
 
@@ -414,7 +414,7 @@ export default defineConfig({
 				"node --test scripts/kubernetes-chart.test.ts scripts/kubernetes-chart-render*.test.ts",
 			),
 			"test:tooling": run(
-				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
+				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/lib/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
 			),
 
 			// The Prometheus alert rules that operators load: promtool's checks and unit tests, in Docker.
@@ -575,7 +575,7 @@ export default defineConfig({
 			"generate:api:specs": run("node scripts/generate-openapi-spec.ts"),
 			"generate:configuration-reference": run("node scripts/generate-configuration-reference.ts"),
 			"generate:api:client": run(
-				"node scripts/rm.ts packages/sdk/src/generated packages/ui/src/generated/query extension/src/api figma-plugin/src/api && vp run --filter @tumaet/hephaestus-sdk generate:api && vp run --filter extension generate:api && vp run --filter figma-plugin generate:api",
+				"node scripts/rm.ts packages/sdk/src/generated packages/ui/src/generated/query extension/src/api && vp run --filter @tumaet/hephaestus-sdk generate:api && vp run --filter extension generate:api",
 			),
 			"db:draft-changelog": run("node scripts/db-utils.ts draft-changelog"),
 			"db:check-drift": run("node scripts/db-utils.ts check-drift"),

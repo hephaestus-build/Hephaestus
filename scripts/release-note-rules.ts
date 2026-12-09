@@ -8,7 +8,7 @@ const SHIPPED_PATHS = [
 	"webapp",
 	"docker",
 	"extension",
-	// The SDK ships inside the webapp, the extension and the Figma plugin. The UI package ships inside the webapp.
+	// Both packages ship inside the webapp. The extension and the Figma plugin do not bundle them yet (ADR 0183).
 	"packages/sdk",
 	"packages/ui",
 	":!**/*.md",

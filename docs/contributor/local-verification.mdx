@@ -68,13 +68,13 @@ The build and generators use the rebased worktree's code and dependencies.
 
 The command fetches `main` and records its commit.
 It rebases onto that commit and restores the original branch if a handwritten file conflicts.
-It resolves conflicts only in `server/openapi.yaml`, the three generated API client directories, and the configuration reference.
+It resolves conflicts only in `server/openapi.yaml`, the generated API client directories, and the configuration reference.
 
 It also moves this branch's migrations after the newest migration on `main` and in the merge queue, as `vp run db:reorder` does.
 The rename is staged beside the regenerated files.
 
 Then it reconciles dependencies with a frozen install and builds one fresh server JAR.
-That JAR supplies the spec and configuration metadata, and the three clients are regenerated from the spec.
+That JAR supplies the spec and configuration metadata, and the generated clients are regenerated from the spec.
 The command does not push or change the merge queue.
 
 Review the regenerated diff and compare the commits with `git range-diff`.
@@ -221,7 +221,7 @@ The webapp build takes seconds, and the browser suites in CI build the same bund
 A change under `scripts/` selects the tooling checks and each tree whose CI path filter in `cicd.yml` names the file.
 Pull request CI runs the same trees for that change.
 
-A generated file selects the trees that read it. The ERD selects docs. A generated API client selects its own tree. `server/openapi.yaml` selects the server, the webapp, the extension and the tooling, which checks the Figma plugin.
+A generated file selects the trees that read it. The ERD selects docs. A generated API client selects its own tree. `server/openapi.yaml` selects the server, the webapp, the extension and the tooling, which holds the generated modules against the spec.
 The check that regenerates them from their sources runs only in CI.
 
 An unknown path selects every scoped check.
@@ -239,7 +239,7 @@ Before you push another local ref, run the full gate on that exact commit.
 2. The Storybook browser tests.
 3. `test:server:selection`, followed by `test:server:verification` (unit and architecture with coverage).
 4. The webapp build, with a `routeTree.gen.ts` comparison that restores the committed file before the command exits.
-   It also builds the commit that the change merges onto and holds the bundle budget against it (`webapp/AGENTS.md` § Routing).
+   It also builds the commit that the change merges onto and holds the [bundle budget](#application-and-storybook-bundles) against it.
 5. The Storybook build.
 6. The docs build.
 
@@ -254,6 +254,20 @@ It runs the shards one after another, as CI does ([CI/CD § Integration shards](
 The application keeps Vite's 500 kB chunk warning limit. The Ask Hephaestus panel and the Get started corner are loaded behind
 their feature boundaries.
 React's shared renderer has a separate cacheable chunk.
+
+`vp run verification:webapp-build` holds two gzip sizes (`webapp/tools/bundle-budget/`): the entry's static JavaScript, and what each lazy chunk adds.
+A lazy chunk counts only what the browser fetches when it loads.
+A chunk that the entry loads does not count, and neither does a chunk that every chunk loading it has already loaded.
+The build fails when the entry holds a route-only package.
+
+The command also builds the commit that the change merges onto.
+A change fails when it grows a size by more than 1 KiB, a new lazy chunk counting from zero.
+A merge group judges each pull request that it merges against the entry before it.
+Thus, the growth of the entries ahead never counts against yours.
+
+For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `webapp/tools/bundle-budget/accepted-growth/`.
+It records each grown load with the pull request that accepts it and the reason, and counts only in that change.
+
 
 Storybook is a development tool, not the application bundle. Its build checks every JavaScript chunk:
 ordinary chunks must stay at or below 500,000 bytes. Two monolithic upstream modules have separate

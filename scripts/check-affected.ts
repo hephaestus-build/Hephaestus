@@ -119,7 +119,7 @@ export function scopesFor(paths: string[]): Scope[] {
 			scopes.add("webapp");
 		} else if (file === "server/openapi.yaml") {
 			// The spec and the clients generated from it; CI's generated-artifact check proves they agree.
-			// The Figma plugin's client is checked with the tooling (`agents`).
+			// The tooling tests (`agents`) hold the generated modules against the spec's operations.
 			scopes.add("agents");
 			scopes.add("extension");
 			scopes.add("server");

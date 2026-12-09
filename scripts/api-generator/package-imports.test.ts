@@ -58,6 +58,17 @@ void test("the step keeps only the query modules of its output directory", () =>
 	}
 });
 
+void test("a directory without query output is left as it is", () => {
+	const directory = mkdtempSync(path.join(tmpdir(), "package-imports-"));
+	try {
+		writeFileSync(path.join(directory, "notes.txt"), "keep me\n");
+		assert.throws(() => packageImports(directory), /has no @tanstack output/u);
+		assert.deepEqual(readdirSync(directory), ["notes.txt"]);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
 void test("the generated query output holds only query modules, and each import resolves in a package", () => {
 	assert.deepEqual(readdirSync(ui), ["@tanstack"]);
 	const imports = new Set<string>();

@@ -27,7 +27,6 @@ const apiPaths = [
 	"packages/sdk/src/generated",
 	"packages/ui/src/generated/query",
 	"extension/src/api",
-	"figma-plugin/src/api",
 ];
 const erdPath = "docs/contributor/erd";
 const erdFile = `${erdPath}/integration.mmd`;
@@ -50,7 +49,6 @@ function fixture() {
 		"packages/sdk/src/generated/client.ts",
 		"packages/ui/src/generated/query/client.ts",
 		"extension/src/api/client.ts",
-		"figma-plugin/src/api/client.ts",
 		erdFile,
 		"unrelated.txt",
 	]) {

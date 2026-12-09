@@ -8,7 +8,7 @@
  *
  * Usage: `node package-imports.ts <output directory>`.
  */
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const SDK_PACKAGE = "@tumaet/hephaestus-sdk";
@@ -27,14 +27,20 @@ export function rewriteImports(source: string): string {
 	);
 }
 
-/** Rewrites every module under `@tanstack` and deletes everything else in the output. */
+/**
+ * Rewrites every module under `@tanstack` and deletes everything else in the output. A directory
+ * without that output is not the generator's, so nothing in it is deleted.
+ */
 export function packageImports(directory: string): void {
+	const kept = path.join(directory, KEPT_DIRECTORY);
+	if (!existsSync(kept)) {
+		throw new Error(`${directory} has no ${KEPT_DIRECTORY} output, so nothing was deleted`);
+	}
 	for (const entry of readdirSync(directory, { withFileTypes: true })) {
 		if (entry.name !== KEPT_DIRECTORY) {
 			rmSync(path.join(directory, entry.name), { recursive: true, force: true });
 		}
 	}
-	const kept = path.join(directory, KEPT_DIRECTORY);
 	for (const file of readdirSync(kept, { recursive: true, encoding: "utf8" })) {
 		if (file.endsWith(".ts")) {
 			const target = path.join(kept, file);

@@ -141,7 +141,7 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 		"extension",
 		"webapp",
 	]);
-	// Every lint loads the plugin, so it runs everything. The spec runs the server and the trees of its three clients.
+	// Every lint loads the plugin, so it runs everything. The spec runs the server, the generated clients' trees and the tooling.
 	assert.deepEqual(scopesFor(["webapp/tools/oxlint/rules/a.ts"]), ["full"]);
 	assert.deepEqual(scopesFor(["server/openapi.yaml"]), ["agents", "extension", "server", "webapp"]);
 });

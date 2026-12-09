@@ -144,7 +144,9 @@ const viteConfig = defineConfig({
 							(dependency) =>
 								dependency !== "monaco-editor" &&
 								dependency !== "@shadcn/react" &&
-								dependency !== "@ui-sdk/react",
+								dependency !== "@ui-sdk/react" &&
+								// A workspace package is source, not a dependency to pre-bundle, and it has no root export.
+								!dependency.startsWith("@tumaet/"),
 						),
 						"@shadcn/react/message-scroller",
 						...uiSdkParts,

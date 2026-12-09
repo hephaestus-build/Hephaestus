@@ -218,18 +218,7 @@ TanStack Router Vite plugin regenerates it when the dev server runs.
 `validateSearch`, `beforeLoad`, `loader`, `pendingComponent` and everything they import load with the entry chunk, on every page's cold load.
 Thus, keep a search schema, its constants and a skeleton in a light module of their own, never in a component module.
 
-`vp run verification:webapp-build` holds two gzip sizes (`tools/bundle-budget/`): the entry's static JavaScript, and what each lazy chunk adds.
-A lazy chunk counts only what the browser fetches when it loads.
-A chunk that the entry loads does not count, and neither does a chunk that every chunk loading it has already loaded.
-The build fails when the entry holds a route-only package.
-
-The command also builds the commit that the change merges onto.
-A change fails when it grows a size by more than 1 KiB, a new lazy chunk counting from zero.
-A merge group judges each pull request that it merges against the entry before it.
-Thus, the growth of the entries ahead never counts against yours.
-
-For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
-It records each grown load with the pull request that accepts it and the reason, and counts only in that change.
+`vp run verification:webapp-build` also holds a bundle budget: `docs/contributor/local-verification.mdx` § Application and Storybook bundles.
 
 The route's `workspaceSlug` is the only source for workspace-scoped data. There is no store.
 
@@ -288,10 +277,7 @@ file is covered.
 
 ## Generated files
 
-The generated API is two workspace packages (ADR 0183).
-`@tumaet/hephaestus-sdk` (`packages/sdk/`) holds the types, the client and the SDK functions: import `@tumaet/hephaestus-sdk/generated/types.gen`, `@tumaet/hephaestus-sdk/generated/sdk.gen` and so on.
-`@tumaet/hephaestus-ui` (`packages/ui/`) holds the TanStack Query factories: import `@tumaet/hephaestus-ui/query/@tanstack/react-query.gen`.
-There is no `@/api` alias.
+The generated API is two workspace packages (ADR 0183): `@tumaet/hephaestus-sdk/generated/` holds types and SDK functions, and `@tumaet/hephaestus-ui/query/` the TanStack Query factories.
 See `docs/contributor/local-development.mdx` § OpenAPI client.
 
 Regenerating **empties** `packages/sdk/src/generated/` and `packages/ui/src/generated/query/`, so nothing hand-written survives there, not even a test about the

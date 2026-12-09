@@ -12,7 +12,6 @@ const generated = (file: string) =>
 	file.startsWith("packages/sdk/src/generated/") ||
 	file.startsWith("packages/ui/src/generated/query/") ||
 	file.startsWith("extension/src/api/") ||
-	file.startsWith("figma-plugin/src/api/") ||
 	file === "docs/admin/configuration-reference.mdx" ||
 	file.startsWith("docs/admin/_configuration-reference/");
 

@@ -623,6 +623,7 @@ The webapp imports them as `@tumaet/hephaestus-sdk/generated/...`.
 The UI package holds the TanStack Query factories.
 The webapp imports them as `@tumaet/hephaestus-ui/query/...`.
 These two imports are the only way that the webapp talks to the server.
+
 After an API change, run this command from the repository root:
 
 ```bash
@@ -630,16 +631,17 @@ vp run generate:api   # regenerates server/openapi.yaml from the packaged JAR, t
 ```
 
 `vp run generate:api:client` regenerates the clients alone from the committed
-spec: the two outputs of `scripts/api-generator/api.config.ts`, the Chrome extension's `extension/src/api/**`, and the Figma plugin's `figma-plugin/src/api/**`.
+spec: the two outputs of `scripts/api-generator/api.config.ts` and the Chrome extension's `extension/src/api/**`.
 It empties each output directory first, so nothing hand-written survives there.
 Commit the spec and the clients with the change.
 CI fails a change that breaks a client of the previous release.
 See [API compatibility](./ci-cd.mdx#api-compatibility).
 
-The clients use the generator in `scripts/api-generator/`.
 `api.config.ts` has two outputs: the SDK and the query factories.
 A third output is not allowed.
 A step after the query output (`package-imports.ts`) points its imports at the SDK package.
+
+The clients use the generator in `scripts/api-generator/`.
 That workspace supplies the TypeScript 6 compiler API required by the stable generator.
 The applications and root tooling keep TypeScript 7.
 The generator pin lives in `scripts/api-generator/package.json`.

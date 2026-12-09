@@ -339,6 +339,7 @@ jobs:
             webapp:
               - 'webapp/**'
               - 'packages/sdk/**'
+              - 'packages/ui/**'
               - 'docs/images/readme/**'
               # The shared brand exporter also owns the extension's generated icons.
               - 'extension/public/icon/**'
@@ -443,6 +444,8 @@ jobs:
               - '!server/**/CLAUDE.md'
             tooling:
               - '.github/ci-tools/**'
+              # gate:sdk-headless and the package tests run with the tooling.
+              - 'packages/**'
               - 'tsconfig.agent-runtime.json'
               - '.vale/**'
               - '.vale.ini'
@@ -520,6 +523,10 @@ jobs:
               - '!webapp/src/**/*.test.*'
               - '!webapp/src/**/*.stories.*'
               - '!webapp/src/test/**'
+              # The web app bundles the workspace packages.
+              - 'packages/**'
+              - '!packages/**/*.test.*'
+              - '!packages/**/*.stories.*'
               - '.oxfmtrc.json'
               - 'patches/**'
               - 'docker/agents/pi/patches/**'
@@ -568,6 +575,7 @@ jobs:
               - '.java-version'
               - 'webapp/e2e/**'
               - 'webapp/src/**'
+              - 'packages/**'
               - 'webapp/public/**'
               - 'webapp/index.html'
               - 'webapp/package.json'
@@ -654,7 +662,6 @@ jobs:
               - 'packages/sdk/src/generated/**'
               - 'packages/ui/src/generated/query/**'
               - 'extension/src/api/**'
-              - 'figma-plugin/src/api/**'
               - 'scripts/api-generator/**'
               - 'scripts/check-api-operation-classification.ts'
               - 'scripts/lib/api-operation-classification.ts'

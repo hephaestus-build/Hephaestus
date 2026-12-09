@@ -79,10 +79,10 @@ State which entries applied:
 - **Runtime roles.** Gate a server-only bean on the server role, and an agent-job bean on the agent runtime.
   Its consumers must tolerate its absence (`server/AGENTS.md` § Things that bite).
 - **Wire contract.** Anything crossing HTTP is a DTO in `server/openapi.yaml` and the generated clients.
-  The clients live in `packages/sdk/src/generated/**`, `packages/ui/src/generated/query/**`, `extension/src/api/**` and `figma-plugin/src/api/**`.
+  § Where to change what lists the generated clients.
   Change the controller.
   Regenerate the artifacts.
-  Commit all three.
+  Commit them all.
 - **Schema.** An entity change needs a changelog and an ERD (`vp run db:draft-changelog`).
   A new workspace-owned table is workspace-scoped from its first migration.
 - **Destinations.** Feedback appears on the reviewed work, on the developer's practice page, and in conversation.
@@ -108,8 +108,8 @@ State which entries applied:
 ## Where code lives
 
 - `server/` — Spring Boot 4, Java 25, Spring Modulith 2, PostgreSQL with Liquibase. Guide: `server/AGENTS.md`.
-- `packages/sdk/` — `@tumaet/hephaestus-sdk`, the headless SDK: no React and no CSS. It holds the generated API of `server/openapi.yaml`. `gate:sdk-headless` guards it. ADR 0183.
-- `packages/ui/` — `@tumaet/hephaestus-ui`, the React library. Today it holds the generated TanStack Query factories. ADR 0183.
+- `packages/sdk/` — `@tumaet/hephaestus-sdk`, the headless SDK with the generated API: no React and no CSS (ADR 0183).
+- `packages/ui/` — `@tumaet/hephaestus-ui`, the React library: today the generated query factories.
 - `webapp/` — React 19, TanStack Router/Query, Tailwind 4. Guides: `webapp/AGENTS.md` and `webapp/DESIGN.md`.
 - `extension/` — the Chrome extension. Guide: `extension/AGENTS.md`.
 - `figma-plugin/` — the Figma and FigJam plugin. Guide: `figma-plugin/README.md`.
@@ -196,7 +196,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 
 | Change | Edit | Then run | Owning doc |
 |---|---|---|---|
-| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the three clients. | `server/AGENTS.md` § API and security conventions |
+| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the generated clients. | `server/AGENTS.md` § API and security conventions |
 | Entity or column | The entity | `vp run db:draft-changelog`, which also refreshes the ERD | `docs/contributor/database-migration.mdx` |
 | Configuration property | The properties class | `vp run generate:configuration-reference` | `docs/admin/configuration-reference.mdx` |
 | Route | `webapp/src/routes/**` | `vp run dev:webapp` regenerates the route tree | `webapp/AGENTS.md` § Routing |
@@ -208,7 +208,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Shipped behavior | A changeset too | `vp run gate:changesets` | `.changeset/README.md` |
 | Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 
-Never hand-edit a generated file: the spec, `packages/sdk/src/generated/**`, `packages/ui/src/generated/query/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
+Never hand-edit a generated file: the spec, `packages/sdk/src/generated/**`, `packages/ui/src/generated/query/**`, `extension/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 
 A branch has one changelog, written by `db:draft-changelog`.
 Never edit, rename, or delete a file under `db/changelog/` that reached `main`.

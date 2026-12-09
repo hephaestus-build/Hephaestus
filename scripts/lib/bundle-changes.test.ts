@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
-import { bundleChanges } from "./bundle-changes.ts";
+import { BUNDLE_INPUTS, bundleChanges } from "./bundle-changes.ts";
+import { environmentForGitFixture } from "./git-environment.ts";
 
 const root = mkdtempSync(path.join(tmpdir(), "bundle-changes-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -15,7 +16,8 @@ const git = (...args: string[]) =>
 		cwd: root,
 		encoding: "utf8",
 		env: {
-			...process.env,
+			// Under a hook, git exports GIT_DIR, which would point these commits at this repository.
+			...environmentForGitFixture(),
 			GIT_AUTHOR_NAME: "test",
 			GIT_AUTHOR_EMAIL: "test@invalid",
 			GIT_COMMITTER_NAME: "test",
@@ -57,4 +59,14 @@ void test("a merge group judges each entry against the one before it, skipping e
 
 void test("a merge group whose entries change no bundle input judges nothing", () => {
 	assert.deepEqual(bundleChanges(root, ahead, true, ["package.json"]), []);
+});
+
+void test("a change to a bundled package alone selects the budget", () => {
+	const before = git("rev-parse", "HEAD");
+	const sdk = commit("packages/sdk/src/a.ts", "a");
+	commit("packages/ui/src/b.ts", "b");
+	assert.deepEqual(bundleChanges(root, before, true, BUNDLE_INPUTS), [
+		{ before, after: sdk },
+		{ before: sdk, after: "HEAD" },
+	]);
 });

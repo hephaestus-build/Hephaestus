@@ -4,8 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"generate:api": "openapi-ts -f api.config.ts",
-		"generate:extension": "openapi-ts -f extension.config.ts",
-		"generate:figma-plugin": "openapi-ts -f figma-plugin.config.ts"
+		"generate:extension": "openapi-ts -f extension.config.ts"
 	},
 	"devDependencies": {
 		"@hey-api/openapi-ts": "0.99.0",

@@ -2,6 +2,19 @@ import { spawnSync } from "node:child_process";
 
 import { CAPTURE_LIMIT_BYTES } from "./process.ts";
 
+/** The workspace packages that the web app bundles. */
+export const BUNDLED_PACKAGES = ["packages/sdk", "packages/ui"] as const;
+
+/** What decides the web app's bundle. */
+export const BUNDLE_INPUTS: readonly string[] = [
+	"webapp",
+	...BUNDLED_PACKAGES,
+	"package.json",
+	"pnpm-lock.yaml",
+	"pnpm-workspace.yaml",
+	"patches",
+];
+
 /** One change that the bundle budget judges: the bundle at `after` against the bundle at `before`. */
 export interface BundleChange {
 	before: string;

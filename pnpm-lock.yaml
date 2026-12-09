@@ -167,6 +167,9 @@ catalogs:
     '@oxlint/plugins':
       specifier: 1.91.0
       version: 1.91.0
+    '@tanstack/react-query':
+      specifier: 5.102.8
+      version: 5.102.8
     '@types/react':
       specifier: 19.2.18
       version: 19.2.18
@@ -449,7 +452,7 @@ importers:
   extension:
     dependencies:
       '@tanstack/react-query':
-        specifier: 5.102.8
+        specifier: 'catalog:'
         version: 5.102.8(react@19.2.8)
       '@wxt-dev/browser':
         specifier: 0.3.7
@@ -580,7 +583,7 @@ importers:
   packages/ui:
     dependencies:
       '@tanstack/react-query':
-        specifier: 5.102.8
+        specifier: 'catalog:'
         version: 5.102.8(react@19.2.8)
       '@tumaet/hephaestus-sdk':
         specifier: workspace:*
@@ -611,7 +614,7 @@ importers:
         specifier: 0.3.1
         version: 0.3.1(@types/react@19.2.18)(react@19.2.8)
       '@tanstack/react-query':
-        specifier: 5.102.8
+        specifier: 'catalog:'
         version: 5.102.8(react@19.2.8)
       '@tanstack/react-router':
         specifier: 1.170.46

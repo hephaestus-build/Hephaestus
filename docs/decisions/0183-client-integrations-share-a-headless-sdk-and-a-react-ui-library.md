@@ -13,7 +13,7 @@
 In this ADR a **client** is an app that shows Hephaestus: the web app, the Chrome extension and the Figma plugin, and later Apollon and IDE integrations.
 The two native apps of ADR 0113 are clients too, but they are not written in TypeScript.
 Each TypeScript client today owns its own copy of what the others also need.
-The web app, the extension and the Figma plugin each generate their own HTTP layer from `server/openapi.yaml`, with their own date handling.
+At the time of this decision, the web app, the extension and the Figma plugin each generate their own HTTP layer from `server/openapi.yaml`, with their own date handling. Nothing imports the Figma plugin's copy, so the first step deletes it.
 Status and outcome words exist in the web app's registries, in the extension, and in the Figma plugin.
 A fact that exists twice drifts, and a client that drifts shows a claim that the server would not make.
 
@@ -41,33 +41,33 @@ It adds no shape, no word and no rule of its own.
 
 Option 5. The packages live in `packages/` under the `@tumaet` scope, each name with a `hephaestus-` prefix, because TUM AET projects share the scope. They are publishable by design, and they are not published.
 
-1. **The Hephaestus SDK, `@tumaet/hephaestus-sdk` (`packages/sdk/`), is headless.** It imports no React and no CSS, and it runs in a browser, a worker, a Figma sandbox and Node. It holds the generated API with its types, SDK functions, date transformers and zod schemas, client session and sign-in, submit, review status, feedback view models, problem types, the vocabulary words, host ports and the conformance suite.
+1. **The Hephaestus SDK, `@tumaet/hephaestus-sdk` (`packages/sdk/`), is headless.** It imports no React and no CSS, and it runs in a browser, a worker, a Figma sandbox and Node. Today it holds the generated API with its types, SDK functions, date transformers and zod schemas. Its target also covers client session and sign-in, submit, review status, feedback view models, problem types, the vocabulary words, host ports and the conformance suite.
    - Hand-written domain modules live beside `src/generated/`: `src/session`, `src/submission`, `src/review`, `src/vocabulary` and `src/conformance`. Later pull requests add them.
    - `src/generated/` is generated from `server/openapi.yaml` for every tag, and it is never edited by hand. It has the types, the client, one SDK function for each operation with Date transformers, and the zod schemas. It has no TanStack Query code. The webapp imports it as `@tumaet/hephaestus-sdk/generated/...`.
    - The `exports` map of the package decides the import paths, not the folder layout. `generated/*` maps to `src/generated/*.ts`. Each operation keeps its own module (`generated/sdk/<operation>.gen`), so a bundler loads only the operations that a page calls. A domain module adds its own export, such as `./session`.
-   - A runtime that serialises across a message boundary and needs ISO strings keeps its own generated client for now. The extension does so (`extension/src/api`). A second output of the SDK is a decision for the pull request that migrates it.
+   - The SDK has no second output with ISO strings. A runtime that serialises across a message boundary parses each message with the generated zod schemas, which turn ISO strings back into `Date` values. The extension keeps its own generated client (`extension/src/api`) until slice P6 (rule 9).
 2. **The Hephaestus UI library, `@tumaet/hephaestus-ui` (`packages/ui/`), holds everything that is React or CSS.** Today it holds only the generated TanStack Query factories, in `src/generated/query`. Hey API writes them for `@tanstack/react-query`, so they import React, and they cannot live in the SDK.
    - The generator config has one more output for them. Each operation has its own module, exported as `@tumaet/hephaestus-ui/query/@tanstack/react-query/<operation>.gen`, so a page loads only the factories that it calls.
    - The output imports the SDK by its package specifier (`@tumaet/hephaestus-sdk/generated/...`), never by a relative path. Hey API writes a copy of the client, the types and the SDK functions beside the factories, so `scripts/api-generator/package-imports.ts` deletes the copy and rewrites the imports after generation.
    - Later pull requests add the tokens, the primitives on UI SDK, the product components, the React hooks over the SDK, the brand marks, the story host frames and the one Storybook.
 3. **The words for server codes live in the SDK (`/vocabulary`), and the components that show them live in the UI library.** The server sends a code with its parameters and a fallback text (ADR 0135 rule 7). The vocabulary is generated from the server's message catalog, and only UI chrome words, such as a button label, are written by hand. A headless consumer can render a code too. Model-written feedback is content and stays the server's.
-4. **The graph is `ui → sdk`.** `webapp/`, `extension/` and `figma-plugin/` each depend on both. Nothing imports a client, and a client never imports another client.
-5. **The native apps are consumers of the SDK's contract and the vocabulary.** They use the same API and the same catalog, and they take the vocabulary as generated source. They use no TypeScript package.
+4. **The graph is `ui → sdk`.** Today only `webapp/` depends on both packages. The target is that `extension/` and `figma-plugin/` do too: the Figma plugin in slice P5 and the extension in slice P6 (rule 9). Nothing imports a client, and a client never imports another client.
+5. **The native apps are consumers of the SDK's contract and the vocabulary.** They use the same API and the same catalog. From slice P2 they take the vocabulary as generated source. They use no TypeScript package.
 6. **One home for each fact, and a move never leaves a copy.** Each file has one home at every commit. A move deletes the old file in the same commit.
 7. **The headless rule is enforced twice, and without an exception** (`gate:sdk-headless`):
    - `packages/sdk/.oxlintrc.json` forbids imports of `react`, `react-dom`, `@tanstack/react-*` and style sheets.
    - A gate walks the resolved dependency closure of `packages/sdk` in `pnpm-lock.yaml` and fails when React, `@types/react`, `@tanstack/react-*` or a package that needs React appears in it, or when the manifest declares a `style` field.
    - pnpm alone does not hold the rule, because `pnpm-workspace.yaml` hoists `react` publicly, so an undeclared import still resolves.
 8. **Publishable by design.** A public type of a package names no workspace-only type, path or alias. Each package stays `private` and unpublished. A release to npm needs the maintainer's decision.
-9. **The order of delivery:**
-   1. The SDK with its generated output, the UI package with the generated query factories, and this ADR. The web app switches to both.
-   2. The server sends codes on the host and extension DTOs, with the `Idempotency-Key` header (ADR 0135 rule 6) and a server test for the conformance fixtures.
-   3. The vocabulary, generated from the catalog, in the SDK.
-   4. The UI library, by moving components out of the web app, with the one Storybook.
-   5. The domain layer in the SDK: the integration SDK of the Figma branch moves into it, and it uses the generated SDK functions. The integration SDK is not on `main` yet, so it switches in this step.
-   6. The Figma plugin, written in React on these packages.
-   7. The extension's migration to the packages. Until then it keeps `extension/src/api`.
-   8. The server drops its display-text fields for clients.
+9. **The order of delivery**, with the name of each slice:
+   1. **P1:** the SDK with its generated output, the UI package with the generated query factories, and this ADR. Only the web app switches. The extension and the integration SDK do not switch in this slice.
+   2. **P0:** the server sends codes on the host and extension DTOs, with the `Idempotency-Key` header (ADR 0135 rule 6) and a server test for the conformance fixtures.
+   3. **P2:** the vocabulary, generated from the catalog, in the SDK.
+   4. **P3:** the UI library, by moving components out of the web app, with the one Storybook.
+   5. **P4:** the domain layer in the SDK. The integration SDK of the Figma branch moves into it and switches to the generated SDK functions. It is not on `main` yet.
+   6. **P5:** the Figma plugin, written in React on these packages.
+   7. **P6:** the extension's migration to the packages.
+   8. **P7:** the server drops its display-text fields for clients.
 10. **A self-hoster builds the Figma plugin for their own instance.** Figma's `networkAccess` is static, so the build takes the instance origin as input, and the admin guide gives the steps.
 
 ## Consequences
@@ -77,7 +77,7 @@ Option 5. The packages live in `packages/` under the `@tumaet` scope, each name 
 - Good: a script or a third party can install the SDK without React.
 - Good: Apollon or an IDE integration can use the packages later without a rewrite.
 - Bad: the generator writes the query factories with a copy of the SDK files, and one owned step deletes the copy. A Hey API change to those imports fails the test of that step.
-- Bad: a change to `packages/sdk/` or `packages/ui/` selects every check, because the web app and the extension take their types from them.
+- Bad: a change to `packages/sdk/` or `packages/ui/` selects every local check, and in CI the web app, image, browser and tooling legs.
 - Bad: until the extension migrates, it keeps its own generated copy, so the number of copies falls by steps.
 - Bad: a type that a package exports cannot name a workspace-only type, which costs a little care.
 
@@ -87,15 +87,16 @@ This ADR enforces rules 1, 6 and 7:
 
 - `scripts/api-generator/operation-modules.test.ts` checks that the SDK output and the query output each have one module for each operation, and that the SDK output has no TanStack Query module.
 - `scripts/api-generator/package-imports.test.ts` checks that the query output holds only query modules and that every import of the SDK names its package.
-- `scripts/ci-contract.test.ts` and `scripts/assert-generated-clean.ts` hold `packages/sdk/src/generated`, `packages/ui/src/generated/query` and the other generated clients to a clean regeneration in CI.
+- `scripts/ci-contract.test.ts` and `scripts/assert-generated-clean.ts` hold `packages/sdk/src/generated`, `packages/ui/src/generated/query` and the extension's client to a clean regeneration in CI.
+- `scripts/ci-contract.test.ts` also holds the sources of each workspace dependency of the web app in the CI path filters for the web app, the server image, the browser suite and the tooling.
 - `gate:sdk-headless` (`scripts/check-sdk-headless.ts`) and the lint rule of `packages/sdk/.oxlintrc.json` hold rule 7. The gate's test uses a fixture lockfile with React added through a dependency, and expects a failure.
 - `vp run check:affected` runs every check for a change in `packages/sdk/`.
 
-Rules 2 to 5 and 8 are not enforced yet. The pull request that creates the UI library adds its boundary: an app never deep-imports another app. Until then, review catches a copy of a fact, and a workspace-only type in a public API.
+Rules 2 to 5 and 8 are not enforced yet. Slice P3 adds the boundary of the UI library: an app never deep-imports another app. Until then, review catches a copy of a fact, and a workspace-only type in a public API.
 
 ## Revisit trigger
 
-- A runtime needs a third shape of the generated API. Then price a second package before a third output.
+- A runtime cannot parse its messages with the zod schemas and needs ISO-string types from the SDK. Then price a second package before a second output of the SDK.
 - A second repository asks to use a package. Then publish it, and price the release process.
 - The web app and a headless client both need TanStack Query options. Then price a Hey API plugin for `@tanstack/query-core`, which would let the factories move into the SDK.
 

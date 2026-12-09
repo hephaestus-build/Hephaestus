@@ -20,7 +20,7 @@
 		"build:e2e": "wxt build --mode e2e"
 	},
 	"dependencies": {
-		"@tanstack/react-query": "5.102.8",
+		"@tanstack/react-query": "catalog:",
 		"@wxt-dev/browser": "0.3.7",
 		"cn": "0.2.6",
 		"intl-messageformat": "12.2.0",
