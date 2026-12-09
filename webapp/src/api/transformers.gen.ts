@@ -2128,6 +2128,9 @@ export const setGroupFeedbackModeResponseTransformer = async (
 };
 
 const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
+	if (data.kindLabel) {
+		data.kindLabel = labelSchemaResponseTransformer(data.kindLabel);
+	}
 	data.postedAt = new Date(data.postedAt);
 	return data;
 };

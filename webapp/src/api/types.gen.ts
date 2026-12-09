@@ -4590,6 +4590,7 @@ export type OwnFeedbackCopyRef = {
 	externalUrl?: string;
 	id: string;
 	kind: FeedbackCopyKind;
+	kindLabel?: Label;
 	postedAt: Date;
 };
 

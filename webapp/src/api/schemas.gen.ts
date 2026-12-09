@@ -8496,6 +8496,9 @@ export const OwnFeedbackCopyRefSchema = {
 		kind: {
 			$ref: "#/components/schemas/FeedbackCopyKind",
 		},
+		kindLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		postedAt: {
 			type: "string",
 			format: "date-time",

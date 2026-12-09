@@ -2517,6 +2517,7 @@ export const zOwnFeedbackCopyRef = z.object({
 	externalUrl: z.string().optional(),
 	id: z.uuid(),
 	kind: zFeedbackCopyKind,
+	kindLabel: zLabel.optional(),
 	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 

@@ -78,6 +78,7 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         var reference = Objects.requireNonNull(
                 references.items(item.workspaceId(), List.of(item.itemId())).get(item.itemId()));
+        var url = Objects.requireNonNull(reference.url());
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var feedback = UUID.randomUUID();
         var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
@@ -102,12 +103,12 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
                 .param("key", copy.toString())
                 .param("marker", FeedbackTestMarkers.copyMarker(copy))
                 .param("at", at)
-                .param("url", reference.url() + "#issuecomment-1")
+                .param("url", url + "#issuecomment-1")
                 .update();
 
         http.get()
                 .uri(b -> b.path(root() + "/practices/feedback/on-work")
-                        .queryParam("url", reference.url())
+                        .queryParam("url", url)
                         .build())
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .exchange()
