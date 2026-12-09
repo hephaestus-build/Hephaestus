@@ -58,14 +58,13 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     void shouldPermitOperatorEvidenceReviewWherePracticeFeedbackDeliveryIsPermitted() {
         var shipped = new ClasspathSourceCatalogRegistry(mapper, clock);
         var sources = shipped.current().sources();
-        // A permission changes only where a decision starts or expires, so these instants cover every period.
+        // A permission changes only where a decision starts, so these instants cover every period.
         var instants = new TreeSet<Instant>();
         for (var source : sources)
             for (var id : source.useDecisionIds()) {
                 var decision = shipped.requireUseDecision(id);
                 var decidedAt = Objects.requireNonNull(decision.decidedAt());
                 instants.add(decidedAt.isAfter(decision.recordedAt()) ? decidedAt : decision.recordedAt());
-                instants.add(Objects.requireNonNull(decision.expiresAt()));
             }
         var delivered = new HashSet<SourceKind>();
         for (var instant : instants) {
@@ -145,15 +144,16 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopPermittingAtExpiryAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse() {
+    void shouldKeepPermittingFromItsDecisionAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse() {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
         var decision = registry.requireUseDecision("use-docs-document-core-automated-review");
-        var expiry = Objects.requireNonNull(decision.expiresAt());
-        assertThat(decision.permitsAt(expiry.minusNanos(1), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        var decidedAt = Objects.requireNonNull(decision.decidedAt());
+        var farFuture = Instant.parse("2100-01-01T00:00:00Z");
+        assertThat(decision.permitsAt(farFuture, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
-        assertThat(decision.permitsAt(expiry, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        assertThat(decision.permitsAt(farFuture, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
-        assertThat(decision.permitsAt(clock.instant(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+        assertThat(decision.permitsAt(decidedAt.minusNanos(1), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
     }
 

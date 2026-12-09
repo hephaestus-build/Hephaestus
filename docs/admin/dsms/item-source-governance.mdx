@@ -45,8 +45,8 @@ defines the governance decision that permits collection, retention, processing, 
 | Runtime contract | Agent/runtime maintainer | Schema, authority, identity anchoring, required capture quality, completeness, absence states, and contract tests |
 
 A material change reopens the affected reviews. There is no deployment-level allowlist: the shipped, versioned
-source-use decisions are the only gate, and no runtime configuration waives them. A source whose decision is
-missing or expired is never read, whatever the deployment sets. Revoking its per-source engineering permission requires a
+source-use decisions are the only gate, and no runtime configuration waives them. A source with no decision for
+the purpose is never read, whatever the deployment sets. Revoking its per-source engineering permission requires a
 contract version in which that decision no longer permits it. For an immediate legal or security stop, use one of these actions:
 
 1. Pause the affected feature.
@@ -82,10 +82,10 @@ present No AI as removal from every model input.
 The operator's privacy notice must cover the wider Slack-thread and person-scoped history scope.
 Engineering approval does not replace that review.
 
-Every record carries a reviewer, a decision time, and an expiry. The server refuses to start if a source's decisions do not cover every product purpose. It also refuses to start if a decision's retention or erasure policy disagrees with its source.
+Every record carries a reviewer and a decision time. The server refuses to start if a source's decisions do not cover every product purpose. It also refuses to start if a decision's retention or erasure policy disagrees with its source.
 
 Neither the registry nor CI can establish a legal basis, certify a DPIA, or replace the controller's record. Every
-use requires its own unexpired decision for exactly that source and purpose.
+use requires its own decision for exactly that source and purpose.
 
 `AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. Diagnostic job output uses
 `hephaestus.agent.payload-retention` (14 days by default). The job row and its manifest/readiness snapshot use
@@ -202,17 +202,19 @@ Before enabling a source or increasing retention, tests must prove:
 Do not enable extended evaluation retention until its purpose, authorization, tenant isolation, retention, and
 source/workspace/person erasure paths are implemented and tested.
 
-## Approval renewal
+## Governance review
 
-The shipped decisions expire on the date recorded in
-`server/application/src/main/resources/contracts/source-use/3.1.0/source-use-decisions.json`. Every governed use fails
-closed after expiry. Instance operators should alert when `source_governance_expiry_seconds` falls below 30 days.
-They should assign the alert to the instance privacy/governance owner. The server logs a warning at startup inside the same window.
+A shipped decision does not expire. It permits its use from its decision time until a release changes it.
+The server does not read the `expiresAt` date that contracts 3.0.0 and 3.1.0 record on each decision.
 
-Before the deadline, that owner must review the source scopes, processors, retention, erasure coverage, and DPIA
-record. Renewal is not an operator setting: it takes a release. Published contract versions are immutable. A renewed decision ships as a new contract version. The practice declarations migrate to that version. An existing version's dates never change.
+The controller reviews the decisions on its own schedule, and the controller's record holds the review date.
+The instance privacy/governance owner reviews the source scopes, processors, retention, erasure coverage, and DPIA record.
 
-If renewal is denied or incomplete, expiry fails the use closed without any operator action. Collection and disclosure stop. The runtime captures the source as `NOT_COLLECTED` with reason `GOVERNANCE_NOT_EFFECTIVE`. Hephaestus makes no automated review claim from it.
+A review changes no decision by itself. Only a release changes the decisions.
+A changed decision ships as a new contract version, and the practice declarations migrate to that version.
+Published contract versions are immutable.
+
+If a review denies a use that a release permits, stop it with the actions in [Required decision](#required-decision).
 
 ## Change checklist
 

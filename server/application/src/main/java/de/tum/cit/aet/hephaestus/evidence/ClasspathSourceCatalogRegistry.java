@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -15,10 +14,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -158,7 +155,7 @@ public final class ClasspathSourceCatalogRegistry {
         return catalog.source(kind).orElseThrow(() -> new IllegalArgumentException("Unknown source kind: " + kind));
     }
 
-    /** Only a reviewed, unexpired decision for this source and purpose permits a runtime read. */
+    /** Only a reviewed decision in effect for this source and purpose permits a runtime read. */
     public boolean isSourceUsePermitted(SourceKind kind, SourceUsePurpose purpose) {
         return requireSource(kind).useDecisionIds().stream()
                 .map(this::requireUseDecision)
@@ -176,14 +173,6 @@ public final class ClasspathSourceCatalogRegistry {
         SourceUseDecision decision = useDecisions.get(decisionId);
         if (decision == null) throw new IllegalArgumentException("Unknown source-use decision: " + decisionId);
         return decision;
-    }
-
-    public Optional<Instant> earliestUseDecisionExpiry(@Nullable SourceUsePurpose purpose) {
-        return useDecisions.values().stream()
-                .filter(decision -> purpose == null || decision.purpose() == purpose)
-                .map(SourceUseDecision::expiresAt)
-                .filter(Objects::nonNull)
-                .min(Instant::compareTo);
     }
 
     private static SourceCatalog checkVersion(SourceCatalog catalog) {

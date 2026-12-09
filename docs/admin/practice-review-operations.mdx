@@ -104,7 +104,6 @@ An authorized request to `/actuator/health` on the [management listener](./monit
 | --- | --- | --- |
 | `UP` | `reviewsEnabled=false` | `sandbox.enabled` is false. The server runs no reviews. |
 | `UP` | `reviewsEnabled=true` | The server can run reviews. |
-| `OUT_OF_SERVICE` | `reason=SOURCE_AUTHORIZATION_EXPIRED` | A source-use decision for automated practice review has expired. [Source governance](./dsms/item-source-governance.mdx) describes these decisions. |
 | `OUT_OF_SERVICE` | `reason=GIT_CHECKOUT_DISABLED` | Repository checkout is off. The chart always turns it on, so this status does not occur on the chart. |
 
 A workspace without a model for practice review does not change the server's health.
