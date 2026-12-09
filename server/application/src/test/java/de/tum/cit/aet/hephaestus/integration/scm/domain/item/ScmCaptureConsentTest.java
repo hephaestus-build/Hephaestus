@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -343,12 +344,9 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         error -> assertThat(error.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
     }
 
-    /**
-     * A repository's files and history belong to the team. A past contributor who chose No AI is no subject of a
-     * teammate's pull request, so a tree capture asks about the pull request's own people and reads no history.
-     */
+    /** A tree capture asks about the pull request's own people and commits, and about no past committer. */
     @Test
-    void shouldAskNoRepositoryHistoryContributorWhenATreeCaptureOfATeammatesPullRequestChecksConsent() {
+    void shouldAskOnlyThePullRequestsPeopleWhenATreeCaptureChecksConsent() {
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         provider.setId(1L);
         var author = person(provider, 11);
@@ -357,15 +355,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var suppression = mock(PersonProcessingSuppression.class);
         var users = mock(UserRepository.class);
         var queries = mock(ScmContributorQueryRepository.class);
-        // The refusing person is not named by any query that the capture can ask.
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
-        when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
         when(accounts.find(101))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
-        when(accounts.find(102))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        102, Account.Status.ACTIVE, "Past contributor", AiChoice.NO_AI, Instant.now(), true)));
         var contributors = new ScmCaptureContributors(
                 users,
                 new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class)),
@@ -376,9 +369,49 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
         contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of());
 
-        verifyNoInteractions(queries);
-        verify(identities, never()).accountFor(new PersonIdentity(1L, "22", null));
-        verify(identities, times(1)).accountFor(new PersonIdentity(1L, "11", null));
+        verify(queries).diffContributors(456);
+        verifyNoMoreInteractions(queries);
+        verify(identities).accountFor(new PersonIdentity(1L, "11", null));
+        verifyNoMoreInteractions(identities);
+    }
+
+    /** The reviewed head holds a commit co-author's changes, so their refusal also withholds a tree-only capture. */
+    @Test
+    void shouldWithholdATreeCaptureWhenACommitCoAuthorOfThePullRequestChoseNoAi() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider.setId(1L);
+        var author = person(provider, 11);
+        var coAuthor = person(provider, 22);
+        var identities = mock(PersonIdentityResolver.class);
+        var accounts = mock(AccountDirectory.class);
+        when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
+        when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
+        when(accounts.find(101))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
+        when(accounts.find(102))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        102, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, Instant.now(), true)));
+        var users = mock(UserRepository.class);
+        when(users.findAllById(List.of(22L))).thenReturn(List.of(coAuthor));
+        var queries = mock(ScmContributorQueryRepository.class);
+        when(queries.diffContributors(456)).thenReturn(List.of(22L));
+        var contributors = new ScmCaptureContributors(
+                users,
+                new ScmCaptureConsent(
+                        identities,
+                        accounts,
+                        mock(PersonProcessingSuppression.class),
+                        mock(PersonDataCopyRecorder.class)),
+                queries);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        assertThatThrownBy(() -> contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
     }
 
     /** The pull request's own author is a subject of the review, so their refusal still withholds the tree. */
@@ -408,7 +441,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         assertThatThrownBy(() -> contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of()))
                 .isInstanceOfSatisfying(ItemCaptureException.class, refusal -> {
                     assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
-                    assertThat(refusal.getMessage()).doesNotContain("person-11").doesNotContain("11");
+                    assertThat(refusal.getMessage()).doesNotContain("11");
                 });
     }
 

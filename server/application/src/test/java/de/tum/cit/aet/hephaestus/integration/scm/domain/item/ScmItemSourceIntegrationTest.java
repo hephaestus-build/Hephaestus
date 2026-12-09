@@ -574,9 +574,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
         }
         assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
-        // The repository's history belongs to the team: a past committer who is no subject of this pull request, and
-        // who
-        // chose No AI or was erased, keeps no tree capture of a teammate's change from being read.
+        // A past committer who is no subject of this pull request does not stop its tree capture, whether they chose
+        // No AI or were erased.
         var refusing = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "history-" + UUID.randomUUID(),
@@ -593,6 +592,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "erased-" + UUID.randomUUID(),
                 fixture.provider()));
+        var historicalCommits = new ArrayList<Commit>();
         for (var past : List.of(refusing, erased)) {
             var historicalCommit = new Commit();
             historicalCommit.setSha((Objects.equals(past.getId(), refusing.getId()) ? "e" : "d").repeat(40));
@@ -601,11 +601,25 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             historicalCommit.setCommittedAt(Instant.now());
             historicalCommit.setRepository(fixture.repository());
             historicalCommit.setAuthor(past);
-            commits.saveAndFlush(historicalCommit);
+            historicalCommits.add(commits.saveAndFlush(historicalCommit));
         }
         var treeRequest = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.1.0", 3);
         assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
+        // The control: the same person's commit on the pull request makes them a subject, and the capture refuses.
+        Long refusingCommit = historicalCommits.getFirst().getId();
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                refusingCommit,
+                pull.getId());
+        try {
+            assertThatThrownBy(() -> sources.capture(pullSnapshot, treeRequest))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        } finally {
+            jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", refusingCommit);
+        }
         UUID restriction = databaseTestUtils.erase(
                 Objects.requireNonNull(fixture.provider().getId()), Long.toString(erased.getNativeId()), "");
         try {
