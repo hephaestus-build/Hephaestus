@@ -131,6 +131,17 @@ function initialDraft(
 	return blankDraft(orderedItemTypes(definitionOptions)[0]);
 }
 
+/**
+ * The sentence that marks the submit as a control that saves (ADR 0170 decision 3), so page tools
+ * report that only the person creates or saves here. Both admin consoles use this form.
+ */
+function submitConfirm(mode: PracticeDefinitionFormProps["mode"]): string {
+	if (mode === "create") {
+		return "Creates this practice.";
+	}
+	return "Saves your changes to this practice.";
+}
+
 function submitLabel(mode: PracticeDefinitionFormProps["mode"], pending: boolean): string {
 	if (mode === "create") {
 		return pending ? "Creating…" : "Create practice";
@@ -564,7 +575,12 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 
 				<DrawerFooter>
 					{cancelAction}
-					<Button pending={pending} type="submit" disabled={formDisabled || isSubmitDisabled}>
+					<Button
+						pending={pending}
+						type="submit"
+						disabled={formDisabled || isSubmitDisabled}
+						data-agent-confirm={submitConfirm(mode)}
+					>
 						{submitLabel(mode, pending)}
 					</Button>
 				</DrawerFooter>
