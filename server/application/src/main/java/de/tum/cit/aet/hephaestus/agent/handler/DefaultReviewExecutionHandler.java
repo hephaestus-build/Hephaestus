@@ -180,10 +180,11 @@ public class DefaultReviewExecutionHandler {
             // A person whose work one source holds has not allowed its capture. That is a decision about the work's
             // readers, so the practices that read that source are withheld for it, and the others are captured again
             // without it. A practice that reads several sources is withheld whole, never reviewed on part of them.
-            var refusedSource = refusal instanceof CaptureConsentRefusedException named ? named.source() : null;
+            // A refusal that names no source cannot show which practices it covers, so it withholds none of them.
+            if (!(refusal instanceof CaptureConsentRefusedException named)) throw failure;
+            var refusedSource = named.source();
             var affected = pinned.stream()
-                    .filter(a -> refusedSource == null
-                            || practiceSources(a, level, item, recordSource).contains(refusedSource))
+                    .filter(a -> practiceSources(a, level, item, recordSource).contains(refusedSource))
                     .toList();
             // No open practice reads the refused source, so the next pass would refuse it again: fail instead.
             if (affected.isEmpty()) throw failure;

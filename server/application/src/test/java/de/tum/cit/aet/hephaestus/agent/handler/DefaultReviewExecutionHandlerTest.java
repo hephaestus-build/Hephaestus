@@ -371,9 +371,35 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verify(catalog, never()).inject(any(), any(), any());
     }
 
-    /** A refusal that no exception names a source for covers every open practice. */
+    /** A named refusal that reaches the handler inside another exception still withholds the practice that reads it. */
     @Test
-    void shouldFindAConsentRefusalWrappedInAnotherException() {
+    void shouldFindANamedConsentRefusalWrappedInAnotherException() {
+        var job = prepare(true);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        var refusal = new ItemCaptureException(
+                ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
+        doThrow(new IllegalStateException(
+                        "The capture failed",
+                        new CaptureConsentRefusedException(new SourceKind("docs.document.core"), refusal)))
+                .when(context)
+                .prepare(any(), any());
+        storeEndsWithheldPractices(job);
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(original.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(files).abortPersonCapture(job);
+    }
+
+    /** A refusal that names no source cannot show which practices it covers, so the attempt fails, withholding none. */
+    @Test
+    void shouldFailOnAConsentRefusalThatNamesNoSource() {
         var job = prepare(true);
         doThrow(new IllegalStateException(
                         "The capture failed",
@@ -384,14 +410,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .prepare(any(), any());
         storeEndsWithheldPractices(job);
 
-        try (var prepared = handler.prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNull();
-        }
+        assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(IllegalStateException.class);
 
-        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
-            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
-        });
+        assertThat(recordedDecisions(job)).isEmpty();
         verify(files).abortPersonCapture(job);
     }
 
@@ -1153,7 +1174,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private void refuseCapture(SourceKind refused) {
         var refusal = new ItemCaptureException(
                 ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
-        doThrow(new CaptureConsentRefusedException(refused, refusal)).when(context).prepare(any(), any());
+        doThrow(new CaptureConsentRefusedException(refused, refusal))
+                .when(context)
+                .prepare(any(), any());
     }
 
     /** The store ends a practice once capture records it withheld, so a later pass reads only the open ones. */

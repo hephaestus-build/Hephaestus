@@ -50,7 +50,7 @@ describe("legacy withholding reasons", () => {
 	});
 	it("describes a practice that capture withheld without naming a person or an AI choice", () => {
 		expect(withheldSentence("CONSENT_WITHHELD")).toBe(
-			"Not reviewed: a person whose content this practice reads has not allowed it to be reviewed. This says nothing about the work.",
+			"Not reviewed: consent to read what this practice reads is not in place. This says nothing about the work.",
 		);
 	});
 	it.each([

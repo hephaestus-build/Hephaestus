@@ -120,11 +120,7 @@ public class WorkspaceContextBuilder {
      * it. The item's source owns every other failure.
      */
     private static CaptureContribution captured(
-            ItemSource owner,
-            ItemSnapshot item,
-            CaptureRequest request,
-            SourceKind kind,
-            Set<SourceKind> permitted) {
+            ItemSource owner, ItemSnapshot item, CaptureRequest request, SourceKind kind, Set<SourceKind> permitted) {
         try {
             return owner.capture(
                     item,

@@ -18,7 +18,7 @@ public final class CaptureConsentRefusedException extends ItemCaptureException {
     private final String source;
 
     public CaptureConsentRefusedException(SourceKind source, ItemCaptureException refusal) {
-        super(ItemCaptureCode.CONSENT_WITHHELD, refusal.getMessage(), refusal);
+        super(ItemCaptureCode.CONSENT_WITHHELD, "A person has not allowed the capture of " + source.value(), refusal);
         this.source = source.value();
     }
 

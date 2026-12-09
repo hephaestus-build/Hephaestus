@@ -245,7 +245,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	item_capability_unsupported:
 		"Hephaestus cannot use this practice’s Review on or About settings for this kind of work. Ask a workspace admin to check them.",
 	CONSENT_WITHHELD:
-		"Not reviewed: a person whose content this practice reads has not allowed it to be reviewed. This says nothing about the work.",
+		"Not reviewed: consent to read what this practice reads is not in place. This says nothing about the work.",
 };
 
 export function reviewReasonSentence(code: string | null): string | undefined {

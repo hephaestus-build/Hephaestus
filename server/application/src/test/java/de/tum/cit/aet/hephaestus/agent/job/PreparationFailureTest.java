@@ -101,8 +101,8 @@ class PreparationFailureTest {
         var refusal = new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "private");
 
         var direct = PreparationFailure.of(PreparationFailure.Stage.INPUTS, refusal);
-        var wrapped = PreparationFailure.of(
-                PreparationFailure.Stage.INPUTS, new JobPreparationException("wrapped", refusal));
+        var wrapped =
+                PreparationFailure.of(PreparationFailure.Stage.INPUTS, new JobPreparationException("wrapped", refusal));
 
         assertThat(direct.kind()).isEqualTo(PreparationFailure.Kind.SOURCE_CAPTURE);
         assertThat(direct.reason()).isEqualTo(JobPreparationException.Reason.CONSENT_WITHHELD);
