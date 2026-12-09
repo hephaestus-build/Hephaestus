@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
@@ -87,6 +88,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRepository identities;
+
+    @Autowired
+    private MembershipReviewSelection selection;
 
     @PersistenceContext
     private @Nullable EntityManager entities;
@@ -198,6 +202,32 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var unapproved = readableDocument("https://unapproved.example.com");
         assertThat(resolver.permits(unapproved.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
+    }
+
+    @Test
+    void aCreatorWhoChoseNoAiIsNotReviewedThoughTheDocumentStaysReadable() {
+        var fixture = readableDocument("https://wiki.example.com");
+        long workspaceId = fixture.item().workspaceId();
+        var creator = identities.findAll().stream()
+                .filter(identity -> identity.getProviderId().equals(fixture.providerId())
+                        && identity.getTeamKey().equals(fixture.teamId())
+                        && identity.getProviderUserKey().equals("creator"))
+                .map(identity -> accounts.findById(
+                                Objects.requireNonNull(identity.getAccount().getId()))
+                        .orElseThrow())
+                .findFirst()
+                .orElseThrow();
+        long creatorId = Objects.requireNonNull(creator.getId());
+        var asSubject = Set.of(creatorId, fixture.collaboratorId());
+        assertThat(selection.eligibleAccountIds(workspaceId, asSubject)).contains(creatorId);
+
+        creator.setAiChoice(AiChoice.NO_AI);
+        creator.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(creator);
+
+        assertThat(selection.eligibleAccountIds(workspaceId, asSubject)).containsExactly(fixture.collaboratorId());
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isTrue();
     }
 
     @Test
