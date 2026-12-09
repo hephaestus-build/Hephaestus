@@ -452,6 +452,13 @@ groups:
         annotations:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorAnswerTextMissing
+        expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor refused an answer post because its committed answer text was missing
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSandboxFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="sandbox"}[1h])) >= 3
         labels:

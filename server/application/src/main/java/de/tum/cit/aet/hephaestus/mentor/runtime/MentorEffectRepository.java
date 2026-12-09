@@ -256,6 +256,106 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     List<MemberTeam> memberTeams(@Param("account") long account);
 
+    /** Who owns an effect, read by its id whoever owns it, so the proof can bind that owner. Ids only. */
+    @Query(value = """
+            SELECT o.account_id AS accountId, o.owner_kind AS ownerKind, o.team_id AS teamId,
+                   o.workspace_id AS workspaceId, o.effect_id AS effectId
+              FROM public.mentor_effect_owner(:effect) o
+            """, nativeQuery = true)
+    Optional<EffectOwner> ownerOf(@Param("effect") UUID effect);
+
+    /** Who owns the effect that an outbox action carries, read by the action's id. Ids only. */
+    @Query(value = """
+            SELECT o.account_id AS accountId, o.owner_kind AS ownerKind, o.team_id AS teamId,
+                   o.workspace_id AS workspaceId, o.effect_id AS effectId
+              FROM public.mentor_effect_action_owner(:action) o
+            """, nativeQuery = true)
+    Optional<EffectOwner> ownerOfAction(@Param("action") UUID action);
+
+    /** The effect under the bound owner, read without a lock: its route and request are fixed when it is written. */
+    @Query(value = "SELECT * FROM mentor_effect e WHERE e.id = :id AND e.owner_kind = :ownerKind", nativeQuery = true)
+    Optional<MentorEffect> effectOf(@Param("id") UUID id, @Param("ownerKind") String ownerKind);
+
+    /** The effect, held against its settlement and a suppression until the caller's transaction ends. */
+    @Query(value = """
+            SELECT * FROM mentor_effect e WHERE e.id = :id AND e.owner_kind = :ownerKind FOR SHARE
+            """, nativeQuery = true)
+    Optional<MentorEffect> shareEffect(@Param("id") UUID id, @Param("ownerKind") String ownerKind);
+
+    /** The effect that an action carries, locked for its one settlement. */
+    @Query(value = """
+            SELECT * FROM mentor_effect e WHERE e.action_id = :action AND e.owner_kind = :ownerKind FOR UPDATE
+            """, nativeQuery = true)
+    Optional<MentorEffect> lockByAction(@Param("action") UUID action, @Param("ownerKind") String ownerKind);
+
+    /**
+     * How the person's notice on a binding stands, held until the caller's transaction ends: {@code PENDING} while it
+     * has no outcome, else its outcome. Empty when there is none.
+     */
+    @Query(value = """
+            SELECT COALESCE(n.outcome, 'PENDING') FROM mentor_effect n
+             WHERE n.account_id = :account AND n.owner_kind = 'PERSONAL' AND n.effect_key = :key
+               FOR SHARE
+            """, nativeQuery = true)
+    Optional<String> shareNotice(@Param("account") long account, @Param("key") String key);
+
+    /** Records an effect's outcome once: a repeat, also a conflicting one, keeps the first. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_effect
+               SET outcome = :outcome, outcome_provider_ref = :providerRef, outcome_reason = :reason,
+                   settled_at = clock_timestamp()
+             WHERE id = :id AND owner_kind = :ownerKind AND outcome IS NULL
+            """, nativeQuery = true)
+    int settle(
+            @Param("id") UUID id,
+            @Param("ownerKind") String ownerKind,
+            @Param("outcome") String outcome,
+            @Param("providerRef") @Nullable String providerRef,
+            @Param("reason") @Nullable String reason);
+
+    /**
+     * Whether an answer of the person on the connection still waits for its post: an answer not yet sent, or a question
+     * still being answered, whose answer would wait for the notice once it commits.
+     */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM mentor_effect a
+                            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND a.kind = 'ANSWER'
+                              AND a.route_connection_id = :connection AND a.outcome IS NULL)
+                OR EXISTS (SELECT 1 FROM mentor_request r
+                            WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.kind = 'MESSAGE'
+                              AND r.audience_connection_id = :connection AND r.state IN ('OPEN', 'RUNNING'))
+            """, nativeQuery = true)
+    boolean answerWaits(@Param("account") long account, @Param("connection") long connection);
+
+    /** The answer that the commit wrote for the request, under the bound person. Its text is the post's only words. */
+    @Query(value = """
+            SELECT m.id AS id, m.text AS text FROM mentor_message m
+             WHERE m.account_id = :account AND m.owner_kind = 'PERSONAL' AND m.request_id = :request
+               AND m.kind = 'ANSWER'
+            """, nativeQuery = true)
+    Optional<AnswerText> answerOf(@Param("account") long account, @Param("request") UUID request);
+
+    interface EffectOwner {
+        @Nullable
+        Long getAccountId();
+
+        String getOwnerKind();
+
+        @Nullable
+        UUID getTeamId();
+
+        long getWorkspaceId();
+
+        UUID getEffectId();
+    }
+
+    interface AnswerText {
+        UUID getId();
+
+        String getText();
+    }
+
     interface MemberTeam {
         UUID getTeam();
 

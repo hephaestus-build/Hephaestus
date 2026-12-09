@@ -38,6 +38,8 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " after_due timestamp with time zone, after_id uuid, skip_workspace_ids bigint[],"
                     + " skip_account_ids bigint[], max_rows integer)",
             "public.mentor_call_source(attempt uuid, epoch bigint)",
+            "public.mentor_effect_action_owner(action uuid)",
+            "public.mentor_effect_owner(effect uuid)",
             "public.mentor_erase_member(account bigint, store text)",
             "public.mentor_erase_places(workspace bigint, slack_only boolean)",
             "public.mentor_erase_slack(workspace bigint)",

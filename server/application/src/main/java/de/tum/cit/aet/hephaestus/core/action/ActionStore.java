@@ -153,6 +153,11 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public Optional<Long> leaseEpoch(long workspaceId, UUID id) {
+        return actions.leaseEpoch(workspaceId, id);
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, LaneAction> byKeys(long workspaceId, Collection<String> keys) {
         if (keys.isEmpty()) return Map.of();
         var found = new HashMap<String, LaneAction>();

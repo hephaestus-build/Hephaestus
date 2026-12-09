@@ -1,0 +1,641 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
+import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
+import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
+import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
+import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
+import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
+import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * B7: the proof of a person's effects and their settlement. The proof answers {@code DEADLINE_PASSED} before every
+ * refusal that waits, follows the request for a receipt by its state and delivery generation, makes an answer wait for
+ * the delivered notice, and renders an answer only from its committed text. A settlement keeps its first outcome, and a
+ * notice that ends undelivered while an answer waits is re-armed, so that answer still goes out.
+ */
+class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
+    private static final Duration LEASE = Duration.ofMinutes(2);
+
+    @Autowired
+    private MentorSourceRepository rows;
+
+    @Autowired
+    private MentorAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorSourceEvidence sourceEvidence;
+
+    @Autowired
+    private MentorEffectRepository effectRows;
+
+    @Autowired
+    private AgentActions actions;
+
+    @Autowired
+    private SystemSecrets secrets;
+
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private PersonDataWriteFence fence;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private MentorEffectErasure erasure;
+
+    /** The table owner, which row-level security does not limit. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private long workspace;
+    private long account;
+    private MentorIntake intake;
+    private MentorAttempts attempts;
+    private MentorEffects effects;
+    private MentorAuthorization authorization;
+    private MentorEvidenceBasis basis;
+    /** What the authorization port answers for a stored stamp; false is a revoke. */
+    private volatile boolean authorized = true;
+
+    @BeforeEach
+    void setUp() {
+        workspace = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-proofs-" + UUID.randomUUID()))
+                .getId());
+        account = linkedAccount();
+        authorization = mock(MentorAuthorization.class);
+        when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
+            VerifiedActor actor = call.getArgument(0);
+            Binding where = call.getArgument(1);
+            return new MentorAuthorization.Capture.Stamped(new ScopeStamp(
+                    Objects.requireNonNull(actor.linkedAccountId()),
+                    3,
+                    5,
+                    7,
+                    new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
+        });
+        when(authorization.recheck(any(), any()))
+                .thenAnswer(
+                        call -> authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
+        basis = mock(MentorEvidenceBasis.class);
+        when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
+        when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
+        effects = new MentorEffects(effectRows, actions, secrets, authorization);
+        var rules = new MessageKindRules(
+                authorization,
+                bases(),
+                new StaticListableBeanFactory().getBeanProvider(PersonalModelAdmission.class),
+                mock(PersonalTurnCommitments.class),
+                effects);
+        intake = new MentorIntake(rows, fence, owners, authorization, effects);
+        attempts =
+                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+    }
+
+    @Test
+    void shouldRenderTheRetentionNoticeAsItsFixedText() {
+        ask(message());
+
+        var proof = check(proofs(Duration.ZERO), notice());
+
+        assertThat(proof).isInstanceOfSatisfying(Proof.Allowed.class, allowed -> {
+            assertThat(allowed.render()).isEqualTo(new RenderProjection.FixedText(EffectKind.RETENTION_NOTICE));
+            assertThat(allowed.intent().key()).isEqualTo(noticeKey());
+            assertThat(allowed.intent().request()).isNull();
+        });
+    }
+
+    @Test
+    void shouldNameTheEffectsRouteAndItsActionsLeaseForTheTransportsRead() {
+        ask(message());
+        UUID notice = notice();
+
+        var target = new TransactionTemplate(transactions)
+                .execute(status -> proofs(Duration.ZERO).observationTarget(new EffectRef(notice)));
+
+        assertThat(target).hasValueSatisfying(found -> {
+            assertThat(found.ref()).isEqualTo(new EffectRef(notice));
+            assertThat(found.kind()).isEqualTo(EffectKind.RETENTION_NOTICE);
+            assertThat(found.route().fingerprint())
+                    .isEqualTo(effect(noticeKey()).get("route_fingerprint"));
+            assertThat(found.leaseEpoch())
+                    .isEqualTo(owner.queryForObject(
+                            "SELECT lease_epoch FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                            Long.class,
+                            workspace,
+                            noticeKey()));
+            assertThat(found.readerEpoch()).isEqualTo(5);
+        });
+    }
+
+    @Test
+    void shouldRefuseAnEffectThatAlreadyHasAnOutcome() {
+        UUID first = ask(message());
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+
+        assertThat(check(proofs(Duration.ZERO), notice())).isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
+        assertThat(check(proofs(Duration.ZERO), id("request:" + first + ":receipt")))
+                .as("the first question's receipt is written suppressed")
+                .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
+    }
+
+    @Test
+    void shouldMakeAnAnswerWaitForTheDeliveredNoticeAndThenRenderItsCommittedText() {
+        UUID request = answered(ask(message()));
+        answerText(request, "Use a guard clause.");
+        UUID answer = id("request:" + request + ":terminal");
+
+        assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
+
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+
+        assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOfSatisfying(Proof.Allowed.class, allowed -> {
+            assertThat(allowed.render()).isInstanceOfSatisfying(RenderProjection.Answer.class, rendered -> {
+                assertThat(rendered.text()).isEqualTo("Use a guard clause.");
+                assertThat(rendered.appContinuation()).isFalse();
+            });
+            assertThat(allowed.intent().basis()).isNotNull();
+        });
+    }
+
+    @Test
+    void shouldRefuseAndCountAnAnswerWithoutItsCommittedTextAndNeverRenderIt() {
+        UUID request = answered(ask(message()));
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+
+        var proof = check(proofs(Duration.ZERO), id("request:" + request + ":terminal"));
+
+        assertThat(proof).isEqualTo(new Proof.Refused(ProofRefusal.BASIS_INVALID));
+        assertThat(meters.counter(MentorMetrics.ANSWER_TEXT_MISSING).count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseAnAnswerWhoseAskerLostTheirAuthority() {
+        UUID request = answered(ask(message()));
+        answerText(request, "Use a guard clause.");
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        authorized = false;
+
+        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":terminal")))
+                .isEqualTo(new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
+    }
+
+    /** Each refusal that waits gives way to the deadline: only this answer ends a waiting effect in time. */
+    @Test
+    void shouldAnswerDeadlinePassedBeforeAnAnswerThatWaitsForItsNotice() {
+        UUID request = answered(ask(message()));
+        UUID answer = id("request:" + request + ":terminal");
+
+        assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
+        assertThat(check(proofs(Duration.ofDays(2)), answer))
+                .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
+    }
+
+    @Test
+    void shouldAnswerDeadlinePassedBeforeAStaleObservation() {
+        ask(message());
+        Instant aged = Instant.now().minus(ProviderObservation.FRESH_FOR).minusSeconds(30);
+
+        assertThat(check(proofs(Duration.ZERO), notice(), aged))
+                .isEqualTo(new Proof.Refused(ProofRefusal.OBSERVATION_STALE));
+        assertThat(check(proofs(Duration.ofDays(2)), notice(), aged))
+                .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
+    }
+
+    @Test
+    void shouldAnswerDeadlinePassedBeforeAHeldRetract() {
+        ask(message());
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                    owners.ofJob(account);
+                    return effects.retractPersonal(account);
+                }))
+                .getFirst()
+                .retract()
+                .effectId();
+
+        assertThat(check(proofs(Duration.ZERO), retract)).isEqualTo(new Proof.Refused(ProofRefusal.HELD));
+        assertThat(check(proofs(Duration.ofDays(8)), retract))
+                .isEqualTo(new Proof.Refused(ProofRefusal.DEADLINE_PASSED));
+    }
+
+    @Test
+    void shouldSuppressAReceiptWhoseRequestSettledAfterItsActionRan() {
+        answered(ask(message()));
+        String message = message();
+        UUID request = ask(message);
+        owner.update(
+                "UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", "request:" + request + ":receipt");
+        answered(request);
+
+        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":receipt")))
+                .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
+    }
+
+    @Test
+    void shouldKeepAReceiptDueAfterAnAuthorizedEdit() {
+        answered(ask(message()));
+        String message = message();
+        UUID request = ask(message);
+        admit(IngressKind.MESSAGE_EDITED, "x" + message, message, "1700000000.000200");
+        assertThat(owner.queryForObject("SELECT version FROM mentor_request WHERE id = ?", Integer.class, request))
+                .isEqualTo(2);
+
+        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":receipt")))
+                .isInstanceOfSatisfying(
+                        Proof.Allowed.class,
+                        allowed -> assertThat(allowed.render())
+                                .isEqualTo(new RenderProjection.FixedText(EffectKind.RECEIPT)));
+    }
+
+    @Test
+    void shouldFenceAReceiptAfterAStop() {
+        answered(ask(message()));
+        String message = message();
+        UUID request = ask(message);
+        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+
+        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":receipt")))
+                .isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
+    }
+
+    @Test
+    void shouldKeepTheFirstOutcomeOfAnAction() {
+        ask(message());
+        settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
+        settle(notice(), new EffectOutcome.Refused("rate_limited"));
+
+        assertThat(effect(noticeKey()))
+                .containsEntry("outcome", "DELIVERED")
+                .containsEntry("outcome_provider_ref", "1700000001.000100")
+                .containsEntry("outcome_reason", null);
+    }
+
+    /**
+     * The B7 done-when: question 2 arrives while the notice is due, the notice fails, and question 2 is still answered
+     * before its deadline. The failed notice is re-armed while an answer waits, and the answer waits on the new one.
+     */
+    @Test
+    void shouldReArmAFailedNoticeWhileAnAnswerWaitsSoTheSecondQuestionIsStillAnswered() {
+        answered(ask(message()));
+        UUID second = answered(ask(message()));
+        answerText(second, "Name the variable after its unit.");
+        UUID failed = notice();
+        endAction(noticeKey());
+        settle(failed, new EffectOutcome.Unconfirmed());
+
+        UUID rearmed = notice();
+        assertThat(rearmed).isNotEqualTo(failed);
+        assertThat(effect(noticeKey())).containsEntry("outcome", null);
+        assertThat(owner.queryForObject("""
+                        SELECT state = 'ADMITTED' AND next_attempt_at > clock_timestamp() + interval '30 seconds'
+                          FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?
+                        """, Boolean.class, workspace, noticeKey()))
+                .as("waiting, after the re-arm delay")
+                .isTrue();
+        UUID answer = id("request:" + second + ":terminal");
+        assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
+
+        settle(rearmed, new EffectOutcome.Delivered("1700000001.000300"));
+
+        assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOf(Proof.Allowed.class);
+    }
+
+    /** The notice fails while the question is still being answered: its answer, once committed, still gets a notice. */
+    @Test
+    void shouldReArmAnUnconfirmedNoticeWhileItsQuestionIsStillBeingAnswered() {
+        ask(message());
+        UUID failed = notice();
+        endAction(noticeKey());
+
+        settle(failed, new EffectOutcome.Unconfirmed());
+
+        assertThat(notice()).isNotEqualTo(failed);
+        assertThat(effect(noticeKey())).containsEntry("outcome", null);
+    }
+
+    /**
+     * A passing transport error used up the notice's retries while its question was still being answered. The notice is
+     * re-armed, and the question's answer, committed later, posts once the new notice is delivered: no second question
+     * is needed.
+     */
+    @Test
+    void shouldReArmANoticeWhoseRetriesRanOutAndPostTheAnswerThatCommitsLater() {
+        UUID request = ask(message());
+        UUID failed = notice();
+        endAction(noticeKey());
+
+        settle(failed, new EffectOutcome.Refused("ATTEMPTS_EXHAUSTED"));
+
+        UUID rearmed = notice();
+        assertThat(rearmed).isNotEqualTo(failed);
+        answered(request);
+        answerText(request, "Split the method at the loop.");
+        UUID answer = id("request:" + request + ":terminal");
+        assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
+
+        settle(rearmed, new EffectOutcome.Delivered("1700000001.000400"));
+
+        assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOf(Proof.Allowed.class);
+    }
+
+    /**
+     * A notice whose write may have reached Slack ends unconfirmed and is re-armed while its question runs. An erasure
+     * before the new notice runs still retracts it: the retract removes whatever the earlier notice posted under the
+     * same marker, instead of the new notice being withdrawn as unsent.
+     */
+    @Test
+    void shouldRetractARearmedNoticeWhenAnErasureStartsBeforeItRuns() {
+        ask(message());
+        UUID failed = notice();
+        endAction(noticeKey());
+        settle(failed, new EffectOutcome.Unconfirmed());
+        UUID rearmed = notice();
+
+        var pairs = erasure.retractForErasure(account);
+
+        assertThat(pairs).extracting(pair -> pair.original().effectId()).contains(rearmed);
+        assertThat(effect(noticeKey())).containsEntry("outcome", null);
+    }
+
+    /**
+     * The re-armed notice is refused before it writes, so it proves nothing about the earlier notice's possible post.
+     * An erasure still retracts it on the same route and marker, so the post keeps its locator.
+     */
+    @Test
+    void shouldRetractARearmedNoticeThatWasRefusedBeforeTheErasure() {
+        ask(message());
+        UUID failed = notice();
+        var earlier = effect(noticeKey());
+        endAction(noticeKey());
+        settle(failed, new EffectOutcome.Unconfirmed());
+        UUID rearmed = notice();
+        endAction(noticeKey());
+        settle(rearmed, new EffectOutcome.Refused("READERS_UNPROVEN"));
+
+        var pairs = erasure.retractForErasure(account);
+
+        assertThat(pairs).extracting(pair -> pair.original().effectId()).contains(rearmed);
+        assertThat(effect(noticeKey()))
+                .containsEntry("id", rearmed)
+                .containsEntry("outcome", "REFUSED")
+                .containsEntry("marker", earlier.get("marker"))
+                .containsEntry("route_channel_id", earlier.get("route_channel_id"));
+        assertThat(effect("retract:" + rearmed))
+                .containsEntry("kind", "RETRACT")
+                .containsEntry("retracts_effect_id", rearmed);
+    }
+
+    /** A refusal would repeat on every retry; the next question re-arms the notice at intake with a fresh stamp. */
+    @Test
+    void shouldLeaveARefusedNoticeForTheNextQuestionEvenWhileAnAnswerWaits() {
+        answered(ask(message()));
+        UUID failed = notice();
+        endAction(noticeKey());
+
+        settle(failed, new EffectOutcome.Refused("channel_not_found"));
+
+        assertThat(notice()).isEqualTo(failed);
+        assertThat(effect(noticeKey())).containsEntry("outcome", "REFUSED");
+    }
+
+    private MentorEffectProofs proofs(Duration ahead) {
+        return new MentorEffectProofs(
+                effectRows,
+                effects,
+                attemptRows,
+                actions,
+                owners,
+                authorization,
+                bases(),
+                Clock.offset(Clock.systemUTC(), ahead),
+                transactions,
+                meters);
+    }
+
+    private ObjectProvider<MentorEvidenceBasis> bases() {
+        return new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class);
+    }
+
+    private Proof check(MentorEffectProofs proofs, UUID effect) {
+        return check(proofs, effect, Instant.now());
+    }
+
+    /** The adapter's observation: the asker proven in the DM, on the effect's route, at {@code at}. */
+    private Proof check(MentorEffectProofs proofs, UUID effect, Instant at) {
+        var row = owner.queryForMap(
+                "SELECT route_fingerprint, scope_reader_epoch FROM mentor_effect WHERE id = ?", effect);
+        var observed = new ProviderObservation(
+                new EffectRef(effect),
+                (String) Objects.requireNonNull(row.get("route_fingerprint")),
+                "U" + account,
+                Set.of("U" + account),
+                ((Number) Objects.requireNonNull(row.get("scope_reader_epoch"))).longValue(),
+                at);
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> proofs.check(new EffectRef(effect), observed)));
+    }
+
+    /** The outbox's end transaction for the effect's action. */
+    private void settle(UUID effect, EffectOutcome outcome) {
+        UUID action = Objects.requireNonNull(
+                owner.queryForObject("SELECT action_id FROM mentor_effect WHERE id = ?", UUID.class, effect));
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> proofs(Duration.ZERO).settleAction(action, outcome));
+    }
+
+    /** The outbox claims the action, ends it, and only then settles the effect. */
+    private void endAction(String key) {
+        owner.update("""
+                UPDATE agent_action
+                   SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,
+                       leased_until = clock_timestamp() + interval '1 minute', updated_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, key);
+        owner.update("""
+                UPDATE agent_action SET state = 'FAILED', stop_reason = 'REJECTED', payload = NULL, leased_until = NULL,
+                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, key);
+    }
+
+    /** The commit's answer text, which B1b writes with the answer. */
+    private void answerText(UUID request, String text) {
+        UUID place = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_place(id, account_id, kind, workspace_id, binding_id, container_id, created_at)
+                VALUES (?, ?, 'SLACK_DM', ?, ?, ?, now())
+                """, place, account, workspace, binding, "D" + binding + "-" + place);
+        UUID message = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
+                VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
+                """, message, account, place, message.toString(), request, text);
+    }
+
+    /** Claims the question's attempt, freezes its route and binds an observation, then commits an answer. */
+    private UUID answered(UUID request) {
+        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+        assertThat(leases).hasSize(1);
+        AttemptLease lease = leases.getFirst();
+        assertThat(lease.requestId()).isEqualTo(request);
+        owner.update("""
+                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = 7,
+                    route_connection_id = 9 WHERE id = ?
+                """, workspace, lease.attemptId());
+        owner.update("""
+                UPDATE mentor_attempt SET observed_epoch = ?, observed_at = clock_timestamp(), observed_reader_epoch = 5,
+                    observed_readers = ARRAY['U' || account_id] WHERE id = ?
+                """, lease.leaseEpoch(), lease.attemptId());
+        var committed = new TransactionTemplate(transactions)
+                .execute(status -> attempts.commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))));
+        assertThat(committed)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        return request;
+    }
+
+    private UUID ask(String message) {
+        var admission = admit(IngressKind.MESSAGE, "e" + message, message, "1700000000.000100");
+        return Objects.requireNonNull(((Admission.Admitted) admission).request())
+                .requestId();
+    }
+
+    private Admission admit(IngressKind kind, String event, String message, String revision) {
+        Instant now = Instant.now();
+        var envelope = new IngressEnvelope(
+                kind,
+                new ProviderEventKey(binding, event),
+                new VerifiedActor("U" + account, account),
+                new Binding(workspace, binding, "T" + binding),
+                new Audience(Transport.SLACK, binding, "D" + binding, null),
+                new MessageRef(message, revision),
+                "provider-event:1",
+                now,
+                now);
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> intake.admit(envelope, Producer.MENTOR)));
+    }
+
+    private String noticeKey() {
+        return "notice:" + account + ":" + binding;
+    }
+
+    private UUID notice() {
+        return id(noticeKey());
+    }
+
+    private UUID id(String key) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT id FROM mentor_effect WHERE account_id = ? AND owner_kind = 'PERSONAL' AND effect_key = ?",
+                UUID.class,
+                account,
+                key));
+    }
+
+    private Map<String, @Nullable Object> effect(String key) {
+        return owner.queryForMap(
+                "SELECT * FROM mentor_effect WHERE account_id = ? AND owner_kind = 'PERSONAL' AND effect_key = ?",
+                account,
+                key);
+    }
+
+    private static String message() {
+        var random = ThreadLocalRandom.current();
+        return random.nextLong(1_000_000_000L, 9_999_999_999L) + "." + random.nextInt(100_000, 999_999);
+    }
+
+    /** The write fence admits an account with a linked identity only. */
+    private long linkedAccount() {
+        Account saved = accounts.saveAndFlush(new Account("Mentor asker"));
+        IdentityProvider slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        Identity identity = new Identity();
+        identity.setAccount(saved);
+        identity.setProviderId(Objects.requireNonNull(slack.getId()));
+        identity.setProviderUserKey("mentor-asker-" + saved.getId());
+        identities.saveAndFlush(identity);
+        return Objects.requireNonNull(saved.getId());
+    }
+}

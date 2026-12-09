@@ -34,5 +34,11 @@ public final class MentorMetrics {
      */
     public static final String ALREADY_ANSWERED = "mentor.requests.already.answered";
 
+    /**
+     * An answer effect whose committed answer text was missing at the proof. The proof refuses it and never renders it.
+     * The commit writes the text with the effect, so any count is a defect.
+     */
+    public static final String ANSWER_TEXT_MISSING = "mentor.effect.answer.missing";
+
     private MentorMetrics() {}
 }

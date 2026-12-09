@@ -499,6 +499,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // capturable when disabled.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
+                    "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
+                    // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed

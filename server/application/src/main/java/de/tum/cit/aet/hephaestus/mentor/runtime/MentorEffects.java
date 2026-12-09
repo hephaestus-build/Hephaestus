@@ -80,6 +80,9 @@ class MentorEffects {
     /** The notice gates every later answer on the binding, so it outlives one question's deadline. */
     static final Duration NOTICE_DEADLINE = Duration.ofDays(1);
 
+    /** A re-armed notice waits this long, so a notice that keeps ending unconfirmed is retried at most once a minute. */
+    static final Duration REARM_DELAY = Duration.ofMinutes(1);
+
     static final int MAX_ATTEMPTS = 3;
 
     /** An erasure's retract has no age limit, and the erasure waits for it this long at most. */
@@ -141,6 +144,66 @@ class MentorEffects {
         if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
         actions.forgetEnded(binding.workspaceId(), List.of(key));
         return false;
+    }
+
+    /**
+     * Re-arms a retention notice whose end can pass by trying again, in the outbox's end transaction, while an answer
+     * on its binding waits for it: one not yet sent, or a question still being answered (MENTOR-RUNTIME-CONTRACT §
+     * Effects, the B7 done-when). The notice and its ended action are replaced by a new notice under the same key, on
+     * the same route, due after {@link #REARM_DELAY}, and every waiting answer then waits on it. The caller decides
+     * which ends pass by trying again; another refusal waits for the next question, which re-arms the notice at intake
+     * with a fresh stamp. With no answer waiting, the next question re-arms it too. A notice that an erasure's retract
+     * names stays, and an erasure retracts a re-armed notice rather than withdrawing it, so a post that the earlier
+     * notice may have made is still removed.
+     *
+     * @return whether a new notice was written
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean rearmNotice(MentorEffect ended) {
+        long account = Objects.requireNonNull(ended.getAccountId());
+        String key = ended.getEffectKey();
+        if (!effects.answerWaits(account, ended.getRouteConnectionId())) return false;
+        if (effects.deleteEndedNotice(account, key) == 0) return false;
+        // The ended action is this transaction's own: the outbox ends it before it settles the effect.
+        actions.forgetEnded(ended.getWorkspaceId(), List.of(key));
+        var notice = new NewEffect(
+                UUID.randomUUID(),
+                account,
+                ended.getWorkspaceId(),
+                null,
+                null,
+                key,
+                EffectKind.RETENTION_NOTICE.name(),
+                ended.getAudienceTransport().name(),
+                ended.getAudienceConnectionId(),
+                ended.getAudienceContainerId(),
+                ended.getAudienceThreadRoot(),
+                ended.getTransport().name(),
+                ended.getRouteTeamId(),
+                ended.getRouteChannelId(),
+                ended.getRouteOutboundParent(),
+                ended.getRouteSourceTs(),
+                ended.getRouteConnectionId(),
+                ended.getRouteLinkedAccountId(),
+                ended.getRouteNativeAskerId(),
+                ended.getRouteFingerprint(),
+                ended.getScopeAccountGeneration(),
+                ended.getScopeReaderEpoch(),
+                ended.getScopeConsentEpoch(),
+                ended.getScopeAuthority(),
+                ended.getScopeWorkspaceId(),
+                ended.getScopeWorkspaceGeneration(),
+                ended.getScopeBindingId(),
+                ended.getScopeBindingGeneration(),
+                ended.getScopeNativeActorId(),
+                null,
+                Instant.now().plus(NOTICE_DEADLINE),
+                marker(key),
+                null);
+        // The re-armed notice stands for the same question, so a restore dates it by that question's time.
+        Instant sourceTime =
+                Objects.requireNonNullElse(SlackMessageTime.toInstant(ended.getRouteSourceTs()), Instant.EPOCH);
+        return write(notice, noticeLane(account, ended.getRouteConnectionId()), REARM_DELAY, sourceTime);
     }
 
     /**

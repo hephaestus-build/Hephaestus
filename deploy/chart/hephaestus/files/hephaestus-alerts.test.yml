@@ -3429,6 +3429,24 @@ tests:
               summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: an answer post refused for missing answer text fires
+    interval: 1m
+    input_series:
+      - series: 'mentor_effect_answer_missing_total{job="hephaestus",instance="server:9090"}'
+        values: "0x10 1x20"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusMentorAnswerTextMissing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HephaestusMentorAnswerTextMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The mentor refused an answer post because its committed answer text was missing
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: reviews whose first feedback mostly came after 30 minutes fire
     interval: 1m
     input_series:

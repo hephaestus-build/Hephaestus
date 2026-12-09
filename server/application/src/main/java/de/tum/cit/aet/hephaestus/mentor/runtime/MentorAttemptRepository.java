@@ -407,6 +407,13 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     Optional<UUID> lockRequest(@Param("account") long account, @Param("request") UUID request);
 
+    /** The request, whatever its state, held against a settle while the caller checks it. */
+    @Query(value = """
+            SELECT id FROM mentor_request WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareRequest(@Param("account") long account, @Param("request") UUID request);
+
     /** The attempt, whatever its state; the caller already holds its request. */
     @Query(value = """
             SELECT id FROM mentor_attempt WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt

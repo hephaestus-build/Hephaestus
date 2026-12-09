@@ -118,7 +118,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         } catch (PessimisticLockingFailureException contention) {
             return MentorSlackWire.contention(attempt);
         }
-        if (target == null || target.leaseEpoch() != attempt.epoch()) return new ActionResult.Abandoned();
+        // An effect that ended or is gone, such as an answer that a Stop withdrew, ends its action now. Abandoning it
+        // would keep the person's shared lane claimed until the lease runs out.
+        if (target == null) return MentorSlackWire.refused(attempt, ProofRefusal.STOPPED);
+        if (target.leaseEpoch() != attempt.epoch()) return new ActionResult.Abandoned();
         var route = target.route();
         if (!ref.equals(target.ref()) || !Objects.equals(attempt.workspaceId(), route.workspaceId())) {
             return MentorSlackWire.refused(attempt, ProofRefusal.OBSERVATION_MISMATCH);
