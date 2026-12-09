@@ -81,28 +81,17 @@ public class PracticeGroupService {
         return group;
     }
 
+    /** Installs and adopts a catalog group alike: it sets no feedback mode, so it follows the workspace default. */
     @Transactional
     public PracticeGroup createGroupFromCatalog(
             WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        return createCatalogGroup(ctx, slug, definition, position);
-    }
-
-    @Transactional
-    public PracticeGroup adoptGroupFromCatalog(
-            WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        return createCatalogGroup(ctx, slug, definition, position);
-    }
-
-    private PracticeGroup createCatalogGroup(
-            WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        PracticeGroup group = create(
+        return create(
                 ctx,
                 slug,
                 new GroupAttributes(
                         definition.name(), definition.description(), position, definition.icon(), definition.color()),
                 true,
                 definition);
-        return group;
     }
 
     @Transactional
