@@ -266,7 +266,7 @@ importers:
         version: 1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.23.0)(zod@4.6.7)
       '@hephaestus-build/ichnaea':
         specifier: github:hephaestus-build/ichnaea#970b38b9425069c09a4484523775d98dd6c30f0b
-        version: git+https://github.com/hephaestus-build/ichnaea.git#970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)
+        version: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)
       '@hylimo/cli':
         specifier: 3.0.0-alpha.2
         version: 3.0.0-alpha.2
@@ -1959,8 +1959,8 @@ packages:
       '@modelcontextprotocol/sdk':
         optional: true
 
-  '@hephaestus-build/ichnaea@git+https://github.com/hephaestus-build/ichnaea.git#970b38b9425069c09a4484523775d98dd6c30f0b':
-    resolution: {commit: 970b38b9425069c09a4484523775d98dd6c30f0b, repo: https://github.com/hephaestus-build/ichnaea.git, type: git}
+  '@hephaestus-build/ichnaea@https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b':
+    resolution: {gitHosted: true, integrity: sha512-x8rJS3He80+rJCQ7616v7YMj5TJvYPVQPh4kLt90RL4Fk0EK1zYDh/KFeADZDXCjv8Rw4RwVA2hsbdzVR1ljYQ==, tarball: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b}
     version: 0.0.0
     engines: {node: '>=24.3'}
     hasBin: true
@@ -11172,7 +11172,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@hephaestus-build/ichnaea@git+https://github.com/hephaestus-build/ichnaea.git#970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)':
+  '@hephaestus-build/ichnaea@https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 
