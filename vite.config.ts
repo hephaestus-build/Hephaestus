@@ -78,7 +78,7 @@ const configFormatCommand = (mode: "--check" | "--write") =>
 // Every tree the root config governs: `webapp/` and `docs/` carry their own configs and gates, and
 // `security/semgrep/` holds fixtures that are wrong on purpose.
 const oxlintTargets =
-	"server docker scripts figma-plugin load-tests .changeset .github commitlint.config.ts vite.config.ts";
+	"server docker scripts figma-plugin packages/sdk load-tests .changeset .github commitlint.config.ts vite.config.ts";
 // Decided when the config loads; a command never uses shell expansion.
 const oxlintFormat = process.env.GITHUB_ACTIONS === "true" ? "-f github " : "";
 
@@ -136,6 +136,7 @@ const policyGates = [
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:sdk-headless",
 	"gate:configuration-reference",
 	"gate:shell",
 ];
@@ -326,6 +327,11 @@ export default defineConfig({
 			),
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
+			),
+			// `publicHoistPattern` makes React resolvable from every package, so only this gate and the lint
+			// rule in `packages/sdk/.oxlintrc.json` keep React and CSS out of the SDK.
+			"gate:sdk-headless": run(
+				"node --test scripts/check-sdk-headless.test.ts && node scripts/check-sdk-headless.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(

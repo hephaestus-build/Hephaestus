@@ -1,0 +1,38 @@
+{
+	"$schema": "../../node_modules/oxlint/configuration_schema.json",
+
+	// This tree runs in a browser, a worker, a Figma plugin sandbox and Node, so it has no React and
+	// no CSS: they belong in `packages/ui`. `scripts/check-sdk-headless.ts` checks the resolved
+	// dependency graph; this rule checks the source. A nested config replaces the root one, so it
+	// extends the root to keep every repository rule here.
+	"extends": ["../../.oxlintrc.json"],
+	// The generator writes `src/generated`, and `gate:sdk-headless` judges what it imports.
+	"ignorePatterns": ["src/generated/**"],
+	"rules": {
+		"no-restricted-imports": [
+			"error",
+			{
+				"paths": [
+					{
+						"name": "react",
+						"message": "packages/sdk is headless: React and CSS belong in @tumaet/hephaestus-ui."
+					},
+					{
+						"name": "react-dom",
+						"message": "packages/sdk is headless: React and CSS belong in @tumaet/hephaestus-ui."
+					}
+				],
+				"patterns": [
+					{
+						"group": ["react/*", "react-dom/*", "@tanstack/react-*"],
+						"message": "packages/sdk is headless: React and CSS belong in @tumaet/hephaestus-ui."
+					},
+					{
+						"regex": "\\.(css|scss|sass|less|pcss)(\\?.*)?$",
+						"message": "packages/sdk is headless: React and CSS belong in @tumaet/hephaestus-ui."
+					}
+				]
+			}
+		]
+	}
+}

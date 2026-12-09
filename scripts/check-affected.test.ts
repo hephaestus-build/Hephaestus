@@ -357,6 +357,8 @@ await test("fails closed for shared, tooling, and unknown inputs", () => {
 		"pnpm-lock.yaml",
 		"pnpm-workspace.yaml",
 		"patches/zod@4.4.3.patch",
+		"packages/sdk/package.json",
+		"packages/sdk/src/index.ts",
 		".oxlintrc.json",
 		"webapp/tools/oxlint/index.ts",
 		"scripts/check-affected.ts",

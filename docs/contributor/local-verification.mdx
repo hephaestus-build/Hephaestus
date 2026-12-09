@@ -485,6 +485,21 @@ Write a rule once.
   A pattern with a `/` is anchored at the working directory.
   Thus, a root-only pass pairs its patterns with `!*/**`.
 
+### SDK package boundary
+
+`packages/sdk` is headless.
+It runs in a browser, a worker, the Figma plugin sandbox and Node.
+Thus, it contains no React and no CSS: `packages/ui` holds both.
+`publicHoistPattern` in `pnpm-workspace.yaml` makes `react` resolvable from every package.
+Thus, pnpm does not stop `import "react"` in a package that does not declare it.
+Two checks enforce the boundary:
+
+- The `no-restricted-imports` rule in `packages/sdk/.oxlintrc.json` rejects React and stylesheet imports in the source.
+  `gate:agents-lint` runs it.
+- `vp run gate:sdk-headless` rejects React in the resolved dependency graph of `pnpm-lock.yaml`.
+  It rejects `@tanstack/react-*`, a package that declares React as a peer, a `style` field and a stylesheet export.
+  `vp run check` and `vp run check:affected` run it.
+
 ### oxlint traps
 
 Each restriction explains itself in its diagnostic at the call site.

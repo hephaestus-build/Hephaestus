@@ -35,6 +35,8 @@ const fullGateInputs = [
 	/^pnpm-lock\.yaml$/u,
 	/^pnpm-workspace\.yaml$/u,
 	/^patches\//u,
+	// `gate:sdk-headless` judges the whole package and the lockfile, whichever tree consumes the package.
+	/^packages\/sdk\//u,
 	/^webapp\/tools\/oxlint\//u,
 	/^tsconfig(?:\.node)?\.json$/u,
 	/^\.ox(?:fmt|lint)rc\.json$/u,
