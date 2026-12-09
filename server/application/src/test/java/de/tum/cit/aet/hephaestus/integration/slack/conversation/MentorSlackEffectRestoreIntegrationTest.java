@@ -168,7 +168,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     private UUID live(EffectKind kind, String marker, @Nullable String receipt) {
         var ref = new EffectRef(UUID.randomUUID());
         String key = "test-effect:" + ref.effectId();
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 WORKSPACE,
                 key,
@@ -176,11 +176,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null,
-                new RestoreScope.SourceTime(Instant.EPOCH)));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         when(runtime.restoreReadback(ref)).thenReturn(Optional.of(new RestoreReadback(kind, ROUTE, marker, receipt)));
         return action;
     }

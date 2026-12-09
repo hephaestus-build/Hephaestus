@@ -1161,6 +1161,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 workspace,
                 ActionKind.MENTOR_EFFECT,
                 KEY,
+                "v0:" + KEY,
                 mapper.valueToTree(new MentorSlackEffectAdapter.Payload(REF.effectId())),
                 null,
                 null,
