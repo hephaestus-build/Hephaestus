@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { HOST_KIND_LABELS, type HostKind } from "@/components/auth/host-kind";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";
 import { PageLayout } from "@/components/layout/PageLayout";

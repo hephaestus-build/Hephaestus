@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import markUrl from "@/brand/hephaestus-mark.svg";
+import markUrl from "#brand/hephaestus-mark.svg";
 
 export function HephaestusLogoMark({ className }: { className?: string }) {
 	return (

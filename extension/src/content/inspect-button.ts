@@ -1,4 +1,4 @@
-import markSvg from "@/brand/hephaestus-mark.svg?raw";
+import markSvg from "@tumaet/hephaestus-ui/brand/hephaestus-mark.svg?raw";
 
 import { INSPECT_TAG } from "~/content/anchors";
 import { type WorkPage, workPageLabel } from "~/shared/work-url";

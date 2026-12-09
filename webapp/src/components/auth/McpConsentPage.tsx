@@ -1,10 +1,10 @@
 import { useId } from "react";
 
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
 } from "@/components/auth/ConfirmAccessDialog";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

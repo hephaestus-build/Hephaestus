@@ -19,7 +19,7 @@ const extensionOnly = values.only === "extension";
 
 const webappDirectory = path.resolve(import.meta.dirname, "..");
 const repositoryDirectory = path.resolve(webappDirectory, "..");
-const sourceDirectory = path.resolve(webappDirectory, "brand");
+const sourceDirectory = path.resolve(webappDirectory, "../packages/ui/src/brand");
 const extensionIconDirectory = path.resolve(webappDirectory, "../extension/public/icon");
 const publicDirectory = path.resolve(webappDirectory, "public");
 const docsImageDirectory = path.resolve(webappDirectory, "../docs/public/img");

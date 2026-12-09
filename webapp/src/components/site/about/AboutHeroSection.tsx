@@ -1,4 +1,4 @@
-import { HephaestusLogoMark, HephaestusWordmark } from "@/components/brand/HephaestusLogo";
+import { HephaestusLogoMark, HephaestusWordmark } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
 
 export function AboutHeroSection() {

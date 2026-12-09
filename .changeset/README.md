@@ -6,9 +6,10 @@ the version bump. (Not a Liquibase `<changeSet>` — a schema change needs both.
 Every PR that changes shipped code ships a changeset.
 Shipped code is anything under `server/`, `webapp/`, `docker/`, `extension/`, `packages/sdk/`, or `packages/ui/`, except tests and in-tree docs.
 
-The SDK and UI packages ship inside the webapp.
-The extension and the Figma plugin do not bundle them yet (ADR 0183).
-Thus, a changeset for these packages names the change that the web app's users see.
+The SDK package ships inside the webapp.
+The UI package ships inside the webapp and the extension.
+The Figma plugin does not bundle them yet (ADR 0183).
+Thus, a changeset for these packages names the change that its users see.
 
 CI (`verify-changesets`) enforces this. The Chrome extension is versioned with the release, like the webapp.
 

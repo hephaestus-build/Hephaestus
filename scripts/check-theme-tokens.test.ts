@@ -144,7 +144,7 @@ void test("a known failure that passes now is stale", () => {
 
 void test("the repository's tokens match the known failures", async () => {
 	const tokens = await readFile(
-		path.resolve(import.meta.dirname, "..", "webapp/src/styles/theme-tokens.css"),
+		path.resolve(import.meta.dirname, "..", "packages/ui/src/tokens.css"),
 		"utf8",
 	);
 	const { pairs, failing, stale } = measure(tokens);

@@ -13,6 +13,7 @@ const roots = [
 	"webapp/src",
 	"extension/src",
 	"packages/sdk/src",
+	"packages/ui/src",
 	"docker",
 	"server/application/src/main",
 ];

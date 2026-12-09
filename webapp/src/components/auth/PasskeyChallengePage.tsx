@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { FingerprintIcon, KeyRoundIcon } from "lucide-react";
 
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { StepMarker } from "@/components/auth/StepMarker";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";

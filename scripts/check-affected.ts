@@ -10,7 +10,15 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { isRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 
-export type Scope = "agents" | "changesets" | "docs" | "extension" | "full" | "server" | "webapp";
+export type Scope =
+	| "agents"
+	| "changesets"
+	| "docs"
+	| "extension"
+	| "full"
+	| "server"
+	| "ui"
+	| "webapp";
 /** The arguments of one repository CLI call. */
 export type Command = readonly [string, ...string[]];
 
@@ -44,16 +52,11 @@ const fullGateInputs = [
 	/(?:^|\/)CLAUDE\.md$/u,
 ];
 
-// The palette that the web app, the extension and the docs site import.
-const SHARED_THEME_TOKENS = "webapp/src/styles/theme-tokens.css";
-
 // Webapp files the extension imports by path (`@/…`), the files those import, and the stylesheet
 // the formatter sorts the extension's Tailwind classes by; `check-affected.test.ts` derives them from
 // the extension's imports and holds this list and the `extension` filters in `cicd.yml` to them. The
 // webapp lint plugin, which every lint loads, is a full-gate input above.
 const webappInputsOfTheExtension = [
-	/^webapp\/brand\/hephaestus-mark\.svg$/u,
-	/^webapp\/src\/components\/brand\/HephaestusLogo\.tsx$/u,
 	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
 	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
@@ -113,9 +116,11 @@ export function scopesFor(paths: string[]): Scope[] {
 		} else if (file.startsWith("docs/images/readme/")) {
 			scopes.add("docs");
 			scopes.add("webapp");
-		} else if (file === SHARED_THEME_TOKENS) {
+		} else if (file.startsWith("packages/ui/")) {
+			// The web app, the extension and the docs site build the package's source.
 			scopes.add("docs");
 			scopes.add("extension");
+			scopes.add("ui");
 			scopes.add("webapp");
 		} else if (file === "server/openapi.yaml") {
 			// The spec and the clients generated from it; CI's generated-artifact check proves they agree.
@@ -202,6 +207,7 @@ export function commandsFor(scopes: Scope[]): Command[] {
 		docs: ["run", "affected:docs"],
 		extension: ["run", "affected:extension"],
 		server: ["run", "affected:server"],
+		ui: ["run", "affected:ui"],
 		webapp: ["run", "affected:webapp"],
 	};
 	return scopes.map((scope) => {

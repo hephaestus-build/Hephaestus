@@ -2,8 +2,8 @@ import { TagIcon } from "@primer/octicons-react";
 import { Link } from "@tanstack/react-router";
 import { History, ListChecks, LogOut, Target, UserRoundCog } from "lucide-react";
 
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { cn } from "cn";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { ModeToggle } from "@/components/layout/ModeToggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";

@@ -16,6 +16,7 @@ export const extensionGates = [
 	"gate:components",
 	"gate:stories",
 ];
+export const uiGates = ["gate:ui", "gate:ui-format"];
 export const serverStaticGates = ["gate:java-nullness", "gate:openapi-lint"];
 export const changesetGates = [
 	"gate:changesets",
@@ -58,6 +59,7 @@ export const pushStaticTasks = {
 		"gate:no-legacy",
 		"gate:docs-addresses",
 	],
+	ui: [...uiGates, "test:ui"],
 	// The build enforces the bundle budget; it takes seconds, and the browser suites build the same bundle.
 	webapp: [
 		...webappGates,

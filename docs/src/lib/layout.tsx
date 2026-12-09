@@ -3,7 +3,7 @@ import type { BaseLayoutProps, LinkItemType } from "fumadocs-ui/layouts/shared";
 import { BASE, PRODUCT_URL, REPO_URL } from "@/lib/site";
 import { versions } from "@/lib/version";
 
-import markUrl from "@brand/hephaestus-mark.svg?url";
+import markUrl from "@tumaet/hephaestus-ui/brand/hephaestus-mark.svg?url";
 
 const base = BASE;
 

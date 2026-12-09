@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notice";
 
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { SignInButtons, type SignInButtonsProps } from "@/components/auth/SignInButtons";
 import { SignInNotice } from "@/components/auth/SignInNotice";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";

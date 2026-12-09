@@ -31,8 +31,7 @@
 			"~/*": ["./src/*"],
 			"@/api/*": ["./src/api/*"],
 			"@/components/*": ["../webapp/src/components/*"],
-			"@/lib/*": ["../webapp/src/lib/*"],
-			"@/brand/*": ["../webapp/brand/*"]
+			"@/lib/*": ["../webapp/src/lib/*"]
 		}
 	}
 }

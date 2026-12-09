@@ -67,7 +67,7 @@ The existing system is the starting point:
 
 | Fact | Authoritative owner |
 | --- | --- |
-| Application colors, light/dark roles and radius | `src/styles/theme-tokens.css` |
+| Application colors, light/dark roles and radius | `../packages/ui/src/tokens.css` |
 | Application fonts and integration palettes | `src/styles.css` |
 | Component family and registry style | `components.json` |
 | Control geometry and semantic variants | `src/components/ui/` |
@@ -82,7 +82,7 @@ Each layer uses only the layers above it.
 
 | Layer | Where | What it holds |
 | --- | --- | --- |
-| Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
+| Tokens | `../packages/ui/src/tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
 | Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
 | Shared components | `common/`, `layout/`, `practice-vocabulary/`, `icons/` and `brand/` in `src/components/` | A composite that more than one product area renders, such as `StatusBadge`, `ConfirmDialog` or `PageHeader` |
 | Patterns | This document | A recipe for one need, such as a standard page, a drawer level or a loading region. § Composition owners lists them. |
@@ -137,7 +137,7 @@ Each rule has one owner and one check:
 | Hide or disable a control for a role | `AGENTS.md` § Role-based gating | `admin/-route.test.ts`, then a review question |
 | Long content, reflow at 320px, dark | `storybook-components` skill, `rules/story-args-and-coverage.md` | A story at the `reflow` viewport, a story with `globals: { theme: "dark" }` |
 | UI text and accessible names | [Writing standard](../docs/contributor/simplified-technical-english.mdx) § UI and user-facing text | `hephaestus/ui-text-voice` |
-| Contrast of each color role, in light and dark | `src/styles/theme-tokens.css` | `gate:components` runs `scripts/check-theme-tokens.ts`: 4.5:1 for text, 3:1 for a control edge and the ring |
+| Contrast of each color role, in light and dark | `../packages/ui/src/tokens.css` | `gate:components` runs `scripts/check-theme-tokens.ts`: 4.5:1 for text, 3:1 for a control edge and the ring |
 | Words, colors and icons of a status | § Status vocabularies | The `StatusDefs` type requires an icon |
 | Motion and reduced motion | § Motion | The story suite runs under reduced motion |
 | Undo or confirm a write | § Design principles, item 3 | A route test: an action that offers Undo opens no dialog first |
@@ -192,7 +192,7 @@ Check: the docgen output lists each story file. An entry with no component is a 
 
 Compose Tailwind utilities with `import { cn } from "cn"` directly. Do not add a local wrapper.
 `components.json` sets `aliases.utils` to `cn` so registry installs use the same package import.
-Prefer a semantic token from the `--color-*` block in `src/styles/theme-tokens.css` (shared with the
+Prefer a semantic token from the `--color-*` block in `../packages/ui/src/tokens.css` (shared with the
 Chrome extension. Provider colors stay in `src/styles.css`) over a hard-coded value.
 `text-muted-foreground`, `text-foreground`, `bg-background`, and `border-border` carry most of the tree.
 
@@ -404,7 +404,7 @@ It transitions from `data-starting-style` as it opens and to `data-ending-style`
 A dialog that the keyboard summons, such as the command palette, takes `motion="none"` on `DialogContent`.
 
 **A hover effect needs a pointer that can hover.**
-`src/styles.css` redefines `hover:` to `@media (hover: hover) and (pointer: fine)`. Write the plain `hover:` variant.
+`../packages/ui/src/styles.css` redefines `hover:` to `@media (hover: hover) and (pointer: fine)`. Write the plain `hover:` variant.
 `no-hover:` is its exact complement, for what a hover would otherwise reveal.
 
 **The first tooltip waits 600ms before it opens. An adjacent tooltip opens at once, with no animation.**
@@ -528,7 +528,7 @@ A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@u
 - **Changes come with details.** `onValueChange(value, details)` gives `details.reason`, `details.source` (`keyboard`, `mouse`, `agent`…) and `details.cancel()`. Pass them through. Do not flatten a callback to a boolean.
 - **A component that UI SDK does not ship is a primitive.** Write it with `definePrimitive` and render it with `createParts` from `@ui-sdk/react/primitive`. Do not hand-roll `role="toolbar"`, `"listbox"`, `"tree"`, `"radiogroup"` or `"dialog"` in markup.
 
-`src/styles.css` imports `@ui-sdk/core/layer.css` first, so our styles win over the CSS that UI SDK adds.
+`../packages/ui/src/styles.css` imports `@ui-sdk/core/layer.css` first, so our styles win over the CSS that UI SDK adds.
 Our classes style every part today.
 ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.

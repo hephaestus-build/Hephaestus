@@ -7,7 +7,7 @@ is reserved for Ask Hephaestus.
 
 ## Source and generation
 
-`webapp/brand/hephaestus-mark.svg` is the source for the static mark. The React `HephaestusLogoMark` renders
+`packages/ui/src/brand/hephaestus-mark.svg` is the source for the static mark. The React `HephaestusLogoMark` renders
 that file directly. One exporter produces every tracked browser, app, documentation, README,
 social-card, and external-profile asset. It embeds the pinned Inter font so raster output does not
 depend on fonts installed on a contributor's computer:
@@ -56,7 +56,7 @@ favicons, and maskable icons keep their platform-appropriate spacing.
 | In-app product lockup                                     | `HephaestusLogo` or `HephaestusLogoMark`                                        |
 | Ask Hephaestus                                            | `HephaestusMark`                                                      |
 | README                                                    | Light/dark lockup PNGs                                                |
-| Documentation navbar and footer                           | `webapp/brand/hephaestus-mark.svg` and the wordmark as text           |
+| Documentation navbar and footer                           | `packages/ui/src/brand/hephaestus-mark.svg` and the wordmark as text |
 | Browser tab                                               | `favicon.png`                                                         |
 | Installed web app                                         | 192px, 512px, and maskable PNGs from `webapp/public/manifest.json`    |
 | Chrome extension toolbar and management                   | `extension/public/icon/16.png`, `32.png`, and `48.png`                |
@@ -68,7 +68,7 @@ favicons, and maskable icons keep their platform-appropriate spacing.
 | GitHub repository social preview                          | `docs/public/img/brand/github-repository-social-preview-1280x640.png` |
 
 Hephaestus has one brand blue, `#315FDC`.
-The static mark uses it in both color modes, and the `--brand` token in `webapp/src/styles/theme-tokens.css` holds it.
+The static mark uses it in both color modes, and the `--brand` token in `packages/ui/src/tokens.css` holds it.
 In light mode, the `--highlight` accent is the brand blue.
 In dark mode, the accent is a lighter step of it, because the brand blue gives text only 3.6:1 on the dark ground.
 

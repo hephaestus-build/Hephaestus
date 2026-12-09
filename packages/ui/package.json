@@ -3,14 +3,32 @@
 	"version": "0.0.0-development",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#brand/*": "./src/brand/*"
+	},
 	"exports": {
-		"./query/*": "./src/generated/query/*.ts"
+		"./brand/*": "./src/brand/*.tsx",
+		"./brand/hephaestus-mark.svg": "./src/brand/hephaestus-mark.svg",
+		"./hosts/extension.css": "./src/hosts/extension.css",
+		"./query/*": "./src/generated/query/*.ts",
+		"./styles.css": "./src/styles.css",
+		"./tokens.css": "./src/tokens.css"
+	},
+	"scripts": {
+		"test": "vp test --run"
 	},
 	"dependencies": {
-		"@tumaet/hephaestus-sdk": "workspace:*"
+		"@tumaet/hephaestus-sdk": "workspace:*",
+		"@ui-sdk/core": "catalog:",
+		"cn": "0.2.6",
+		"tailwindcss": "4.3.3"
 	},
 	"devDependencies": {
-		"typescript": "catalog:"
+		"@types/node": "24.19.2",
+		"@types/react": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
 	},
 	"peerDependencies": {
 		"@tanstack/react-query": "catalog:",

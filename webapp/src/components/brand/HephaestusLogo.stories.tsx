@@ -1,7 +1,11 @@
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { HephaestusLogoMark, HephaestusLogo, HephaestusWordmark } from "./HephaestusLogo";
+import {
+	HephaestusLogoMark,
+	HephaestusLogo,
+	HephaestusWordmark,
+} from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 
 const meta = preview.meta({
 	component: HephaestusLogo,

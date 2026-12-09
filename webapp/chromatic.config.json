@@ -4,6 +4,7 @@
 		"webapp/public/**",
 		"webapp/src/assets/**",
 		"webapp/**/*.css",
+		"packages/ui/src/**/*.css",
 		"webapp/**/*.scss",
 		"webapp/**/*.sass",
 		"webapp/tailwind.config.*",

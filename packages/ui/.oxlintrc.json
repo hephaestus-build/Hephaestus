@@ -1,0 +1,49 @@
+{
+	"$schema": "../../node_modules/oxlint/configuration_schema.json",
+
+	// The UI library holds the application policy: the React Compiler, Vitest and Storybook rules.
+	"extends": ["../../oxlint.app.jsonc"],
+	// Named here because a base's `jsPlugins` resolve from the config that lists them.
+	"jsPlugins": ["../../webapp/tools/oxlint/index.ts"],
+	"env": { "browser": true, "es2022": true },
+	"settings": { "react": { "version": "19.2" } },
+	// Written by the API generator.
+	"ignorePatterns": ["src/generated/**"],
+	"overrides": [
+		{
+			// The config reaches the repository's lint loader across the tree boundary no alias spans.
+			"files": ["vite.config.ts"],
+			"rules": { "import/no-relative-parent-imports": "off" }
+		},
+		{
+			"files": ["src/**"],
+			"rules": {
+				"hephaestus/ui-text-voice": "error",
+				// Every client imports this library, so it imports no client (ADR 0183 rule 4).
+				"no-restricted-imports": [
+					"error",
+					{
+						"paths": [
+							{
+								"name": "react",
+								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
+								"allowTypeImports": true,
+								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							}
+						],
+						"patterns": [
+							{
+								"group": ["@/**", "webapp/**", "extension/**", "figma-plugin/**", "docs/**"],
+								"message": "packages/ui imports no client. Import its own modules through `#brand/*` (ADR 0183)."
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["**/*.test.ts", "**/*.test.tsx"],
+			"rules": { "hephaestus/ui-text-voice": "off" }
+		}
+	]
+}

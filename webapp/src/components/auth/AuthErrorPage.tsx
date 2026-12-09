@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { hasText } from "@/lib/text";

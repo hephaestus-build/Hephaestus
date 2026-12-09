@@ -1,7 +1,7 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { HephaestusLogoMark } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { itemKindNoun } from "@/lib/item-kinds";

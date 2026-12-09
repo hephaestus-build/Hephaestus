@@ -1,0 +1,26 @@
+/* What every React host imports: UI SDK's layer, Tailwind, the shared tokens and the variants. */
+
+/* First, so every layer and rule below wins over UI SDK's. It also keeps server-rendered `hidden` parts hidden before hydration. */
+@import "@ui-sdk/core/layer.css";
+
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Tailwind scans only a host's tree, so the package registers its own classes. The generated queries
+   and the SVG marks hold no classes, but their words, such as `transform`, would count as class names. */
+@source "./";
+@source not "./generated";
+@source not "./**/*.svg";
+
+/* § Motion in webapp/DESIGN.md owns both variants. Tailwind's own `hover:` checks only `(hover: hover)`. A
+   popup renders inside its trigger's row or card, so hovering the popup does not hover them.
+   Write `no-hover:`, never `not-hover:`: Tailwind's `not-` cannot negate this variant, and it emits
+   a `:not(:hover)` rule for every pointer and a media query that no browser matches. */
+@custom-variant hover {
+	@media (hover: hover) and (pointer: fine) {
+		&:hover:not(:has([popover]:hover)) {
+			@slot;
+		}
+	}
+}
+@custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));

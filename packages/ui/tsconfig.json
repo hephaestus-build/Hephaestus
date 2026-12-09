@@ -1,11 +1,14 @@
 {
-	"include": ["src/**/*.ts"],
+	"include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
 	"compilerOptions": {
 		"target": "ES2022",
+		"jsx": "react-jsx",
 		"module": "ESNext",
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
-		"types": [],
+		// The hosts build this source with Vite, which types the asset imports. Node types serve `vite.config.ts`.
+		"types": ["vite/client", "node"],
 		"moduleResolution": "bundler",
+		"resolveJsonModule": true,
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"noEmit": true,

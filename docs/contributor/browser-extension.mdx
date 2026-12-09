@@ -374,9 +374,10 @@ startup. Do not add a second reload mechanism.
 
 `vp run check:affected` selects `affected:extension` for changes under `extension/` or to the web app's entry stylesheet.
 It also selects it for webapp files imported by path, including their imports.
-These include the brand mark, vocabulary registries, status definitions, item kinds and slugs, and sign-in providers. A change to the
-shared palette, `webapp/src/styles/theme-tokens.css`, selects the webapp, extension and docs scopes,
-because all three depend on it.
+These include the vocabulary registries, status definitions, item kinds and slugs, and sign-in providers.
+
+`packages/ui/` holds the shared palette and the brand marks.
+A change there selects the UI package, webapp, extension and docs scopes, because those trees build its source.
 
 A change to the webapp lint plugin runs the whole gate, because every lint loads it.
 A change to `extension/src/api` selects the extension scope.
@@ -385,8 +386,10 @@ A change to `server/openapi.yaml` selects the server, webapp, extension and agen
 ### Styles
 
 The extension paints with the web app's palette and theme scale by importing
-`webapp/src/styles/theme-tokens.css`, Tailwind's
-[documented way to share a theme](https://tailwindcss.com/docs/theme#sharing-across-projects). Its entry stylesheet, `extension/src/ui/styles.css`, adds base rules and a focus ring in the highlight blue.
+`@tumaet/hephaestus-ui/styles.css`, Tailwind's
+[documented way to share a theme](https://tailwindcss.com/docs/theme#sharing-across-projects). The package's
+`hosts/extension.css` gives the focus ring and the links the highlight blue. The extension's entry stylesheet,
+`extension/src/ui/styles.css`, adds its base rules.
 
 It also has one deliberate exception: the inline frame takes the provider page's appearance but cannot read its styles.
 Thus, `styles.css` contains snapshots of GitHub's Primer and GitLab's Pajamas neutrals, links, focus rings, and radii.

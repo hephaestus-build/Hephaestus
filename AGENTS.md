@@ -109,7 +109,7 @@ State which entries applied:
 
 - `server/` — Spring Boot 4, Java 25, Spring Modulith 2, PostgreSQL with Liquibase. Guide: `server/AGENTS.md`.
 - `packages/sdk/` — `@tumaet/hephaestus-sdk`, the headless SDK with the generated API: no React and no CSS (ADR 0183).
-- `packages/ui/` — `@tumaet/hephaestus-ui`, the React library: today the generated query factories.
+- `packages/ui/` — `@tumaet/hephaestus-ui`, the React library: the tokens, the shared styles, the brand marks and the generated query factories.
 - `webapp/` — React 19, TanStack Router/Query, Tailwind 4. Guides: `webapp/AGENTS.md` and `webapp/DESIGN.md`.
 - `extension/` — the Chrome extension. Guide: `extension/AGENTS.md`.
 - `figma-plugin/` — the Figma and FigJam plugin. Guide: `figma-plugin/README.md`.

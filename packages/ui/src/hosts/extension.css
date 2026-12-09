@@ -1,0 +1,21 @@
+/* The Chrome extension's mapping of its host onto the shared roles. Imported after `styles.css`. */
+
+/* The focus ring takes the highlight blue rather than the web app's neutral ring, so a focused control
+   inside a provider's page keeps at least 3:1 against its surface. The frame's
+   `color-scheme` must stay the one its iframe element declares for the same palette
+   (`extension/src/content/report.css` § `.frame`), or the browser paints the frame opaque. */
+:root {
+	--ring: var(--highlight);
+	--link: var(--highlight);
+	color-scheme: light;
+}
+
+.dark {
+	--ring: var(--highlight);
+	--link: var(--highlight);
+	color-scheme: dark;
+}
+
+@theme inline {
+	--color-link: var(--link);
+}

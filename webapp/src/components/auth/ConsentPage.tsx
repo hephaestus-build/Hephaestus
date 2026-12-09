@@ -2,6 +2,7 @@ import { FileTextIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 
 import type { ConsentStatus } from "@tumaet/hephaestus-sdk/generated/types.gen";
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import {
 	ResearchDetails,
 	ResearchSummary,
@@ -14,7 +15,6 @@ import {
 import { FactList } from "@/components/auth/FactList";
 import { LegalLinks } from "@/components/auth/LegalLinks";
 import { StepMarker } from "@/components/auth/StepMarker";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { HephaestusSays } from "@/components/conversation/HephaestusSays";
 import { PageLayout } from "@/components/layout/PageLayout";

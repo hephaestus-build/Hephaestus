@@ -114,7 +114,6 @@ const extensionInputs = [
 
 await test("finds the webapp files the extension imports", () => {
 	for (const file of [
-		"webapp/brand/hephaestus-mark.svg",
 		"webapp/src/components/ui/spinner.tsx",
 		"webapp/src/components/common/FacetMultiSelect.tsx",
 	]) {
@@ -136,9 +135,11 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 	]) {
 		assert.deepEqual(scopesFor([file]), ["webapp"], file);
 	}
-	assert.deepEqual(scopesFor(["webapp/src/styles/theme-tokens.css"]), [
+	// The web app, the extension and the docs site build the UI package's source.
+	assert.deepEqual(scopesFor(["packages/ui/src/tokens.css"]), [
 		"docs",
 		"extension",
+		"ui",
 		"webapp",
 	]);
 	// Every lint loads the plugin, so it runs everything. The spec runs the server, the generated clients' trees and the tooling.
@@ -179,11 +180,7 @@ async function filterGlobs(name: string): Promise<string[]> {
 
 await test("the CI extension filters select every webapp input the extension imports", async () => {
 	const workflow = await readFile(".github/workflows/cicd.yml", "utf8");
-	const inputs = [
-		...extensionInputs,
-		"webapp/src/styles/theme-tokens.css",
-		"webapp/tools/oxlint/rules/a.ts",
-	];
+	const inputs = [...extensionInputs, "webapp/tools/oxlint/rules/a.ts"];
 	for (const name of ["extension", "extension-e2e"]) {
 		const filter = new RegExp(`^ {12}${name}:\\n(?<entries>(?: {14}- '[^']+'\\n)+)`, "mu").exec(
 			workflow,
@@ -192,6 +189,7 @@ await test("the CI extension filters select every webapp input the extension imp
 		const globs = [...filter.matchAll(/- '(?<glob>[^']+)'/gu)].map(
 			({ groups }) => groups?.glob ?? "",
 		);
+		assert.ok(globs.includes("packages/ui/**"), `the ${name} filter must select the UI package`);
 		const webappGlobs = globs.filter(
 			(glob) => glob.startsWith("webapp/") && !glob.startsWith("webapp/e2e/"),
 		);

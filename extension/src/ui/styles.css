@@ -1,32 +1,10 @@
-@import "tailwindcss";
-
-/* The palette and theme scale the web app uses; this tree keeps only its own base rules below. */
-@import "../../../webapp/src/styles/theme-tokens.css";
+/* The shared Tailwind setup and palette, then this host's mapping of it; the rules below are this tree's own. */
+@import "@tumaet/hephaestus-ui/styles.css";
+@import "@tumaet/hephaestus-ui/hosts/extension.css";
 
 /* Tailwind scans only this tree, so the web app modules the extension renders register their classes. */
 @source "../../../webapp/src/components/ui/{skeleton,spinner}.tsx";
 @source "../../../webapp/src/components/common/status-def.ts";
-@source "../../../webapp/src/components/brand/HephaestusLogo.tsx";
-
-/* The focus ring takes the highlight blue rather than the web app's neutral ring, so a focused control
-   inside a provider's page keeps at least 3:1 against its surface. The frame's
-   `color-scheme` must stay the one its iframe element declares for the same palette
-   (`content/report.css` § `.frame`), or the browser paints the frame opaque. */
-:root {
-	--ring: var(--highlight);
-	--link: var(--highlight);
-	color-scheme: light;
-}
-
-.dark {
-	--ring: var(--highlight);
-	--link: var(--highlight);
-	color-scheme: dark;
-}
-
-@theme inline {
-	--color-link: var(--link);
-}
 
 body {
 	margin: 0;

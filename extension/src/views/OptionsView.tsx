@@ -3,7 +3,7 @@ import { browser } from "@wxt-dev/browser";
 import { CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { HephaestusLogo } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";

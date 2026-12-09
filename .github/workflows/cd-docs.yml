@@ -11,6 +11,8 @@ on:
       - "scripts/check-docs-addresses.ts"
       - "scripts/check-doc-targets.ts"
       - "webapp/src/lib/doc-targets.ts"
+      - "packages/ui/src/tokens.css"
+      - "packages/ui/src/brand/**"
       - ".github/workflows/cd-docs.yml"
   # The tooling leg builds the docs at the root. This builds them at /next/ too, whose link check catches a link
   # that leaves the base path.
@@ -23,6 +25,8 @@ on:
       - "scripts/check-docs-addresses.ts"
       - "scripts/check-doc-targets.ts"
       - "webapp/src/lib/doc-targets.ts"
+      - "packages/ui/src/tokens.css"
+      - "packages/ui/src/brand/**"
       # Lockfile maintenance alone moves the transitive packages of the site.
       - "pnpm-lock.yaml"
       - ".github/workflows/cd-docs.yml"

@@ -1,7 +1,7 @@
 import { ServerIcon } from "lucide-react";
 import { useState } from "react";
 
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { HephaestusLogoMark } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "~/components/common/Button";
 

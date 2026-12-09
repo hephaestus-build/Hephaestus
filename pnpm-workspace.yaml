@@ -73,6 +73,9 @@ catalog:
   react-dom: 19.2.8
   "@types/react": 19.2.18
   "@types/react-dom": 19.2.7
+  # The behavior layer of every React package (ADR 0171).
+  "@ui-sdk/core": 0.1.0-beta.24
+  "@ui-sdk/react": 0.1.0-beta.24
 
 packageExtensions:
   # Its SVG renderer imports the wasm libraries without declaring them (render-diagrams.ts).

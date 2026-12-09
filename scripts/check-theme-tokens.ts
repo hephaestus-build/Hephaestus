@@ -1,6 +1,6 @@
 /**
- * The color roles in `webapp/src/styles/theme-tokens.css` keep their contrast in both themes. The web
- * app and the extension share the file, so a token that fails here fails on every surface that uses it.
+ * The color roles in `packages/ui/src/tokens.css` keep their contrast in both themes. Every client
+ * shares the file, so a token that fails here fails on every surface that uses it.
  *
  * Text pairs need 4.5:1 (WCAG 2.2 SC 1.4.3): each `--X` with its `--X-foreground`, and each text tone
  * on the grounds it sits on. The ring and the edge of a control need 3:1 against those grounds
@@ -15,7 +15,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const TOKEN_FILE = "webapp/src/styles/theme-tokens.css";
+const TOKEN_FILE = "packages/ui/src/tokens.css";
 
 const GROUNDS = ["background", "card", "popover"] as const;
 const TEXT = 4.5;

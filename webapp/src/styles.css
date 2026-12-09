@@ -1,27 +1,11 @@
-/* First, so every layer and rule below wins over UI SDK's. It also keeps server-rendered `hidden` parts hidden before hydration. */
-@import "@ui-sdk/core/layer.css";
-
-@import "tailwindcss";
+/* First, so UI SDK's layer is declared before every layer and rule here. */
+@import "@tumaet/hephaestus-ui/styles.css";
 
 @source "../node_modules/streamdown/dist";
 
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "./styles/theme-tokens.css";
 @plugin "@tailwindcss/typography";
-
-/* § Motion in DESIGN.md owns both variants. Tailwind's own `hover:` checks only `(hover: hover)`. A
-   popup renders inside its trigger's row or card, so hovering the popup does not hover them.
-   Write `no-hover:`, never `not-hover:`: Tailwind's `not-` cannot negate this variant, and it emits
-   a `:not(:hover)` rule for every pointer and a media query that no browser matches. */
-@custom-variant hover {
-	@media (hover: hover) and (pointer: fine) {
-		&:hover:not(:has([popover]:hover)) {
-			@slot;
-		}
-	}
-}
-@custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));
 
 body {
 	@apply m-0;
@@ -73,7 +57,7 @@ code {
  * GitHub's palette for the provider colors below. These are the values that GitHub Primer
  * (@primer/primitives 11.10.0, `light.css` and `dark.css`) gives these 37 tokens, copied once:
  * importing the whole theme put every Primer token in the CSS that every page loads. The root's
- * `.dark` class picks the dark values, as it does for `theme-tokens.css`.
+ * `.dark` class picks the dark values, as it does for the shared tokens.
  */
 :root {
 	--bgColor-default: #ffffff;

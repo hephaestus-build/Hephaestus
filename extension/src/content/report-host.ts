@@ -1,4 +1,4 @@
-import markSvg from "@/brand/hephaestus-mark.svg?raw";
+import markSvg from "@tumaet/hephaestus-ui/brand/hephaestus-mark.svg?raw";
 
 /**
  * The practice review report's box in the provider's page, as plain DOM with no extension API, so the

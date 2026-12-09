@@ -10,6 +10,7 @@ import {
 	docsStaticGates,
 	extensionGates,
 	serverStaticGates,
+	uiGates,
 	webappGates,
 } from "./scripts/lib/push-gates.ts";
 import { readJsonc } from "./webapp/tools/jsonc.ts";
@@ -61,6 +62,7 @@ const group = (dependsOn: readonly string[]) => ({
 
 const webappSources = "'webapp/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 const extensionSources = "'extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
+const uiSources = "'packages/ui/**/*.{js,jsx,ts,tsx,json,jsonc,css}'";
 const agentSources =
 	"'server/application/src/{main,test}/resources/agent/**/*.ts' 'server/application/src/main/resources/practices/scripts/**/*.ts' 'docker/agents/{practice-scripts,pi}/**/*.ts' 'scripts/**/*.ts' 'figma-plugin/**/*.{ts,json}' 'packages/**/*.{ts,json}'";
 const loadSources = "'load-tests/**/*.js'";
@@ -155,6 +157,7 @@ const checkTasks = [
 	...serverGates,
 	...webappGates,
 	...extensionGates,
+	...uiGates,
 	...agentGates,
 	...docsGates,
 	...loadGates,
@@ -180,6 +183,7 @@ export default defineConfig({
 				"vp run verification:webapp-tests",
 				"vp run verification:storybook-tests",
 				"vp run verification:extension-tests",
+				"vp run test:ui",
 				"vp run verification:server-tests",
 				"vp run verification:webapp-build",
 				"vp run verification:storybook-build",
@@ -199,6 +203,7 @@ export default defineConfig({
 				"format:java",
 				"format:webapp",
 				"format:extension",
+				"format:ui",
 				"format:agents",
 				"format:load",
 				"format:docs",
@@ -208,6 +213,7 @@ export default defineConfig({
 				"format:java:check",
 				"gate:webapp-format",
 				"gate:extension-format",
+				"gate:ui-format",
 				"gate:agents-format",
 				"gate:load-format",
 				"gate:docs-format",
@@ -219,6 +225,8 @@ export default defineConfig({
 			"format:webapp:check": group(["gate:webapp-format"]),
 			"format:extension": run(`vp fmt --write ${extensionSources}`),
 			"format:extension:check": group(["gate:extension-format"]),
+			"format:ui": run(`vp fmt --write ${uiSources}`),
+			"format:ui:check": group(["gate:ui-format"]),
 			"format:agents": run(`vp fmt --write ${agentSources}`),
 			"format:agents:check": group(["gate:agents-format"]),
 			"format:load": run(`vp fmt --write ${loadSources}`),
@@ -233,12 +241,14 @@ export default defineConfig({
 				"lint:java",
 				"lint:webapp",
 				"lint:extension",
+				"lint:ui",
 				"gate:agents-lint",
 				"gate:docs-lint",
 			]),
 			typecheck: group([
 				"typecheck:webapp",
 				"typecheck:extension",
+				"typecheck:ui",
 				"gate:scripts-typecheck",
 				"gate:agents-typecheck",
 			]),
@@ -250,12 +260,15 @@ export default defineConfig({
 			"lint:webapp:fix": run("vp -C webapp lint --fix ."),
 			"lint:extension": run("vp -C extension lint ."),
 			"lint:extension:fix": run("vp -C extension lint --fix ."),
+			"lint:ui": run("vp -C packages/ui lint ."),
+			"lint:ui:fix": run("vp -C packages/ui lint --fix ."),
 			"lint:agents": group(["gate:agents-lint"]),
 			"lint:agents:fix": run(`vp exec oxlint --fix ${oxlintTargets}`),
 			// The SPA and the extension have no separate `tsc` leg: the root config turns `typeAware` and
 			// `typeCheck` on, so the lint half of each tree's gate is also its type check.
 			"typecheck:webapp": group(["gate:webapp"]),
 			"typecheck:extension": group(["gate:extension"]),
+			"typecheck:ui": group(["gate:ui"]),
 			"typecheck:scripts": group(["gate:scripts-typecheck"]),
 			"typecheck:agents": group(["gate:agents-typecheck"]),
 			"check:webapp": run("vp -C webapp check"),
@@ -369,6 +382,11 @@ export default defineConfig({
 			"build:webapp": run("vp -C webapp build"),
 			// Vite reads its port and the server's from `server/.env`, which `dev:env` gives this worktree.
 			"dev:webapp": run("vp -C webapp dev", { dependsOn: ["dev:env"] }),
+
+			// UI library. Its stories run in its hosts' Storybooks.
+			"gate:ui": cached("vp -C packages/ui check --no-fmt"),
+			"gate:ui-format": cached(`vp fmt --check ${uiSources}`),
+			"test:ui": run("vp run --filter @tumaet/hephaestus-ui test"),
 
 			// Chrome extension
 			"gate:extension": cached("vp -C extension check --no-fmt"),
@@ -491,7 +509,14 @@ export default defineConfig({
 				],
 			}),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
-			"ci:webapp:static": group([...webappGates, "gate:adr-confirmation", "gate:owned-code"]),
+			// A change under `packages/ui` selects this leg, so it judges that package too.
+			"ci:webapp:static": group([
+				...webappGates,
+				...uiGates,
+				"gate:adr-confirmation",
+				"gate:owned-code",
+				"test:ui",
+			]),
 			"ci:webapp-tests": run(
 				`vp -C webapp test --run --project app --coverage ${noCoverageFloors} --maxWorkers=4 --shard=${webappTestShard} --reporter=default --reporter=blob --outputFile.blob=./test-results/blobs/blob-${webappTestShard.replace("/", "-of-")}.json`,
 			),
@@ -518,6 +543,7 @@ export default defineConfig({
 			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
+			"affected:ui": group([...uiGates, "test:ui"]),
 			"affected:agents": group([
 				...agentGates,
 				"gate:adr-confirmation",

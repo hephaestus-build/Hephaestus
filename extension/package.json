@@ -21,6 +21,7 @@
 	},
 	"dependencies": {
 		"@tanstack/react-query": "catalog:",
+		"@tumaet/hephaestus-ui": "workspace:*",
 		"@wxt-dev/browser": "0.3.7",
 		"cn": "0.2.6",
 		"intl-messageformat": "12.2.0",

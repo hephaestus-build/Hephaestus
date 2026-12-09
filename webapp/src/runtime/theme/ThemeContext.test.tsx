@@ -32,7 +32,7 @@ function ThemeButtons() {
 	);
 }
 
-/** The theme class on the root, which `theme-tokens.css` and `styles.css` read. */
+/** The theme class on the root, which the shared tokens and `styles.css` read. */
 function paintedTheme(): string | undefined {
 	const { classList } = document.documentElement;
 	return ["dark", "light"].find((theme) => classList.contains(theme));

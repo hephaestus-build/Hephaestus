@@ -1,8 +1,8 @@
 import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { HephaestusLogoMark } from "@tumaet/hephaestus-ui/brand/HephaestusLogo";
 import { cn } from "cn";
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
 import { Spinner } from "@/components/ui/spinner";
 import type { ReportSummary } from "~/components/report/report-summary";
 import { REPORT_ROW_HEIGHT } from "~/shared/frame-messages";

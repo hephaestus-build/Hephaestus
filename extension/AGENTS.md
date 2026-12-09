@@ -114,7 +114,8 @@ On an older server, the report and settings say why and who can fix it, and thei
 
 Labels, icons and sentences come from the webapp's registries, imported by path through `@/`
 (`webapp/src/components/practice-vocabulary/*-defs.ts`, `webapp/src/lib/item-kinds.ts`), and
-so do the brand marks and the `ui/spinner` and `ui/skeleton` primitives.
+so do the `ui/spinner` and `ui/skeleton` primitives. Brand marks and tokens come from `packages/ui`.
+
 A webapp file types its wire values from `@tumaet/hephaestus-sdk`.
 `@/api/*` is this tree's own generated client.
 Do not copy a registry or component here.

@@ -494,7 +494,7 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	await attempt(async () => {
 		await write("packages/sdk/src/review.ts", "export const terminal = true;\n");
 	}, /changes shipped code but carries no changeset: packages\/sdk\/src\/review\.ts/u);
-	// The UI package ships inside the webapp.
+	// The UI package ships inside the webapp and the extension.
 	await attempt(async () => {
 		await write("packages/ui/src/review.ts", "export const terminal = true;\n");
 	}, /changes shipped code but carries no changeset: packages\/ui\/src\/review\.ts/u);
