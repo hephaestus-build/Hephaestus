@@ -85,9 +85,9 @@ public class TeamWorkRetentionService {
      */
     public TeamWorkRetentionDTO set(long workspaceId, LocalDate defaultProjectEndsOn, boolean confirmed) {
         holdForChange(workspaceId);
-        requireSupportedEnd(endsOn);
+        requireSupportedEnd(defaultProjectEndsOn);
         @Nullable LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
-        Instant keepUntil = keepUntil(endsOn);
+        Instant keepUntil = keepUntil(defaultProjectEndsOn);
         long shortened = retention.countShortened(workspaceId, keepUntil);
         if (shortened > 0 && !confirmed) {
             long endedNow = keepUntil.isAfter(clock.instant()) ? 0 : shortened;
@@ -108,8 +108,8 @@ public class TeamWorkRetentionService {
                                     new TeamWorkRetentionAuditSnapshot(before),
                                     after));
         }
-        recordChange(workspaceId, null, endsOn, keepUntil, moved);
-        return describe(workspaceId, endsOn);
+        recordChange(workspaceId, null, defaultProjectEndsOn, keepUntil, moved);
+        return describe(workspaceId, defaultProjectEndsOn);
     }
 
     /**
