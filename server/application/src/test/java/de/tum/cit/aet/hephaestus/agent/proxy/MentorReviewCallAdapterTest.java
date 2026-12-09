@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
@@ -24,9 +25,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.ResponseEntity;
@@ -103,8 +106,8 @@ class MentorReviewCallAdapterTest {
             value = LlmApiProtocol.class,
             names = {"ANTHROPIC_MESSAGES", "OPENAI_RESPONSES", "OPENAI_COMPLETIONS"})
     void shouldSendTheOneToolAndReadItsArgumentsInEveryProtocol(LlmApiProtocol protocol) {
-        var forced = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, true)));
-        var open = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, false)));
+        var forced = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, true, null)));
+        var open = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, false, null)));
         assertThat(forced.path("tools").size()).isOne();
         assertThat(forced.path("tool_choice").isObject()).isTrue();
         assertThat(open.path("tool_choice").toString()).contains("auto");
@@ -122,6 +125,50 @@ class MentorReviewCallAdapterTest {
                 .isEqualTo("{\"a\":1}");
         assertThat(MentorReviewCallAdapter.arguments(protocol, mapper.readTree(answer), "another_tool"))
                 .isNull();
+    }
+
+    /**
+     * The model's reasoning effort goes where each OpenAI protocol takes it, in lower case, as a composition's does. The
+     * Messages API gets none, and a model with no effort sends no field, so the provider's default holds.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "ANTHROPIC_MESSAGES, HIGH, /reasoning, ",
+        "ANTHROPIC_MESSAGES, HIGH, /reasoning_effort, ",
+        "ANTHROPIC_MESSAGES, HIGH, /thinking, ",
+        "OPENAI_RESPONSES, HIGH, /reasoning/effort, high",
+        "OPENAI_RESPONSES, NONE, /reasoning/effort, none",
+        "OPENAI_RESPONSES, HIGH, /reasoning_effort, ",
+        "OPENAI_COMPLETIONS, XHIGH, /reasoning_effort, xhigh",
+        "OPENAI_COMPLETIONS, MINIMAL, /reasoning_effort, minimal",
+        "OPENAI_COMPLETIONS, HIGH, /reasoning, ",
+    })
+    void shouldSendTheModelsReasoningEffortWhereTheProtocolTakesIt(
+            LlmApiProtocol protocol, ReasoningEffort effort, String field, @Nullable String expected) {
+        for (boolean forced : new boolean[] {true, false}) {
+            var sent = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, forced, effort)));
+            if (expected == null) assertThat(sent.at(field).isMissingNode()).isTrue();
+            else assertThat(sent.at(field).asString()).isEqualTo(expected);
+            var unset = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, forced, null)));
+            assertThat(unset.has("reasoning")).isFalse();
+            assertThat(unset.has("reasoning_effort")).isFalse();
+        }
+    }
+
+    /** The effort sent is the one that the route's model has now, the same model that the call is billed to. */
+    @Test
+    void shouldSendTheRoutedModelsReasoningEffort() {
+        routed(LlmApiProtocol.OPENAI_RESPONSES, true, ReasoningEffort.MEDIUM);
+        doReturn(ResponseEntity.ok("{\"output\":[]}"))
+                .when(proxy)
+                .serve(any(), eq(LlmApiProtocol.OPENAI_RESPONSES), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.NoCall());
+
+        var body = ArgumentCaptor.forClass(byte[].class);
+        verify(proxy).serve(any(), any(), isNull(), any(), body.capture(), isNull());
+        assertThat(mapper.readTree(body.getValue()).at("/reasoning/effort").asString())
+                .isEqualTo("medium");
     }
 
     /** A refusal names its rule; a conflict or forbidden call ended the attempt's right to call, a busy pool did not. */
@@ -144,6 +191,10 @@ class MentorReviewCallAdapterTest {
     }
 
     private void routed(LlmApiProtocol protocol, boolean forced) {
+        routed(protocol, forced, null);
+    }
+
+    private void routed(LlmApiProtocol protocol, boolean forced, @Nullable ReasoningEffort effort) {
         when(routes.current(SCOPE, REVIEW, ROUTE))
                 .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
                         new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE),
@@ -153,7 +204,7 @@ class MentorReviewCallAdapterTest {
                                 "upstream-model",
                                 32_000,
                                 2_048,
-                                null,
+                                effort,
                                 forced))));
     }
 
