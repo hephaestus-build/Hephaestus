@@ -1561,6 +1561,51 @@ describe("source-control connection Retry", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
 
+	it("keeps the connection Retry in place until both reads settle", async () => {
+		const { workspace, entry } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		const workspaceRead = serveScmRead("*/workspaces/acme", { status: 200, body: workspace });
+		const catalog = serveScmRead("*/workspaces/acme/connections/catalog", {
+			status: 200,
+			body: [entry],
+		});
+		const client = renderRouteAt("/w/acme/admin/integrations/scm");
+		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+
+		const path = { workspaceSlug: "acme" };
+		const workspaceKey = getWorkspaceQueryKey({ path });
+		const catalogKey = getIntegrationCatalogQueryKey({ path });
+		workspaceRead.answer({ status: 503 });
+		catalog.answer({ status: 503 });
+		await reread(client, workspaceKey, catalogKey);
+
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		const held = deferred();
+		workspaceRead.answer({ status: 403 });
+		catalog.answer({ status: 200, body: [entry] }, held.promise);
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(client.getQueryState(workspaceKey)?.fetchStatus).toBe("idle");
+				expect(client.getQueryData(workspaceKey)).toBeUndefined();
+				expect(client.getQueryState(catalogKey)?.fetchStatus).toBe("fetching");
+			});
+			expect(retry.isConnected).toBe(true);
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			screen.getByText("We could not load the GitLab connection");
+		} finally {
+			held.resolve();
+		}
+
+		await screen.findByText("You do not have access to the Source control connection");
+		expect(retry.isConnected).toBe(false);
+		expect(screen.queryByRole("button", { name: /Retry/u })).toBeNull();
+	});
+
 	it("reads only the failed GitLab sync status on Retry and shows it once it loads", async () => {
 		const { entry, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
@@ -1768,6 +1813,49 @@ describe("source-control sync receipt", () => {
 		);
 		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
+	});
+
+	it("clears a failed cancel while the sync status Retry is held", async () => {
+		const { state } = serveScmRun();
+		const cancelAnswer = deferred();
+		server.use(
+			http.patch(`${scmSyncApi}/jobs/:jobId`, async () => {
+				await cancelAnswer.promise;
+				return failed(503);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const user = userEvent.setup();
+		await startScmRun(user);
+		state.job = runningReceiptJob;
+		await refreshScmRun(queryClient);
+		await screen.findByText("Sync in progress");
+		await user.click(screen.getByRole("button", { name: "Cancel sync" }));
+		await screen.findByRole("button", { name: "Canceling…" });
+
+		state.statusUnavailable = true;
+		await refreshScmRun(queryClient);
+		await screen.findByText("Details could not load. Status unconfirmed.");
+		const statusAnswer = deferred();
+		server.use(
+			http.get(scmSyncApi, async () => {
+				await statusAnswer.promise;
+				return failed(503);
+			}),
+		);
+		try {
+			await user.click(screen.getByRole("button", { name: "Retry" }));
+			const retrying = await screen.findByRole("button", { name: "Retrying…" });
+
+			// The Retry holds what the reads showed; the cancel's answer still reaches the header.
+			cancelAnswer.resolve();
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Canceling…" })).toBeNull());
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retrying);
+			expect(document.activeElement).toBe(retrying);
+		} finally {
+			cancelAnswer.resolve();
+			statusAnswer.resolve();
+		}
 	});
 
 	it("announces both server outcomes of cancel once and keeps focus through each change", async () => {

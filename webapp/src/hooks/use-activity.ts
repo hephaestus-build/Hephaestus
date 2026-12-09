@@ -41,7 +41,7 @@ import { panelState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { copyRichText } from "@/lib/clipboard";
 import type { ProviderType } from "@/lib/provider/provider-terms";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { loadedPages } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -408,13 +408,18 @@ export function useActivityWork({
 			({ count }) => `Copied ${count} ${count === 1 ? "item" : "items"} as Markdown`,
 		);
 
+	const pausedNextPage = usePausedNextPage(reader.infiniteKey, query.fetchStatus);
 	if (!enabled || !subjectKnown) {
 		return { status: "loading" };
 	}
-	return infiniteListState(query, (pages) => ({
-		items: pages.flatMap((page) => page.content),
-		stale: query.isPlaceholderData,
-		onCopy,
-		syncing,
-	}));
+	return infiniteListState(
+		query,
+		(pages) => ({
+			items: pages.flatMap((page) => page.content),
+			stale: query.isPlaceholderData,
+			onCopy,
+			syncing,
+		}),
+		pausedNextPage,
+	);
 }

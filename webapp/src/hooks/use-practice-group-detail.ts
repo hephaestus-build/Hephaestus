@@ -20,6 +20,7 @@ import {
 	reviewFeedState,
 } from "@/components/profile/reviews";
 import { useFeedbackResponseWrite } from "@/hooks/use-feedback-response-write";
+import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 
 export const REVIEW_PAGE_SIZE = 10;
@@ -102,7 +103,8 @@ export function usePracticeGroupDetail({
 	const practices = practiceStandings.filter((candidate) => candidate.groupSlug === groupSlug);
 	// With the query idle there is nothing in flight to resolve a skeleton, so the feed is settled
 	// and empty rather than pending: the drawer is closed, or the practice belongs to no group.
-	const feed = practiceOpen ? reviewFeedState(activityQuery) : EMPTY_REVIEW_FEED;
+	const pausedNextPage = usePausedNextPage(activityOptions.queryKey, activityQuery.fetchStatus);
+	const feed = practiceOpen ? reviewFeedState(activityQuery, pausedNextPage) : EMPTY_REVIEW_FEED;
 	return {
 		practices,
 		practice,

@@ -96,11 +96,22 @@ export function combinePanelStates(states: readonly LoadState[]): LoadState {
 export function combineReadFailures(
 	reads: readonly (QueryLike | undefined)[],
 	preferError?: (error: unknown) => boolean,
-): PanelFailure | undefined {
-	return combineFailures(
-		reads.flatMap((read) => (read?.isError === true ? [failedReadState(read)] : [])),
-		preferError,
-	);
+) {
+	const failed = reads.filter((read): read is QueryLike => read?.isError === true);
+	const failure = combineFailures(failed.map(failedReadState), preferError);
+	if (failure === undefined) {
+		return;
+	}
+	return {
+		...failure,
+		waitForRetry: async () => {
+			if (!failure.pending) {
+				await Promise.allSettled(
+					failed.map(async (read) => read.refetch({ cancelRefetch: false })),
+				);
+			}
+		},
+	};
 }
 
 function combineFailures(

@@ -250,6 +250,7 @@ export function useConnectionSync({
 			void invalidateSyncActivity();
 		},
 		syncStatusHeaderProps,
+		headerRetry,
 		syncResourcesProps: {
 			resources: resources.data ?? [],
 			loading: resourcesQuery.isLoading,

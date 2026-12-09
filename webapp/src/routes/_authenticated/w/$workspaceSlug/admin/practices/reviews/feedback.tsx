@@ -13,7 +13,7 @@ import {
 import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/hooks/use-scope-record-filter";
 import { useSearchState } from "@/lib/search-params";
-import { pagedListState } from "@/runtime/tanstack-query/infinite-list";
+import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -41,6 +41,7 @@ function FeedbackListRoute() {
 		...listOptions,
 		...offsetPageParams,
 	});
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, feedbackQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, feedbackQueryResult.isError, feedbackQueryResult.error);
 	const { groups, practices } = useReviewScopeSources(workspaceSlug);
 
@@ -51,7 +52,7 @@ function FeedbackListRoute() {
 			record={record}
 			search={search}
 			onSearchChange={updateSearch}
-			feedback={pagedListState(feedbackQueryResult, (feedback) => feedback.id)}
+			feedback={pagedListState(feedbackQueryResult, (feedback) => feedback.id, pausedNextPage)}
 			groups={groups}
 			practices={practices}
 		/>

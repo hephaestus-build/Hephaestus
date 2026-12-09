@@ -1,4 +1,4 @@
-import type { InfiniteData } from "@tanstack/react-query";
+import { type InfiniteData, type QueryKey, useQueryClient } from "@tanstack/react-query";
 
 import { type LoadState, type PanelState, queryLoadState } from "@/components/common/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
@@ -48,6 +48,18 @@ export interface InfiniteQueryLike<TPage> {
 
 const READY: LoadState = { status: "ready" };
 
+/** Only the cache knows the direction of a paused read before the first error settles. */
+export function usePausedNextPage(
+	queryKey: QueryKey,
+	fetchStatus: InfiniteQueryLike<unknown>["fetchStatus"],
+) {
+	const queryClient = useQueryClient();
+	return (
+		fetchStatus === "paused" &&
+		queryClient.getQueryState(queryKey)?.fetchMeta?.fetchMore?.direction === "forward"
+	);
+}
+
 /**
  * One infinite query as a panel's state: loading or failed until its first page is in, then the
  * loaded pages shaped by `settled`. Retryable next-page and refresh failures keep those pages and
@@ -57,6 +69,7 @@ const READY: LoadState = { status: "ready" };
 export function infiniteListState<TPage, TReady extends object>(
 	query: InfiniteQueryLike<TPage>,
 	settled: (pages: TPage[]) => TReady,
+	pausedNextPage: boolean,
 ): PanelState<TReady & MorePages> {
 	const retained =
 		query.data !== undefined &&
@@ -71,10 +84,7 @@ export function infiniteListState<TPage, TReady extends object>(
 	}
 	const more: MorePages = {
 		hasMore: query.hasNextPage,
-		// A next-page retry that waits for the tab to come back is paused, not fetching, and it has not
-		// settled: its Retry stays pending.
-		isLoadingMore:
-			query.isFetchingNextPage || (query.isFetchNextPageError && query.fetchStatus === "paused"),
+		isLoadingMore: query.isFetchingNextPage || pausedNextPage,
 		isRefreshing: query.isFetching && !query.isFetchingNextPage,
 		// A press while the list is already fetching — a poll's refetch, or the last press — does
 		// nothing, rather than cancel that read.
@@ -108,11 +118,16 @@ export type PagedListState<TRow> = PanelState<{ rows: TRow[]; total?: number } &
 export function pagedListState<TRow>(
 	query: InfiniteQueryLike<OffsetPage<TRow>>,
 	keyOf: (row: TRow) => string,
+	pausedNextPage: boolean,
 ): PagedListState<TRow> {
-	return infiniteListState(query, (pages) => ({
-		rows: [
-			...new Map(pages.flatMap((page) => page.content).map((row) => [keyOf(row), row])).values(),
-		],
-		total: pages[0]?.totalElements,
-	}));
+	return infiniteListState(
+		query,
+		(pages) => ({
+			rows: [
+				...new Map(pages.flatMap((page) => page.content).map((row) => [keyOf(row), row])).values(),
+			],
+			total: pages[0]?.totalElements,
+		}),
+		pausedNextPage,
+	);
 }

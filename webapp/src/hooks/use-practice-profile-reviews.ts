@@ -25,6 +25,7 @@ import {
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 import { PRACTICE_PROFILE_POLL_MS } from "@/hooks/use-practice-profile-overview";
 import { useRequestPracticeReview } from "@/hooks/use-request-practice-review";
+import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 
@@ -91,7 +92,10 @@ export function usePracticeProfileReviews({
 	});
 	const active = isActive(reviewQuery.data?.review);
 
-	const list: ReviewFeedState = listOpen ? reviewFeedState(reviewsQuery) : EMPTY_REVIEW_FEED;
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsQuery.fetchStatus);
+	const list: ReviewFeedState = listOpen
+		? reviewFeedState(reviewsQuery, pausedNextPage)
+		: EMPTY_REVIEW_FEED;
 	// Refresh the slower-polled list when an open review ends so its final results appear.
 	useInvalidateOnSettle(reviewId, active, [
 		listOwnReviewsInfiniteQueryKey({ path: { workspaceSlug } }),

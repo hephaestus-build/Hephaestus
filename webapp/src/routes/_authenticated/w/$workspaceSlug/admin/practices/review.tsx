@@ -73,7 +73,7 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { pagedListState } from "@/runtime/tanstack-query/infinite-list";
+import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -394,7 +394,15 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 
 	const failure = combineReadFailures([reviewSettingsQuery, workspaceQuery]);
 
-	const repositoryRows = pagedListState(repositoriesQuery, (repository) => repository.id);
+	const pausedNextPage = usePausedNextPage(
+		repositoriesOptions.queryKey,
+		repositoriesQuery.fetchStatus,
+	);
+	const repositoryRows = pagedListState(
+		repositoriesQuery,
+		(repository) => repository.id,
+		pausedNextPage,
+	);
 	let repositoryOptions: RepositoryScopeOptions;
 	if (repositoryRows.status === "ready") {
 		const { status, rows, total, ...more } = repositoryRows;

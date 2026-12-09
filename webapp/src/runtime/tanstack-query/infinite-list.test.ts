@@ -37,6 +37,7 @@ describe("pagedListState", () => {
 		const state = pagedListState(
 			query({ isError: true, isRefetchError: true, error: new TypeError("Failed to fetch") }),
 			(row) => row.id,
+			false,
 		);
 
 		expect(state).toMatchObject({ status: "ready", rows: [{ id: "a" }], total: 2 });
@@ -54,6 +55,7 @@ describe("pagedListState", () => {
 				error,
 			}),
 			(row) => row.id,
+			false,
 		);
 
 		expect(state).toMatchObject({
@@ -76,15 +78,24 @@ describe("pagedListState", () => {
 				error,
 			}),
 			(row) => row.id,
+			true,
 		);
 
 		expect(state).toMatchObject({ status: "ready", isLoadingMore: true, loadMoreError: error });
+	});
+
+	it("keeps loading more while the first next-page request waits for its retry", () => {
+		const state = pagedListState(query({ fetchStatus: "paused" }), (row) => row.id, true);
+
+		expect(state).toMatchObject({ status: "ready", isLoadingMore: true });
+		expect("loadMoreError" in state).toBe(false);
 	});
 
 	it("fails the list when its first page fails", () => {
 		const state = pagedListState(
 			query({ isError: true, error: new TypeError("Failed to fetch"), data: undefined }),
 			(row) => row.id,
+			false,
 		);
 
 		expect(state.status).toBe("error");
@@ -110,6 +121,7 @@ describe("pagedListState", () => {
 				},
 			}),
 			(row) => row.id,
+			false,
 		);
 
 		expect(state).toMatchObject({

@@ -1,8 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it } from "vitest";
 
+import {
+	getInstanceCatalogQueryKey,
+	getInstanceDefinitionOptionsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	CatalogGroup,
 	CatalogPractice,
@@ -18,7 +22,12 @@ import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	renderRouteAtWithRouter,
+} from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin/catalog"), ROUTE_RENDER_WAIT.timeout);
 
@@ -59,6 +68,8 @@ function servePractice(practice: CatalogPractice) {
 	server.use(http.get(PRACTICE_PATH, () => HttpResponse.json(practice)));
 }
 
+const outage = () => HttpResponse.json({ status: 503 }, { status: 503 });
+
 describe("instance catalog routes", () => {
 	it("leads pending updates to a focused review", async () => {
 		mockCatalog();
@@ -79,6 +90,59 @@ describe("instance catalog routes", () => {
 		);
 
 		await screen.findByRole("heading", { name: "Create practice" }, ROUTE_RENDER_WAIT);
+	});
+
+	it.each([
+		["Create", "practice-new:draft"],
+		["Edit", `practice-edit:${savedPractice.slug}`],
+	])("keeps the %s drawer Retry in place until both reads settle", async (_mode, detail) => {
+		const catalog = mockCatalog();
+		servePractice(savedPractice);
+		const { queryClient } = renderRouteAtWithRouter(`/admin/catalog?detail=${detail}`);
+		const drawer = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+		await drawer.findByRole("textbox", { name: /Name/u });
+
+		const catalogKey = getInstanceCatalogQueryKey();
+		const definitionsKey = getInstanceDefinitionOptionsQueryKey();
+		server.use(
+			http.get("*/admin/practice-catalog", outage),
+			http.get("*/admin/practice-catalog/definition-options", outage),
+		);
+		await act(async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: catalogKey }),
+				queryClient.invalidateQueries({ queryKey: definitionsKey }),
+			]);
+		});
+		const retry = await drawer.findByRole("button", { name: "Retry" });
+		const held = deferred<Response>();
+		server.use(
+			http.get("*/admin/practice-catalog", async () => held.promise),
+			http.get("*/admin/practice-catalog/definition-options", () =>
+				HttpResponse.json({ status: 403 }, { status: 403 }),
+			),
+		);
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(definitionsKey)?.fetchStatus).toBe("idle");
+				expect(queryClient.getQueryData(definitionsKey)).toBeUndefined();
+				expect(queryClient.getQueryState(catalogKey)?.fetchStatus).toBe("fetching");
+			});
+			expect(retry.isConnected).toBe(true);
+			expect(drawer.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			drawer.getByText("We could not refresh the practice editor");
+		} finally {
+			held.resolve(HttpResponse.json(catalog));
+		}
+
+		await drawer.findByText(/You do not have access to/u);
+		expect(retry.isConnected).toBe(false);
+		expect(drawer.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 
 	it("opens the group editor from the catalog", async () => {

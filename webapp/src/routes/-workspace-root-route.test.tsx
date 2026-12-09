@@ -1,7 +1,8 @@
+import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http, type PathParams } from "msw";
+import { HttpResponse, http, type HttpResponseResolver, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it, vi } from "vitest";
 
 import {
@@ -142,6 +143,14 @@ function publicWork(title = "Public work", cursor?: string): Wire<CursorPageDtoP
 		],
 		nextCursor: cursor,
 	};
+}
+
+function earlierWork(answer: () => Response) {
+	const read: HttpResponseResolver = ({ request }) =>
+		new URL(request.url).searchParams.has("cursor")
+			? answer()
+			: HttpResponse.json(publicWork("Latest public work", "earlier"));
+	return http.get("*/public/workspaces/:slug/activity/people/:login/work", read);
 }
 
 function publishPerson(reads: URL[] = [], workReads: URL[] = []) {
@@ -543,6 +552,49 @@ describe("the address of a workspace", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(router.state.location.search.repo).toBe("acme/api");
 		expect(router.state.location.search.range).toBe("30d");
+	});
+
+	it("keeps earlier public activity pending while its first retry waits for the tab", async () => {
+		vi.stubGlobal("IntersectionObserver", ObserverStub);
+		const nextAnswer = vi
+			.fn<() => Response>()
+			.mockReturnValueOnce(HttpResponse.json({ status: 503 }, { status: 503 }))
+			.mockReturnValueOnce(HttpResponse.json({ content: [] }));
+		server.use(unauthenticatedUser);
+		publish();
+		publishPerson();
+		server.use(earlierWork(nextAnswer));
+		const queryClient = testQueryClient({ retry: 1 });
+		renderRouteAtWithRouter("/w/acme?detail=person:ada", queryClient);
+		const more = await screen.findByRole(
+			"button",
+			{ name: "Show earlier activity" },
+			ROUTE_RENDER_WAIT,
+		);
+		const workKey = getPublicActivityPersonWorkInfiniteQueryKey({
+			path: { slug: "acme", login: "ada" },
+			query: { range: "90d", size: 30 },
+		});
+		const user = userEvent.setup();
+		more.focus();
+		act(() => focusManager.setFocused(false));
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(workKey)?.fetchStatus).toBe("paused");
+				expect(queryClient.getQueryState(workKey)?.fetchFailureCount).toBe(1);
+			});
+			expect(screen.getByRole("button", { name: "Loading…" })).toBe(more);
+			expect(document.activeElement).toBe(more);
+			expect(more.getAttribute("aria-disabled")).toBe("true");
+			expect(nextAnswer).toHaveBeenCalledExactlyOnceWith();
+		} finally {
+			act(() => focusManager.setFocused(true));
+			await waitFor(() => expect(more.isConnected).toBe(false));
+			act(() => focusManager.setFocused(undefined));
+		}
+		expect(nextAnswer).toHaveBeenCalledTimes(2);
+		screen.getByRole("link", { name: /Latest public work/u });
 	});
 
 	it("does not restore denied person data or old work after a later network failure", async () => {

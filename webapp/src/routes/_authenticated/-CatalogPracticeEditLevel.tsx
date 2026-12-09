@@ -24,6 +24,7 @@ import {
 	PracticeReleaseSkeleton,
 } from "@/components/admin/practices/PracticeSkeletons";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -56,26 +57,35 @@ export function CatalogPracticeEditLevel({
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const failure = combineReadFailures(
+	const readFailure = combineReadFailures(
 		[practiceQuery, catalogQuery, definitionOptionsQuery],
 		(problem) => !queryErrorIsRetryable(problem),
 	);
-	const refused = failure !== undefined && !queryErrorIsRetryable(failure.error);
+	const refused = readFailure !== undefined && !queryErrorIsRetryable(readFailure.error);
+	const { view: editor, failure } = useRetryView(
+		practiceSlug,
+		!refused &&
+			practiceQuery.data !== undefined &&
+			catalogQuery.data !== undefined &&
+			definitionOptionsQuery.data !== undefined
+			? {
+					practice: practiceQuery.data,
+					groups: catalogQuery.data.groups,
+					definitionOptions: definitionOptionsQuery.data,
+				}
+			: undefined,
+		readFailure,
+	);
 
 	let body: ReactNode;
-	if (
-		!refused &&
-		practiceQuery.data !== undefined &&
-		catalogQuery.data !== undefined &&
-		definitionOptionsQuery.data !== undefined
-	) {
+	if (editor !== undefined) {
 		body = (
 			<LoadedCatalogPracticeEditor
 				key={practiceSlug}
 				practiceSlug={practiceSlug}
-				initialPractice={practiceQuery.data}
-				groups={catalogQuery.data.groups}
-				definitionOptions={definitionOptionsQuery.data}
+				initialPractice={editor.practice}
+				groups={editor.groups}
+				definitionOptions={editor.definitionOptions}
 				refreshAlert={
 					failure === undefined ? undefined : (
 						<QueryErrorAlert
