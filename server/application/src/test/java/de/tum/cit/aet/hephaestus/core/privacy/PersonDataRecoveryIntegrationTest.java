@@ -41,9 +41,17 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -2020,6 +2028,78 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                             .containsExactlyInAnyOrderElementsOf(
                                     mapper.<JsonNode>valueToTree(identities).values());
                 });
+    }
+
+    /**
+     * A restore brings back an Outline document that names a person whose erasure came after the backup. The replay
+     * takes the person off it again: no creator, editor or collaborator subject and no name. The document is the team's,
+     * so its title and words stay, and Hephaestus still reads it.
+     */
+    @Test
+    void shouldTakeAnErasedPersonOffARestoredOutlineDocumentAndKeepTheTeamsWords() throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        String server = "https://recovery-team-wiki.example.test";
+        String team = "team-" + UUID.randomUUID();
+        String erased = UUID.randomUUID().toString();
+        String colleague = UUID.randomUUID().toString();
+        var inventory = beans.getBean(IdentityProviderRepository.class);
+        if (inventory
+                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, server)
+                .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
+        Workspace workspace = workspace("recovery-team-wiki");
+        var outline = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                team,
+                new ConnectionConfig.OutlineConfig(server, null, null, Set.of()));
+        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        long connectionId = Objects.requireNonNull(
+                beans.getBean(ConnectionRepository.class).saveAndFlush(outline).getId());
+        var documents = beans.getBean(OutlineDocumentRepository.class);
+        var restored = new OutlineDocument();
+        restored.setWorkspaceId(workspace.getId());
+        restored.setConnectionId(connectionId);
+        restored.setDocumentId(UUID.randomUUID().toString());
+        restored.setCollectionId("collection");
+        restored.setTitle("Onboarding guide");
+        restored.setSlug("onboarding-guide");
+        restored.setBodyMarkdown("Clone the repository, then run the setup script.");
+        restored.setContentHash("hash");
+        restored.setCreatedBySubject(erased);
+        restored.setCreatedByName("Ada");
+        restored.setUpdatedBySubject(erased);
+        restored.setUpdatedByName("Ada");
+        restored.setCollaboratorSubjects(List.of(erased, colleague));
+        long documentId =
+                Objects.requireNonNull(documents.saveAndFlush(restored).getId());
+        Path manifest = manifest(personFacts(
+                administratorId,
+                mapper.writeValueAsString(Map.of(
+                        "identities",
+                        List.of(new PersonDataRecovery.NativeIdentity("OUTLINE", server, erased, team)),
+                        "externalCopiesRemoved",
+                        false))));
+
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        OutlineDocument row = documents
+                .findByWorkspaceIdAndIdForProjection(Objects.requireNonNull(workspace.getId()), documentId)
+                .orElseThrow();
+        assertThat(row.getCreatedBySubject()).isNull();
+        assertThat(row.getCreatedByName()).isNull();
+        assertThat(row.getUpdatedBySubject()).isNull();
+        assertThat(row.getUpdatedByName()).isNull();
+        assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
+        assertThat(row.getTitle()).isEqualTo("Onboarding guide");
+        assertThat(row.getSlug()).isEqualTo("onboarding-guide");
+        assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
     }
 
     @Test

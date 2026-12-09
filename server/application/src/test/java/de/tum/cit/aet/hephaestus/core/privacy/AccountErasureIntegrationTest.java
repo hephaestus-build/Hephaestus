@@ -308,7 +308,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             "person_data_request",
             "person_evidence_copy",
             "slack_thread",
-            "outline_document_content",
             // The frozen selection names workspaces, not entries.
             ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
 
@@ -2231,9 +2230,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isNotEmpty()
                 .allSatisfy(calls -> calls.forEach(
                         call -> assertThat(call.has("payer_account_id")).isFalse()));
-        assertThat(export.path("stores").path("outline_document_content"))
-                .isNotEmpty()
-                .allSatisfy(row -> assertThat(row.propertyNames()).doesNotContain("title", "slug", "body_markdown"));
         // The fixture's signer is not one of the person's logins, so the export names the commit without it.
         assertThat(export.path("stores").path("git_commit"))
                 .isNotEmpty()

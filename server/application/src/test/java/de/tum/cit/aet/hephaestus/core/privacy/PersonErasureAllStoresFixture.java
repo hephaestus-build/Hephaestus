@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Additional rows of one person, linked to the integration scenario's real account, workspace and review. */
 final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
+    private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -1645,13 +1646,13 @@ final class PersonErasureAllStoresFixture {
                 "collaborator_subjects",
                 "[\"" + subject + "\"]",
                 "title",
-                CANARY,
+                TEAM_DOCUMENT,
                 "slug",
-                CANARY,
+                TEAM_DOCUMENT,
                 "body_markdown",
-                CANARY,
+                TEAM_DOCUMENT,
                 "content_hash",
-                CANARY);
+                TEAM_DOCUMENT);
     }
 
     private void singletonAttribution(String table, String column, long account) {
@@ -1751,15 +1752,13 @@ final class PersonErasureAllStoresFixture {
                         .doesNotContain(CANARY);
                 var data = mapper.readTree(json);
                 if (row.table().equals("outline_document")) {
-                    for (String field : List.of(
-                            "title",
-                            "slug",
-                            "body_markdown",
-                            "content_hash",
-                            "created_by_subject",
-                            "created_by_name",
-                            "updated_by_subject",
-                            "updated_by_name")) {
+                    // The document is the team's work: the erasure takes the person off it and keeps its words.
+                    for (String field : List.of("title", "slug", "body_markdown", "content_hash"))
+                        assertThat(data.path(field).asString())
+                                .as("kept Outline field %s", field)
+                                .isEqualTo(TEAM_DOCUMENT);
+                    for (String field :
+                            List.of("created_by_subject", "created_by_name", "updated_by_subject", "updated_by_name")) {
                         assertThat(data.path(field).isNull())
                                 .as("erased Outline field %s", field)
                                 .isTrue();

@@ -116,8 +116,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
-                mock(OutlineDocumentEventRecorder.class),
-                people);
+                mock(OutlineDocumentEventRecorder.class));
     }
 
     @BeforeEach
