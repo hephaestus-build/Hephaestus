@@ -295,6 +295,11 @@ If you took a final logical archive during a stopped upgrade, follow [Restore th
 
 A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
+Each person whose account existed before the restore sees one banner in the app that names the recovery point.
+It says that changes made after that point are lost.
+The recovery records the restore in `instance_settings.restored_at`.
+Each open browser then drops its cached data and reads it again.
+An account that you create after the restore sees no banner.
 PostgreSQL loses the delivery history after the backup. Thus, the server cannot prevent duplicate external writes.
 Scheduled sync cannot recover every event in the gap.
 

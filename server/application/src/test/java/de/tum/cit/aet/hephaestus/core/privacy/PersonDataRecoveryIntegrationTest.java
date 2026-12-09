@@ -210,6 +210,59 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** #4968 U5: the recovery tells each client that the data it cached may be from before the restore. */
+    @Test
+    void shouldRecordTheRestoreWhenRecoveryCompletes() throws Exception {
+        clearRestore();
+        Instant before = Instant.now().minusSeconds(1);
+
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+
+        var row = jdbc.queryForMap("SELECT restored_at, restore_point FROM instance_settings WHERE id = 1");
+        assertThat(((Timestamp) row.get("restored_at")).toInstant()).isAfter(before);
+        assertThat(((Timestamp) row.get("restore_point")).toInstant()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+    }
+
+    /** #4968 case 52: a start after the run completed leaves the recorded restore alone. */
+    @Test
+    void shouldKeepRestoredAtWhenRecoveryStartsAgainAfterCompletion() throws Exception {
+        clearRestore();
+        Path manifest = restoreManifest("2026-01-01T00:00:00Z");
+        recover(manifest, service);
+        Timestamp recorded = restoredAt();
+
+        recover(manifest, service);
+
+        assertThat(restoredAt()).isEqualTo(recorded);
+    }
+
+    @Test
+    void shouldRecordANewRestoredAtWhenALaterRestoreHasAnotherRecoveryPoint() throws Exception {
+        clearRestore();
+        recover(restoreManifest("2026-01-01T00:00:00Z"), service);
+        Timestamp first = restoredAt();
+
+        recover(restoreManifest("2026-01-02T00:00:00Z"), service);
+
+        assertThat(restoredAt()).isAfter(first);
+        assertThat(jdbc.queryForObject("SELECT restore_point FROM instance_settings WHERE id = 1", Timestamp.class)
+                        .toInstant())
+                .isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
+    }
+
+    @Test
+    void shouldRecordNoRestoreWhenRecoveryFails() throws Exception {
+        clearRestore();
+
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
+                """));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM instance_settings WHERE id = 1 AND restored_at IS NOT NULL", Long.class))
+                .isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -3007,6 +3060,20 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 Arrays.stream(refs)
                                         .map(person -> "{\"kind\":\"PERSON_ERASED\",\"refs\":" + person + "}")
                                         .toList()));
+    }
+
+    private Path restoreManifest(String restorePoint) throws Exception {
+        return manifest("""
+                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
+                """.formatted(restorePoint));
+    }
+
+    private void clearRestore() {
+        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL");
+    }
+
+    private Timestamp restoredAt() {
+        return jdbc.queryForObject("SELECT restored_at FROM instance_settings WHERE id = 1", Timestamp.class);
     }
 
     private Path manifest(String content) throws Exception {

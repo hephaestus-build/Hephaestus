@@ -201,7 +201,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();
-            journal.recordReplayed(replays);
+            journal.recordReplayed(replays, manifest.restorePoint());
             running = true;
             log.atInfo()
                     .addKeyValue("event.name", "person_data.recovery.completed")
