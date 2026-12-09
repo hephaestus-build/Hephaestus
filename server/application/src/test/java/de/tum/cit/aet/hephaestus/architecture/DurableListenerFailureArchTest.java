@@ -122,9 +122,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " credential as a repair without a token, and the adapter stops it as"
                                     + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
                                     + " constructor, when withoutWebhooks copies a configuration that"
-                                    + " already passed it."
-                                    + " A repair that a provider operation still owns throws a transient data access"
-                                    + " failure, which the publication retries")),
+                                    + " already passed it.")),
             Map.entry(
                     "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
@@ -137,9 +135,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " credential as a repair without a token, and the adapter stops it as"
                                     + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
                                     + " constructor, when withoutWebhooks copies a configuration that"
-                                    + " already passed it."
-                                    + " A repair that a provider operation still owns throws a transient data access"
-                                    + " failure, which the publication retries")),
+                                    + " already passed it.")),
             Map.entry(
                     "integration.core.connection.ProviderTeardown.on(integration.core.connection.ProviderTeardownRequested)",
                     new Escape(
