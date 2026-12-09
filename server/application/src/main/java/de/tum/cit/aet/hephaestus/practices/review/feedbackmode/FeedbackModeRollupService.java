@@ -22,12 +22,20 @@ public class FeedbackModeRollupService {
         int onRequest = 0;
         int approval = 0;
         int automatic = 0;
+        int automaticWorkCopyOff = 0;
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         for (var practice : practices.findByWorkspaceId(workspaceId)) {
             switch (FeedbackModeResolver.effectiveModeOf(practice, workspace)) {
                 case OFF -> off++;
                 case ON_REQUEST -> onRequest++;
                 case APPROVE_FIRST -> approval++;
-                case AUTOMATIC -> automatic++;
+                case AUTOMATIC -> {
+                    if (FeedbackModeResolver.workCopyOn(practice, workspace, workspaceWorkCopy)) {
+                        automatic++;
+                    } else {
+                        automaticWorkCopyOff++;
+                    }
+                }
             }
         }
         return new FeedbackModeRollupDTO(
@@ -35,6 +43,7 @@ public class FeedbackModeRollupService {
                 onRequest,
                 approval,
                 automatic,
+                automaticWorkCopyOff,
                 workspace == null ? WorkspaceReviewDefaults.UNSET.defaultFeedbackMode() : workspace);
     }
 }

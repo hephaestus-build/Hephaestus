@@ -111,6 +111,7 @@ FeedbackCopyDTO.startLine
 FeedbackItemDTO.issueNumber
 FeedbackModeRollupDTO.approveFirst  # practices
 FeedbackModeRollupDTO.automatic  # practices
+FeedbackModeRollupDTO.automaticWorkCopyOff  # practices
 FeedbackModeRollupDTO.off  # practices
 FeedbackModeRollupDTO.onRequest  # practices
 FeedbackSendDTO.attemptCount
