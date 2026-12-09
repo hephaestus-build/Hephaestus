@@ -24,7 +24,7 @@ export interface ReadyContext {
 	requestAllowed: boolean;
 	/** A workspace admin may open the review of every developer in the web app. */
 	canInspectReviewDetails: boolean;
-	/** The reader's latest own review: null if no trace was available, absent if the read failed. */
+	/** The reader's latest own review's trace: null when the reader has none to read. */
 	trace?: OwnItemTrace | null;
 	links: { trace: string; reviewDetails?: string };
 	/** The page this answers for, canonical: a view shows it only while its tab shows the same. */
@@ -77,7 +77,6 @@ export type ReviewContext =
 	| { status: "server-too-old"; instanceHost: string; serverVersion?: string; oldestServer: string }
 	| { status: "signed-out"; instanceHost: string }
 	| { status: "consent-required"; instanceHost: string; webAppUrl: string }
-	| { status: "no-workspace"; instanceHost: string; siteOrigin: string }
 	| { status: "not-found"; instanceHost: string; workLabel: string }
 	| {
 			status: "choose-workspace";

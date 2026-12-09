@@ -222,21 +222,27 @@ The flow is in `docs/auth-architecture.md`.
 
 ### Server surface
 
-- `GET /workspaces/{slug}/practices/review-context?url=` resolves the viewed page to reviewed work inside one workspace.
-  It uses data already synced by the workspace and returns what the caller can do.
-  Unknown, unmonitored, and inaccessible work return the same `404`.
-- `GET /workspaces/{slug}/practices/feedback/on-work?url=` (`getOwnDeliveredWorkFeedback`) lists comments Hephaestus recorded posting on the work for the caller, regardless of role.
-  It returns each piece of feedback's practices, delivery time, and recorded provider comments.
+- `GET /user/work?url=` (`resolveWorkAcrossWorkspaces`) is the one read of a page lookup.
+  It belongs to the account, not to a workspace.
+  For each workspace where the caller is an active member and that has a GitHub or GitLab connection, it runs the workspace's own reads in that workspace's context.
+  A suspended workspace, a workspace that the caller left, and a workspace of another account never answer.
+  It returns only the workspaces that know the work, each with:
+  - the workspace's slug and name,
+  - the review context: what the caller can do, as `GET /workspaces/{slug}/practices/review-context?url=` returns it,
+  - the caller's latest own review trace, if any,
+  - the comments Hephaestus recorded posting on the work for the caller (`getOwnDeliveredWorkFeedback`), and
+  - the caller's own results on the work.
+  Unknown, unmonitored, and inaccessible work in a workspace leaves that workspace out of the answer.
+  Withheld feedback stays withheld, as in the workspace's own routes.
+  A call costs a bounded number of queries for each membership of the caller.
+- The comments list each piece of feedback's practices, delivery time, and recorded provider comments, for the caller, regardless of role.
   It includes the provider comment handle and recorded permalink, but never a body.
   The worker counts one comment per handle and keeps handles private.
   It links only permalinks anchored on the work's own pages.
   The report shows this first.
-- Other reads reuse existing endpoints for the reader's own reviews and results.
-  They request the trace of the resolved item and the latest own review through `getOwnItemTrace`.
-  Results use the exact `itemId` filter when the report opens.
-  The worker checks that each returned record concerns the resolved work, and refuses a list that does not.
+- The worker checks that each returned record concerns the resolved work, and refuses an answer that does not.
   Admins use the same own-reader projection.
-  A missing own run or refused trace is unavailable, not evidence that nobody reviewed the work.
+  A reader with no review has no trace, which is not evidence that nobody reviewed the work.
   The extension reads no feedback body or other developer's records.
   These belong to the web app.
 - Review requests use the existing endpoint, only from the confirmation window.

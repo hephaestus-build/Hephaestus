@@ -1,8 +1,9 @@
 import { browser } from "@wxt-dev/browser";
 
-import type { WorkspaceSite } from "~/background/context";
+import type { Workspace, WorkspaceListItem } from "~/api/types.gen";
 import { providerAccessSchema } from "~/content/site-access-message";
 import { originPattern, patternOrigin } from "~/shared/instance-url";
+import type { WorkspaceChoice } from "~/shared/review-context";
 import type { SiteAccessEntry } from "~/shared/rpc";
 
 export const PROVIDER_SCRIPT_ID = "hephaestus-provider";
@@ -160,6 +161,58 @@ async function injectPage(tabId: number, pattern: string): Promise<void> {
 	} catch {
 		// The tab closed, navigated or lost its grant while the injection was in flight.
 	}
+}
+
+const PROVIDER_DEFAULT_ORIGINS = {
+	GITHUB: "https://github.com",
+	GITLAB: "https://gitlab.com",
+} as const;
+
+export interface WorkspaceSite extends WorkspaceChoice {
+	providerType: "GITHUB" | "GITLAB";
+	/** The provider origin the workspace is connected to. */
+	siteOrigin: string;
+}
+
+/** The slice of `AuthenticatedApi` the site list reads. */
+export interface SiteApi {
+	workspaces: () => Promise<WorkspaceListItem[]>;
+	workspace: (slug: string) => Promise<Workspace | undefined>;
+}
+
+function originOf(serverUrl: string | undefined, providerType: "GITHUB" | "GITLAB"): string {
+	if (serverUrl === undefined || serverUrl === "") {
+		return PROVIDER_DEFAULT_ORIGINS[providerType];
+	}
+	try {
+		return new URL(serverUrl).origin;
+	} catch {
+		return PROVIDER_DEFAULT_ORIGINS[providerType];
+	}
+}
+
+/**
+ * The provider site of each active GitHub or GitLab workspace of the account, so the reader can allow
+ * those sites. Only the options page asks, and only to offer a grant: a page lookup is one server call
+ * (`work`), and the server decides which workspaces answer it. A suspended workspace answers no lookup,
+ * though the list still names it to its admins.
+ */
+export async function workspaceSites(api: SiteApi): Promise<WorkspaceSite[]> {
+	const workspaces = await api.workspaces();
+	const scm = workspaces.filter(
+		(workspace): workspace is WorkspaceListItem & { providerType: "GITHUB" | "GITLAB" } =>
+			workspace.status !== "SUSPENDED" &&
+			(workspace.providerType === "GITHUB" || workspace.providerType === "GITLAB"),
+	);
+	const details = await Promise.all(
+		scm.map(async (workspace) => api.workspace(workspace.workspaceSlug)),
+	);
+	return scm.map((workspace, index) => ({
+		slug: workspace.workspaceSlug,
+		displayName: workspace.displayName,
+		providerType: workspace.providerType,
+		siteOrigin: originOf(details[index]?.serverUrl, workspace.providerType),
+	}));
 }
 
 /** One row per provider site the account's workspaces are connected to. */

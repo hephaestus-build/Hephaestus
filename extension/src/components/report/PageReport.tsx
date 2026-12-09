@@ -259,11 +259,6 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 			text = "Read and accept the current notice in the Hephaestus web app, then come back.";
 			break;
 		}
-		case "no-workspace": {
-			text = `None of your workspaces on ${state.instanceHost} is connected to ${state.siteOrigin}.`;
-			next = app;
-			break;
-		}
 		case "not-found": {
 			text = `Either none of your workspaces follows ${state.workLabel}, or you cannot see it. Hephaestus does not say which.`;
 			next = app;

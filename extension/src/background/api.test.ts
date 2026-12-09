@@ -3,14 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type {
-	DeliveredWorkFeedback,
-	ItemRef,
-	OwnItemTrace,
-	OffsetPageDtoProfileReview,
-	ReviewRef,
-	ReviewRequestOutcome,
-} from "~/api/types.gen";
+import type { ReviewRequestOutcome, WorkAcrossWorkspaces } from "~/api/types.gen";
 import { AuthenticatedApi, publicApi } from "~/background/api";
 import {
 	type Credentials,
@@ -72,69 +65,6 @@ function worker(initial: SessionRecord) {
 
 function json(body: unknown, status = 200): Response {
 	return Response.json(body, { status });
-}
-
-const REVIEW = "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c";
-const LATER_REVIEW = "7d5e0c3a-1b2c-4d3e-8f40-000000000002";
-
-function itemRef(id: string): ItemRef {
-	return {
-		id,
-		kind: "scm.pull_request",
-		provider: "GITHUB",
-		label: `#${id}`,
-		title: "Add login",
-		url: `https://github.com/octo/app/pull/${id}`,
-		container: "octo/app",
-	};
-}
-
-function reviewRef(id: string, item: ItemRef): ReviewRef {
-	return {
-		id,
-		kind: "ITEM",
-		item,
-		itemVersion: "abc",
-		origin: "EVENT",
-		status: "COMPLETE",
-		createdAt: "2026-09-26T11:00:00Z",
-		completedAt: "2026-09-26T11:05:00Z",
-	};
-}
-
-function ownTrace(review: ReviewRef, item = review.item): OwnItemTrace {
-	return { item, review, events: [], results: [] };
-}
-
-function ownReviews(...reviews: ReviewRef[]): OffsetPageDtoProfileReview {
-	const content = reviews.map((review) => ({
-		review,
-		results: [],
-		feedback: [],
-		positionOnWork: 1,
-		totalOnWork: 1,
-	}));
-	return {
-		content,
-		totalElements: content.length,
-		totalPages: content.length === 0 ? 0 : 1,
-		page: 0,
-		size: 10,
-	};
-}
-
-function ownReviewResponse(latest: () => ReviewRef, trace: unknown, status = 200) {
-	return async (request: Request) =>
-		new URL(request.url).pathname.endsWith("/reviews")
-			? json(ownReviews(latest()))
-			: json(trace, status);
-}
-
-function latestOwnReview(latest: () => ReviewRef) {
-	return async (request: Request) =>
-		new URL(request.url).pathname.endsWith("/reviews")
-			? json(ownReviews(latest()))
-			: json(ownTrace(latest()));
 }
 
 function recordFetch(respond: (request: Request) => Promise<Response>) {
@@ -285,85 +215,6 @@ async function reportApi(respond: (request: Request) => Promise<Response>) {
 }
 
 describe("the report's calls", () => {
-	it("asks for the reader's own results on one exact item, most actionable first", async () => {
-		const { built, requests } = await reportApi(async () =>
-			json({ content: [], totalElements: 0 }),
-		);
-		await built.ownResults("team", "16", 25);
-		const url = new URL(required(requests[0], "the request").url);
-		expect(url.pathname).toBe("/api/workspaces/team/practices/results");
-		expect(Object.fromEntries(url.searchParams)).toStrictEqual({
-			itemId: "16",
-			displayableOnly: "true",
-			sort: "ACTIONABILITY",
-			size: "25",
-		});
-	});
-
-	it("names the newest own review of the item instead of requesting an aggregate trace", async () => {
-		const answer = ownTrace(reviewRef(REVIEW, itemRef("16")));
-		const { built, requests } = await reportApi(ownReviewResponse(() => answer.review, answer));
-		await expect(built.trace("team", "16")).resolves.toStrictEqual(answer);
-		const urls = requests.map((request) => new URL(request.url));
-		expect(urls.map((url) => url.pathname)).toStrictEqual([
-			"/api/workspaces/team/practices/items/16/reviews",
-			"/api/workspaces/team/practices/items/16/own-trace",
-		]);
-		expect(Object.fromEntries(required(urls[0], "own review request").searchParams)).toStrictEqual({
-			size: "1",
-		});
-		expect(Object.fromEntries(required(urls[1], "named trace request").searchParams)).toStrictEqual(
-			{ reviewId: REVIEW },
-		);
-	});
-
-	it("does not request an aggregate trace when the reader has no own review", async () => {
-		const { built, requests } = await reportApi(async () => json(ownReviews()));
-		await expect(built.trace("team", "16")).resolves.toBeNull();
-		expect(requests).toHaveLength(1);
-	});
-
-	it("keeps a missing named trace unavailable and a refused own-review read an error", async () => {
-		const missing = await reportApi(
-			ownReviewResponse(() => reviewRef(REVIEW, itemRef("16")), { title: "Not found" }, 404),
-		);
-		await expect(missing.built.trace("team", "16")).resolves.toBeNull();
-		const refused = await reportApi(async () => json({ title: "Forbidden" }, 403));
-		await expect(refused.built.trace("team", "16")).rejects.toMatchObject({ code: "server" });
-		expect(refused.requests).toHaveLength(1);
-	});
-
-	it("refuses an own review returned for another item before asking for its trace", async () => {
-		const { built, requests } = await reportApi(async () =>
-			json(ownReviews(reviewRef(LATER_REVIEW, itemRef("99")))),
-		);
-		await expect(built.trace("team", "16")).rejects.toMatchObject({ code: "server" });
-		expect(requests).toHaveLength(1);
-	});
-
-	it.each([
-		["about another item", ownTrace(reviewRef(REVIEW, itemRef("16")), itemRef("99"))],
-		["of another review", ownTrace(reviewRef(LATER_REVIEW, itemRef("16")))],
-	])("refuses a trace %s than the one named", async (_name, trace) => {
-		const { built } = await reportApi(
-			ownReviewResponse(() => reviewRef(REVIEW, itemRef("16")), trace),
-		);
-		await expect(built.trace("team", "16")).rejects.toMatchObject({ code: "server" });
-	});
-
-	it("discovers a newly recorded own review on the next read", async () => {
-		let latest = reviewRef(REVIEW, itemRef("16"));
-		const { built, requests } = await reportApi(latestOwnReview(() => latest));
-		await built.trace("team", "16");
-		latest = reviewRef(LATER_REVIEW, itemRef("16"));
-		await built.trace("team", "16");
-		expect(
-			requests
-				.filter((request) => new URL(request.url).pathname.endsWith("/own-trace"))
-				.map((request) => new URL(request.url).searchParams.get("reviewId")),
-		).toStrictEqual([REVIEW, LATER_REVIEW]);
-	});
-
 	it("posts one review request, and returns a refusal as the server's answer", async () => {
 		const refusal: ReviewRequestOutcome = {
 			status: "REFUSED",
@@ -389,46 +240,40 @@ describe("the report's calls", () => {
 		}
 	});
 
-	it("asks for the reader's own comments on the work by its address, with the session's bearer", async () => {
-		const answer: DeliveredWorkFeedback = {
-			item: itemRef("16"),
-			feedback: [
+	it("asks once for the work by its address, with the session's bearer", async () => {
+		const answer: WorkAcrossWorkspaces = {
+			workspaces: [
 				{
-					id: "5c1f7a90-1b2c-4d3e-8f90-a1b2c3d4e5f6",
-					deliveredAt: "2026-09-26T11:00:00Z",
-					practices: [{ slug: "clear-work", name: "Clear work" }],
-					copies: [
-						{
-							id: "6d2a8b01-2c3d-4e5f-9a01-b2c3d4e5f607",
-							kind: "SUMMARY",
-							externalRef: "IC_kwDOA",
-							externalUrl: "https://github.com/octo/app/pull/16#issuecomment-1",
-							postedAt: "2026-09-26T11:00:00Z",
-						},
-					],
+					workspace: { slug: "team", displayName: "Team" },
+					context: {
+						workspaceId: "1",
+						workspaceSlug: "team",
+						requestAllowed: true,
+						canInspectReviewDetails: false,
+					},
+					feedback: { feedback: [] },
+					results: { content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 },
 				},
 			],
 		};
 		const { built, requests } = await reportApi(async () => json(answer));
 		const work = "https://github.com/octo/app/pull/16";
-		await expect(built.workFeedback("team", work)).resolves.toStrictEqual(answer);
+		await expect(built.work(work)).resolves.toStrictEqual(answer);
 		expect(requests).toHaveLength(1);
 		const [request] = requests;
 		const url = new URL(required(request, "the request").url);
 		expect(request?.method).toBe("GET");
 		expect(url.origin).toBe(A.origin);
-		expect(url.pathname).toBe("/api/workspaces/team/practices/feedback/on-work");
+		expect(url.pathname).toBe("/api/user/work");
 		expect(Object.fromEntries(url.searchParams)).toStrictEqual({ url: work });
 		expect(request?.headers.get("Authorization")).toBe("Bearer access-a");
 		expect(request?.credentials).toBe("omit");
 	});
 
-	it("fails a refused read of the reader's comments rather than answering with none", async () => {
+	it("fails a refused read rather than answering with no workspace", async () => {
 		for (const status of [403, 404]) {
 			const { built } = await reportApi(async () => json({ title: "Refused" }, status));
-			await expect(
-				built.workFeedback("team", "https://github.com/octo/app/pull/16"),
-			).rejects.toMatchObject({
+			await expect(built.work("https://github.com/octo/app/pull/16")).rejects.toMatchObject({
 				code: "server",
 				message:
 					"Hephaestus did not accept the request. Try again. If it keeps failing, contact your instance operator.",
@@ -437,11 +282,8 @@ describe("the report's calls", () => {
 	});
 
 	it("never reads the in-app feedback endpoint, which records delivery", async () => {
-		const { built, requests } = await reportApi(async () =>
-			json({ content: [], totalElements: 0 }),
-		);
-		await built.ownResults("team", "16", 25);
-		await built.workFeedback("team", "https://github.com/octo/app/pull/16").catch(() => undefined);
+		const { built, requests } = await reportApi(async () => json({ workspaces: [] }));
+		await built.work("https://github.com/octo/app/pull/16");
 		expect(requests.some((request) => request.url.includes("/feedback/in-app"))).toBe(false);
 	});
 });

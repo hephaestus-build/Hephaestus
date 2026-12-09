@@ -1,11 +1,9 @@
 import type {
 	DeliveredWorkFeedback,
-	OwnItemTrace,
 	OffsetPageDtoResultList,
 	ResultList,
-	ReviewContext as ReviewContextDTO,
-	Workspace,
-	WorkspaceListItem,
+	WorkAcrossWorkspaces,
+	WorkInWorkspace,
 } from "~/api/types.gen";
 import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
@@ -17,7 +15,6 @@ import {
 	THE_PAGE,
 	type WorkComment,
 	type WorkFeedback,
-	type WorkspaceChoice,
 	type WorkSubject,
 } from "~/shared/review-context";
 import { workLinks } from "~/shared/web-app-links";
@@ -29,22 +26,14 @@ import {
 	workPageLabel,
 } from "~/shared/work-url";
 
-/** The slice of `AuthenticatedApi` the resolver uses, so a test can stand in for the server. */
+/**
+ * The slice of `AuthenticatedApi` the resolver uses, so a test can stand in for the server. One call
+ * answers for every workspace of the account: the server decides which of them know the work.
+ */
 export interface ContextApi {
 	readonly generation: number;
 	assertCurrent: () => Promise<void>;
-	workspaces: () => Promise<WorkspaceListItem[]>;
-	workspace: (slug: string) => Promise<Workspace | undefined>;
-	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
-}
-
-export interface ReportApi extends ContextApi {
-	trace: (slug: string, itemId: string) => Promise<OwnItemTrace | null>;
-}
-
-export interface DetailsApi extends ContextApi {
-	ownResults: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoResultList>;
-	workFeedback: (slug: string, workUrl: string) => Promise<DeliveredWorkFeedback>;
+	work: (url: string) => Promise<WorkAcrossWorkspaces>;
 }
 
 export interface ContextEnvironment<TApi extends ContextApi = ContextApi> {
@@ -52,75 +41,7 @@ export interface ContextEnvironment<TApi extends ContextApi = ContextApi> {
 	api: TApi;
 	/** The tab's current address, read from Chrome at the moment of asking; never from a message. */
 	tabUrl: (tabId: number) => Promise<string | undefined>;
-	directory: WorkspaceDirectory;
 	now: () => Date;
-}
-
-const PROVIDER_DEFAULT_ORIGINS = {
-	GITHUB: "https://github.com",
-	GITLAB: "https://gitlab.com",
-} as const;
-
-export interface WorkspaceSite extends WorkspaceChoice {
-	providerType: "GITHUB" | "GITLAB";
-	/** The provider origin the workspace is connected to. */
-	siteOrigin: string;
-}
-
-function originOf(serverUrl: string | undefined, providerType: "GITHUB" | "GITLAB"): string {
-	if (serverUrl === undefined || serverUrl === "") {
-		return PROVIDER_DEFAULT_ORIGINS[providerType];
-	}
-	try {
-		return new URL(serverUrl).origin;
-	} catch {
-		return PROVIDER_DEFAULT_ORIGINS[providerType];
-	}
-}
-
-/**
- * Which provider site each of the account's workspaces is connected to. Only a read in flight is shared, within
- * one generation, as for the account and consent. A workspace that resumes or joins is found by the next read,
- * because no cached answer outlives the read that made it; the cost is one list and one detail read per
- * workspace on each page read.
- */
-export class WorkspaceDirectory {
-	#generation = -1;
-	#sites: Promise<WorkspaceSite[]> | undefined;
-
-	async sites(api: ContextApi): Promise<WorkspaceSite[]> {
-		if (this.#generation !== api.generation || this.#sites === undefined) {
-			this.#generation = api.generation;
-			this.#sites = WorkspaceDirectory.#load(api);
-		}
-		const pending = this.#sites;
-		try {
-			return await pending;
-		} finally {
-			if (this.#sites === pending) {
-				this.#sites = undefined;
-			}
-		}
-	}
-
-	static async #load(api: ContextApi): Promise<WorkspaceSite[]> {
-		const workspaces = await api.workspaces();
-		// The list also names a suspended workspace to its admins; it answers no lookup, so only SUSPENDED is left out.
-		const scm = workspaces.filter(
-			(workspace): workspace is WorkspaceListItem & { providerType: "GITHUB" | "GITLAB" } =>
-				workspace.status !== "SUSPENDED" &&
-				(workspace.providerType === "GITHUB" || workspace.providerType === "GITLAB"),
-		);
-		const details = await Promise.all(
-			scm.map(async (workspace) => api.workspace(workspace.workspaceSlug)),
-		);
-		return scm.map((workspace, index) => ({
-			slug: workspace.workspaceSlug,
-			displayName: workspace.displayName,
-			providerType: workspace.providerType,
-			siteOrigin: originOf(details[index]?.serverUrl, workspace.providerType),
-		}));
-	}
 }
 
 function workLabelFor(page: WorkPage): string {
@@ -203,12 +124,11 @@ async function locate(
 
 /**
  * What Hephaestus knows about the work in one tab, or in one row of the list the tab shows. The
- * address only picks which workspaces to ask; each workspace's server answers whether it is work it
- * monitors. Two workspaces that both know the work are a choice for the reader — never silently the
- * first.
+ * address goes to the server once; it answers for each workspace of the account that knows the work.
+ * Two workspaces that both know it are a choice for the reader — never silently the first.
  */
 export async function resolveContext(
-	env: ContextEnvironment<ReportApi>,
+	env: ContextEnvironment,
 	tabId: number,
 	requestedSlug?: string,
 	subject: WorkSubject = THE_PAGE,
@@ -217,22 +137,14 @@ export async function resolveContext(
 	if (resolved.located === undefined) {
 		return resolved.context;
 	}
-	const { context, located } = resolved;
-	let trace: OwnItemTrace | null | undefined;
-	try {
-		trace = await env.api.trace(context.workspace.slug, context.item.id);
-	} catch (error) {
-		if (!(error instanceof WorkerError) || (error.code !== "network" && error.code !== "server")) {
-			throw error;
-		}
-	}
+	const { context, located, entry } = resolved;
 	await located.stillThere();
-	return { ...context, trace, fetchedAt: env.now().toISOString() };
+	return { ...context, trace: entry.trace ?? null, fetchedAt: env.now().toISOString() };
 }
 
 type LocatedContext =
-	| { context: Exclude<ReviewContext, ReadyContext>; located?: never }
-	| { context: ReadyItemContext; located: Located };
+	| { context: Exclude<ReviewContext, ReadyContext>; located?: never; entry?: never }
+	| { context: ReadyItemContext; located: Located; entry: WorkInWorkspace };
 
 async function resolveLocated(
 	env: ContextEnvironment,
@@ -246,49 +158,49 @@ async function resolveLocated(
 	}
 	const { page } = located;
 	const instanceHost = new URL(env.instance.origin).host;
-	const allSites = await env.directory.sites(env.api);
-	const sites = allSites.filter(
-		(site) => site.providerType === page.provider && site.siteOrigin === page.origin,
-	);
+	const answer = await env.api.work(page.canonicalUrl);
 	await located.stillThere();
-	if (sites.length === 0) {
-		return { context: { status: "no-workspace", instanceHost, siteOrigin: page.origin } };
-	}
-	const answers = await Promise.all(
-		sites.map(async (site) => ({
-			site,
-			dto: await env.api.resolve(site.slug, page.canonicalUrl),
-		})),
-	);
-	await located.stillThere();
-	const matches = answers.flatMap(({ site, dto }) =>
-		dto === undefined || dto.item == null ? [] : [{ site, dto, item: dto.item }],
+	const matches = answer.workspaces.flatMap((entry) =>
+		entry.context.item == null ? [] : [{ entry, item: entry.context.item }],
 	);
 	const workLabel = workLabelFor(page);
 	if (matches.length === 0) {
 		return { context: { status: "not-found", instanceHost, workLabel } };
 	}
 	const chosen =
-		matches.find((match) => match.site.slug === requestedSlug) ??
+		matches.find((match) => match.entry.workspace.slug === requestedSlug) ??
 		(matches.length === 1 ? matches[0] : undefined);
-	const choices = matches.map(({ site }) => ({ slug: site.slug, displayName: site.displayName }));
+	const choices = matches.map(({ entry }) => ({
+		slug: entry.workspace.slug,
+		displayName: entry.workspace.displayName,
+	}));
 	if (chosen === undefined) {
 		return {
 			context: { status: "choose-workspace", instanceHost, workLabel, candidates: choices },
 		};
 	}
-	const { site, dto, item } = chosen;
+	const { entry, item } = chosen;
+	const { workspace, context: dto } = entry;
+	if (entry.trace != null) {
+		requireOnlyThisItem([entry.trace.item.id, entry.trace.review.item.id], item.id);
+	}
 	return {
 		located,
+		entry,
 		context: {
 			status: "ready",
 			instanceHost,
-			workspace: { slug: site.slug, displayName: site.displayName },
-			alternatives: choices.filter((choice) => choice.slug !== site.slug),
+			workspace: { slug: workspace.slug, displayName: workspace.displayName },
+			alternatives: choices.filter((choice) => choice.slug !== workspace.slug),
 			item,
 			requestAllowed: dto.requestAllowed,
 			canInspectReviewDetails: dto.canInspectReviewDetails,
-			links: workLinks(env.instance.webAppOrigin, site.slug, item, dto.canInspectReviewDetails),
+			links: workLinks(
+				env.instance.webAppOrigin,
+				workspace.slug,
+				item,
+				dto.canInspectReviewDetails,
+			),
 			pageUrl: page.canonicalUrl,
 			view: page.view,
 		},
@@ -298,11 +210,13 @@ async function resolveLocated(
 /** A resolved context, and the check that the tab still shows it — asked again before any reply. */
 export interface ReadyFence {
 	context: ReadyItemContext;
+	/** What the workspace answered about the work, in the same read as the context. */
+	entry: WorkInWorkspace;
 	stillShowing: () => Promise<void>;
 }
 
 /**
- * Resolves afresh in the requested workspace. The returned fence re-reads the tab immediately before
+ * Resolves afresh, and keeps the requested workspace's answer. The returned fence re-reads the tab immediately before
  * replying, so details of work the tab has navigated away from — or of a row of a list it has left —
  * are never returned.
  */
@@ -312,7 +226,7 @@ export async function requireReady(
 	workspaceSlug: string,
 	subject: WorkSubject = THE_PAGE,
 ): Promise<ReadyFence> {
-	const { context, located } = await resolveLocated(env, tabId, workspaceSlug, subject);
+	const { context, located, entry } = await resolveLocated(env, tabId, workspaceSlug, subject);
 	if (context.status === "consent-required") {
 		throw consentRequired();
 	}
@@ -323,7 +237,7 @@ export async function requireReady(
 	) {
 		throw stale();
 	}
-	return { context, stillShowing: located.stillThere };
+	return { context, entry, stillShowing: located.stillThere };
 }
 
 export function sameItem(
@@ -341,14 +255,9 @@ function requiredTotal(total: number, returned: number): number {
 	return total;
 }
 
-export const RESULT_PAGE_SIZE = 25;
-
 // Reject the whole answer if the server returns another item's records.
-function requireOnlyThisItem(
-	itemIds: readonly (string | undefined)[],
-	context: ReadyItemContext,
-): void {
-	if (!itemIds.every((itemId) => sameItem(itemId, context))) {
+function requireOnlyThisItem(itemIds: readonly (string | undefined)[], itemId: string): void {
+	if (!itemIds.every((id) => id === itemId)) {
 		throw new WorkerError(
 			"server",
 			"Hephaestus returned records about different work, so the extension shows none of them. Open the work in Hephaestus instead.",
@@ -371,16 +280,16 @@ function unverifiable(
  * admins included, reads only their own here; every developer's are the web app's.
  */
 export async function resultPage(
-	env: ContextEnvironment<DetailsApi>,
+	env: ContextEnvironment,
 	tabId: number,
 	workspaceSlug: string,
 ): Promise<ResultPage> {
-	const { context, stillShowing } = await requireReady(env, tabId, workspaceSlug);
-	const answer = await env.api.ownResults(workspaceSlug, context.item.id, RESULT_PAGE_SIZE);
+	const { context, entry, stillShowing } = await requireReady(env, tabId, workspaceSlug);
+	const answer: OffsetPageDtoResultList = entry.results;
 	const { content } = answer;
 	requireOnlyThisItem(
 		content.map((row) => row.item.id),
-		context,
+		context.item.id,
 	);
 	await stillShowing();
 	return {
@@ -448,14 +357,14 @@ function newest(a: string, b: string): string {
  * this work's pages. The provider's comment handles stay in the worker.
  */
 export async function workFeedback(
-	env: ContextEnvironment<DetailsApi>,
+	env: ContextEnvironment,
 	tabId: number,
 	workspaceSlug: string,
 	subject: WorkSubject = THE_PAGE,
 ): Promise<WorkFeedback> {
-	const { context, stillShowing } = await requireReady(env, tabId, workspaceSlug, subject);
-	const answer = await env.api.workFeedback(workspaceSlug, context.pageUrl);
-	requireOnlyThisItem([answer.item?.id], context);
+	const { context, entry, stillShowing } = await requireReady(env, tabId, workspaceSlug, subject);
+	const answer: DeliveredWorkFeedback = entry.feedback;
+	requireOnlyThisItem([answer.item?.id], context.item.id);
 	await stillShowing();
 	const comments = new Map<string, WorkComment & { names: Map<string, string> }>();
 	for (const feedback of answer.feedback) {

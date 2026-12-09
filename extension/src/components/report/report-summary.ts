@@ -118,7 +118,6 @@ export function summarizeReport({
 			return { text: "One step left in Hephaestus", tone: "neutral", action: "finish-in-app" };
 		}
 		case "unsupported-page":
-		case "no-workspace":
 		case "not-found": {
 			return { text: "Not available for this work", tone: "neutral" };
 		}

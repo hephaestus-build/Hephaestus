@@ -17,7 +17,6 @@ import {
 	resultPage,
 	resolveContext,
 	workFeedback,
-	WorkspaceDirectory,
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
 import { discoverInstance } from "~/background/instance";
@@ -28,6 +27,7 @@ import {
 	grantedPatterns,
 	reconcileProviderScript,
 	siteAccessEntries,
+	workspaceSites,
 } from "~/background/site-access";
 import {
 	chromeIntentStore,
@@ -67,8 +67,6 @@ function broadcast(event: RpcEvent): void {
 	};
 	void send();
 }
-
-const directory = new WorkspaceDirectory();
 
 export const session = new SessionStore({
 	storage: chromeSessionStorage,
@@ -249,7 +247,6 @@ async function environment(): Promise<ContextEnvironment<AuthenticatedApi>> {
 			}
 			return url;
 		},
-		directory,
 		now: () => new Date(),
 	};
 }
@@ -453,7 +450,7 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 
 	async "list-site-access"() {
 		const env = await environment();
-		const sites = await directory.sites(env.api);
+		const sites = await workspaceSites(env.api);
 		return siteAccessEntries(sites, await grantedPatterns());
 	},
 

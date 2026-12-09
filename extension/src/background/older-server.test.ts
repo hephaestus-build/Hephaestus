@@ -9,7 +9,6 @@ import {
 	type ContextEnvironment,
 	resolveContext,
 	resultPage,
-	WorkspaceDirectory,
 	workFeedback,
 } from "~/background/context";
 import { type SessionRecord, SessionStore } from "~/background/session";
@@ -138,6 +137,29 @@ function sampleObject(schema: Schema, fill: Fill, depth: number): Schema {
 	);
 }
 
+/**
+ * What the release this file pins does not offer yet: the one call that answers for every workspace
+ * of the account. Its answer is built from that release's own answers for the same pieces, which is
+ * what the new server composes it of. `scripts/extension-oldest-server-spec.ts` makes this an entry
+ * of the file itself once a release that offers it is tagged.
+ */
+const SINCE_PINNED_RELEASE = new Map([["resolveWorkAcrossWorkspaces", "GET /user/work"]]);
+
+function sampleWork(fill: Fill, trace: boolean): unknown {
+	const part = (name: string) => sample({ $ref: `#/components/schemas/${name}` }, fill);
+	return {
+		workspaces: [
+			{
+				workspace: { slug: "acme", displayName: "Acme" },
+				context: part("ReviewContext"),
+				trace: trace ? part("OwnItemTrace") : null,
+				feedback: part("DeliveredWorkFeedback"),
+				results: part("PageResponseDTOResultList"),
+			},
+		],
+	};
+}
+
 const OPERATIONS = Object.entries(
 	oldestServer.paths as Record<string, Record<string, Schema>>,
 ).flatMap(([path, item]) =>
@@ -157,8 +179,11 @@ function answerSchema(operation: Schema): Schema | undefined {
 	return isSchema(json) && isSchema(json.schema) ? json.schema : undefined;
 }
 
-function answer(request: Request, fill: Fill): Response {
+function answer(request: Request, fill: Fill, trace = true): Response {
 	const { pathname } = new URL(request.url);
+	if (request.method === "GET" && pathname === "/api/user/work") {
+		return Response.json(sampleWork(fill, trace));
+	}
 	const known = OPERATIONS.find(
 		({ method, pattern }) => method === request.method && pattern.test(pathname),
 	);
@@ -196,7 +221,6 @@ function environment(): ContextEnvironment<AuthenticatedApi> {
 		instance: ISSUER,
 		api: required(AuthenticatedApi.fromSnapshot(record, session)),
 		tabUrl: async () => PAGE,
-		directory: new WorkspaceDirectory(),
 		now: () => new Date(NOW),
 	};
 }
@@ -220,9 +244,12 @@ function callsOfTheClient(): { name: string; address: string }[] {
 		});
 }
 
-const OFFERED = new Map<unknown, string>(
-	OPERATIONS.map(({ method, path, operation }) => [operation.operationId, `${method} ${path}`]),
-);
+const OFFERED = new Map<unknown, string>([
+	...OPERATIONS.map(
+		({ method, path, operation }) => [operation.operationId, `${method} ${path}`] as const,
+	),
+	...SINCE_PINNED_RELEASE,
+]);
 
 const noop = () => undefined;
 
@@ -243,16 +270,6 @@ function openedReport(state: ReviewContext, feedback: WorkFeedback, results: Res
 			onAction: noop,
 		}),
 	);
-}
-
-async function answerWithFailedTrace(
-	input: RequestInfo | URL,
-	init?: RequestInit,
-): Promise<Response> {
-	const request = new Request(input, init);
-	return new URL(request.url).pathname.endsWith("/own-trace")
-		? new Response(null, { status: 500 })
-		: answer(request, { nulls: false });
 }
 
 afterEach(() => {
@@ -292,8 +309,10 @@ describe("the extension on an older server", () => {
 		);
 	});
 
-	it("shows comments and observations when the report's one trace request fails", async () => {
-		const fetch = vi.fn(answerWithFailedTrace);
+	it("shows comments and observations when the reader has no review to trace", async () => {
+		const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+			answer(new Request(input, init), { nulls: false }, false),
+		);
 		vi.stubGlobal("fetch", fetch);
 		const env = environment();
 
@@ -305,22 +324,12 @@ describe("the extension on an older server", () => {
 		]);
 
 		const page = openedReport(state, feedback, results);
-		expect(page).toContain("review status unavailable");
-		expect(page).toContain("We could not load your review status.");
 		expect(page).toContain(`href="${COMMENT_URL}"`);
 		expect(page).toContain(OBSERVATION);
+		// Every read asks the server the one question, never one workspace at a time.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,
 		);
-		const practices = "/api/workspaces/acme/practices";
-		expect(paths.filter((path) => path.startsWith(practices)).toSorted()).toStrictEqual([
-			`${practices}/feedback/on-work`,
-			`${practices}/items/item-1/own-trace`,
-			`${practices}/items/item-1/reviews`,
-			`${practices}/results`,
-			`${practices}/review-context`,
-			`${practices}/review-context`,
-			`${practices}/review-context`,
-		]);
+		expect(new Set(paths)).toStrictEqual(new Set(["/api/user/work"]));
 	});
 });
