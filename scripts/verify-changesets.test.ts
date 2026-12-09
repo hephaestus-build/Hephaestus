@@ -490,6 +490,14 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 		await write("webapp/src/a.ts", "export const a = 2;\n");
 		await write(".changeset/pre/added.md", '---\n"hephaestus": patch\n---\n\nThe value is two.\n');
 	}, /changes shipped code but carries no changeset/u);
+	// The SDK package ships inside the webapp, the extension and the Figma plugin.
+	await attempt(async () => {
+		await write("packages/sdk/src/review.ts", "export const terminal = true;\n");
+	}, /changes shipped code but carries no changeset: packages\/sdk\/src\/review\.ts/u);
+	// The UI package ships inside the webapp.
+	await attempt(async () => {
+		await write("packages/ui/src/review.ts", "export const terminal = true;\n");
+	}, /changes shipped code but carries no changeset: packages\/ui\/src\/review\.ts/u);
 
 	// Its links follow the page that owns the content today.
 	await write(

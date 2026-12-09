@@ -4,7 +4,9 @@ A **changeset** here is a release note: a `.changeset/*.md` file that becomes `C
 the version bump. (Not a Liquibase `<changeSet>` — a schema change needs both.)
 
 Every PR that changes shipped code ships a changeset.
-Shipped code is anything under `server/`, `webapp/`, `docker/`, or `extension/`, except tests and in-tree docs.
+Shipped code is anything under `server/`, `webapp/`, `docker/`, `extension/`, `packages/sdk/`, or `packages/ui/`, except tests and in-tree docs.
+The SDK package ships inside the webapp, the extension and the Figma plugin, and the UI package ships inside the webapp.
+Thus, their changeset names the change that their users see.
 CI (`verify-changesets`) enforces this. The Chrome extension is versioned with the release, like the webapp.
 
 ```bash
