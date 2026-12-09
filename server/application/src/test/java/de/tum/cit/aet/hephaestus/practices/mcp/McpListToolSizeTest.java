@@ -183,7 +183,7 @@ class McpListToolSizeTest {
                         12,
                         "1234567",
                         "HEPHAESTUS",
-                        new ListPracticesTool.FeedbackMode("SHOW", "SHOW", "WORKSPACE_DEFAULT", true, true)))
+                        new ListPracticesTool.FeedbackMode("SHOW", "SHOW", "WORKSPACE_DEFAULT", true)))
                 .toList();
     }
 

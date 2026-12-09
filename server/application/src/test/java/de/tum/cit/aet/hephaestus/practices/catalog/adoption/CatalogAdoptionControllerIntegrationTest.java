@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionController;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -174,13 +176,14 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .expectStatus()
                 .is2xxSuccessful()
                 .expectBody(Void.class);
-        assertThat(jdbc.queryForList(
-                        "SELECT p.feedback_mode FROM practice p JOIN practice_group g ON g.id = p.group_id"
-                                + " WHERE p.workspace_id=? AND g.slug=?",
-                        String.class,
-                        workspace.getId(),
-                        offer.slug()))
-                .isNotEmpty()
-                .containsOnlyNulls();
+        var adoptedModes = jdbc.queryForList(
+                "SELECT p.feedback_mode FROM practice p JOIN practice_group g ON g.id = p.group_id"
+                        + " WHERE p.workspace_id=? AND g.slug=?",
+                String.class,
+                workspace.getId(),
+                offer.slug());
+        assertThat(adoptedModes).isNotEmpty().containsOnlyNulls();
+        // The group was empty, so the adoption added every practice in it, with one audit row each.
+        AuditedRequestCheck.acceptBulk(CatalogAdoptionController.class, "adoptGroup", adoptedModes.size());
     }
 }
