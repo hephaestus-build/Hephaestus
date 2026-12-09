@@ -74,7 +74,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                             Set.of(
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException"),
-                            "#5196: the stored token cannot be read")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The token read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which catches"
+                                    + " CredentialUnreadableException and MissingCredentialKeyException and goes on"
+                                    + " without a token. CredentialReader turns each other EncryptionException into"
+                                    + " CredentialUnreadableException, so none reaches the listener. The repair then"
+                                    + " stops as NEEDS_AUTHORIZATION")),
             Map.entry(
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemEventRecorded)",
                     new Escape(
@@ -111,7 +116,14 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException",
                                     "core.exception.InvalidInputException"),
-                            "#5196: the stored credential cannot be read, or the input is invalid")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " credential as a repair without a token, and the adapter stops it as"
+                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
+                                    + " constructor, when withoutWebhooks copies a configuration that"
+                                    + " already passed it."
+                                    + " A repair that a provider operation still owns throws a transient data access"
+                                    + " failure, which the publication retries")),
             Map.entry(
                     "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
@@ -119,7 +131,14 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException",
                                     "core.exception.InvalidInputException"),
-                            "#5196: the stored credential cannot be read, or the input is invalid")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " credential as a repair without a token, and the adapter stops it as"
+                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
+                                    + " constructor, when withoutWebhooks copies a configuration that"
+                                    + " already passed it."
+                                    + " A repair that a provider operation still owns throws a transient data access"
+                                    + " failure, which the publication retries")),
             Map.entry(
                     "integration.core.connection.ProviderTeardown.on(integration.core.connection.ProviderTeardownRequested)",
                     new Escape(
