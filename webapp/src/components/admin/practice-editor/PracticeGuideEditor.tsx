@@ -60,8 +60,8 @@ export function PracticeGuideEditor({
 	onViewChange,
 	error,
 }: PracticeGuideEditorProps) {
-	// Where the author last left the cursor in the text. Unset until they place it, so a figure added
-	// to text nobody has clicked into goes to the end rather than the top.
+	// Where the author last left the cursor in the text: kept on each change and when the text loses focus.
+	// Unset until then, so a figure added to text nobody has clicked into goes to the end rather than the top.
 	const cursor = useRef<number>(undefined);
 	const fileInput = useRef<HTMLInputElement>(null);
 	const [figureError, setFigureError] = useState<string>();
@@ -121,7 +121,7 @@ export function PracticeGuideEditor({
 								cursor.current = event.target.selectionStart;
 								onChange({ ...value, markdown: event.target.value });
 							}}
-							onSelect={(event) => {
+							onBlur={(event) => {
 								cursor.current = event.currentTarget.selectionStart;
 							}}
 							placeholder="## How to do it…"

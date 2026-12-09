@@ -39,7 +39,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"scroll-area",
 	"sheet",
 	"tabs",
-	"textarea",
 	"tooltip",
 ]);
 
