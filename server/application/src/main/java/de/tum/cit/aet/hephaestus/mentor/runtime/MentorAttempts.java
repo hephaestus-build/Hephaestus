@@ -405,6 +405,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case NOT_ADMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
+                case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
+                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
@@ -427,6 +429,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case CONSENT_CHANGED, PERSON_UNAVAILABLE -> MentorRequest.EndReason.CONSENT_CHANGED;
                                 case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
                                 case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
+                                case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
+                                case PROVIDER_UNAVAILABLE -> MentorRequest.EndReason.PROVIDER_UNAVAILABLE;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };

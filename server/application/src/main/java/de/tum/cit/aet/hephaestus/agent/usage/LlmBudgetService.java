@@ -47,6 +47,20 @@ public class LlmBudgetService {
     }
 
     /**
+     * The headroom that is left once the calls still open have ended: what the measured and the unmeasured calls hold.
+     * A call that this refuses waits for the next month or a higher cap; one that only {@link #headroom} refuses waits
+     * for the open calls.
+     */
+    @Transactional(readOnly = true)
+    public LlmBudgetHeadroom settledHeadroom(Long workspaceId) {
+        LlmBudgetHeadroom headroom = loadHeadroom(workspaceId);
+        if (headroom.instanceSpentUsd() == null && headroom.workspaceSpentUsd() == null) return headroom;
+        MonthWindow window = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
+        var open = usageRepository.openBounds(workspaceId, window.from(), window.to());
+        return headroom.withoutOpenCalls(open.getInstanceUsd(), open.getOwnProviderUsd());
+    }
+
+    /**
      * The instance cap and the measured spend of the month against it ({@link LlmUsageEventRepository#CONFIRMED}),
      * without the upper bound of any open or unmeasured call.
      *

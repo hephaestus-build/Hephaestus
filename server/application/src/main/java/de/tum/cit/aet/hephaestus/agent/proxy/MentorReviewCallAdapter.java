@@ -10,12 +10,15 @@ import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -31,6 +34,19 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 class MentorReviewCallAdapter implements ReviewModelCalls {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
+
+    /** The call guard refused the call: the review is gone, is a scan, or belongs to another workspace. */
+    static final String REVIEW_UNAVAILABLE = "REVIEW_UNAVAILABLE";
+
+    /** The attempt has made the most model calls that its lease epoch may take. */
+    static final String WORK_SPENT = "WORK_SPENT";
+
+    /** The proxy's rules whose refusal passes: the attempt asks again on a later claim. */
+    private static final Set<String> PASSING = Set.of(
+            ProxyRefusal.CAPACITY.name(),
+            ProxyRefusal.CALLS_IN_FLIGHT.name(),
+            ProxyRefusal.CONTEXT_BUSY.name(),
+            ProxyRefusal.BUDGET_HELD.name());
 
     private final LlmProxyService proxy;
     private final MentorReviewRouteAdapter routes;
@@ -73,14 +89,22 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
             MDC.remove(StructuredLogKeys.JOB_ATTEMPT);
             MDC.put(StructuredLogKeys.WORKSPACE_ID, Long.toString(workspace));
             MDC.put(StructuredLogKeys.REVIEW_ID, call.review().reviewId().toString());
-            var response = Objects.requireNonNull(
-                    proxy.serve(routing, protocol, null, new HttpHeaders(), mapper.writeValueAsBytes(body), null));
-            int status = response.getStatusCode().value();
-            if (status < 200 || status >= 300) {
-                @Nullable String refused = response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER);
-                boolean ended = status == HttpStatus.CONFLICT.value() || status == HttpStatus.FORBIDDEN.value();
-                return new Answer.Refused(refused == null ? "STATUS_" + status : refused, ended);
+            ResponseEntity<?> response;
+            try {
+                response = Objects.requireNonNull(
+                        proxy.serve(routing, protocol, null, new HttpHeaders(), mapper.writeValueAsBytes(body), null));
+            } catch (ResponseStatusException guarded) {
+                // The call guard refuses by exception, as a sandbox's call hears it over HTTP. Its refusals are final:
+                // a spent epoch is 403, and any other says that the attempt answers no review that it may call for.
+                return new Answer.Refused(
+                        guarded.getStatusCode().value() == HttpStatus.FORBIDDEN.value()
+                                ? WORK_SPENT
+                                : REVIEW_UNAVAILABLE,
+                        true);
             }
+            int status = response.getStatusCode().value();
+            if (status < 200 || status >= 300)
+                return refused(status, response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
             byte[] bytes = bytes(response.getBody());
             if (bytes.length > MAX_RESPONSE_BYTES) return new Answer.Refused("RESPONSE_TOO_LARGE", false);
             @Nullable
@@ -93,6 +117,24 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
             if (previous == null) MDC.clear();
             else MDC.setContextMap(previous);
         }
+    }
+
+    /**
+     * What a refused call answers. A refusal that a later claim would meet again ends the attempt now, with the rule
+     * that refused it: the budget's measured spend, the person's AI choice, the team AI rule, the attempt's work or its
+     * lease, or a client error. A refusal that can pass leaves the attempt to a later claim: the gateway's capacity, the
+     * budget that the workspace's open calls hold, a timeout, a rate limit, or a server error, the provider's
+     * included.
+     *
+     * @param rule the proxy's rule, from {@link LlmProxyService#REFUSAL_HEADER}; null when the proxy named none
+     */
+    static Answer.Refused refused(int status, @Nullable String rule) {
+        if (rule != null) return new Answer.Refused(rule, !PASSING.contains(rule));
+        boolean ended = status >= 400
+                && status < 500
+                && status != HttpStatus.REQUEST_TIMEOUT.value()
+                && status != HttpStatus.TOO_MANY_REQUESTS.value();
+        return new Answer.Refused("STATUS_" + status, ended);
     }
 
     private byte[] bytes(@Nullable Object result) {

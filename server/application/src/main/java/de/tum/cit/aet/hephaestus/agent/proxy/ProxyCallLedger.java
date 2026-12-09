@@ -314,7 +314,12 @@ class ProxyCallLedger {
             if (!charge.model().equals(upstreamModel))
                 throw new LlmModelUnavailableException("The mentor's model changed before the call started");
             var cost = costBound(charge.price(), bound);
-            if (cost == null || budgetGate.refusesHold(routing, cost)) throw new BudgetHeld();
+            if (cost == null) throw new BudgetHeld();
+            if (budgetGate.refusesHold(routing, cost)) {
+                // The mentor ends its request on BUDGET: a hold that only the open calls refuse waits for them.
+                throw new BudgetHeld(
+                        budgetGate.refusesOnceSettled(routing, cost) ? ProxyRefusal.BUDGET : ProxyRefusal.BUDGET_HELD);
+            }
             return recorder.open(new OpenCall(
                     workspaceId,
                     null,

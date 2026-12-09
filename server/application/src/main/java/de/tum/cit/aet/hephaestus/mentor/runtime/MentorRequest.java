@@ -247,7 +247,11 @@ public class MentorRequest {
         OWNER_UNAVAILABLE,
         TEAM_UNAVAILABLE,
         DIGEST_CONFLICT,
-        REVIEWED
+        REVIEWED,
+        /** The workspace's budget or the call bound refused the model call. */
+        LIMIT_REACHED,
+        /** The provider refused the model call with a final client error, such as a revoked key. */
+        PROVIDER_UNAVAILABLE
     }
 
     public enum State implements Lifecycle<State> {

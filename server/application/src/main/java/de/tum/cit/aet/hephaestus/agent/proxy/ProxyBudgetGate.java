@@ -79,6 +79,19 @@ class ProxyBudgetGate {
         return budgetService.headroom(workspaceId).refusesHold(routing.connectionScope(), boundUsd);
     }
 
+    /**
+     * Whether the purse still refuses the call once every open call of the workspace has ended: its cap is reached, or,
+     * with a {@code boundUsd}, the bound does not fit. Reads the ledger now.
+     */
+    boolean refusesOnceSettled(ProxyRouting routing, @Nullable BigDecimal boundUsd) {
+        Long workspaceId = routing.workspaceId();
+        if (workspaceId == null) return false;
+        LlmBudgetHeadroom settled = budgetService.settledHeadroom(workspaceId);
+        if (!settled.cappedFor(routing.connectionScope())) return false;
+        return settled.decide().blocks(routing.connectionScope())
+                || (boundUsd != null && settled.refusesHold(routing.connectionScope(), boundUsd));
+    }
+
     /** A call of the workspace opened or ended, and its bound or cost is in the ledger: the next call reads it again. */
     void spent(long workspaceId) {
         headroomByWorkspace.synchronous().invalidate(workspaceId);
