@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.evidence.SourceReadinessReason;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
@@ -236,11 +238,44 @@ public class DefaultReviewExecutionHandler {
                 evidence.close();
                 throw failure;
             }
+        } catch (ItemCaptureException unreadable) {
+            files.abortPersonCapture(job);
+            if (unreadable.code() != ItemCaptureCode.CONSENT_WITHHELD) throw unreadable;
+            // A person whose work the capture reads has not allowed it. That is a decision about the work's readers,
+            // so the practices that capture could not read are withheld for it, and no attempt runs again.
+            return withoutCapture(job, review.id(), consentWithheld(job, review.id(), refused.values(), pinned));
         } catch (RuntimeException failure) {
             files.abortPersonCapture(job);
             throw failure;
         }
     }
+
+    /**
+     * The withheld decisions for a capture that a contributor's consent refused: the decisions already made before
+     * capture, and each other practice that no decision has ended yet. A capture can fail after it recorded some.
+     */
+    private List<ReviewCaptureDecision> consentWithheld(
+            ReviewJob job,
+            UUID reviewId,
+            Collection<ReviewCaptureDecision> before,
+            List<ReviewAssignmentSnapshot> pinned) {
+        var ended = capture.endedPractices(job.getWorkspaceId(), reviewId, job.getId());
+        var decisions = new ArrayList<ReviewCaptureDecision>();
+        for (var decision : before) {
+            if (!ended.contains(decision.practiceId())) decisions.add(decision);
+        }
+        for (var assignment : pinned) {
+            if (!ended.contains(assignment.practice().practiceId()))
+                decisions.add(withheld(
+                        assignment,
+                        ReviewWithholdings.CONSENT_WITHHELD,
+                        new ConsentWithheld(assignment.practiceSlug(), clock.instant())));
+        }
+        return decisions;
+    }
+
+    /** The recorded facts of a practice that capture withheld because a contributor has not allowed the review. */
+    private record ConsentWithheld(String practiceSlug, Instant decidedAt) {}
 
     /** Records the withholdings decided before capture, and returns inputs that start no sandbox. */
     private PreparedJobInputs withoutCapture(ReviewJob job, UUID reviewId, Collection<ReviewCaptureDecision> refused) {

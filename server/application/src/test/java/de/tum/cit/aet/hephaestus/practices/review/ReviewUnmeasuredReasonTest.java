@@ -86,6 +86,16 @@ class ReviewUnmeasuredReasonTest {
                         .isEqualTo(ReviewStopReason.READINESS_REFUSED));
     }
 
+    /** Consent is not evidence: a person who opts in later is reviewed by a later event, so nothing carries it. */
+    @Test
+    void shouldEndAsNotReadyAndCarryNothingWhenConsentWithheldEveryPractice() {
+        assertThat(ReviewTermination.unmeasuredReason(Set.of(ReviewWithholdings.CONSENT_WITHHELD)))
+                .isEqualTo(ReviewStopReason.READINESS_REFUSED);
+        assertThat(ReviewWithholdings.CARRIED).doesNotContain(ReviewWithholdings.CONSENT_WITHHELD);
+        assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewWithholdings.CONSENT_WITHHELD);
+        assertThat(ReviewWithholdings.NOT_OWED_AFTER_HANDOVER).contains(ReviewWithholdings.CONSENT_WITHHELD);
+    }
+
     @Test
     void shouldEndAsNotReadyForAMixOfASelectionReasonACaptureRefusalAndAReplacement() {
         assertThat(ReviewTermination.unmeasuredReason(

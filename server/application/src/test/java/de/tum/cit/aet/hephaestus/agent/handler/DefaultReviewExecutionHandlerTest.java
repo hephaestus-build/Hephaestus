@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -42,6 +43,8 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -257,6 +260,48 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
         verify(context, never()).prepare(any(), any());
         verifyNoInteractions(catalog);
+    }
+
+    /** A contributor's refusal is a decision about the work's readers, so it is a withholding, never a failure. */
+    @Test
+    void shouldWithholdEveryOpenPracticeWhenAContributorHasNotAllowedTheCapture() {
+        var job = prepare(true);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        doThrow(new ItemCaptureException(
+                        ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work"))
+                .when(context)
+                .prepare(any(), any());
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+            assertThat(prepared.automatedReviewReadinessReport()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.practiceId()).isEqualTo(original.practice().practiceId());
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+            assertThat(decision.facts().path("practiceSlug").asString()).isEqualTo(original.practiceSlug());
+        });
+        verify(files).abortPersonCapture(job);
+        verify(files, never()).prepare(any(), any(), any());
+    }
+
+    /** A capture that failed for any other reason still ends the attempt as a preparation failure. */
+    @Test
+    void shouldNotWithholdWhenTheCaptureFailedForAnyOtherReason() {
+        var job = prepare(true);
+        doThrow(new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "The capture failed"))
+                .when(context)
+                .prepare(any(), any());
+
+        assertThatThrownBy(() -> handler.prepareInputs(job))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CAPTURE_FAILED));
+
+        verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
+        verify(files).abortPersonCapture(job);
     }
 
     /**

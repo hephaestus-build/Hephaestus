@@ -48,6 +48,11 @@ describe("legacy withholding reasons", () => {
 			"Hephaestus cannot use this practice’s Review on or About settings for this kind of work. Ask a workspace admin to check them.",
 		);
 	});
+	it("describes a practice that capture withheld without naming whose consent is missing", () => {
+		expect(withheldSentence("CONSENT_WITHHELD")).toBe(
+			"Not reviewed: consent to read this work is not in place. This says nothing about the work.",
+		);
+	});
 	it.each([
 		["READINESS_REFUSED", "Something the review needs was not ready."],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
