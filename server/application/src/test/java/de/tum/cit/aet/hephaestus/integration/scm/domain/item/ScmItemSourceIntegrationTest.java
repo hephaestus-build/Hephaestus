@@ -11,8 +11,10 @@ import static org.mockito.Mockito.doThrow;
 
 import de.tum.cit.aet.hephaestus.agent.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
@@ -122,6 +124,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -1382,8 +1385,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void retainCompleteCustody(Result result) {
+        retainCustody(result, List.of());
+    }
+
+    private void retainCustody(Result result, List<PersonCopyIdentity> copied) {
         var complete = mapper.createObjectNode()
-                .set("custody", mapper.valueToTree(new HistoryCustody(true, false, List.of(), List.of(), List.of())))
+                .set("custody", mapper.valueToTree(new HistoryCustody(true, false, copied, List.of(), List.of())))
                 .toString();
         // Only capture normally writes custody receipts.
         transactions.executeWithoutResult(status -> {
@@ -1474,15 +1481,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         // The same person's commit on the pull request keeps its change from AI, and nothing else.
-        var commit = new Commit();
-        commit.setSha("c".repeat(40));
-        commit.setMessage("Part of the change");
-        commit.setAuthoredAt(Instant.now());
-        commit.setCommittedAt(Instant.now());
-        commit.setRepository(fixture.repository());
-        commit.setAuthor(refusing);
-        Long commitId = commits.saveAndFlush(commit).getId();
-        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commitId, pullId);
+        commitOn(fixture, pullRef, refusing);
 
         for (var purpose : SourceUsePurpose.values())
             assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
@@ -1551,19 +1550,148 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 author.getId());
     }
 
+    /** A part of the work that its people keep from AI holds back the results that rest on it, and no others. */
+    @Test
+    void shouldDeliverADescriptionOnlyResultButNotADiffResultWhenACommitAuthorChoseNoAi() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        commitOn(fixture, pullRef, memberWithNoAi(fixture));
+        var result = resultOn(fixture, pullRef, fixture.author());
+        retainCompleteCustody(result);
+
+        assertThat(deliverable(result)).isFalse();
+
+        citeOnly(result, PullRequestContentSource.CORE);
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    @Test
+    @Disabled("needs the custody change of fix/past-result-survives-quoted-person-choice")
+    void shouldDeliverADescriptionOnlyResultWhoseCaptureNamedARefusingCommitAuthor() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        commitOn(fixture, pullRef, refusing);
+        var result = resultOn(fixture, pullRef, fixture.author());
+        citeOnly(result, PullRequestContentSource.CORE);
+        retainCustody(result, List.of(copy(fixture, fixture.author()), copy(fixture, refusing)));
+
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    @Test
+    @Disabled("needs the custody change of fix/past-result-survives-quoted-person-choice")
+    void shouldDeliverAResultAboutTheAuthorWhenOnlyACommenterChoseNoAi() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        var result = resultOn(fixture, pullRef, fixture.author());
+        citeOnly(result, PullRequestContentSource.CORE);
+        retainCustody(result, List.of(copy(fixture, fixture.author()), copy(fixture, refusing)));
+
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    @Test
+    @Disabled("needs the custody change of fix/past-result-survives-quoted-person-choice")
+    void shouldDeliverAReviewResultWhenThePullRequestAuthorChoseNoAi() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var reviewer = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "reviewer-" + UUID.randomUUID(),
+                fixture.provider()));
+        var review = new PullRequestReview();
+        review.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        review.setProvider(fixture.provider());
+        review.setPullRequest(
+                pulls.findById(Objects.requireNonNull(pullRef.sourceId())).orElseThrow());
+        review.setAuthor(reviewer);
+        review.setBody("Review words");
+        review.setState(PullRequestReview.State.COMMENTED);
+        review.setHtmlUrl(fixture.repository().getHtmlUrl() + "/pull/41#review");
+        review.setCommitId("e".repeat(40));
+        review.setSubmittedAt(Instant.parse("2026-10-01T11:00:00Z"));
+        review = reviews.saveAndFlush(review);
+        var reviewRef = writer.upsert(new ItemRegistration(
+                pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
+        refuse(link(fixture, fixture.author(), resultData.member(pullRef.workspaceId())));
+        var result = resultOn(fixture, reviewRef, reviewer);
+        citeOnly(result, PullRequestContentSource.CORE);
+        retainCustody(result, List.of(copy(fixture, reviewer), copy(fixture, fixture.author())));
+
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    private boolean deliverable(Result result) {
+        return authorization.permits(
+                result.getWorkspaceId(), result.getId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    /** A result about {@code developer}, whose provider identity is linked to the account that the result names. */
+    private Result resultOn(Fixture fixture, ItemRef item, User developer) {
+        var scenario = parentScenario(fixture, item);
+        link(fixture, developer, scenario.account());
+        return resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
+    }
+
+    /** Points the result's one citation at {@code kind}, as a review that never read the change records it. */
+    private void citeOnly(Result result, SourceKind kind) {
+        // Only admission writes evidence.
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update(
+                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,sourceKind}',to_jsonb(CAST(? AS text))),"
+                            + "source_kinds=ARRAY[CAST(? AS text)] WHERE workspace_id=? AND id=?",
+                    kind.value(),
+                    kind.value(),
+                    result.getWorkspaceId(),
+                    result.getId());
+        });
+    }
+
+    private void commitOn(Fixture fixture, ItemRef pullRef, User author) {
+        var commit = new Commit();
+        commit.setSha("c".repeat(40));
+        commit.setMessage("Part of the change");
+        commit.setAuthoredAt(Instant.now());
+        commit.setCommittedAt(Instant.now());
+        commit.setRepository(fixture.repository());
+        commit.setAuthor(author);
+        Long commitId = commits.saveAndFlush(commit).getId();
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                commitId,
+                pullRef.sourceId());
+    }
+
+    private static PersonCopyIdentity copy(Fixture fixture, User person) {
+        return new PersonCopyIdentity(
+                fixture.provider().getType().name(),
+                fixture.provider().getServerUrl(),
+                String.valueOf(person.getNativeId()),
+                null);
+    }
+
+    private Account link(Fixture fixture, User user, Account account) {
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        identity.setProviderUserKey(String.valueOf(user.getNativeId()));
+        identityRows.saveAndFlush(identity);
+        return account;
+    }
+
+    private void refuse(Account account) {
+        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", account.getId());
+    }
+
     private User memberWithNoAi(Fixture fixture) {
         var user = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "refuser-" + UUID.randomUUID(),
                 fixture.provider()));
-        var identity = new Identity();
-        identity.setAccount(resultData.member(fixture.workspace().getId()));
-        identity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
-        identity.setProviderUserKey(String.valueOf(user.getNativeId()));
-        identityRows.saveAndFlush(identity);
-        jdbc.update(
-                "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
-                identity.getAccount().getId());
+        refuse(link(fixture, user, resultData.member(fixture.workspace().getId())));
         return user;
     }
 
@@ -1572,9 +1700,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
                 fixture.workspace().getId(),
                 "progress-" + UUID.randomUUID(),
-                ScmItemEvents.ISSUE,
+                item.kind(),
                 DefinitionTestFixtures.definition(
-                        ScmItemEvents.ISSUE, "Track parent progress", "Check tracked progress.", null),
+                        item.kind(), "Track parent progress", "Check tracked progress.", null),
                 null,
                 0,
                 account.getId()));
