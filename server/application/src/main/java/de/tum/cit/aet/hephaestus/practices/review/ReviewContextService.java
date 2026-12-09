@@ -23,7 +23,8 @@ public class ReviewContextService {
     private final WorkspaceQueries workspaces;
     private final WorkspaceAccessService access;
 
-    public ReviewContextDTO resolve(long workspaceId, String url) {
+    /** Refuses an address that is not an absolute HTTPS address with a host and no credentials. */
+    static void requireAddress(String url) {
         URI uri;
         try {
             uri = URI.create(url);
@@ -32,6 +33,10 @@ public class ReviewContextService {
         }
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null)
             throw new IllegalArgumentException(MALFORMED_ADDRESS);
+    }
+
+    public ReviewContextDTO resolve(long workspaceId, String url) {
+        requireAddress(url);
         var item = items.atUrl(workspaceId, url).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
         var account = SecurityUtils.getCurrentAccountId().orElseThrow();
         boolean allowed = requests.mayRequest(workspaceId, items.pin(item, null), account);
