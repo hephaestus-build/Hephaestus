@@ -65,6 +65,18 @@ export const Answered = meta.story({
 	},
 });
 
+/** Under a saved choice, the one control that extends it to the questions asked outside a workspace. */
+export const CoversOwnQuestions = meta.story({
+	args: {
+		choice: "CLOUD",
+		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Use it outside a workspace too" }));
+		await expect(args.personalUse?.onConfirm).toHaveBeenCalledOnce();
+	},
+});
+
 export const Saving = meta.story({
 	args: { choice: "CLOUD", pending: true },
 	play: async ({ canvas }) => {
@@ -90,11 +102,16 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		isError: true,
+		// A failed read of the choice hides the control too: there is no choice to extend.
+		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
 		error: new globalThis.Error("Connection unavailable"),
 		onRetry: fn(),
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
+		await expect(
+			canvas.queryByRole("button", { name: "Use it outside a workspace too" }),
+		).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},

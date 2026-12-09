@@ -4,6 +4,10 @@ import { type SubmitEvent, useId, useState } from "react";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { AiChoiceCards } from "@/components/onboarding/AiChoiceCards";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
+import {
+	PersonalUseControl,
+	type PersonalUseControlProps,
+} from "@/components/settings/PersonalUseControl";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -17,6 +21,8 @@ export interface AiChoiceSectionProps {
 	error?: unknown;
 	onRetry?: () => void;
 	retryPending: boolean;
+	/** Whether the choice also covers questions outside a workspace, under the form; absent until it is read. */
+	personalUse?: PersonalUseControlProps;
 }
 
 export function AiChoiceSection({
@@ -28,6 +34,7 @@ export function AiChoiceSection({
 	error,
 	onRetry,
 	retryPending,
+	personalUse,
 }: AiChoiceSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="ai-choice-heading">
@@ -57,6 +64,7 @@ export function AiChoiceSection({
 					loading={loading}
 				/>
 			)}
+			{!isError && personalUse !== undefined && <PersonalUseControl {...personalUse} />}
 		</section>
 	);
 }

@@ -14,11 +14,13 @@ import { useLeaveWorkspace } from "@/hooks/use-leave-workspace";
 import { useOperatorStatement } from "@/hooks/use-operator-statement";
 import { useOwnSupportShares } from "@/hooks/use-own-support-shares";
 import { usePasskeySettings } from "@/hooks/use-passkey-settings";
+import { usePersonalAiScope } from "@/hooks/use-personal-ai-scope";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import {
 	getAccountAiChoiceOptions,
+	getPersonalAiReadinessQueryKey,
 	getAccountAiChoiceQueryKey,
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
@@ -297,11 +299,15 @@ function RouteComponent() {
 			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
 			// Every workspace's setup page reads the same answer.
 			void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+			// The choice decides whether Hephaestus can answer outside a workspace.
+			void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
 		},
 		onError: () => {
 			toast.error("We could not save your AI choice. Try again.");
 		},
 	});
+
+	const personalAiScope = usePersonalAiScope(aiChoiceQuery.data);
 
 	const browserAssistantProps = useBrowserAssistantSetting(aiChoiceQuery.data);
 
@@ -600,6 +606,7 @@ function RouteComponent() {
 					error: aiChoiceQuery.error,
 					onRetry: aiChoiceRetry.onRetry,
 					retryPending: aiChoiceRetry.pending,
+					personalUse: personalAiScope.control,
 				}}
 				browserAssistantProps={browserAssistantProps}
 				publicActivityProps={{ state: publicActivityState }}
@@ -621,6 +628,10 @@ function RouteComponent() {
 			<RecentSignInConfirmAccess
 				challenge={disconnectChallenge}
 				onClose={() => setDisconnectChallenge(undefined)}
+			/>
+			<RecentSignInConfirmAccess
+				challenge={personalAiScope.challenge}
+				onClose={personalAiScope.closeChallenge}
 			/>
 		</>
 	);
