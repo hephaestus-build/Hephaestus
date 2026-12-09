@@ -5424,5 +5424,35 @@
 			"context/linked_work_items/12.md": "# Export saved trips\n\nOpened 2026-09-20T09:00:00Z, state OPEN.\nThe body below is the issue text as captured; its dates do not date each line.\n\n## Acceptance criteria\n- [ ] Saved trips can be exported as a CSV file\n- [ ] Exported trips include archived trips\n",
 			"repo/export.py": "def export_trips(trips):\n    return \"name\\n\" + \"\\n\".join(trip.name for trip in trips if not trip.archived)\n"
 		}
+	},
+	{
+		"id": "engagement-reply-to-a-left-out-comment",
+		"expected": {
+			"engaging-with-inline-review-comments": "COULD_NOT_DETERMINE"
+		},
+		"files": {
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Add search\", \"body\": \"Closes #12\", \"source_branch\": \"add-search\", \"state\": \"OPEN\", \"is_merged\": false}\n",
+			"context/comments.json": "[{\"body\": \"A message that Hephaestus may not read.\"}, {\"author\": \"author\", \"body\": \"No, I will keep it as it is.\", \"path\": \"Search.swift\", \"line\": 4, \"thread\": 1, \"created_at\": \"2026-10-05T10:05:00Z\", \"in_reply_to_omitted_reason\": \"WORDS_LEFT_OUT\"}]\n",
+			"context/review_threads.json": "{\"threads\": [{\"id\": 1, \"state\": \"UNRESOLVED\"}], \"reviewDecisions\": [], \"decisionHistoryComplete\": false, \"truncated\": false}\n",
+			"context/general_comments.json": "[]\n",
+			"context/commits.json": "{\"commits\":[]}\n"
+		},
+		"reason": "The only reviewer message may not be read, so nothing shows what the author answered or whether it asked something of the change.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "engagement-visible-request-beside-a-left-out-comment",
+		"expected": {
+			"engaging-with-inline-review-comments": "NOT_MET"
+		},
+		"files": {
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Add search\", \"body\": \"Closes #12\", \"source_branch\": \"add-search\", \"state\": \"OPEN\", \"is_merged\": false}\n",
+			"context/comments.json": "[{\"author\": \"reviewer\", \"body\": \"Could you fix the retry action? It currently never invokes the request.\", \"path\": \"Search.swift\", \"line\": 4, \"thread\": 1, \"created_at\": \"2026-10-05T10:00:00Z\"}]\n",
+			"context/review_threads.json": "{\"threads\": [{\"id\": 1, \"state\": \"UNRESOLVED\"}], \"reviewDecisions\": [], \"decisionHistoryComplete\": false, \"truncated\": false}\n",
+			"context/general_comments.json": "[{\"body\": \"A message that Hephaestus may not read.\"}]\n",
+			"context/commits.json": "{\"commits\":[]}\n"
+		},
+		"reason": "The visible request about broken behavior has no response, and a message that may not be read does not change that.",
+		"workType": "pull_request"
 	}
 ]
