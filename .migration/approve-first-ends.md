@@ -34,24 +34,29 @@ SELECT
   (SELECT count(*) FROM practice WHERE feedback_mode = 'APPROVE_FIRST') AS practices_to_rewrite;
 ```
 
-Before the upgrade, run this query too. It counts the explicit Automatic overrides that posted on the work before and stop posting after the upgrade:
+Before the upgrade, run this query too. It counts the practices that posted on the work through an explicit Automatic mode before, and stop posting after the upgrade.
+A practice stops when its own mode, or its group's mode, is Automatic, and the workspace default or a group in between is Approve first or unset:
 
 ```sql
-SELECT
-  (SELECT count(*) FROM practice_group g JOIN workspace w ON w.id = g.workspace_id
-    WHERE g.feedback_mode = 'AUTOMATIC'
-      AND (w.practice_default_feedback_mode = 'APPROVE_FIRST'
-           OR w.practice_default_feedback_mode IS NULL)) AS automatic_groups_that_stop_posting,
-  (SELECT count(*) FROM practice p JOIN workspace w ON w.id = p.workspace_id
-    WHERE p.feedback_mode = 'AUTOMATIC'
-      AND (w.practice_default_feedback_mode = 'APPROVE_FIRST'
-           OR w.practice_default_feedback_mode IS NULL)) AS automatic_practices_that_stop_posting;
+SELECT count(*) AS practices_that_stop_posting_on_the_work
+FROM practice p
+JOIN workspace w ON w.id = p.workspace_id
+LEFT JOIN practice_group g ON g.id = p.group_id AND g.workspace_id = p.workspace_id
+WHERE (p.feedback_mode = 'AUTOMATIC'
+       AND (g.feedback_mode = 'APPROVE_FIRST'
+            OR w.practice_default_feedback_mode IS NULL
+            OR w.practice_default_feedback_mode = 'APPROVE_FIRST'))
+   OR (p.feedback_mode IS NULL
+       AND g.feedback_mode = 'AUTOMATIC'
+       AND (w.practice_default_feedback_mode IS NULL
+            OR w.practice_default_feedback_mode = 'APPROVE_FIRST'));
 ```
 
-The workspace switch is off after the upgrade, so the work copy of each such group and practice turns off too.
-That result is safe, but those scopes post nothing on the work until an admin turns on **Post on the work** for the workspace.
-Their own mode and switch stay as they were.
-The migration does not change them.
+The migration turns the work copy off for every Approve first or unset workspace and every Approve first group.
+A level with its own mode can only narrow what the level above allows, so these practices post nothing on the work after the upgrade.
+Their own mode and switch stay as they were, and the migration does not change them.
+To post on the work again, a workspace admin turns on **Post on the work** for the workspace.
+For a practice in a group that used Approve first, the admin also turns on the switch of that group.
 
 Before the upgrade, the third query counts the scopes that change. After the upgrade, it returns 0 in every column.
 This query then counts the work copies that are off. Each column equals the number that the third query counted before:
