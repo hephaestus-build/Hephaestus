@@ -418,12 +418,16 @@ The choice is none made, No AI, or a tier that no ready model is within:
 - An event is withheld for good, with that reason, and no retry follows.
   A person who sets their AI choice after the event is reviewed on the next event of that item.
 - A comment request gets a public reply on the work.
-  A person's AI choice is private, so both stops get the same reply: "an AI review is not available for this pull request now".
+  A person's AI choice is private, so both stops get the same reply.
+  The reply is "an AI review is not available for this pull request now".
   An admin reads the real reason in the item events and the job views.
 - A retry cannot pass until the person chooses.
 
-The check for the choice does not look at erasure, so a person under erasure who reaches the planner gives `MODEL_UNAVAILABLE`.
-The claim cancels such a job with the erasure reason.
+The check for the choice is false for a person under erasure.
+Capture usually stops such work first, with `CONSENT_WITHHELD`.
+A person under erasure who still reaches the planner gives `MODEL_UNAVAILABLE`.
+The claim then cancels the job with the erasure reason.
+
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
 A composition withholds with `NO_AI`.
