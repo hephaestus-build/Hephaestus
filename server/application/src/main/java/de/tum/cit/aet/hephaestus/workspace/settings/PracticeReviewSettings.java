@@ -165,6 +165,8 @@ public class PracticeReviewSettings {
                 }
                 case DEFAULT_FEEDBACK_MODE -> {
                     this.defaultFeedbackMode = null;
+                    // The switch belongs to the default, so a reset leaves no stale "off" behind.
+                    this.workCopyEnabled = true;
                     yield true;
                 }
             };

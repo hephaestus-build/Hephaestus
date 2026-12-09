@@ -279,6 +279,23 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void resettingTheDefaultModeAlsoTurnsTheWorkCopyBackOn() {
+        writesWorkspace();
+        workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
+        workspace.getReviewSettings().setWorkCopyEnabled(false);
+
+        var view = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null, null),
+                tag(0));
+
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isTrue();
+        assertThat(view.workCopyEnabled()).isTrue();
+    }
+
+    @Test
     void refusesApproveFirstAsTheDefaultMode() {
         assertThatThrownBy(() -> service.updatePracticeReview(
                         context,
