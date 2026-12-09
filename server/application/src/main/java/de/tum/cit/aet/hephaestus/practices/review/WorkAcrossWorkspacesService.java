@@ -6,8 +6,9 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberWorkspaces;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -20,13 +21,19 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 public class WorkAcrossWorkspacesService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkAcrossWorkspacesService.class);
 
     private final MemberWorkspaces memberWorkspaces;
     private final OwnWorkInWorkspace ownWork;
+    private final Counter workspaceFailures;
+
+    WorkAcrossWorkspacesService(MemberWorkspaces memberWorkspaces, OwnWorkInWorkspace ownWork, MeterRegistry meters) {
+        this.memberWorkspaces = memberWorkspaces;
+        this.ownWork = ownWork;
+        this.workspaceFailures = meters.counter(OwnWorkInWorkspace.FAILURES, "part", "workspace");
+    }
 
     public WorkAcrossWorkspacesDTO resolve(long accountId, String url) {
         ReviewContextService.requireAddress(url);
@@ -37,6 +44,7 @@ public class WorkAcrossWorkspacesService {
             try {
                 ownWork.read(workspace, url).ifPresent(found::add);
             } catch (RuntimeException failure) {
+                workspaceFailures.increment();
                 log.atWarn()
                         .addKeyValue("event.name", "work.lookup.failed")
                         .addKeyValue("workspace.id", workspace.id())

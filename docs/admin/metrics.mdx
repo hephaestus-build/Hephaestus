@@ -860,6 +860,17 @@ Each server replica counts its own requests.
 Calls above the client budget count in `auth_ratelimit_blocked_total{bucket="mcp-call"}`.
 `HephaestusMcpToolsFailing` reads the `failed` outcome.
 
+## Work lookup metrics
+
+The browser extension reads a pull request, merge request or issue across the workspaces of its reader.
+Each server replica counts its own failed reads.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. |
+
+`HephaestusWorkLookupFailing` reads this counter.
+
 ## Sync-status notifications
 
 `integration_sync_push_messages_total` counts `postgres_publish` and `postgres_receive` by `outcome` (`success` or `failure`).

@@ -6,7 +6,9 @@ import java.util.Optional;
 
 /**
  * How an account's own membership row admits it to a workspace. The workspace filter and the reads that cross the
- * caller's workspaces both ask here, so the two cannot drift apart. Instance-admin elevation is never granted here.
+ * caller's workspaces both ask {@link #serves} and {@link #roleOf} here, so they agree on which workspaces serve and
+ * which memberships still hold a role. What else each of them admits is its own. Instance-admin elevation is never
+ * granted here.
  */
 public final class WorkspaceAdmission {
 

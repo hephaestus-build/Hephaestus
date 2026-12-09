@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberWorkspaces;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -77,6 +78,9 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JsonMapper json;
+
+    @Autowired
+    MeterRegistry meters;
 
     // ReviewIntegrationData records no source custody, so no row is permitted unless a test says so; permit
     // same-workspace rows of the listed workspaces, as the other review-evidence tests do.
@@ -361,9 +365,12 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                         ArgumentMatchers.eq(two.second().workspace().getId().longValue()),
                         ArgumentMatchers.anyCollection(),
                         ArgumentMatchers.any());
+        var failures = meters.counter("work.lookup.failures", "part", "trace");
+        double before = failures.count();
 
         var answer = resolve(two.token(), two.url());
 
+        assertThat(failures.count() - before).isOne();
         var broken = entry(answer, two.second().workspace());
         assertThat(broken.get("traceUnavailable").asBoolean()).isTrue();
         assertThat(broken.get("trace").isNull()).isTrue();
@@ -419,11 +426,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A report with its sections open, against what the extension asked for the same report before: the workspace
-     * list and detail to find the workspace, its review context, the own reviews and trace, and the two sections.
+     * Each workspace that knows the work costs about what its review context and the own trace cost on its own routes,
+     * which is what the answer carries for it.
      */
     @Test
-    void shouldCostAReportNoMoreThanTheRequestsItReplaces() {
+    void shouldCostOneContextAndOneTraceForEachWorkspaceThatKnowsTheWork() {
         var one = data.scenario();
         var mirrored = lookup.mirror(one.workspace(), IdentityProviderType.GITHUB, true);
         var onWork = onWork(
@@ -432,43 +439,40 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         permitted.add(one.workspace().getId());
         String token = ReviewIntegrationData.memberToken(one);
         String url = mirrored.url();
-        String base = "/workspaces/" + one.workspace().getWorkspaceSlug();
-        var context = route(token, one.workspace().getWorkspaceSlug(), "/practices/review-context", "url", url);
-        String itemId = context.get("item").get("id").asString();
-        String reviewId = route(
-                        token,
-                        one.workspace().getWorkspaceSlug(),
-                        "/practices/items/" + itemId + "/reviews",
-                        "size",
-                        "1")
+        String slug = one.workspace().getWorkspaceSlug();
+        String base = "/workspaces/" + slug;
+        String itemId = route(token, slug, "/practices/review-context", "url", url)
+                .get("item")
+                .get("id")
+                .asString();
+        String reviewId = route(token, slug, "/practices/items/" + itemId + "/reviews", "size", "1")
                 .get("content")
                 .get(0)
                 .get("review")
                 .get("id")
                 .asString();
-        int work = cost(token, "/user/work", "url", url);
         int reviewContext = cost(token, base + "/practices/review-context", "url", url);
-        int sections = cost(token, base + "/practices/feedback/on-work", "url", url)
-                + cost(
-                        token,
-                        base + "/practices/results",
-                        "itemId",
-                        itemId,
-                        "displayableOnly",
-                        "true",
-                        "sort",
-                        "ACTIONABILITY",
-                        "size",
-                        "25");
-        int directory = cost(token, "/workspaces") + cost(token, base);
         int ownTrace = cost(token, base + "/practices/items/" + itemId + "/reviews", "size", "1")
                 + cost(token, base + "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
+        int withOne = cost(token, "/user/work", "url", url);
 
-        int now = work + 2 * reviewContext + sections;
-        // Then, the two sections shared one read of the directory, and each resolved the context again.
-        int before = 2 * directory + 3 * reviewContext + ownTrace + sections;
+        // The account's memberships and their connections are read once, whatever the number of workspaces.
+        assertThat(withOne).isLessThanOrEqualTo(reviewContext + ownTrace + 5);
 
-        assertThat(now).isLessThanOrEqualTo(before);
+        for (int i = 0; i < 2; i++) {
+            var other = data.inAnotherWorkspace(onWork);
+            join(one.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
+            var ref = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored, true);
+            data.result(
+                    onWork(other.workspace(), one.account(), other.practice(), ref),
+                    ResultOutcome.NOT_MET,
+                    Instant.now().minusSeconds(60));
+            permitted.add(other.workspace().getId());
+        }
+        int withThree = cost(token, "/user/work", "url", url);
+
+        assertThat(slugs(resolve(token, url))).hasSize(3);
+        assertThat(withThree - withOne).isLessThanOrEqualTo(2 * (reviewContext + ownTrace));
     }
 
     /** The statements of one request, after a first one has loaded what later requests reuse. */

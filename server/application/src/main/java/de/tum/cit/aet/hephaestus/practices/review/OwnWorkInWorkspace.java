@@ -4,14 +4,14 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.profile.OwnReviewFilter;
 import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
-import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
 import de.tum.cit.aet.hephaestus.practices.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.practices.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,14 +30,29 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 public class OwnWorkInWorkspace {
+
+    /** Reads behind {@code GET /user/work} that failed, by what could not be read. */
+    static final String FAILURES = "work.lookup.failures";
 
     private static final Logger log = LoggerFactory.getLogger(OwnWorkInWorkspace.class);
 
     private final ReviewContextService contexts;
     private final PracticeProfileReviewService reviews;
     private final OwnItemTraceQueryService traces;
+    private final Counter traceFailures;
+
+    OwnWorkInWorkspace(
+            ReviewContextService contexts,
+            PracticeProfileReviewService reviews,
+            OwnItemTraceQueryService traces,
+            MeterRegistry meters) {
+        this.contexts = contexts;
+        this.reviews = reviews;
+        this.traces = traces;
+        // Registered at start, so that the first failure is an increase and not a new series.
+        this.traceFailures = meters.counter(FAILURES, "part", "trace");
+    }
 
     /**
      * Empty only when the workspace has no reviewed work at the address. A failure to find that out propagates,
@@ -46,12 +61,11 @@ public class OwnWorkInWorkspace {
      */
     @PreAuthorize("@workspaceSecure.isMember()")
     public Optional<WorkInWorkspaceDTO> read(WorkspaceContext workspace, String url) {
-        ReviewContextDTO context;
-        try {
-            context = contexts.resolve(workspace.id(), url);
-        } catch (EntityNotFoundException noWork) {
+        var found = contexts.find(workspace.id(), url);
+        if (found.isEmpty()) {
             return Optional.empty();
         }
+        var context = found.get();
         var item = context.item();
         if (item == null) {
             return Optional.empty();
@@ -60,6 +74,7 @@ public class OwnWorkInWorkspace {
             var trace = latestTrace(workspace, Long.parseLong(item.id()));
             return Optional.of(new WorkInWorkspaceDTO(ref(workspace), context, trace, false));
         } catch (RuntimeException failure) {
+            traceFailures.increment();
             log.atWarn()
                     .addKeyValue("event.name", "work.lookup.failed")
                     .addKeyValue("workspace.id", workspace.id())

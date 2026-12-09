@@ -17,8 +17,10 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberWorkspaces;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -50,33 +52,41 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameAWorkspaceThatCannotBeAskedAndStillAnswerForTheOthers() {
+    void shouldNameAndCountAWorkspaceThatCannotBeAskedAndStillAnswerForTheOthers() {
         when(memberWorkspaces.activeScmWorkspaces(ACCOUNT))
                 .thenReturn(List.of(
                         workspace(1, "answering"),
                         workspace(2, "broken"),
                         workspace(3, "without"),
-                        workspace(4, "last")));
-        when(contexts.resolve(anyLong(), eq(URL))).thenAnswer(call -> {
+                        workspace(4, "vanished"),
+                        workspace(5, "last")));
+        when(contexts.find(anyLong(), eq(URL))).thenAnswer(call -> {
             long asked = call.getArgument(0);
             // Each workspace is asked in its own context, and in no other.
             assertThat(Objects.requireNonNull(WorkspaceContextHolder.getContext())
                             .id())
                     .isEqualTo(asked);
             if (asked == 2) throw new IllegalStateException("The source could not be read");
-            if (asked == 3) throw new EntityNotFoundException("No work at this address");
-            return known(asked);
+            if (asked == 3) return Optional.empty();
+            // Something else that is missing says nothing about the work, so it is a failure like any other.
+            if (asked == 4) throw new EntityNotFoundException("Workspace not found");
+            return Optional.of(known(asked));
         });
         when(reviews.list(any(), any(), any())).thenReturn(Page.empty());
-        var service =
-                new WorkAcrossWorkspacesService(memberWorkspaces, new OwnWorkInWorkspace(contexts, reviews, traces));
+        var meters = new SimpleMeterRegistry();
+        var service = new WorkAcrossWorkspacesService(
+                memberWorkspaces, new OwnWorkInWorkspace(contexts, reviews, traces, meters), meters);
 
         var answer = service.resolve(ACCOUNT, URL);
 
         assertThat(answer.workspaces())
                 .extracting(entry -> entry.workspace().slug())
                 .containsExactly("answering", "last");
-        assertThat(answer.unavailable()).extracting(WorkspaceRefDTO::slug).containsExactly("broken");
+        assertThat(answer.unavailable()).extracting(WorkspaceRefDTO::slug).containsExactly("broken", "vanished");
+        assertThat(meters.counter("work.lookup.failures", "part", "workspace").count())
+                .isEqualTo(2);
+        assertThat(meters.counter("work.lookup.failures", "part", "trace").count())
+                .isZero();
         assertThat(WorkspaceContextHolder.getContext()).isNull();
     }
 }
