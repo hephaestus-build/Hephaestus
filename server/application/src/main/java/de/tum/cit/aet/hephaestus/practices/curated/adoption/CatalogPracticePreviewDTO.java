@@ -10,5 +10,6 @@ public record CatalogPracticePreviewDTO(
         CatalogAdoptionAvailability availability,
         CatalogAdoptionGroupDTO group,
         FeedbackMode initialFeedbackMode,
+        boolean initialWorkCopyEnabled,
         String offeredDigest,
         String etag) {}

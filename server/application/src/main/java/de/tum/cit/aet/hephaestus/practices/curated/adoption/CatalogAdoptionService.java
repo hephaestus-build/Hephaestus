@@ -67,7 +67,12 @@ public class CatalogAdoptionService {
                     Objects.requireNonNull(plan.groupDefinition()),
                     plan.groupPosition());
         }
-        return practiceService.adoptPracticeFromCatalog(context, slug, plan.document(), plan.initialFeedbackMode());
+        return practiceService.adoptPracticeFromCatalog(
+                context,
+                slug,
+                plan.document(),
+                plan.initialFeedbackMode(),
+                plan.initialWorkCopyEnabled());
     }
 
     @Transactional
@@ -88,7 +93,11 @@ public class CatalogAdoptionService {
         List<Practice> added = plan.practices().stream()
                 .filter(practice -> practice.availability() == CatalogAdoptionAvailability.AVAILABLE)
                 .map(practice -> practiceService.adoptPracticeFromCatalog(
-                        context, practice.slug(), practice.document(), practice.initialFeedbackMode()))
+                        context,
+                        practice.slug(),
+                        practice.document(),
+                        practice.initialFeedbackMode(),
+                        practice.initialWorkCopyEnabled()))
                 .toList();
         List<Practice> moved = new ArrayList<>();
         int position = 0;

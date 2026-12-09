@@ -16,6 +16,7 @@ public record CatalogAdoptionPlan(
         @Nullable GroupDefinition groupDefinition,
         int groupPosition,
         FeedbackMode initialFeedbackMode,
+        boolean initialWorkCopyEnabled,
         String offeredDigest,
         String etag) {
     static CatalogAdoptionPlan create(
@@ -47,7 +48,8 @@ public record CatalogAdoptionPlan(
                 groupSlug,
                 group,
                 position,
-                FeedbackMode.ON_REQUEST,
+                FeedbackMode.AUTOMATIC,
+                false,
                 offeredDigest,
                 tag);
     }
@@ -60,6 +62,7 @@ public record CatalogAdoptionPlan(
                 availability,
                 new CatalogAdoptionGroupDTO(groupDisposition, groupSlug, groupDefinition),
                 initialFeedbackMode,
+                initialWorkCopyEnabled,
                 offeredDigest,
                 EntityTagPrecondition.format(etag));
     }

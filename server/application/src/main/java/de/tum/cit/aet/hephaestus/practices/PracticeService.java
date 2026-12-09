@@ -99,8 +99,14 @@ public class PracticeService {
 
     @Transactional
     public Practice adoptPracticeFromCatalog(
-            WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable FeedbackMode mode) {
-        return createFromCatalog(ctx, slug, document, mode);
+            WorkspaceContext ctx,
+            String slug,
+            CatalogPracticeDocument document,
+            @Nullable FeedbackMode mode,
+            boolean workCopyEnabled) {
+        Practice adopted = createFromCatalog(ctx, slug, document, mode);
+        adopted.setWorkCopyEnabled(workCopyEnabled);
+        return adopted;
     }
 
     private Practice createFromCatalog(

@@ -31,6 +31,7 @@ const practiceAdoptionPreview = z.object({
 	availability: present<CatalogPracticePreview["availability"]>(),
 	group: adoptionGroup,
 	initialFeedbackMode: present<CatalogPracticePreview["initialFeedbackMode"]>(),
+	initialWorkCopyEnabled: z.boolean(),
 	offeredDigest: z.string(),
 	etag: z.string(),
 }) satisfies z.ZodType<CatalogPracticePreview>;

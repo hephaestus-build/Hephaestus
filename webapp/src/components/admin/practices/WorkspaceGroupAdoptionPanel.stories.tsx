@@ -19,7 +19,8 @@ const practice: PracticeAdoptionPreview = {
 	kind: "scm.pull_request",
 	availability: "AVAILABLE",
 	etag: '"practice-preview"',
-	initialFeedbackMode: "ON_REQUEST",
+	initialFeedbackMode: "AUTOMATIC",
+	initialWorkCopyEnabled: false,
 	offeredDigest: "sha256:describe-what-and-why",
 	group: { slug: "review-ready-work", disposition: "CREATE_CATALOG_GROUP" },
 	definition: definitionOf({

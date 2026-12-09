@@ -40,7 +40,10 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { FEEDBACK_MODE_DESCRIPTIONS } from "@/lib/practice-feedback-mode";
+import {
+	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,
+	FEEDBACK_MODE_DESCRIPTIONS,
+} from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
 export type PracticeAdoptionState = PanelState<{
@@ -254,7 +257,9 @@ function FeedbackModeOutcome({ preview }: { preview: PracticeAdoptionPreview }) 
 					<FeedbackModeBadge feedbackMode={preview.initialFeedbackMode} />
 				</ItemTitle>
 				<ItemDescription className="line-clamp-none">
-					{FEEDBACK_MODE_DESCRIPTIONS[preview.initialFeedbackMode]}
+					{preview.initialFeedbackMode === "AUTOMATIC" && !preview.initialWorkCopyEnabled
+						? AUTOMATIC_WORK_COPY_OFF_DESCRIPTION
+						: FEEDBACK_MODE_DESCRIPTIONS[preview.initialFeedbackMode]}
 				</ItemDescription>
 			</ItemContent>
 		</Item>
