@@ -2487,8 +2487,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
                 "a".repeat(64),
                 job.getId());
-        assertThat(Objects.requireNonNull(
-                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence()))))
+        Optional<AgentRunRef> composition = Objects.requireNonNull(
+                transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())));
+        assertThat(composition)
                 .as("the measured review hands on to its composition")
                 .isPresent();
         doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
