@@ -695,7 +695,7 @@ jobs:
           max-annotations: ${{ (job.status == 'failure' || steps.chromatic.outcome == 'failure') && 50 || 0 }}
           fail-on-error: false
           # Chromatic writes no report for a build that captures nothing, such as a limited build whose TurboSnap
-          # finds no changed story. Visual coverage never decides the job; scripts/report-chromatic.ts reports it.
+          # finds no changed story. scripts/report-chromatic.ts decides which verdicts fail the job.
           fail-on-empty: false
       - name: Retain full Storybook and visual test diagnostics
         if: always()
@@ -709,13 +709,14 @@ jobs:
             docs/images/readme
           retention-days: 14
           if-no-files-found: warn
-      # Chromatic reports visual coverage and never decides the job: an account limit or an unfinished
-      # build must not block merges. The interaction tests are the gate.
+      # A finished Chromatic build with errors fails the job. An unaccepted change, an account limit, a policy
+      # skip and an unfinished build stay notices that must not block merges.
       - name: Evaluate stories checks
         if: always()
         env:
           LIGHT_TIER: ${{ inputs.light_tier }}
           STORYBOOK_TESTS: ${{ steps.tests.outcome }}
+          CHROMATIC_FAILS_JOB: ${{ steps.coverage.outputs.fails-job }}
         run: |
           if [ "$LIGHT_TIER" = true ]; then
             message="Storybook interaction tests did not run: this pull request is a layer of a stack (light tier). The merge group runs them."
@@ -725,6 +726,10 @@ jobs:
           fi
           if [ "$STORYBOOK_TESTS" != success ]; then
             echo "::error::Storybook interaction tests failed."
+            exit 1
+          fi
+          if [ "$CHROMATIC_FAILS_JOB" = true ]; then
+            echo "::error::The Chromatic build has errors. Open the build from the step summary."
             exit 1
           fi
 
