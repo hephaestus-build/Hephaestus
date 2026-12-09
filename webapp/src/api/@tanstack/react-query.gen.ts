@@ -1023,6 +1023,10 @@ export {
 	resolveReviewContextOptions,
 	resolveReviewContextQueryKey,
 } from "./react-query/resolveReviewContext.gen.js";
+export {
+	resolveWorkAcrossWorkspacesOptions,
+	resolveWorkAcrossWorkspacesQueryKey,
+} from "./react-query/resolveWorkAcrossWorkspaces.gen.js";
 export { retryFeedbackMutation } from "./react-query/retryFeedback.gen.js";
 export { retryProductFeedbackFilingMutation } from "./react-query/retryProductFeedbackFiling.gen.js";
 export { revokeHostGrantMutation } from "./react-query/revokeHostGrant.gen.js";

@@ -7877,6 +7877,32 @@ export const zWorkspaceRange = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * A workspace of the caller
+ */
+export const zWorkspaceRef = z.object({
+	displayName: z.string(),
+	slug: z.string(),
+});
+
+/**
+ * What one workspace of the caller knows about a piece of work, as the caller's own reads of that workspace return it: the review context, the latest own review's trace, the recorded feedback comments and the first page of the own results
+ */
+export const zWorkInWorkspace = z.object({
+	context: zReviewContext,
+	feedback: zDeliveredWorkFeedback,
+	results: zOffsetPageDtoResultList,
+	trace: zOwnItemTrace.optional(),
+	workspace: zWorkspaceRef,
+});
+
+/**
+ * The workspaces of the caller that know a piece of work, by workspace name
+ */
+export const zWorkAcrossWorkspaces = z.object({
+	workspaces: z.array(zWorkInWorkspace),
+});
+
 export const zWorkspaceReviewScope = z.object({
 	accountIds: z.array(z.string().regex(/[1-9][0-9]*/)),
 	people: zReviewScopeMode,

@@ -6982,6 +6982,53 @@ paths:
       summary: Revoke a support share now
       tags:
       - Support share
+  /user/work:
+    get:
+      description: "Reads the address only: nothing is fetched from it. The answer\
+        \ lists, by workspace name, each active workspace of the caller that monitors\
+        \ the work, with what that workspace's own routes return to the caller about\
+        \ it: the review context, the latest own review's trace, the recorded feedback\
+        \ comments and the first page of the own results. A suspended workspace, a\
+        \ workspace that the caller has left and a workspace without a GitHub or GitLab\
+        \ connection are never listed. No match is an empty list."
+      operationId: resolveWorkAcrossWorkspaces
+      parameters:
+      - description: "The provider page's address, as the browser shows it"
+        in: query
+        name: url
+        required: true
+        schema:
+          type: string
+          maxLength: 2048
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkAcrossWorkspaces"
+          description: The workspaces of the caller that know the work
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Not an HTTPS address
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Find a piece of work in every workspace of the caller
+      tags:
+      - Practice review requests
   /web-vitals:
     post:
       operationId: reportWebVitals
@@ -37592,6 +37639,43 @@ components:
       - practiceSlug
       - reason
       - status
+    WorkAcrossWorkspaces:
+      type: object
+      description: "The workspaces of the caller that know a piece of work, by workspace\
+        \ name"
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkInWorkspace"
+      required:
+      - workspaces
+    WorkInWorkspace:
+      type: object
+      description: "What one workspace of the caller knows about a piece of work,\
+        \ as the caller's own reads of that workspace return it: the review context,\
+        \ the latest own review's trace, the recorded feedback comments and the first\
+        \ page of the own results"
+      properties:
+        context:
+          $ref: "#/components/schemas/ReviewContext"
+        feedback:
+          $ref: "#/components/schemas/DeliveredWorkFeedback"
+        results:
+          $ref: "#/components/schemas/OffsetPageDTOResultList"
+          description: "The caller's own results on the work that a person can read,\
+            \ most actionable first"
+        trace:
+          $ref: "#/components/schemas/OwnItemTrace"
+          description: The trace of the caller's latest own review of the work; absent
+            when there is none
+        workspace:
+          $ref: "#/components/schemas/WorkspaceRef"
+      required:
+      - context
+      - feedback
+      - results
+      - workspace
     WorkItem:
       type: object
       description: A pull request or issue
@@ -38467,6 +38551,17 @@ components:
       required:
       - high
       - low
+    WorkspaceRef:
+      type: object
+      description: A workspace of the caller
+      properties:
+        displayName:
+          type: string
+        slug:
+          type: string
+      required:
+      - displayName
+      - slug
     WorkspaceReviewScope:
       type: object
       properties:

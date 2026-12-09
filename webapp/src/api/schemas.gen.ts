@@ -21055,6 +21055,48 @@ export const WithheldScanReportItemSchema = {
 	required: ["item", "itemVersion", "practiceName", "practiceSlug", "reason", "status"],
 } as const;
 
+export const WorkAcrossWorkspacesSchema = {
+	type: "object",
+	description: "The workspaces of the caller that know a piece of work, by workspace name",
+	properties: {
+		workspaces: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkInWorkspace",
+			},
+		},
+	},
+	required: ["workspaces"],
+} as const;
+
+export const WorkInWorkspaceSchema = {
+	type: "object",
+	description:
+		"What one workspace of the caller knows about a piece of work, as the caller's own reads of that workspace return it: the review context, the latest own review's trace, the recorded feedback comments and the first page of the own results",
+	properties: {
+		context: {
+			$ref: "#/components/schemas/ReviewContext",
+		},
+		feedback: {
+			$ref: "#/components/schemas/DeliveredWorkFeedback",
+		},
+		results: {
+			$ref: "#/components/schemas/OffsetPageDTOResultList",
+			description:
+				"The caller's own results on the work that a person can read, most actionable first",
+		},
+		trace: {
+			$ref: "#/components/schemas/OwnItemTrace",
+			description:
+				"The trace of the caller's latest own review of the work; absent when there is none",
+		},
+		workspace: {
+			$ref: "#/components/schemas/WorkspaceRef",
+		},
+	},
+	required: ["context", "feedback", "results", "workspace"],
+} as const;
+
 export const WorkItemSchema = {
 	type: "object",
 	description: "A pull request or issue",
@@ -22098,6 +22140,20 @@ export const WorkspaceRangeSchema = {
 		},
 	},
 	required: ["high", "low"],
+} as const;
+
+export const WorkspaceRefSchema = {
+	type: "object",
+	description: "A workspace of the caller",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["displayName", "slug"],
 } as const;
 
 export const WorkspaceReviewScopeSchema = {

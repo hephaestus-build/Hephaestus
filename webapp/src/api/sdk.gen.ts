@@ -380,6 +380,7 @@ export { resetCatalogPractice } from "./sdk/resetCatalogPractice.gen.js";
 export { resetGroupToCatalog } from "./sdk/resetGroupToCatalog.gen.js";
 export { resetPracticeToCatalog } from "./sdk/resetPracticeToCatalog.gen.js";
 export { resolveReviewContext } from "./sdk/resolveReviewContext.gen.js";
+export { resolveWorkAcrossWorkspaces } from "./sdk/resolveWorkAcrossWorkspaces.gen.js";
 export { retryFeedback } from "./sdk/retryFeedback.gen.js";
 export { retryProductFeedbackFiling } from "./sdk/retryProductFeedbackFiling.gen.js";
 export { revokeHostGrant } from "./sdk/revokeHostGrant.gen.js";
