@@ -833,9 +833,14 @@ class CompositionClosedDestinationTest {
 
         assertThat(published.published()).as(published.text()).isTrue();
         assertThat(server.accepted).singleElement().satisfies(batch -> {
-            assertThat(batch.composition())
-                    .extracting(piece -> piece.withheldReason())
-                    .containsExactly(FeedbackStopReason.COMPOSER_WITHHELD, FeedbackStopReason.NOTHING_NEW);
+            // The authored piece keeps what the session decided: the page's card delivers, the conversation's
+            // decision is a withholding. The answered result adds only the server's NOTHING_NEW row.
+            assertThat(batch.composition()).hasSize(2);
+            var authored = batch.composition().getFirst();
+            if (destination == FeedbackDestination.PRACTICE_PAGE)
+                assertThat(authored.withheldReason()).isNull();
+            else assertThat(authored.withheldReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+            assertThat(batch.composition().getLast().withheldReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW);
             assertThat(batch.composition().getLast().resultIds()).containsExactly(answered.resultId());
         });
         var publishedReceipt = mapper.readTree(published.text());

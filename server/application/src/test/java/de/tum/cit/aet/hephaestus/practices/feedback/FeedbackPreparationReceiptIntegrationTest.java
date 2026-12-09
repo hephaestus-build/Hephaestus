@@ -1266,16 +1266,27 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(feedback.findById(feedbackId)).isEmpty();
     }
 
-    /** Follow-up 20: a piece that would hold back only the note on an answered problem is no longer publishable. */
+    /**
+     * C11 (design Round 2 point 5): an answer no longer refuses a prepared package. The mentor's work place leaves an
+     * answered point out before it composes, and its check refuses a draft that cites one (see
+     * WorkPlaceCompositionsAdapterTest), so preparation holds nothing back and stores no reacted stop reason.
+     */
     @Test
-    void shouldRefuseTheMentorsPackageThatIsNoLongerPublishable() {
+    void shouldPrepareTheMentorsPackageWhoseNoteIsOnAnAnsweredProblem() {
         sealForMentor("MENTOR");
         var concerns = twoProblems();
         disagreeWith(concerns.getFirst());
 
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns)))))
-                .isEqualTo(OnWorkFeedback.Reason.NOT_PUBLISHABLE);
-        assertThat(feedback.findById(feedbackId)).isEmpty();
+        var receipt = inTransaction(
+                () -> onWork.submit(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns))));
+
+        assertThat(receipt.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(current().getStopReason()).isNull();
+        assertThat(children())
+                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
+                .containsExactly(
+                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
+                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
     }
 
     /**
