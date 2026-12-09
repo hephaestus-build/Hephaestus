@@ -12,7 +12,7 @@ public record ProblemSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Severity severity,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary,
-        LabelDTO severityLabel) {
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) LabelDTO severityLabel) {
 
     public ProblemSummaryDTO(UUID id, Severity severity, String summary) {
         this(id, severity, summary, PracticeLabels.severity(severity));

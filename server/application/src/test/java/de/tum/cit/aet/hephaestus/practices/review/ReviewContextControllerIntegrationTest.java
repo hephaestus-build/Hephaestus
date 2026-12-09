@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,19 +97,20 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLabelTheReasonARequestIsNotAllowedAndOnlyThen() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        var answer = json.readTree(new String(
-                Objects.requireNonNull(context(url(item))
-                        .expectStatus()
-                        .isOk()
-                        .expectBody()
-                        .returnResult()
-                        .getResponseBody())));
+        var answer = json.readTree(new String(Objects.requireNonNull(context(url(item))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .returnResult()
+                .getResponseBody()), StandardCharsets.UTF_8));
 
         boolean allowed = answer.get("requestAllowed").asBoolean();
-        assertThat(answer.path("reasonLabel").isMissingNode() || answer.path("reasonLabel").isNull())
+        assertThat(answer.path("reasonLabel").isMissingNode()
+                        || answer.path("reasonLabel").isNull())
                 .isEqualTo(allowed);
         if (!allowed) {
-            assertThat(answer.get("reasonLabel").get("code").asString()).isEqualTo("review-context.request-not-allowed");
+            assertThat(answer.get("reasonLabel").get("code").asString())
+                    .isEqualTo("review-context.request-not-allowed");
             assertThat(answer.get("reasonLabel").get("text").asString())
                     .isEqualTo(answer.get("reasonDescription").asString());
         }

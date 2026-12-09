@@ -50,7 +50,10 @@ public record ResultListDTO(
         LabelDTO outcomeLabel,
         @Nullable LabelDTO severityLabel,
         LabelDTO currentnessLabel,
-        @Schema(description = "Absent unless currentness is UNVERIFIABLE.") @Nullable LabelDTO unverifiableReasonLabel,
+
+        @Schema(description = "Absent unless currentness is UNVERIFIABLE.") @Nullable
+        LabelDTO unverifiableReasonLabel,
+
         LabelDTO originLabel) {
     public ResultListDTO {
         problems = List.copyOf(problems);

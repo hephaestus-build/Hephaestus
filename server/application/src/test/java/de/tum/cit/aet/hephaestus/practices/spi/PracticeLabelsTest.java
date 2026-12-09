@@ -73,7 +73,8 @@ class PracticeLabelsTest {
 
     @Test
     void shouldLabelTheStatusAndTheRefusalReasonOfAReviewRequest() {
-        var refused = new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, ReviewRequestReason.COOLDOWN_ACTIVE);
+        var refused =
+                new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, ReviewRequestReason.COOLDOWN_ACTIVE);
         var submitted = new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, UUID.randomUUID(), null);
 
         assertThat(refused.statusLabel().code()).isEqualTo("review-request.status.refused");
@@ -103,8 +104,8 @@ class PracticeLabelsTest {
 
     @Test
     void shouldLabelAProblemBySeverity() {
-        var problems = List.of(
-                new ProblemSummaryDTO(UUID.randomUUID(), Severity.CRITICAL, "The change drops the error."));
+        var problems =
+                List.of(new ProblemSummaryDTO(UUID.randomUUID(), Severity.CRITICAL, "The change drops the error."));
 
         assertThat(problems.getFirst().severityLabel().code()).isEqualTo("practice.severity.critical");
     }
