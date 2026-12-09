@@ -52,6 +52,9 @@ const ready = {
 	onEditSchedule,
 } as const;
 
+/** The line on the form and on each active or paused check-in until a release sends them. */
+const NOT_SENT_YET = "Hephaestus saves your check-ins. Sending them is not available yet.";
+
 const meta = preview.meta({
 	component: CheckInsSection,
 	parameters: { layout: "padded" },
@@ -66,10 +69,16 @@ const meta = preview.meta({
 	],
 });
 
-/** An active check-in shows its next occurrence and Pause; a paused one shows Resume, its reverse. */
+/**
+ * An active check-in shows its next occurrence and Pause; a paused one shows Resume, its reverse. Each
+ * saved check-in, and the form, says that Hephaestus does not send it yet.
+ */
 export const ActiveAndPaused = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^Next: /u)).toBeVisible();
+		const saved = canvas.getByRole("list", { name: "Your check-ins" });
+		await expect(within(saved).getAllByText(NOT_SENT_YET)).toHaveLength(2);
+		await expect(canvas.getAllByText(NOT_SENT_YET)).toHaveLength(3);
 		await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
 		await expect(onChangeState).toHaveBeenCalledWith(ACTIVE, "PAUSED");
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));
@@ -94,6 +103,8 @@ export const Stopped = meta.story({
 	args: { state: { ...ready, checkIns: [STOPPED] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Stopped. Add a new check-in to start again.")).toBeVisible();
+		const saved = canvas.getByRole("list", { name: "Your check-ins" });
+		await expect(within(saved).queryByText(NOT_SENT_YET)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Stop" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Resume" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
@@ -134,6 +145,7 @@ export const Empty = meta.story({
 	args: { state: { ...ready, checkIns: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no check-ins.")).toBeVisible();
+		await expect(canvas.getByText(NOT_SENT_YET)).toBeVisible();
 	},
 });
 
@@ -234,6 +246,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByText(NOT_SENT_YET)).toBeNull();
 	},
 });
 
@@ -241,5 +254,6 @@ export const LoadError = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load your check-ins/iu)).toBeVisible();
+		await expect(canvas.queryByText(NOT_SENT_YET)).toBeNull();
 	},
 });

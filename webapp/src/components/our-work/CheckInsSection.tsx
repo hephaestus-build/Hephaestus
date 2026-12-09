@@ -128,6 +128,12 @@ const STATE_LABEL: Record<string, string> = {
 	STOPPED: "Stopped",
 };
 
+/**
+ * No release sends a due check-in yet, so the form and each saved check-in say so. Remove it with the
+ * release that sends them.
+ */
+const SENDING_NOT_AVAILABLE = "Hephaestus saves your check-ins. Sending them is not available yet.";
+
 const PROBLEM_TEXT: Record<
 	Exclude<CheckInProblem["kind"], "failed">,
 	{ title: string; text: string }
@@ -264,6 +270,7 @@ function CheckInRow({
 					{checkIn.aboutGoal && <Badge variant="muted">About your goal</Badge>}
 				</ItemTitle>
 				{detail !== "" && <ItemDescription>{detail}</ItemDescription>}
+				{editable && <ItemDescription>{SENDING_NOT_AVAILABLE}</ItemDescription>}
 				{editing && (
 					<ScheduleForm
 						id={`${id}-edit`}
@@ -364,6 +371,7 @@ function NewCheckInForm({ id, state }: { id: string; state: Ready }) {
 					<FieldLabel>Follow up on your goal</FieldLabel>
 				</Field>
 			)}
+			<p className="text-sm text-muted-foreground">{SENDING_NOT_AVAILABLE}</p>
 		</ScheduleForm>
 	);
 }

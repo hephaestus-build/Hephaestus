@@ -101,6 +101,16 @@ describe("CheckInsSection", () => {
 		expect(state.onChangeState.mock.calls).toStrictEqual([[ACTIVE, "STOPPED"]]);
 	});
 
+	it("says on the form and on each active or paused check-in that it is saved, not sent yet", () => {
+		render(<CheckInsSection state={ready({ checkIns: [ACTIVE, PAUSED, STOPPED] })} />);
+
+		const line = "Hephaestus saves your check-ins. Sending them is not available yet.";
+		row("Every Monday at 09:00 (Europe/Berlin)").getByText(line);
+		row("Every Thursday at 16:30 (America/New_York)").getByText(line);
+		expect(row("Every Friday at 11:00 (Europe/Berlin)").queryByText(line)).toBeNull();
+		within(screen.getByRole("form", { name: "New check-in" })).getByText(line);
+	});
+
 	it("offers no change to a stopped check-in", () => {
 		render(<CheckInsSection state={ready({ checkIns: [STOPPED] })} />);
 
