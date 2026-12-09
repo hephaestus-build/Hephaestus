@@ -1345,7 +1345,10 @@
 	},
 	{
 		"operation": "POST /admin/person-data/erased-namespaces",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"operator"
+		]
 	},
 	{
 		"operation": "POST /admin/person-data/preview",
