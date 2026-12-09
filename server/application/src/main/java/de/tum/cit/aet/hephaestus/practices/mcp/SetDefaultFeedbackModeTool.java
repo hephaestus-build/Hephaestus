@@ -29,7 +29,9 @@ class SetDefaultFeedbackModeTool implements McpTool {
              "properties": {
                %s,
                "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
-                 "description": "The mode of every practice and group that sets none; null returns to the instance's default"}}}
+                 "description": "The mode of every practice and group that sets none; null returns to the instance's default"},
+               "workCopyEnabled": {"type": ["boolean", "null"],
+                 "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is"}}}
             """.formatted(ReviewSettingsChanges.ETAG_PROPERTY);
 
     private final ReviewSettingsChanges changes;
@@ -44,7 +46,8 @@ class SetDefaultFeedbackModeTool implements McpTool {
                         "Set the default feedback mode",
                         "Sets the feedback mode of every practice and group in this workspace that sets none, or null to"
                                 + " return to the instance's default. Undo it with this tool and the earlier"
-                                + " defaultFeedbackModeOverride from get_review_settings, null included."),
+                                + " defaultFeedbackModeOverride from get_review_settings, null included. workCopyEnabled turns the"
+                                + " copy on the work on or off for the workspace."),
                 INPUT_SCHEMA,
                 McpProjections.REVIEW_SETTINGS_SCHEMA,
                 McpTools.Effect.CHANGES);
@@ -70,6 +73,9 @@ class SetDefaultFeedbackModeTool implements McpTool {
             request.put("reset", List.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE.name()));
         } else {
             request.put("defaultFeedbackMode", mode);
+        }
+        if (arguments.get("workCopyEnabled") != null) {
+            request.put("workCopyEnabled", arguments.get("workCopyEnabled"));
         }
         return changes.apply(arguments, request);
     }

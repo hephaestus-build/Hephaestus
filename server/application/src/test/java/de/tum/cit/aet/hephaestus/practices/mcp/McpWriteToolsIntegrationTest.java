@@ -289,6 +289,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode off = structured(
                 call(writeToken, "set_practice_feedback_mode", Map.of("slug", "mcp-moded", "feedbackMode", "OFF")));
         assertThat(off.path("feedbackMode").path("override").asString()).isEqualTo("OFF");
+        assertThat(off.path("feedbackMode").path("workCopyEnabled").asBoolean()).isTrue();
+        JsonNode copyOff = structured(call(
+                writeToken,
+                "set_practice_feedback_mode",
+                Map.of("slug", "mcp-moded", "feedbackMode", "OFF", "workCopyEnabled", false)));
+        assertThat(copyOff.path("feedbackMode").path("workCopyEnabled").asBoolean()).isFalse();
         Map<String, Object> inherit = new HashMap<>();
         inherit.put("slug", "mcp-moded");
         inherit.put("feedbackMode", null);
@@ -496,6 +502,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
         assertThat(onRequest.path("defaultFeedbackMode").asString()).isEqualTo("ON_REQUEST");
         assertThat(onRequest.path("defaultFeedbackModeOverride").asString()).isEqualTo("ON_REQUEST");
+        assertThat(onRequest.path("workCopyEnabled").isBoolean()).isTrue();
         // The undo names the earlier override, so a workspace that inherited inherits again.
         assertThat(settings.path("defaultFeedbackModeOverride").isNull()).isTrue();
         Map<String, Object> undo = new HashMap<>();

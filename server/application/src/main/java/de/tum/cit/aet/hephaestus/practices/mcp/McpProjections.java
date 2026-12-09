@@ -26,12 +26,13 @@ final class McpProjections {
 
     private McpProjections() {}
 
-    record FeedbackMode(@Nullable String override, String effective, String source) {
+    record FeedbackMode(@Nullable String override, String effective, String source, boolean workCopyEnabled) {
         static FeedbackMode of(FeedbackModeAssignmentDTO mode) {
             return new FeedbackMode(
                     mode.override() == null ? null : mode.override().name(),
                     mode.effective().name(),
-                    mode.source().name());
+                    mode.source().name(),
+                    mode.workCopyEnabled());
         }
     }
 
@@ -125,6 +126,7 @@ final class McpProjections {
             String deliveryStatus,
             String defaultFeedbackMode,
             @Nullable String defaultFeedbackModeOverride,
+            boolean workCopyEnabled,
             boolean deliverToMerged,
             int cooldownMinutes,
             Scope reviewScope,
@@ -138,6 +140,7 @@ final class McpProjections {
                     current.deliveryStatus().name(),
                     current.defaultFeedbackMode().name(),
                     override == null ? null : override.name(),
+                    current.workCopyEnabled(),
                     current.deliverToMerged(),
                     current.cooldownMinutes(),
                     new Scope(
@@ -213,8 +216,9 @@ final class McpProjections {
 
     /** The JSON Schema fragments that the projections above produce. */
     static final String FEEDBACK_MODE_SCHEMA = """
-            {"type": "object", "required": ["override", "effective", "source"], "additionalProperties": false,
-             "properties": {"override": {"type": ["string", "null"]}, "effective": {"type": "string"}, "source": {"type": "string"}}}
+            {"type": "object", "required": ["override", "effective", "source", "workCopyEnabled"], "additionalProperties": false,
+             "properties": {"override": {"type": ["string", "null"]}, "effective": {"type": "string"}, "source": {"type": "string"},
+                            "workCopyEnabled": {"type": "boolean", "description": "Whether the override lets a copy appear on the work. False drops only that place"}}}
             """;
 
     static final String ITEM_REFERENCE_SCHEMA = """
@@ -267,12 +271,13 @@ final class McpProjections {
 
     static final String REVIEW_SETTINGS_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["etag", "deliveryStatus", "defaultFeedbackMode", "defaultFeedbackModeOverride", "deliverToMerged", "cooldownMinutes", "reviewScope", "scopeSummary"],
+             "required": ["etag", "deliveryStatus", "defaultFeedbackMode", "defaultFeedbackModeOverride", "workCopyEnabled", "deliverToMerged", "cooldownMinutes", "reviewScope", "scopeSummary"],
              "properties": {
                "etag": {"type": "string", "description": "Send this with a change to the settings"},
                "deliveryStatus": {"type": "string", "description": "ACTIVE, or PAUSED when no new feedback leaves"},
                "defaultFeedbackMode": {"type": "string"},
                "defaultFeedbackModeOverride": {"type": ["string", "null"], "description": "The workspace's own default; null inherits the instance's"},
+               "workCopyEnabled": {"type": "boolean", "description": "Whether the workspace default lets a copy appear on the work. A default with no stored mode has it off"},
                "deliverToMerged": {"type": "boolean"}, "cooldownMinutes": {"type": "integer"},
                "reviewScope": {"type": "object", "required": ["repositories", "people", "selectedRepositories", "accountIds"], "additionalProperties": false,
                  "properties": {"repositories": {"type": "string"}, "people": {"type": "string"},
