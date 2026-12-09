@@ -73,12 +73,15 @@ ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner
 REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
 
+SET LOCAL lock_timeout = '5s';
+-- NOT VALID adds the check without a table scan; change set 4 validates it.
 ALTER TABLE public.mentor_request ADD CONSTRAINT ck_mentor_request_work_place_outcomes CHECK (
     owner_kind <> 'WORK_PLACE'
-    OR (advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL));
+    OR (advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL)) NOT VALID;
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_work_place_outcomes;
 DROP FUNCTION public.mentor_call_source(uuid, bigint);
 CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
@@ -98,34 +101,43 @@ GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_
         </rollback>
     </changeSet>
     <changeSet id="1796775012345-3" author="hephaestus">
-        <comment>A review that has no work-place handoff records why. A Not met result that stays private only because it names no linked author is withheld feedback, NO_LINKED_AUTHOR. A partial review with nothing public is REVIEW_PARTIAL, because a capture or evidence failure is no pass.</comment>
+        <comment>A review that has no work-place handoff records why. A Not met result that stays private only because it names no linked author is withheld feedback, NO_LINKED_AUTHOR. A partial review with nothing public is REVIEW_PARTIAL, because a capture or evidence failure is no pass. A request whose sealed review failed or was cancelled ends as REVIEW_NOT_COMPLETED: the mentor decides only a complete or partial review. NOT VALID adds each check without a table scan, and change set 4 validates them. The previous release writes only values from the old lists.</comment>
         <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.mentor_request
     DROP CONSTRAINT ck_mentor_request_work_outcome,
     ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
         'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
         'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
-        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
     DROP CONSTRAINT ck_mentor_request_advice_outcome,
     ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN (
         'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
         'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
-        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
     DROP CONSTRAINT ck_mentor_request_contact_outcome,
     ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN (
         'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
         'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
-        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
     DROP CONSTRAINT ck_mentor_request_post_outcome,
     ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN (
         'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
         'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
-        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN'));
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN (
+        'STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED',
+        'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE',
+        'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED',
+        'REVIEW_NOT_COMPLETED')) NOT VALID;
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
 UPDATE public.mentor_request SET work_outcome = 'NOTHING_TO_SAY'
     WHERE work_outcome IN ('NO_LINKED_AUTHOR', 'REVIEW_PARTIAL');
+UPDATE public.mentor_request SET end_reason = 'TEMPORARY' WHERE end_reason = 'REVIEW_NOT_COMPLETED';
 ALTER TABLE public.mentor_request
     DROP CONSTRAINT ck_mentor_request_work_outcome,
     ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
@@ -146,8 +158,60 @@ ALTER TABLE public.mentor_request
     ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN (
         'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
         'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
-        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN'));
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN (
+        'STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED',
+        'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE',
+        'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED'));
             ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-4" author="hephaestus">
+        <comment>Validation reads every row of mentor_request without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_place_outcomes;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_advice_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_contact_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_post_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_end_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-5" author="hephaestus">
+        <comment>An attempt whose sealed review failed or was cancelled ends as REVIEW_NOT_COMPLETED, as its request does. NOT VALID adds the check without a table scan, and the next change set validates it. The previous release writes only values from the old list.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN (
+        'ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT',
+        'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED',
+        'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE public.mentor_attempt SET end_reason = 'TEMPORARY' WHERE end_reason = 'REVIEW_NOT_COMPLETED';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN (
+        'ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT',
+        'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED',
+        'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-6" author="hephaestus">
+        <comment>Validation reads every row of mentor_attempt without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_end_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
         </rollback>
     </changeSet>
 </databaseChangeLog>

@@ -21,11 +21,11 @@ interface MentorRequestKindRules {
     void holdSources(long account, UUID request);
 
     /**
-     * Whether the request's input is final, so the attempt may call. While it is not, prepare loses the claim and calls
-     * nothing; the request waits for a later claim.
+     * Whether the request's input is not final yet, so no attempt may call. The claim then leaves the attempt queued: it
+     * takes no lease and spends no claim, and the request's deadline still bounds the wait.
      */
-    default boolean ready(MentorRequest request) {
-        return true;
+    default boolean waiting(MentorRequest request) {
+        return false;
     }
 
     /** The route for a prepared attempt that has none frozen yet. */

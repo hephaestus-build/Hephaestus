@@ -120,6 +120,13 @@ public class MentorWorkPlaceAttempts {
         for (var due : rows.dueAttempts(workspace, item, MentorAttempt.MAX_CLAIMS, 2)) {
             if (rows.lockLiveRequestOrSkip(workspace, item, due.getRequest(), due.getVersion())
                     .isEmpty()) continue;
+            var request = rows.requestOf(workspace, item, OwnerKind.WORK_PLACE, due.getRequest())
+                    .orElseThrow();
+            // The review still runs: the attempt waits with no lease and no claim, out of the due listing meanwhile.
+            if (rules.waiting(request)) {
+                var _ = rows.postpone(workspace, item, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                continue;
+            }
             UUID token = UUID.randomUUID();
             var leased = rows.leaseOrSkip(
                     workspace, item, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
@@ -187,7 +194,6 @@ public class MentorWorkPlaceAttempts {
         if (!found.state().getLive() || !found.state().getCurrent()) return new PrepareResult.Lost();
         var refused = rules.authorityRefusal(request, attempt);
         if (refused.isPresent()) return refuse(lease, End.failed(refused.get()));
-        if (!rules.ready(request)) return new PrepareResult.Lost();
         @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
         if (route == null) {
             switch (rules.admit(request, attempt)) {

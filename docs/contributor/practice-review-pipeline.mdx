@@ -1249,14 +1249,16 @@ Their decision is the same as a person's, with no personal context:
 
 The seal can come before the review's job ends.
 The decision waits until the review is complete or partial, so it reads every result and the final status of the review.
-Until then, prepare gives up the claim and makes no model call. The next claim tries again.
+Until then, the claim skips the request and looks again after one runner tick. The wait uses no lease and no claim, and the request's deadline still bounds it.
+The claim reads the review's status through `OnWorkFeedback`, because the mentor reads no table of the practices module (ADR 0138).
+A review that fails or is cancelled ends the request as `REVIEW_NOT_COMPLETED`, before a route is frozen or a model is called.
 
 A review with no public Not met result has no handoff.
 The decision then records why, for a person's review as for a work place's:
 
 - `NO_LINKED_AUTHOR`: a Not met result stays private only because it names no linked author. That feedback is withheld, and it is not a pass. This is a guard. An item review assigns each practice to a developer, so a normal seal does not reach it.
 - `REVIEW_PARTIAL`: the review is partial. A capture or evidence failure is never a claim about the work, so it is not a pass.
-- `NOTHING_TO_SAY`: any other review, such as an obvious pass, or a review whose every result is private for its feedback mode or its work copy setting.
+- `NOTHING_TO_SAY`: any other review, such as an obvious pass. This includes a review whose results are all private for their feedback mode or work copy setting.
 
 A handoff that expired records `HANDOFF_EXPIRED`, also after retention deleted it.
 So does a handoff that the seal could not build from its retained inputs, because no record keeps that failure apart from an expiry.

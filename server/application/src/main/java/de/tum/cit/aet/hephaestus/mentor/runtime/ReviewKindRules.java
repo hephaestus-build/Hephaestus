@@ -57,14 +57,19 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * The owner's authority over the review, then the team AI rule, then, once a route is frozen, whether the review
-     * still routes to it. It runs at prepare, at the send fence and at the commit, so a narrowed AI choice, a team AI
-     * rule turned off, or a repointed or disabled model stops the call and the feedback.
+     * How the review ended, then the owner's authority over the review, then the team AI rule, then, once a route is
+     * frozen, whether the review still routes to it. It runs at prepare, at the send fence and at the commit, so a
+     * narrowed AI choice, a team AI rule turned off, or a repointed or disabled model stops the call and the feedback.
+     * The claim never hands out a request whose review still runs, so only a complete or partial review is decided: a
+     * failed or cancelled one ends the request before any route is frozen or any model is called.
      */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt) {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
+        if (onWork.status(review.workspaceId(), review.reviewId())
+                .filter(status -> status != ReviewStatus.COMPLETE && status != ReviewStatus.PARTIAL)
+                .isPresent()) return Optional.of(MentorRequest.EndReason.REVIEW_NOT_COMPLETED);
         var refused = authority.refusal(request.owner(), review).map(ReviewKindRules::end);
         if (refused.isPresent()) return refused;
         if (!teamAi.permits(review.workspaceId(), review.reviewId()))
@@ -80,12 +85,12 @@ class ReviewKindRules implements MentorRequestKindRules {
      * review to end, so it reads every result and the review's final status.
      */
     @Override
-    public boolean ready(MentorRequest request) {
+    public boolean waiting(MentorRequest request) {
         @Nullable SealedReviewRef review = sealed(request);
-        return review == null
-                || onWork.status(review.workspaceId(), review.reviewId())
-                        .map(ReviewStatus::isTerminal)
-                        .orElse(true);
+        return review != null
+                && onWork.status(review.workspaceId(), review.reviewId())
+                        .filter(status -> !status.isTerminal())
+                        .isPresent();
     }
 
     /** The work call reads the review's work place, not a packet: its handoff digest is checked by the work check. */

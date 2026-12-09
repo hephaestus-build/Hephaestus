@@ -130,7 +130,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
-import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
@@ -246,6 +245,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -1805,17 +1805,26 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(onWorkFeedback(review)).as("before the decision").isEmpty();
 
+            assertThat(placeAttempts.claim(place, Duration.ofMinutes(5)))
+                    .as("the sealed review still runs: no lease")
+                    .isEmpty();
+            assertThat(workPlaceAttempts(review)).singleElement().satisfies(attempt -> {
+                assertThat(attempt.get("state")).isEqualTo("QUEUED");
+                assertThat(attempt.get("claims")).as("no claim spent").isEqualTo(0);
+            });
+            reviewEnded(review);
+            recheckNow(review);
+
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
+            assertThat(workPlaceAttempts(review))
+                    .singleElement()
+                    .satisfies(attempt -> assertThat(attempt.get("claims")).isEqualTo(1));
             var prompt = workPlaces.prompt(sealed).orElseThrow();
             var checked = workPlaces.call(
                     PlaceKind.WORK_PLACE, sealed, prompt, prompt.toolName(), raise(prompt).toString());
             assertThat(checked).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
             var drafts = ((WorkPlaceCompositions.Check.Checked) checked).drafts();
             assertThat(drafts).isNotEmpty();
-            assertThat(placeAttempts.prepare(lease))
-                    .as("the sealed review still runs: no route is asked for, no call made")
-                    .isEqualTo(new PrepareResult.Lost());
-            reviewEnded(review);
 
             assertThat(placeAttempts.commit(
                             lease,
@@ -1890,13 +1899,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var place = new ReviewScope.WorkPlace(
                     review.workspaceId(), review.item().itemId());
             assertThat(placeAttempts.admit(place, 20)).isOne();
+            reviewEnded(review);
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
             var prompt = workPlaces.prompt(sealed).orElseThrow();
             var checked = workPlaces.call(
                     PlaceKind.WORK_PLACE, sealed, prompt, prompt.toolName(), raise(prompt).toString());
             assertThat(checked).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
             var drafts = ((WorkPlaceCompositions.Check.Checked) checked).drafts();
-            reviewEnded(review);
             assertThat(placeAttempts.commit(
                             lease,
                             new Outcome.Reviewed(
@@ -1923,25 +1932,32 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A silent decision records its reason and writes nothing on the work (ADR 0160). */
-    @Test
-    void shouldRecordTheReasonAndWriteNothingOnTheWorkWhenTheMentorStaysSilent() {
+    /**
+     * A silent decision records its reason and writes nothing on the work (ADR 0160). The database stores each reason
+     * that has no handoff: a withheld Not met result of an author with no linked account, and a partial review, are
+     * recorded apart from nothing to say.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewOutcome.class,
+            names = {"NOTHING_TO_SAY", "NO_LINKED_AUTHOR", "REVIEW_PARTIAL"})
+    void shouldRecordTheReasonAndWriteNothingOnTheWorkWhenTheMentorStaysSilent(ReviewOutcome silence) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             workPlaceSealed(review);
             var place = new ReviewScope.WorkPlace(
                     review.workspaceId(), review.item().itemId());
             assertThat(placeAttempts.admit(place, 20)).isOne();
+            reviewEnded(review);
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
 
-            assertThat(placeAttempts.commit(
-                            lease,
-                            new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, null, null))))
+            assertThat(placeAttempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(silence, null, null, null))))
                     .isEqualTo(
                             new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
 
             assertThat(workPlaceRows(review, "mentor_request")).singleElement().satisfies(request -> {
                 assertThat(request.get("state")).isEqualTo("ANSWERED");
-                assertThat(request.get("work_outcome")).isEqualTo("NOTHING_TO_SAY");
+                assertThat(request.get("end_reason")).isEqualTo("REVIEWED");
+                assertThat(request.get("work_outcome")).isEqualTo(silence.name());
             });
             assertThat(onWorkFeedback(review)).isEmpty();
         }
@@ -2049,6 +2065,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var place = new ReviewScope.WorkPlace(
                     review.workspaceId(), review.item().itemId());
             assertThat(placeAttempts.admit(place, 20)).isOne();
+            reviewEnded(review);
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
             assertThat(placeAttempts.sealed(lease)).contains(sealed);
 
@@ -2101,6 +2118,30 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId()))
                     .isEqualTo("COMPLETE");
+        });
+    }
+
+    /** The work place's attempts for the review, read under the work place's binding. */
+    private List<Map<String, @Nullable Object>> workPlaceAttempts(ClaimedReview review) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
+            return jdbc.queryForList(
+                    "SELECT a.* FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id"
+                            + " WHERE r.workspace_id=? AND r.review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+        }));
+    }
+
+    /** As if the runner's tick passed since the claim found the review still running. */
+    private void recheckNow(ClaimedReview review) {
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
+            jdbc.update(
+                    "UPDATE mentor_attempt a SET due_at = now() - interval '1 second' FROM mentor_request r"
+                            + " WHERE r.id = a.request_id AND r.workspace_id=? AND r.review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
         });
     }
 

@@ -109,6 +109,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 }
                 continue;
             }
+            // The request's input is not final yet, such as a sealed review whose job still runs: its queued attempt
+            // waits one recheck with no lease and no claim, so it leaves the due listings meanwhile.
+            if (rules != null && rules.waiting(request)) {
+                var _ = attempts.postpone(account, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                continue;
+            }
             UUID token = UUID.randomUUID();
             var leased =
                     attempts.leaseOrSkip(account, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
@@ -246,7 +252,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
         End refused =
                 rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request, attempt);
         if (refused != null) return refuse(lease, refused, request, rules);
-        if (!Objects.requireNonNull(rules).ready(request)) return new PrepareResult.Lost();
         @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
             switch (Objects.requireNonNull(rules).admit(request, attempt)) {
@@ -443,6 +448,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
                 case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);

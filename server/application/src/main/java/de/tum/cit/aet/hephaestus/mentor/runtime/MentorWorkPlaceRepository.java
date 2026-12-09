@@ -177,6 +177,19 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("request") UUID request,
             @Param("version") int version);
 
+    /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
+            WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND id = :attempt
+                AND state = 'QUEUED'
+            """, nativeQuery = true)
+    int postpone(
+            @Param("ws") long workspace,
+            @Param("wp") long place,
+            @Param("attempt") UUID attempt,
+            @Param("wait") double waitSeconds);
+
     /**
      * Leases a due attempt under a new epoch and token, capped at its work deadline, or nothing when another claim holds
      * it. A lapsed lease is taken again only while its claims last.

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,15 +50,20 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
 
     /** A pull request review that the seal pinned to {@code producer} and that its job closed, with that job. */
     Sealed sealed(String producer) {
-        return review(producer, "'COMPLETE', now()");
+        return review(producer, "COMPLETE", null);
     }
 
     /** A pull request review that the seal pinned to {@code producer} while its job still runs, with that job. */
     Sealed running(String producer) {
-        return review(producer, "'RUNNING', NULL");
+        return review(producer, "RUNNING", null);
     }
 
-    private Sealed review(String producer, String statusAndCompletion) {
+    /** A sealed review that then ended without completing: {@code FAILED} or {@code CANCELLED}, for its reason. */
+    Sealed ended(String producer, String status, String stopReason) {
+        return review(producer, status, stopReason);
+    }
+
+    private Sealed review(String producer, String status, @Nullable String stopReason) {
         Long item = owner.queryForObject(
                 """
                 INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'scm.pull_request', ?, now())
@@ -66,9 +72,10 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         UUID review = UUID.randomUUID();
         owner.update("""
                 INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, feedback_producer,
-                    version_kind, audience, status, completed_at, sealed_at)
-                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', %s, now())
-                """.formatted(statusAndCompletion), review, workspace, item, producer);
+                    version_kind, audience, status, completed_at, stop_reason, sealed_at)
+                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
+                    CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END, ?, now())
+                """, review, workspace, item, producer, status, status, stopReason);
         return new Sealed(review, job(review, DIGEST));
     }
 
