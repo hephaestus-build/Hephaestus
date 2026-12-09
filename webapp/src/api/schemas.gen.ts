@@ -19607,7 +19607,7 @@ export const UpdateUserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be delivered on issues, pull requests, and merge requests authored by the user, together with related Slack reminders",
+				"Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders",
 		},
 		timeZone: {
 			type: "string",
@@ -19893,7 +19893,7 @@ export const UserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be delivered on issues, pull requests, and merge requests authored by the user, together with related Slack reminders",
+				"Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders",
 		},
 		timeZone: {
 			type: ["string", "null"],

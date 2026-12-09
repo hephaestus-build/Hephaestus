@@ -97,6 +97,18 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
+    void shouldSealOnlyTheObservationsOfAnIssueReviewSoNoSummaryIsPosted() {
+        var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+
+        var choice = selection(properties).choose(job, review(issue, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
+
+        assertThat(choice).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF));
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
+        verify(intake, never()).admit(any());
+    }
+
+    @Test
     void shouldStayLegacyWhenTheGateIsClosedByDefault() {
         var closed = new FeedbackProducerProperties();
         closed.setMentorWorkspaceIds(Set.of(job.getWorkspaceId()));

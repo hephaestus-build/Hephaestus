@@ -203,14 +203,12 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void anIssueThatCannotBeResolvedIsNotSent() {
-        when(mrResolver.resolveIssueGid(1L, "group/project", 7))
-                .thenThrow(new FeedbackDeliveryException("Issue not found via GraphQL"));
-
+    void anIssueSubjectIsNotSentAndResolvesNothing() {
         assertThatThrownBy(
                         () -> channel.postSummary(gitlabIssueTarget(), ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(FeedbackNotSentException.class)
-                .hasMessageContaining("Issue not found");
+                .hasMessageContaining("Invalid GitLab MR subjectExternalId");
+        verifyNoInteractions(mrResolver);
         verify(gitLabProvider, never()).forScope(anyLong());
     }
 
@@ -256,29 +254,6 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         assertThatThrownBy(() -> channel.postSummary(target, ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(FeedbackDeliveryException.class)
                 .hasMessageContaining("createNote failed");
-    }
-
-    @Test
-    void postSummaryRoutesIssueSubjectToIssueGid() {
-        FeedbackTarget issueTarget = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project#7", null);
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false);
-        when(mrResolver.resolveIssueGid(1L, "group/project", 7)).thenReturn("gid://gitlab/Issue/7");
-
-        HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
-        when(client.documentName(any())).thenReturn(spec);
-        when(spec.variable(any(), any())).thenReturn(spec);
-        ClientGraphQlResponse response = mockGitlabResponse("gid://gitlab/Note/555");
-        when(spec.execute()).thenReturn(Mono.just(response));
-
-        SummaryHandle handle = channel.postSummary(issueTarget, ScmFeedbackFixtures.summary("hi", "marker"));
-
-        assertThat(handle.externalRef()).isEqualTo("gid://gitlab/Note/555");
-        assertThat(handle.url()).isEqualTo("https://gitlab.example.com/group/project/-/merge_requests/42#note_987654");
-        verify(mrResolver).resolveIssueGid(1L, "group/project", 7);
-        verify(spec).variable(eq("noteableId"), eq("gid://gitlab/Issue/7"));
     }
 
     @Test
@@ -469,8 +444,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         pageInfo.put("hasPreviousPage", hasPreviousPage);
         pageInfo.put("startCursor", startCursor);
         Map<String, Object> connection = Map.of("nodes", notes, "pageInfo", pageInfo);
-        String document = notesPath.equals(ISSUE_NOTES_PATH) ? "GetIssueNotesNewest" : "GetMergeRequestNotesNewest";
-        assertVendorCouldReturn(GITLAB, document, notesPath, connection);
+        assertVendorCouldReturn(GITLAB, "GetMergeRequestNotesNewest", notesPath, connection);
         ClientResponseField connectionField = mock(ClientResponseField.class);
         lenient().when(response.field(notesPath)).thenReturn(connectionField);
         lenient().when(connectionField.getValue()).thenReturn(connection);
@@ -486,7 +460,6 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     }
 
     private static final String MR_NOTES_PATH = "project.mergeRequest.notes";
-    private static final String ISSUE_NOTES_PATH = "project.issue.notes";
 
     private static Map<String, Object> note(String id, String body) {
         return note(id, body, BOT);
@@ -685,55 +658,6 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         SummaryLookup result = channel.findExistingSummary(gitlabTarget(), EXPECTED);
 
         assertThat(result.presence()).isEqualTo(LookupPresence.UNKNOWN);
-    }
-
-    @Test
-    void findExistingSummary_issueSubject_scansIssueNotes_isFound() {
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false);
-        HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
-        when(client.documentName(any())).thenReturn(spec);
-        when(spec.variable(any(), any())).thenReturn(spec);
-        // Stubbed ONLY on the issue path: reading the merge-request path would yield null nodes →
-        // UNKNOWN.
-        ClientGraphQlResponse page = mockNotesPage(
-                ISSUE_NOTES_PATH,
-                List.of(note(
-                        "gid://gitlab/Note/7",
-                        ScmFeedbackFixtures.formatter()
-                                .footer(ISSUE_TARGET.item())
-                                .summary(EXPECTED))),
-                false,
-                null,
-                List.of());
-        when(spec.execute()).thenReturn(Mono.just(page));
-
-        SummaryLookup result = channel.findExistingSummary(gitlabIssueTarget(), EXPECTED);
-
-        assertThat(result.presence()).isEqualTo(LookupPresence.FOUND);
-        assertNotNull(result.handle());
-        assertThat(result.handle().externalRef()).isEqualTo("gid://gitlab/Note/7");
-        assertThat(result.handle().url())
-                .isEqualTo("https://gitlab.example.com/group/project/-/merge_requests/42#note_987654");
-        verify(client).documentName("GetIssueNotesNewest");
-        verify(spec).variable(eq("fullPath"), eq("group/project"));
-        verify(spec).variable(eq("iid"), eq("7"));
-    }
-
-    @Test
-    void findExistingSummary_issueSubject_noMatch_isAbsent() {
-        // Fail-closed applies only while absence is unproven; a fully-scanned thread with no marker
-        // is proven absence.
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false);
-        GraphQlClient.RequestSpec spec = mockRequestChain();
-        ClientGraphQlResponse page =
-                mockNotesPage(ISSUE_NOTES_PATH, List.of(note("gid://gitlab/Note/1", "hi")), false, null, List.of());
-        when(spec.execute()).thenReturn(Mono.just(page));
-
-        SummaryLookup result = channel.findExistingSummary(gitlabIssueTarget(), EXPECTED);
-
-        assertThat(result.presence()).isEqualTo(LookupPresence.ABSENT);
     }
 
     @Test

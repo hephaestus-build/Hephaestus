@@ -249,10 +249,6 @@ public final class ScriptedGitLabNotes {
         return rest.exchange(request);
     }
 
-    public static String issue(int iid) {
-        return "gid://gitlab/Issue/" + iid;
-    }
-
     public static String mergeRequest(int iid) {
         return "gid://gitlab/MergeRequest/" + iid;
     }
@@ -406,7 +402,6 @@ public final class ScriptedGitLabNotes {
 
     private Mono<ClientGraphQlResponse> answer(Request request) {
         return switch (request.document()) {
-            case "GetIssueGlobalId" -> threads.resolve(Map.of("project.issue.id", issue(iid(request))));
             case "GetFeedbackMergeRequestHead" -> {
                 String head = heads.get(iid(request));
                 yield head == null
@@ -488,7 +483,6 @@ public final class ScriptedGitLabNotes {
                                 List.of(),
                                 "createNote",
                                 Map.of("note", Map.of("id", id), "errors", List.of())));
-            case "GetIssueNotesNewest" -> notes("project.issue.notes", issue(iid(request)));
             case "GetMergeRequestNotesNewest" -> notes("project.mergeRequest.notes", mergeRequest(iid(request)));
             default -> Mono.error(new IllegalStateException("Unscripted GitLab document " + request.document()));
         };

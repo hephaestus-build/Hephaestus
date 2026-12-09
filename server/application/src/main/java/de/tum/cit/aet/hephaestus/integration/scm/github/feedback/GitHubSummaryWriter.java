@@ -88,10 +88,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
         if (gitHubProvider.isRateLimitCritical(scopeId)) {
             throw new FeedbackDeliveryException("The GitHub rate limit is critical for scope " + scopeId);
         }
-        if (isIssueSubject(subject)) {
-            IssueCoordinates issue = parseIssueSubjectExternalId(subject);
-            return prNodeIdResolver.resolveIssue(scopeId, issue.owner(), issue.name(), issue.number());
-        }
         PrCoordinates pr = parseSubjectExternalId(subject);
         return prNodeIdResolver.resolve(scopeId, pr.owner(), pr.name(), pr.number());
     }
@@ -193,26 +189,11 @@ public class GitHubSummaryWriter implements SummaryWriter {
             return SummaryLookup.unknown();
         }
         String subject = targets.subject(target, IntegrationKind.GITHUB);
-        String documentName;
-        String owner;
-        String name;
-        int number;
-        String commentsPath;
-        if (isIssueSubject(subject)) {
-            IssueCoordinates issue = parseIssueSubjectExternalId(subject);
-            documentName = "GetIssueCommentsNewest";
-            owner = issue.owner();
-            name = issue.name();
-            number = issue.number();
-            commentsPath = "repository.issue.comments";
-        } else {
-            PrCoordinates pr = parseSubjectExternalId(subject);
-            documentName = "GetPullRequestCommentsNewest";
-            owner = pr.owner();
-            name = pr.name();
-            number = pr.number();
-            commentsPath = "repository.pullRequest.comments";
-        }
+        PrCoordinates pr = parseSubjectExternalId(subject);
+        String owner = pr.owner();
+        String name = pr.name();
+        int number = pr.number();
+        String commentsPath = "repository.pullRequest.comments";
 
         String cursor = null;
         boolean conflict = false;
@@ -220,7 +201,7 @@ public class GitHubSummaryWriter implements SummaryWriter {
             try {
                 ClientGraphQlResponse response = gitHubProvider
                         .forScope(scopeId)
-                        .documentName(documentName)
+                        .documentName("GetPullRequestCommentsNewest")
                         .variable("owner", owner)
                         .variable("name", name)
                         .variable("number", number)

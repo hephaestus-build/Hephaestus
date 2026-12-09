@@ -35789,8 +35789,8 @@ components:
         practiceFeedbackDeliveryEnabled:
           type: boolean
           description: "Whether new practice-feedback comments may be delivered on\
-            \ issues, pull requests, and merge requests authored by the user, together\
-            \ with related Slack reminders"
+            \ pull requests and merge requests authored by the user, together with\
+            \ related Slack reminders"
         timeZone:
           type: string
           description: "The account's IANA time zone, such as Europe/Berlin. Absent\
@@ -36029,8 +36029,8 @@ components:
         practiceFeedbackDeliveryEnabled:
           type: boolean
           description: "Whether new practice-feedback comments may be delivered on\
-            \ issues, pull requests, and merge requests authored by the user, together\
-            \ with related Slack reminders"
+            \ pull requests and merge requests authored by the user, together with\
+            \ related Slack reminders"
         timeZone:
           type:
           - string

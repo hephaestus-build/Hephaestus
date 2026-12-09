@@ -57,6 +57,11 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         this.mapper = mapper;
     }
 
+    // Copies already posted on an issue still need their reader for edit, retract and erasure (ADR 0160 d5).
+    private static boolean isIssueSubject(String subjectExternalId) {
+        return subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
+    }
+
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
@@ -71,7 +76,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             long workspace = target.item().workspaceId();
             if (provider.isRateLimitCritical(workspace)) return unavailable(copies);
             String subject = targets.subject(target, kind());
-            boolean issue = GitLabSummaryWriter.isIssueSubject(subject);
+            boolean issue = isIssueSubject(subject);
             var item = issue
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);
