@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMeters;
@@ -183,7 +182,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return sender(new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(provider),
                 List.of(notes),
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
@@ -450,8 +448,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             assertThat(copies.findById(id).orElseThrow().getWriteStartedAt()).isNotNull();
         }
 
-        @Override
-        public SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
+        private SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
             during();
             committed(content.copyId());
             summaryCreates++;
@@ -461,17 +458,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             if (content.writeMarker() != null) markers.put(content.copyId(), content.writeMarker());
             if (summaryFailure == Failure.AFTER_CREATE) throw new IllegalStateException("Provider response was lost.");
             return new SummaryHandle(content.copyId().toString(), "https://example.test/comments/" + content.copyId());
-        }
-
-        @Override
-        public SummaryLookup findExistingSummary(FeedbackTarget target, SummaryContent content) {
-            lastSummaryLookupMarker = content.writeMarker();
-            if (readback == LookupPresence.UNKNOWN) return new SummaryLookup(LookupPresence.UNKNOWN, null);
-            if (!physical.containsKey(content.copyId())) return new SummaryLookup(LookupPresence.ABSENT, null);
-            return new SummaryLookup(
-                    LookupPresence.FOUND,
-                    new SummaryHandle(
-                            content.copyId().toString(), "https://example.test/comments/" + content.copyId()));
         }
 
         @Override

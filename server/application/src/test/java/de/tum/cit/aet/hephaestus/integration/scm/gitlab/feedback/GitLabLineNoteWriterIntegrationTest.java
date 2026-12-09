@@ -109,7 +109,6 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         sender = sender(new FeedbackSendService(
                 transactions,
                 resolution,
-                List.of(gitlab.channel()),
                 List.of(writer),
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),

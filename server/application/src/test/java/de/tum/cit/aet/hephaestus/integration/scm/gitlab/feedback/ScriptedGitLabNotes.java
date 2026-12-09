@@ -197,7 +197,7 @@ public final class ScriptedGitLabNotes {
         provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(anyLong())).thenReturn(ScriptedGraphQlClient.of(this::answer));
         channel = new GitLabSummaryWriter(
-                provider, new GitLabMrResolver(provider), egressGuard, targets, ScmFeedbackFixtures.formatter());
+                provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
     }
 
     void rejectPositions(boolean reject) {
@@ -470,11 +470,9 @@ public final class ScriptedGitLabNotes {
                                                                     Map.of("hasNextPage", false)));
                                                 })
                                                 .toList())));
-            case "CreateMergeRequestNote", "CreateMergeRequestDiscussionReply" ->
+            case "CreateMergeRequestDiscussionReply" ->
                 threads.write(
-                        request.document().equals("CreateMergeRequestNote")
-                                ? request.text("noteableId")
-                                : request.text("discussionId"),
+                        request.text("discussionId"),
                         request.text("body"),
                         id -> Map.of(
                                 "createNote.note.id",
@@ -483,7 +481,6 @@ public final class ScriptedGitLabNotes {
                                 List.of(),
                                 "createNote",
                                 Map.of("note", Map.of("id", id), "errors", List.of())));
-            case "GetMergeRequestNotesNewest" -> notes("project.mergeRequest.notes", mergeRequest(iid(request)));
             default -> Mono.error(new IllegalStateException("Unscripted GitLab document " + request.document()));
         };
     }
@@ -506,23 +503,6 @@ public final class ScriptedGitLabNotes {
                         "startSha",
                         rest.get("start_sha")));
         return position;
-    }
-
-    private Mono<ClientGraphQlResponse> notes(String path, String noteable) {
-        return threads.read(
-                noteable,
-                notes -> Map.of(
-                        "currentUser.id",
-                        BOT,
-                        path,
-                        Map.of(
-                                "nodes",
-                                notes.stream()
-                                        .map(note -> Map.of(
-                                                "id", note.id(), "body", note.body(), "author", Map.of("id", BOT)))
-                                        .toList(),
-                                "pageInfo",
-                                Map.of("hasPreviousPage", false))));
     }
 
     private static int iid(Request request) {

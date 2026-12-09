@@ -270,6 +270,23 @@ public class FeedbackSendTransactions {
     }
 
     /**
+     * Ends a started write that can no longer be read back: the copy keeps its write evidence, and it is neither
+     * posted nor absent.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void unconfirmed(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        copies.recordError(
+                workspaceId,
+                feedbackId,
+                copyId,
+                FeedbackStopReason.DELIVERY_UNCONFIRMED.name(),
+                FeedbackCopyReadback.UNKNOWN.name(),
+                "The copy is on an issue and can no longer be read back.");
+    }
+
+    /**
      * The fence of each provider write of a staged package: {@link #fence}, and the record that the write is sent now.
      * From then on readback proves a copy absent only from a read that starts once {@link #WRITE_SETTLED} passed. Like
      * {@link #fence}, it joins the action's write fence when the write creates copies or notifies.
