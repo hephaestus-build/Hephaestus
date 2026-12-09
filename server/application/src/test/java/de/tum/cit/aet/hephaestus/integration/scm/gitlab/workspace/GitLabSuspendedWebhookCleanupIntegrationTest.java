@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -352,10 +353,10 @@ class GitLabSuspendedWebhookCleanupIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID repairId(Connection connection) {
-        return jdbc.queryForObject(
+        return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT repair_id FROM connection_provider_repair WHERE connection_id = ?",
                 UUID.class,
-                connection.getId());
+                connection.getId()));
     }
 
     private @Nullable String repairState(Connection connection) {
