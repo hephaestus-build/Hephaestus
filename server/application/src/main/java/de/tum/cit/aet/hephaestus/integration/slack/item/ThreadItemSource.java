@@ -91,9 +91,9 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     }
 
     /**
-     * A consented thread on an active connection, every live turn of it readable. Processing reads its readability
-     * through the AI read guard; a human recorded standing counts the same turns without the authors' AI choice and
-     * reads no message body.
+     * A consented thread on an active connection. Processing needs at least one turn that the AI read guard lets it
+     * read, and leaves the others out. A human recorded standing needs every live turn visible, without the authors'
+     * AI choice, and reads no message body.
      */
     private boolean permitted(ItemRef item, SourceReadAudience audience) {
         if (!supports(item)) return false;
@@ -146,8 +146,8 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     }
 
     /**
-     * A thread with no live message is removed. A paused channel or a participant whose consent ended withholds it. A
-     * disconnected workspace cannot see it, and neither can this server once it no longer stores the thread or its
+     * A thread with no live message is removed. A paused channel withholds it, as does a thread none of whose messages
+     * may be read. A disconnected workspace cannot see it, and neither can this server once it no longer stores the thread or its
      * words: revoking a channel's consent, retention and erasure delete them, but the thread may still be in Slack.
      */
     private ItemSnapshot currentSnapshot(ItemRef item) {
@@ -168,10 +168,10 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
             case NOT_FOUND -> throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
             case CONSENT_NOT_ACTIVE ->
                 throw new ItemCaptureException(
-                        ItemCaptureCode.CONSENT_WITHHELD, "A participant's consent is not active");
-            // The turn's current words come back with the next sync. Without them it reads as an empty reply.
+                        ItemCaptureCode.CONSENT_WITHHELD, "No message of this thread may be read");
+            // The current words come back with the next sync.
             case WORDS_ERASED ->
-                throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "A turn's words are not stored yet");
+                throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "No words of this thread are stored");
             case READABLE -> {}
         }
         long providerId =

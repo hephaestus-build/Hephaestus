@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
@@ -157,11 +158,15 @@ public class ThreadCaptureSource {
         var texts = new ArrayList<CitableText>();
         register(files, texts, OUTPUT_KEY, "context/conversation_thread.json", record);
         registerRecordStrings(payload, "", files, texts);
+        boolean wordsLeftOut = payload.path("messages")
+                .valueStream()
+                .anyMatch(message ->
+                        LeftOutWords.MARKER.equals(message.path("text").asString("")));
         return new CaptureContribution(
                 files,
                 Map.of(
                         SOURCE,
-                        payload.path("truncated").asBoolean()
+                        wordsLeftOut || payload.path("truncated").asBoolean()
                                 ? SourceCompleteness.PARTIAL
                                 : SourceCompleteness.COMPLETE),
                 Map.of(SOURCE, pinned.version().value()),
@@ -175,7 +180,7 @@ public class ThreadCaptureSource {
                 Map.of(),
                 Map.of(),
                 null,
-                Map.of(),
+                wordsLeftOut ? Map.of(SOURCE, List.of(LeftOutWords.LIMITATION)) : Map.of(),
                 List.of(),
                 List.of(),
                 texts);

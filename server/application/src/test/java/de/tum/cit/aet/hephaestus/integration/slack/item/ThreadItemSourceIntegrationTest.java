@@ -9,10 +9,9 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessage;
@@ -55,6 +55,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -164,45 +165,49 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdTheWholeThreadWhenAContextParticipantOptsOutAfterPinning() {
+    void shouldLeaveOutAContextParticipantsTurnWhenTheyOptOutAfterPinning() {
         var fixture = fixture();
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
         var pinned = source.pin(fixture.item(), null);
         consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isFalse();
-        var captured = source.capture(pinned, request());
-        assertThat(captured.files()).isEmpty();
-        assertThat(captured.completeness()).isEmpty();
-        assertThat(captured.stateOverrides())
-                .containsEntry(
-                        ThreadCaptureSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
+                .isTrue();
+        // The thread reads differently now, so the pinned version is gone.
+        assertThatThrownBy(() -> source.capture(pinned, request()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
+        assertSecondTurnLeftOut(source.pin(fixture.item(), null));
     }
 
     @Test
-    void shouldRespectAnAccountWideNoAiChoiceForTheOtherAuthorsCapturedContext() {
+    void shouldRespectAnAccountWideNoAiChoiceByLeavingOutOnlyThatAuthorsTurn() {
         var fixture = fixture();
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        var pinned = source.pin(fixture.item(), null);
         var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
         contextualAuthor.setAiChoice(AiChoice.NO_AI);
         contextualAuthor.setAiChoiceAt(Instant.now());
         accounts.saveAndFlush(contextualAuthor);
+
         assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isFalse();
+                .isTrue();
+        var pinned = source.pin(fixture.item(), null);
+        assertThat(pinned.roles())
+                .singleElement()
+                .satisfies(role -> assertThat(role.identity().subject()).isEqualTo("U1"));
+        assertSecondTurnLeftOut(pinned);
+    }
+
+    private void assertSecondTurnLeftOut(ItemSnapshot pinned) {
         var capture = source.capture(pinned, request());
-        assertThat(capture.files()).isEmpty();
-        assertThat(capture.stateOverrides())
-                .containsEntry(
-                        ThreadCaptureSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
+        assertThat(new String(
+                        Objects.requireNonNull(capture.files().get(ThreadCaptureSource.OUTPUT_KEY)),
+                        StandardCharsets.UTF_8))
+                .contains("First turn", LeftOutWords.MARKER)
+                .doesNotContain("Second turn", "U2");
+        assertThat(capture.limitations()).containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test
-    void shouldCountAHumanStandingOverANoAiAuthorUntilAVisibilityControlHidesTheThread() {
+    void shouldCountAHumanStandingOverANoAiAuthorUntilAVisibilityControlHidesATurn() {
         var fixture = fixture();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
@@ -210,14 +215,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         contextualAuthor.setAiChoiceAt(Instant.now());
         accounts.saveAndFlush(contextualAuthor);
 
-        for (var purpose : SourceUsePurpose.values()) {
-            assertThat(source.permits(fixture.item(), purpose)).isFalse();
-            assertThat(source.permits(fixture.item(), purpose, SourceReadAudience.PROCESSING))
-                    .isFalse();
-        }
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
-        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
 
         consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))

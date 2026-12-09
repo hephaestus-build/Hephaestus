@@ -28,9 +28,12 @@ public interface ThreadProjection {
     ThreadReadability threadReadability(long workspaceId, String channelId, String threadTs);
 
     enum ThreadReadability {
+        /** At least one turn may be read; the payload marks every other turn as left out. */
         READABLE,
         CONSENT_NOT_ACTIVE,
-        /** A turn's earlier words were erased again after a restore, and its current words are not stored yet. */
+        /**
+         * No turn may be read, and the words of at least one were erased again after a restore and are not stored yet.
+         */
         WORDS_ERASED,
         NOT_FOUND,
     }

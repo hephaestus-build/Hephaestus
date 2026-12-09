@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -83,6 +84,15 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         lenient()
                 .when(messageRepository.countReadableTurns(anyLong(), anyString(), anyString()))
                 .thenReturn(1L);
+        // The live turns are the readable ones unless a test says otherwise.
+        lenient()
+                .when(messageRepository.findLiveTurnTimestamps(anyLong(), anyString(), anyString()))
+                .thenAnswer(call -> messageRepository
+                        .findThreadMessages(
+                                call.getArgument(0), call.getArgument(1), call.getArgument(2), Pageable.unpaged())
+                        .stream()
+                        .map(SlackThreadMessageRow::slackTs)
+                        .toList());
     }
 
     @Mock
@@ -164,8 +174,30 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdAThreadWithATurnWhoseWordsARestoreErasedUntilItsWordsAreStoredAgain() {
+    void shouldMarkATurnThatMayNotBeReadInItsPlaceWithoutAnAuthor() {
         threads(thread("C1", "1760000000.000100"));
+        when(messageRepository.findThreadMessages(WORKSPACE, "C1", "1760000000.000100", Pageable.unpaged()))
+                .thenReturn(List.of(message("1760000000.000100", DEVELOPER, "Is the release out?")));
+        when(messageRepository.findLiveTurnTimestamps(WORKSPACE, "C1", "1760000000.000100"))
+                .thenReturn(List.of("1760000000.000100", "1760000060.000200"));
+
+        JsonNode messages = projector
+                .buildPayload(WORKSPACE, DEVELOPER)
+                .path("conversations")
+                .get(0)
+                .path("messages");
+
+        assertThat(messages).hasSize(2);
+        assertThat(messages.get(1).path("text").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(messages.get(1).has("author")).isFalse();
+        assertThat(messages.get(1).has("byYou")).isFalse();
+    }
+
+    @Test
+    void shouldSayWordsAreNotStoredWhenNoTurnCanBeRead() {
+        threads(thread("C1", "1760000000.000100"));
+        when(messageRepository.countReadableTurns(WORKSPACE, "C1", "1760000000.000100"))
+                .thenReturn(0L);
         when(messageRepository.countWordlessTurns(WORKSPACE, "C1", "1760000000.000100"))
                 .thenReturn(1L);
 

@@ -18,9 +18,11 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -81,6 +83,10 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 mock(AccountIdentityQuery.class),
                 mock(GitProviderRegistry.class),
                 mock(SlackParticipantConsentGate.class));
+        // Every live turn is readable unless a test says otherwise.
+        lenient()
+                .when(messages.findLiveTurnTimestamps(anyLong(), any(), any()))
+                .thenReturn(List.of("1700000000.000000", "1700000001.000000"));
         source = new ThreadItemSource(
                 threads,
                 messages,
@@ -166,11 +172,11 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdAllBytesWhenAnyParticipantLosesConsentAfterPinning() {
+    void shouldWithholdAllBytesWhenNoTurnStaysReadableAfterPinning() {
         readyThread();
         allowCapture();
         var pinned = source.pin(item, null);
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
         var captured = source.capture(pinned, request());
         assertThat(captured.files()).isEmpty();
         assertThat(captured.completeness()).isEmpty();
@@ -256,17 +262,42 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSayAThreadIsNotReadyWhenATurnsWordsWereErasedAgain() {
+    void shouldSayAThreadIsNotReadyWhenNoTurnHasStoredWords() {
         readyThread();
-        when(messages.countWordlessTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
+        when(messages.countWordlessTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
         assertCode(item, ItemCaptureCode.SOURCE_NOT_READY);
     }
 
     @Test
-    void shouldSayAThreadWithAWithheldParticipantIsWithheld() {
+    void shouldSayAThreadNoTurnOfWhichMayBeReadIsWithheld() {
         readyThread();
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
         assertCode(item, ItemCaptureCode.CONSENT_WITHHELD);
+    }
+
+    /** One participant's words are left out; the thread stays readable and the other's review reads their own turn. */
+    @Test
+    void shouldCaptureAMarkerInPlaceOfATurnThatMayNotBeReadAndNameNobody() {
+        readyThread();
+        allowCapture();
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.findThreadMessages(anyLong(), any(), any(), any())).thenReturn(List.of(turn("First", "U1", 55L)));
+
+        var pinned = source.pin(item, null);
+        var captured = source.capture(pinned, request());
+
+        assertThat(pinned.roles())
+                .singleElement()
+                .satisfies(role -> assertThat(role.identity().subject()).isEqualTo("U1"));
+        var turns = mapper.readTree(Objects.requireNonNull(captured.files().get(ThreadCaptureSource.OUTPUT_KEY)))
+                .path("messages");
+        assertThat(turns.size()).isEqualTo(2);
+        assertThat(turns.get(1).path("text").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(turns.get(1).has("author")).isFalse();
+        assertThat(turns.get(1).has("accountId")).isFalse();
+        assertThat(captured.completeness()).containsEntry(ThreadCaptureSource.SOURCE, SourceCompleteness.PARTIAL);
+        assertThat(captured.limitations()).containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
     }
 
     @Test
@@ -357,12 +388,12 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseThreadAccessWhenAnyNativeParticipantIsNoLongerReadable() {
+    void shouldRefuseThreadAccessOnlyWhenNoTurnIsReadable() {
         readableThread();
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         when(connections.findActiveConnections(7L, IntegrationKind.SLACK)).thenReturn(List.of());
@@ -375,11 +406,11 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountTheHumanStandingWhenOnlyAnAuthorsAiChoiceHidesATurn() {
+    void shouldCountTheHumanStandingWhenOnlyAiChoiceHidesTheTurns() {
         readableThread();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        // One author chose No AI: every AI read sees one of two live turns, the human standing sees both.
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        // Both authors chose No AI: an AI read sees none of the two live turns, the human standing sees both.
+        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
         when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
                 .thenReturn(2L);
         for (var purpose : SourceUsePurpose.values()) {

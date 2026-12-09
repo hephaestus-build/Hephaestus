@@ -334,6 +334,14 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs);
 
+    /** The send times of every live turn of one thread, oldest first, whether or not a turn may be read. */
+    @Query(
+            "SELECT m.slackTs FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL ORDER BY m.slackTs ASC")
+    List<String> findLiveTurnTimestamps(
+            @Param("workspaceId") long workspaceId,
+            @Param("channelId") String channelId,
+            @Param("threadTs") String threadTs);
+
     /**
      * Turns of one thread whose earlier words erasure recovery erased ({@link #eraseEditedText}): they have no words
      * until a history read of the channel stores Slack's.

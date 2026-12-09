@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -19,6 +20,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Pageable;
@@ -33,7 +36,8 @@ import tools.jackson.databind.node.ObjectNode;
  * channel-ingest substrate into the per-audience, thread-grouped conversation view the conversation sees. The privacy
  * invariant lives here: a thread is only visible to a conversation audience that is itself a <em>participant</em> of it,
  * only while the channel's consent is {@code ACTIVE}, and only its non-tombstoned messages
- * ({@code deleted_at IS NULL}).
+ * ({@code deleted_at IS NULL}). A turn that may not be read keeps its place as {@link LeftOutWords#MARKER}, without an
+ * author.
  *
  * <p>Lives in {@code integration.slack} because it reads Slack's own private tables; the agent consumes the
  * projected payload through the SPI, never the schema. Every query carries an explicit {@code workspace_id}
@@ -246,10 +250,8 @@ public class SlackThreadProjector implements ThreadProjection {
      * @return how many messages the thread holds
      */
     private int appendAudienceMessages(long workspaceId, ThreadKey key, ArrayNode messages, long audienceAccountId) {
-        List<SlackThreadMessageRow> rows =
-                messageRepository.findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged());
-        List<SlackThreadMessageRow> newest =
-                rows.subList(Math.max(0, rows.size() - MAX_MESSAGES_PER_THREAD), rows.size());
+        List<Turn> turns = turns(workspaceId, key);
+        List<Turn> newest = turns.subList(Math.max(0, turns.size() - MAX_MESSAGES_PER_THREAD), turns.size());
         append(newest, messages);
         for (int index = 0; index < newest.size(); index++) {
             ObjectNode node = (ObjectNode) messages.get(index);
@@ -257,11 +259,10 @@ public class SlackThreadProjector implements ThreadProjection {
             if (sent != null) {
                 node.put("sentAt", sent.toString());
             }
-            node.put(
-                    "byYou",
-                    Long.valueOf(audienceAccountId).equals(newest.get(index).authorAccountId()));
+            SlackThreadMessageRow row = newest.get(index).row();
+            if (row != null) node.put("byYou", Long.valueOf(audienceAccountId).equals(row.authorAccountId()));
         }
-        return rows.size();
+        return turns.size();
     }
 
     @Override
@@ -284,19 +285,18 @@ public class SlackThreadProjector implements ThreadProjection {
     }
 
     /**
-     * Tells an empty thread apart from one consent withholds. The gated read is the authority on what
-     * may be shown; the live-turn count ignores consent, so turns existing while the gated read comes
-     * back empty is exactly the case where the channel is not ACTIVE.
+     * Tells an empty thread apart from one nothing of which may be read. The gated read is the authority on what may be
+     * shown; the live-turn count ignores consent. A thread with at least one readable turn is readable, and every other
+     * turn of it is left out.
      */
     @Override
     public ThreadReadability threadReadability(long workspaceId, String channelId, String threadTs) {
         long live = messageRepository.countLiveTurns(workspaceId, channelId, threadTs);
         if (live == 0) return ThreadReadability.NOT_FOUND;
-        // A turn with no words would read as an empty reply: a claim about its author.
-        if (messageRepository.countWordlessTurns(workspaceId, channelId, threadTs) > 0)
-            return ThreadReadability.WORDS_ERASED;
-        return messageRepository.countReadableTurns(workspaceId, channelId, threadTs) == live
-                ? ThreadReadability.READABLE
+        if (messageRepository.countReadableTurns(workspaceId, channelId, threadTs) > 0)
+            return ThreadReadability.READABLE;
+        return messageRepository.countWordlessTurns(workspaceId, channelId, threadTs) > 0
+                ? ThreadReadability.WORDS_ERASED
                 : ThreadReadability.CONSENT_NOT_ACTIVE;
     }
 
@@ -330,17 +330,34 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private boolean appendThreadMessages(long workspaceId, ThreadKey key, ArrayNode messages) {
         if (threadReadability(workspaceId, key.channelId(), key.threadTs()) != ThreadReadability.READABLE) return true;
-        append(
-                messageRepository.findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged()),
-                messages);
+        append(turns(workspaceId, key), messages);
         return false;
     }
 
-    private void append(List<SlackThreadMessageRow> rows, ArrayNode messages) {
-        for (SlackThreadMessageRow row : rows) {
-            recordNative(row.authorSlackUserId(), row.slackTeamId());
+    /** One live turn of a thread; {@code row} is null when the turn may not be read. */
+    private record Turn(String slackTs, @Nullable SlackThreadMessageRow row) {}
+
+    private List<Turn> turns(long workspaceId, ThreadKey key) {
+        var readable =
+                messageRepository
+                        .findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged())
+                        .stream()
+                        .collect(Collectors.toMap(SlackThreadMessageRow::slackTs, Function.identity()));
+        return messageRepository.findLiveTurnTimestamps(workspaceId, key.channelId(), key.threadTs()).stream()
+                .map(ts -> new Turn(ts, readable.get(ts)))
+                .toList();
+    }
+
+    private void append(List<Turn> turns, ArrayNode messages) {
+        for (Turn turn : turns) {
             ObjectNode node = messages.addObject();
-            node.put("ts", row.slackTs());
+            node.put("ts", turn.slackTs());
+            SlackThreadMessageRow row = turn.row();
+            if (row == null) {
+                node.put("text", LeftOutWords.MARKER);
+                continue;
+            }
+            recordNative(row.authorSlackUserId(), row.slackTeamId());
             node.put("author", row.authorSlackUserId());
             node.put(
                     "accountId",

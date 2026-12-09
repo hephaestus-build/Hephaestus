@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -146,15 +147,17 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(projector.isMessageReadable(workspace, "C1", "100.0")).isFalse();
         assertThat(projector.isMessageReadable(otherWorkspace, "C1", "200.0")).isTrue();
         var audience = conversations(projector.buildPayload(workspace, member));
-        assertThat(audience).singleElement().satisfies(thread -> {
-            assertThat(thread.path("messageCount").asInt()).isZero();
-            assertThat(thread.path("messages")).isEmpty();
-            assertThat(thread.path("truncated").asBoolean()).isTrue();
-        });
-        var withheldThread = projector.threadPayload(workspace, "C1", "100.0");
-        assertThat(withheldThread.path("messages")).isEmpty();
+        assertThat(audience)
+                .singleElement()
+                .satisfies(thread -> assertThat(thread.path("messages")
+                                .valueStream()
+                                .map(message -> message.path("text").asString()))
+                        .containsExactly(LeftOutWords.MARKER, "other participant reply"));
+        assertThat(projector.threadPayload(workspace, "C1", "100.0").toString())
+                .contains(LeftOutWords.MARKER)
+                .doesNotContain("suppressed root", "UPRIVACYTARGET");
         assertThat(projector.threadReadability(workspace, "C1", "100.0"))
-                .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
+                .isEqualTo(ThreadProjection.ThreadReadability.READABLE);
     }
 
     @Test
@@ -188,7 +191,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdAThreadWhoseTurnARestoreLeftWithoutWordsUntilItsWordsAreStoredAgain() {
+    void shouldMarkATurnARestoreLeftWithoutWordsUntilItsWordsAreStoredAgain() {
         long ws = newWorkspace();
         seedChannel(ws, "C1", "ACTIVE");
         seedThread(ws, "C1", "300.0", "300.5", "{100}");
@@ -198,11 +201,10 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM slack_message WHERE workspace_id = ? AND slack_ts = '300.5'", Long.class, ws));
         assertThat(messageRepository.eraseEditedText(ws, edited)).isEqualTo(1);
 
-        assertThat(projector.threadReadability(ws, "C1", "300.0"))
-                .isEqualTo(ThreadProjection.ThreadReadability.WORDS_ERASED);
-        assertThat(projector.threadPayload(ws, "C1", "300.0").get("messages"))
+        assertThat(projector.threadPayload(ws, "C1", "300.0").get("messages").valueStream())
                 .as("never an empty reply under its author's name")
-                .isEmpty();
+                .extracting(message -> message.path("text").asString())
+                .containsExactly("root", LeftOutWords.MARKER);
 
         // The next history read stores Slack's words, and the thread reads again.
         messageRepository.applyEdit(ws, "C1", "300.5", "Words after the edit", Instant.now());
