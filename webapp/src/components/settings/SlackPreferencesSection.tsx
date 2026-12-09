@@ -185,7 +185,7 @@ export function SlackPreferencesSection({
 					</h2>
 				</div>
 				<p className="text-sm text-muted-foreground">
-					Connect your Slack account, and choose whether Hephaestus can use your new messages in
+					Connect your Slack account, and choose whether Hephaestus can use your messages in
 					monitored channels as context for your feedback and Hephaestus’s answers.
 				</p>
 			</div>
@@ -311,10 +311,10 @@ function WorkspacePreferenceRow({
 
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel>Use your new channel messages</FieldLabel>
+					<FieldLabel>Use your channel messages</FieldLabel>
 					<FieldDescription>
-						When this is on, new messages you send in monitored Slack channels can be used as
-						context for your private conversations with Hephaestus. Turning it off deletes the
+						When this is on, messages you send in monitored Slack channels can be used as context
+						for your private conversations with Hephaestus. Turning it off deletes the
 						channel-message data already collected from you in this workspace.
 					</FieldDescription>
 				</FieldContent>
@@ -326,7 +326,7 @@ function WorkspacePreferenceRow({
 					pending={isUpdating}
 					aria-busy={isUpdating}
 					data-agent-hidden
-					data-agent-confirm={`Allows or stops the use of your new Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages collected so far.`}
+					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages collected so far.`}
 				/>
 			</Field>
 
@@ -344,7 +344,7 @@ function WorkspacePreferenceRow({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Stop using your channel messages?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Hephaestus will stop reading your new messages in monitored channels of{" "}
+							Hephaestus will stop reading your messages in monitored channels of{" "}
 							{workspace.workspaceName} and{" "}
 							<strong>
 								permanently delete the channel-message data already collected from you

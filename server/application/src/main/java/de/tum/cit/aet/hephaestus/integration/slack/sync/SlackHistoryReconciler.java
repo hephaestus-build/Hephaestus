@@ -183,13 +183,11 @@ public class SlackHistoryReconciler {
             SlackSyncBudget budget,
             BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
-        Instant announcedAt = channel.getConsentAnnouncedAt();
         String watermark = channel.getLastHistorySyncedTs();
-        if (announcedAt == null || watermark == null) {
+        if (channel.getConsentAnnouncedAt() == null || watermark == null) {
             return;
         }
-        String announced = SlackTs.ofInstant(announcedAt);
-        String oldest = SlackTs.compare(announced, retentionFloor) >= 0 ? announced : retentionFloor;
+        String oldest = retentionFloor;
         String cursor = channel.getHistoryCheckCursorTs();
         NavigableMap<Long, List<SlackLiveMessage>> days = new TreeMap<>(Collections.reverseOrder());
         if (SlackTs.compare(oldest, watermark) < 0) {

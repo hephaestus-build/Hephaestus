@@ -37,8 +37,9 @@ public final class SlackConsentBlocks {
     private static final String ACTIVATION_LINE_1 = "*Hephaestus is now active in this channel.*";
 
     private static final String ACTIVATION_LINE_2 =
-            "From now on, Hephaestus may use new messages and thread replies in this channel as context. "
-                    + "This context helps Hephaestus give each person private feedback on software practices "
+            "Hephaestus may use the messages and thread replies in this channel as context, including recent ones "
+                    + "from before this notice. This context helps Hephaestus give each person private feedback on "
+                    + "software practices "
                     + "and helps Hephaestus answer them in direct messages. "
                     + "Examples are code reviews, tests, issues, questions, and collaboration.";
 
@@ -49,36 +50,35 @@ public final class SlackConsentBlocks {
     private static final String CAN_BE_WRONG_LINE =
             "AI writes that feedback and those answers, and can make mistakes. Check them against your work.";
 
-    private static final String SHARED_LINE =
-            "Hephaestus does not read earlier history. It will not reply in this channel. "
-                    + "You can tell Hephaestus to stop using your own channel messages at any time. "
-                    + "This also deletes the channel-message data that Hephaestus already collected from you.";
+    private static final String SHARED_LINE = "Hephaestus will not reply in this channel. "
+            + "You can tell Hephaestus to stop using your own channel messages at any time. "
+            + "This also deletes the channel-message data that Hephaestus already collected from you.";
 
     private static final String LATE_JOIN_LINE_1 = "*You joined a channel where Hephaestus is active.*";
 
     private static final String LATE_JOIN_LINE_2 =
-            "From now on, Hephaestus may use your new messages and thread replies in this channel as context. "
+            "Hephaestus may use your messages and thread replies in this channel as context. "
                     + "This context helps Hephaestus give you private feedback on software practices "
                     + "and helps Hephaestus answer you in direct messages. "
-                    + "Hephaestus does not read earlier history or reply in this channel. "
                     + "You can manage this at any time in App Home.";
 
     /** Plain-text fallback for the notice (no mrkdwn), shown in notifications + by accessibility tools. */
     private static final String FALLBACK_TEXT =
-            "Hephaestus is now active in this channel. From now on, Hephaestus may use new messages and thread "
-                    + "replies in this channel as context. This context helps Hephaestus give each person private feedback on "
+            "Hephaestus is now active in this channel. Hephaestus may use the messages and thread replies in this "
+                    + "channel as context, including recent ones from before this notice. This context helps Hephaestus "
+                    + "give each person private feedback on "
                     + "software practices and helps Hephaestus answer them in direct messages. Examples are code reviews, tests, issues, questions, and collaboration. "
                     + CAN_BE_WRONG_LINE
-                    + " Hephaestus does not read earlier history. It will not reply in this channel. "
+                    + " Hephaestus will not reply in this channel. "
                     + "To stop the use of your own channel messages, select Do not use my channel messages. "
                     + "This also deletes the channel-message data that Hephaestus already collected from you.";
 
     private static final String LATE_JOIN_FALLBACK_TEXT =
-            "You joined a channel that Hephaestus monitors. From now on, Hephaestus may use your new messages and "
+            "You joined a channel that Hephaestus monitors. Hephaestus may use your messages and "
                     + "thread replies in this channel as context. This context helps Hephaestus give you private feedback on "
                     + "software practices and helps Hephaestus answer you in direct messages. "
                     + CAN_BE_WRONG_LINE
-                    + " Hephaestus does not read earlier history or reply in this channel. "
+                    + " Hephaestus will not reply in this channel. "
                     + "You can manage this at any time in App Home.";
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */

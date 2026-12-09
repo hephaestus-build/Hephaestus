@@ -40,11 +40,11 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Consent invariants:</strong>
  * <ul>
- *   <li>The fetch floor is {@code max(consent_announced_at, retention cutoff, last watermark)} — pre-announcement
- *       history and content older than the retention window are never even requested. An ACTIVE channel with no
- *       announcement stamp is skipped (fail closed).</li>
+ *   <li>The fetch floor is {@code max(ingest_after, retention cutoff, last watermark)}. A first activation reads the
+ *       channel's history from before its announcement; content older than the retention window is never even
+ *       requested. An ACTIVE channel with no announcement stamp is skipped (fail closed).</li>
  *   <li>Every message flows through {@link SlackIngestService#ingestChannelMessage}/{@code editMessage}, which
- *       re-check channel consent, the forward-only boundary, and the per-person opt-out firewall per message; the
+ *       re-check channel consent, the monitoring period, and the per-person opt-out firewall per message; the
  *       insert is idempotent ({@code ON CONFLICT DO NOTHING}), so overlap with delivered events is free.</li>
  *   <li>Channel consent is re-read before every API request, so a channel revoked mid-sync stops consuming budget
  *       immediately.</li>
@@ -223,9 +223,7 @@ public class SlackChannelHistorySyncService {
             return null;
         }
         String floor = SlackTs.max(
-                SlackTs.max(
-                        SlackTs.max(SlackTs.ofInstant(announcedAt), SlackTs.ofInstant(ingestAfter)), retentionFloor),
-                channel.getLastHistorySyncedTs());
+                SlackTs.max(SlackTs.ofInstant(ingestAfter), retentionFloor), channel.getLastHistorySyncedTs());
         String latest = SlackTs.ofInstant(windowEnd);
         if (floor == null || SlackTs.compare(floor, latest) >= 0) {
             return null;

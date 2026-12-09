@@ -85,7 +85,7 @@ public class SlackMonitoredChannel {
     private @Nullable Instant ingestAfter;
 
     /**
-     * Reconciliation floor: activation and resume exclude the preceding unmonitored period, then each completed
+     * Reconciliation floor: activation starts it one retention window back and resume at the resume instant, then each completed
      * history-sync window advances it. Kept as the exact Slack ts string so it composes with the lexicographic
      * comparisons used by the forward-only gate and the retention sweep.
      */

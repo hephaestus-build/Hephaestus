@@ -227,7 +227,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      * contentless tombstone (stamp {@code deleted_at}, {@code text = NULL}). On an already-ingested row it tombstones
      * it in place; if the delete raced ahead of a NAK-redelivered base insert, it writes the tombstone first so the
      * later {@link #insertIfAbsent} ({@code ON CONFLICT DO NOTHING}) cannot resurrect the deleted content. INSERTs are
-     * exempt from the tenancy predicate check; the caller applies the same channel-consent + forward-only gates as
+     * exempt from the tenancy predicate check; the caller applies the same channel-consent gates as
      * ingest, so this only ever writes for an ACTIVE, in-window channel. Returns rows affected (always 1).
      */
     @Modifying

@@ -87,7 +87,7 @@ export const ConfirmTurningOff = meta.story({
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: /use your new channel messages/iu }));
+		await userEvent.click(canvas.getByRole("switch", { name: /use your channel messages/iu }));
 		// Flipping the switch alone must not delete anything.
 		await expect(args.onToggleChannelMessages).not.toHaveBeenCalled();
 
@@ -126,7 +126,7 @@ export const TurnOffByKeyboard = meta.story({
 		</Stateful>
 	),
 	play: async ({ args, canvas }) => {
-		const messageUse = canvas.getByRole("switch", { name: "Use your new channel messages" });
+		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
 		messageUse.focus();
 		await userEvent.keyboard(" ");
 		const dialog = await screen.findByRole("alertdialog", {
@@ -157,7 +157,7 @@ export const MessageUseOff = meta.story({
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: /use your new channel messages/iu }));
+		await userEvent.click(canvas.getByRole("switch", { name: /use your channel messages/iu }));
 		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", true);
 	},
 });
@@ -181,7 +181,7 @@ export const SavingTwoWorkspaces = meta.story({
 		const channelMessages = (workspaceName: string) =>
 			within(canvas.getByRole("group", { name: `${workspaceName} Slack preferences` })).getByRole(
 				"switch",
-				{ name: "Use your new channel messages" },
+				{ name: "Use your channel messages" },
 			);
 		// Pending, not disabled: a saving switch is read-only and keeps its place in the tab order.
 		for (const saving of ["Hephaestus Test", "Research"]) {
@@ -224,7 +224,7 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2, name: "Slack" })).toBeVisible();
 		await expect(
-			canvas.getByText(/choose whether Hephaestus can use your new messages/iu),
+			canvas.getByText(/choose whether Hephaestus can use your messages/iu),
 		).toBeVisible();
 		await expect(canvas.getByRole("group", { name: "Loading Slack preferences" })).toHaveAttribute(
 			"aria-busy",

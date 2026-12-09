@@ -373,7 +373,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     /**
      * The tombstone path applies in every consent state (a delete must erase a copy stored while ACTIVE even if the
-     * channel is now PAUSED); only the forward-only announcement window gates it. No participant gate.
+     * channel is now PAUSED); only a channel that was never announced holds nothing. No participant gate.
      */
     private void stubAnnouncedChannelForTombstone() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
@@ -415,6 +415,20 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         handler.onMessage(inboxMessage("""
             {"type":"event_callback","team_id":"T1","event":{
               "type":"message","subtype":"message_deleted","channel":"C1","ts":"200.9","deleted_ts":"100.1"}}
+            """));
+
+        verify(messageRepository).tombstone(eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), any(Instant.class));
+    }
+
+    @Test
+    void shouldTombstoneAMessageFromBeforeTheAnnouncement() {
+        when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "C1"))
+                .thenReturn(Optional.of(Instant.ofEpochSecond(1_000L)));
+
+        handler.onMessage(inboxMessage("""
+            {"type":"event_callback","team_id":"T1","event":{
+              "type":"message","subtype":"message_deleted","channel":"C1","ts":"2000.9","deleted_ts":"100.1"}}
             """));
 
         verify(messageRepository).tombstone(eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), any(Instant.class));

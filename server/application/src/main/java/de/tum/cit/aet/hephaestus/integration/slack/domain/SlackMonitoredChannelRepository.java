@@ -35,9 +35,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
 
     /**
      * The consent-announcement timestamp of one allow-listed channel, if the row exists and was ever activated
-     * (null before the first {@code PENDING → ACTIVE} transition stamps it). Read by the ingest write-path to
-     * enforce the forward-only invariant: on an {@code ACTIVE} channel, only messages whose {@code ts} is strictly
-     * after this timestamp are ever stored (pre-announcement history never enters).
+     * (null before the first {@code PENDING → ACTIVE} transition stamps it). A channel without it holds no message.
      */
     @Query("SELECT c.consentAnnouncedAt FROM SlackMonitoredChannel c "
             + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")

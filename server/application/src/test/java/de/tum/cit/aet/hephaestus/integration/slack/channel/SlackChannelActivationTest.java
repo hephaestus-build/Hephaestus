@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEve
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,8 +50,12 @@ class SlackChannelActivationTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private SlackRetentionSweeper retention;
+
     private SlackChannelActivation activation() {
-        return new SlackChannelActivation(channels, events, eventPublisher);
+        lenient().when(retention.retentionWindow(WS)).thenReturn(Duration.ofDays(30));
+        return new SlackChannelActivation(channels, events, eventPublisher, retention);
     }
 
     private SlackMonitoredChannel channel(ConsentState state) {
@@ -152,14 +158,13 @@ class SlackChannelActivationTest extends BaseUnitTest {
     }
 
     @Test
-    void postAfterTheRequestStartsTheMonitoringPeriodAndHistorySyncAtThePost() {
+    void shouldReadTheHistoryOfOneRetentionWindowBeforeThePost() {
         var c = activating();
-        Instant post = Instant.parse("2026-09-21T14:13:20.123456Z");
 
         activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
 
-        assertThat(c.getIngestAfter()).isEqualTo(post);
-        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1790000000.123456");
+        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2026-08-22T14:13:20.123456Z"));
+        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1787408000.123456");
     }
 
     @Test
@@ -173,23 +178,8 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
         activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
 
-        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2026-09-21T14:13:20.123456Z"));
-        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1790000000.123456");
-    }
-
-    // An earlier post confirms disclosure, not permission to backfill the failed activation's gap.
-    @Test
-    void earlierPostOnRetryDoesNotBackfillTheFailedActivationGap() {
-        var c = activating();
-        stubActivationRequest(Instant.parse("2026-09-22T10:00:00Z"));
-
-        activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
-
-        assertThat(c.getConsentAnnouncedAt()).isEqualTo(Instant.parse("2026-09-21T14:13:20.123456Z"));
-        // The disclosure stamp keeps the earlier post. The live and sync floor is the retry request.
-        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2026-09-22T10:00:00Z"));
-        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1790071200.000000");
-        assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2026-08-22T14:13:20.123456Z"));
+        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1787408000.123456");
     }
 
     @ParameterizedTest

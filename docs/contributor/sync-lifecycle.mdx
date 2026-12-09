@@ -549,6 +549,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   consumer-filter rebuild were never pending for the durable consumer.
   They are not redelivered. The
   next reconcile's full pass backfills them.
+- **A first Slack channel activation reads history.** `ingest_after` starts one retention window before the confirmed announcement.
 - **Slack paused gaps are never backfilled.** Resume of a PAUSED channel stamps the watermark to the resume instant.
   Messages sent while monitoring was off stay outside the mirror permanently.
 - **Reconnect is a fresh start, not a restore.** Because disconnect erases, reconnecting re-fetches

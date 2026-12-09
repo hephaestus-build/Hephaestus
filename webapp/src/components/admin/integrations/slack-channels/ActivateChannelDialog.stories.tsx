@@ -18,7 +18,7 @@ const channel: SlackMonitoredChannel = {
 
 /**
  * Affirmative-consent step before monitoring a Slack channel: a Dialog, not a Switch, because
- * activation posts a public announcement, begins reading messages forward-only, and lets members
+ * activation posts a public announcement, begins reading the channel, and lets members
  * opt out. The dialog is portalled, so the plays query the document rather than the story canvas.
  */
 const meta = preview.meta({
@@ -37,7 +37,7 @@ export const Open = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
 		dialog.getByText(/post a visible announcement/iu);
-		dialog.getByText(/begin reading new messages/iu);
+		dialog.getByText(/read the channel’s messages/iu);
 		dialog.getByText(/opt out/iu);
 
 		await userEvent.click(dialog.getByRole("button", { name: /activate monitoring/iu }));

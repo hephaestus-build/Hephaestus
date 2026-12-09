@@ -56,11 +56,10 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(SlackConsentBlocks.fallbackText())
                 .isNotBlank()
                 .contains(
-                        "From now on",
-                        "new messages and thread replies",
+                        "may use the messages and thread replies",
+                        "including recent ones from before this notice",
                         "give each person private feedback on software practices and helps Hephaestus answer them in direct messages",
-                        "Hephaestus does not read earlier history",
-                        "It will not reply in this channel",
+                        "Hephaestus will not reply in this channel",
                         "deletes the channel-message data that Hephaestus already collected from you",
                         "Do not use my channel messages")
                 .doesNotContain("AI-powered", "Opt me out", "Exclude my channel messages", "—", ";")
@@ -79,7 +78,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(SlackConsentBlocks.lateJoinFallbackText())
                 .contains(
                         "You joined a channel that Hephaestus monitors",
-                        "From now on",
+                        "may use your messages and thread replies",
                         "give you private feedback on software practices and helps Hephaestus answer you in direct messages",
                         "You can manage this at any time in App Home")
                 .doesNotContain("Starting now")

@@ -181,7 +181,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void fetchFloor_isTheLatestOfAnnouncementAndWatermark() {
+    void fetchFloor_isTheLatestOfIngestAfterAndWatermark() {
         String watermark = WATERMARK_AFTER_ANNOUNCEMENT;
         stubChannels(channel(ANNOUNCED, watermark));
         when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
@@ -193,8 +193,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void fetchFloor_usesIngestAfterWhenItIsNewerThanAnnouncementAndWatermark() {
-        // A resumed or retried channel's monitoring period starts after its original announcement. The older
+    void fetchFloor_usesIngestAfterWhenItIsNewerThanTheWatermark() {
+        // A resumed channel's monitoring period starts after its original announcement. The older
         // reconciliation watermark must not pull the floor back into the gap in which monitoring was off.
         Instant ingestAfter = NOW.minus(Duration.ofDays(5));
         stubChannels(channel(ANNOUNCED, ingestAfter, WATERMARK_AFTER_ANNOUNCEMENT));
@@ -206,6 +206,20 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         String expectedFloor = SlackTs.ofInstant(ingestAfter);
         verify(slackMessageService)
                 .fetchHistoryPage(eq(WS), eq(CHANNEL), eq(expectedFloor), anyString(), any(), anyInt());
+    }
+
+    @Test
+    void shouldFetchHistoryFromBeforeTheAnnouncementBackToTheRetentionWindow() {
+        Instant activationFloor = NOW.minus(Duration.ofDays(31));
+        stubChannels(channel(NOW.minus(Duration.ofDays(1)), activationFloor, SlackTs.ofInstant(activationFloor)));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
+
+        service.syncWorkspace(WS);
+
+        String retentionFloor = SlackTs.ofInstant(NOW.minus(Duration.ofDays(30)));
+        verify(slackMessageService)
+                .fetchHistoryPage(eq(WS), eq(CHANNEL), eq(retentionFloor), anyString(), any(), anyInt());
     }
 
     @Test
