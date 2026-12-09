@@ -202,6 +202,9 @@ import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicErrors,
 	AllowMyProductFeedbackPublicResponses,
+	AnswerFirstAgreementData,
+	AnswerFirstAgreementErrors,
+	AnswerFirstAgreementResponses,
 	AnswerPublicActivityOnboardingData,
 	AnswerPublicActivityOnboardingErrors,
 	AnswerPublicActivityOnboardingResponses,
@@ -436,6 +439,9 @@ import type {
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
+	GetFirstAgreementData,
+	GetFirstAgreementErrors,
+	GetFirstAgreementResponses,
 	GetGitLabRepositorySelectionData,
 	GetGitLabRepositorySelectionErrors,
 	GetGitLabRepositorySelectionResponses,
@@ -4782,6 +4788,56 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/features",
 		...options,
+	});
+
+/**
+ * Read whether you answered the choices
+ */
+export const getFirstAgreement = <ThrowOnError extends boolean = false>(
+	options?: Options<GetFirstAgreementData, ThrowOnError>,
+): RequestResult<GetFirstAgreementResponses, GetFirstAgreementErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetFirstAgreementResponses,
+		GetFirstAgreementErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/first-agreement",
+		...options,
+	});
+
+/**
+ * Save or decline the choices
+ *
+ * Writes every accepted item and the answer in one transaction. The conversation then stops offering the choices.
+ */
+export const answerFirstAgreement = <ThrowOnError extends boolean = false>(
+	options: Options<AnswerFirstAgreementData, ThrowOnError>,
+): RequestResult<AnswerFirstAgreementResponses, AnswerFirstAgreementErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		AnswerFirstAgreementResponses,
+		AnswerFirstAgreementErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/first-agreement",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

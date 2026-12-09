@@ -10,6 +10,7 @@ import type {
 	AccountAiChoice,
 	AccountAiChoiceRequest,
 	CheckIn,
+	FirstAgreement,
 	Contributor,
 	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
@@ -112,6 +113,8 @@ export const handlers = [
 	// No goal and no check-ins: settings offers a new check-in without a goal follow-up.
 	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
 	http.get("*/user/check-ins", () => HttpResponse.json([] satisfies CheckIn[])),
+	// Never answered: the conversation offers the first agreement card after a Helpful answer.
+	http.get("*/user/first-agreement", () => HttpResponse.json({} satisfies FirstAgreement)),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
 		const body = await request.json();
 		return HttpResponse.json({

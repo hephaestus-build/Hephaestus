@@ -512,6 +512,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /user/first-agreement",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /user/host-grants",
 		"access": "internal"
 	},
@@ -1835,6 +1839,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "PUT /user/first-agreement",
+		"access": "internal"
 	},
 	{
 		"operation": "PUT /user/notification-preferences",

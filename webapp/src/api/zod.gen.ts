@@ -1330,6 +1330,21 @@ export const zFilingRepositoryCheck = z.enum([
 	"DIFFERENT_OWNER",
 ]);
 
+/**
+ * Whether you saved or declined the choices that the conversation offers once
+ */
+export const zFirstAgreement = z.object({
+	answeredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * What one answer saved, all in one transaction.
+ */
+export const zFirstAgreementAnswer = z.object({
+	answeredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	weeklyReflection: zCheckIn.optional(),
+});
+
 export const zFirstLoginConsent = z.object({
 	noticeVersion: z.string(),
 	participateInResearch: z.boolean().optional(),
@@ -3664,6 +3679,22 @@ export const zRecordResearchRemovals = z.object({
 
 export const zRecoverPasskeyRequest = z.object({
 	code: z.string().min(0).max(256),
+});
+
+/**
+ * When an accepted weekly reflection comes.
+ */
+export const zReflectionSchedule = z.object({
+	localTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+	timeZone: z.string(),
+	weekday: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
+});
+
+/**
+ * Your answer to the choices. An item left out is declined; leaving out every item is Not now.
+ */
+export const zAnswerFirstAgreementRequest = z.object({
+	weeklyReflection: zReflectionSchedule.optional(),
 });
 
 /**

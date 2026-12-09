@@ -1795,6 +1795,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         targetAccount.setPasskeyUserHandle(PersonErasureAllStoresFixture.CANARY);
         targetAccount.setPasskeyProtectionEnabled(true);
         targetAccount.setPasskeyRecoveryRequired(true);
+        targetAccount.setFirstAgreementAnsweredAt(Instant.now());
         targetAccount = accounts.saveAndFlush(targetAccount);
         Account otherAccount = accounts.saveAndFlush(new Account("Other"));
         var nonceWorkspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-nonce"));
@@ -2453,6 +2454,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
               AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL
               AND NOT feedback_delivery_enabled AND NOT public_activity_visible
               AND passkey_user_handle IS NULL AND NOT passkey_protection_enabled AND NOT passkey_recovery_required
+              AND first_agreement_answered_at IS NULL
             FROM account WHERE id=?
             """, Boolean.class, targetAccount.getId()))
                 .isTrue();

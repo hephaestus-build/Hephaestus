@@ -35,6 +35,7 @@ import type {
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
+	AnswerFirstAgreementResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
 	CancelReviewResponse,
@@ -66,6 +67,7 @@ import type {
 	GetConversationResponse,
 	GetConversationThreadResponse,
 	GetDataExportStatusResponse,
+	GetFirstAgreementResponse,
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
 	GetItemTraceResponse,
@@ -1043,6 +1045,35 @@ export const getDataExportStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetDataExportStatusResponse> => {
 	data = exportStatusSchemaResponseTransformer(data);
+	return data;
+};
+
+const firstAgreementSchemaResponseTransformer = (data: any) => {
+	if (data.answeredAt) {
+		data.answeredAt = new Date(data.answeredAt);
+	}
+	return data;
+};
+
+export const getFirstAgreementResponseTransformer = async (
+	data: any,
+): Promise<GetFirstAgreementResponse> => {
+	data = firstAgreementSchemaResponseTransformer(data);
+	return data;
+};
+
+const firstAgreementAnswerSchemaResponseTransformer = (data: any) => {
+	data.answeredAt = new Date(data.answeredAt);
+	if (data.weeklyReflection) {
+		data.weeklyReflection = checkInSchemaResponseTransformer(data.weeklyReflection);
+	}
+	return data;
+};
+
+export const answerFirstAgreementResponseTransformer = async (
+	data: any,
+): Promise<AnswerFirstAgreementResponse> => {
+	data = firstAgreementAnswerSchemaResponseTransformer(data);
 	return data;
 };
 
