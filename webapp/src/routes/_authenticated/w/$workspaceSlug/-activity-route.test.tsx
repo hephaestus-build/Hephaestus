@@ -2326,7 +2326,7 @@ describe("Workspace activity", () => {
 					"?hidden=false",
 				]),
 			);
-			expect(within(hidden).getByRole("button", { name: "Working…" })).toBe(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
 			expect(undo.getAttribute("aria-busy")).toBe("true");
 			await user.click(undo);
 			expect(messages.queryByText("Bob is shown in activity again")).toBeNull();
@@ -2347,7 +2347,7 @@ describe("Workspace activity", () => {
 		const { user, response, messages, hidden, undo } = await startHeldUndo();
 		try {
 			await user.click(undo);
-			expect(within(hidden).getByRole("button", { name: "Working…" })).toBe(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
 			await act(async () => {
 				response.resolve(
 					HttpResponse.json(
@@ -2382,7 +2382,7 @@ describe("Workspace activity", () => {
 		const { user, response, hidden, undo } = await startHeldUndo();
 		try {
 			await user.click(undo);
-			expect(within(hidden).getByRole("button", { name: "Working…" })).toBe(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
 			await user.click(within(hidden).getByRole("button", { name: "Close message" }));
 			await waitFor(() => expect(hidden.isConnected).toBe(false));
 

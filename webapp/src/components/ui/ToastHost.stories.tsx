@@ -164,13 +164,21 @@ export const UndoShowsItsFocus = meta.story({
 		await userEvent.keyboard("{Enter}");
 		const messages = await notifications();
 		await userEvent.keyboard("{Alt>}t{/Alt}");
+
+		// The toast itself, focused by the keyboard, wears the shared ring.
+		const message = messages.getByRole("listitem", { name: hidden });
+		await expect(message).toHaveFocus();
+		await expect(message.matches(":focus-visible")).toBe(true);
+		await expect(getComputedStyle(message).outlineStyle).toBe("solid");
+
 		await userEvent.tab();
 		const undo = messages.getByRole("button", { name: "Undo" });
 		await expect(undo).toHaveFocus();
 		await expect(undo.matches(":focus-visible")).toBe(true);
-		const { outlineStyle, outlineWidth } = getComputedStyle(undo);
-		await expect(outlineStyle).toBe("solid");
-		await expect(Number.parseFloat(outlineWidth)).toBeGreaterThan(0);
+		// One ring: the Button's border and shadow ring, with no outline on top of it.
+		const { outlineStyle, boxShadow } = getComputedStyle(undo);
+		await expect(outlineStyle).toBe("none");
+		await expect(boxShadow).not.toBe("none");
 	},
 });
 
@@ -193,13 +201,13 @@ export const UndoPending = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Hide from activity" }));
 		const messages = await notifications();
 		await userEvent.click(messages.getByRole("button", { name: "Undo" }));
-		const working = messages.getByRole("button", { name: "Working…" });
+		const working = messages.getByRole("button", { name: "Undoing…" });
 		await expect(working).toHaveAttribute("aria-busy", "true");
 		await expect(working.querySelector("[data-slot=spinner]")).toBeNull();
 		await waitFor(async () => expect(working.querySelector("[data-slot=spinner]")).not.toBeNull(), {
 			timeout: 2000,
 		});
-		await waitFor(async () => expect(screen.getByRole("status")).toHaveTextContent("Working…"));
+		await waitFor(async () => expect(screen.getByRole("status")).toHaveTextContent("Undoing…"));
 		messages.getByText(hidden);
 		await userEvent.click(canvas.getByRole("button", { name: "Finish restoring" }));
 		await messages.findByText(shown);
