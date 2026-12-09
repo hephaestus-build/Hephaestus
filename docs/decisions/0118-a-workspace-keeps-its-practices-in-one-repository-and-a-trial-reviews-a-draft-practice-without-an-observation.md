@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing.
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -250,6 +250,28 @@ Anyone who can merge into the default branch wrote the folder names, so the tool
 - A new version leaves every earlier observation, feedback and its standing unchanged.
 - After a change to the standard, standing shows the new observations apart from the earlier ones.
 - Once a version records its kind: a version that records a clarification of wording keeps one standing across both versions.
+
+## Amendment of 2026-12-09: a trial runs on one item or on one case
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-09).
+
+An admin can try a draft practice on a saved case through the same review path.
+This changes decision 8. Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and no case names real work.
+
+- **A trial has one practice version, and one item or one case.** A case trial is a review with origin `TRIAL` and kind `CASE`.
+  It references a `practice_case` row and has no item.
+- **The database enforces the shape.** `item_id` is null if and only if the kind is `CASE`.
+  A `CASE` review has origin `TRIAL` only.
+- **A `CASE` review never seals, never writes a result and never writes an observation.** The refusal of decision 8 for a trial covers it.
+- **A case is staged as the server captures work:** a checkout with its witnesses, the record and the folder index.
+  The runner and admission do not change.
+- **A case names no person.** So the admin and the admin's MCP client see the full output of a case trial.
+
+Rejected: a synthetic item row for each case. It would leak into item queries, profiles and erasure inventories.
+
+Not enforced yet. The pull request that runs a case as a trial adds these checks:
+the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest, DataIsolationArchitectureTest,
+and a refusal test for each write on a `CASE` review.
 
 ## Revisit trigger
 
