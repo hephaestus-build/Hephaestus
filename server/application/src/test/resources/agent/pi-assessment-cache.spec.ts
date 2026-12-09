@@ -24,6 +24,7 @@ import {
 	registerHephaestusProvider,
 } from "../../../main/resources/agent/pi-provider.ts";
 import { buildBrief } from "../../../main/resources/agent/pi-review-brief.ts";
+import { callsLeftText } from "../../../main/resources/agent/pi-review-turns.ts";
 
 const PREFIX = "Review this captured work.\n\nShared work description and diff.\n\n";
 const JOB = "10000000-0000-4000-8000-000000000001";
@@ -502,6 +503,45 @@ void test("Anthropic caches the system, change and core with five-minute TTL and
 		}
 		assert.deepEqual(bodies[0]?.tools, bodies[2]?.tools);
 		assert.deepEqual(bodies[0]?.system, bodies[2]?.system);
+	});
+});
+
+void test("Anthropic keeps the session marker on the stored conversation, not on a calls-left count", async () => {
+	await wire(async ({ open, bodies }) => {
+		const prefix = "task\nchange\ncore\nindex\n";
+		const session = await open(
+			{ apiProtocol: "anthropic-messages", modelId: "review-alias" },
+			"9",
+			JOB,
+			prefix,
+			[12, 17],
+		);
+		// As the runner does: the count rides on the request only.
+		const count = callsLeftText(1, { modelCalls: 36, outputTokens: 1, inputTokens: 1 });
+		assert.ok(count !== null);
+		const stream = session.agent.streamFunction;
+		session.agent.streamFunction = async (model, context, options) =>
+			stream(
+				model,
+				{
+					...context,
+					messages: [...context.messages, { role: "user", content: count, timestamp: 0 }],
+				},
+				options,
+			);
+		await session.prompt(`${prefix}Evaluate alpha.`);
+		const body = bodies[0];
+		assert.ok(body && Array.isArray(body.messages));
+		assert.equal(JSON.stringify(body).match(/cache_control/gu)?.length, 4);
+		const last: unknown = body.messages.at(-1);
+		assert.ok(isRecord(last) && Array.isArray(last.content));
+		assert.deepEqual(last.content, [{ type: "text", text: count }]);
+		const before: unknown = body.messages.at(-2);
+		assert.ok(isRecord(before) && Array.isArray(before.content));
+		assert.partialDeepStrictEqual(before.content.at(-1), {
+			text: "index\nEvaluate alpha.",
+			cache_control: { type: "ephemeral", ttl: "5m" },
+		});
 	});
 });
 

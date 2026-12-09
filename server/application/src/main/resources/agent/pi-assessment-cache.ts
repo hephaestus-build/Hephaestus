@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { ExtensionFactory, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import type { ProviderConfig } from "./pi-provider.ts";
+import { CALLS_LEFT } from "./pi-review-turns.ts";
 import { isDecimalId } from "./work/practice-scripts/lib/core/contract.ts";
 import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
 
@@ -184,7 +185,53 @@ function anthropicCache(
 				return { ...message, content: [...layers, { ...block, text: block.text.slice(start) }] };
 			})
 		: payload.messages;
-	return { ...payload, tools, system, messages };
+	return {
+		...payload,
+		tools,
+		system,
+		messages: Array.isArray(messages) ? sessionMarkerBeforeCount(messages, cache) : messages,
+	};
+}
+
+/**
+ * The SDK puts the moving session marker on the last message. A calls-left count rides on one request only, so a
+ * marker on it would never be read again: the marker goes on the stored message before it, which the next request
+ * repeats unchanged.
+ */
+function sessionMarkerBeforeCount(messages: unknown[], cache: Record<string, string>): unknown[] {
+	const count: unknown = messages.at(-1);
+	const before: unknown = messages.at(-2);
+	if (
+		!isRecord(count) ||
+		count.role !== "user" ||
+		!Array.isArray(count.content) ||
+		count.content.length !== 1 ||
+		!isRecord(before) ||
+		!Array.isArray(before.content) ||
+		before.content.length === 0
+	) {
+		return messages;
+	}
+	const block: unknown = count.content[0];
+	if (
+		!isRecord(block) ||
+		block.type !== "text" ||
+		typeof block.text !== "string" ||
+		!block.text.startsWith(CALLS_LEFT)
+	) {
+		return messages;
+	}
+	const last = before.content.length - 1;
+	return [
+		...messages.slice(0, -2),
+		{
+			...before,
+			content: before.content.map((part: unknown, at: number) =>
+				at === last && isRecord(part) ? { ...part, cache_control: cache } : part,
+			),
+		},
+		{ ...count, content: [withoutCache(block)] },
+	];
 }
 
 function withoutCache(value: unknown) {
