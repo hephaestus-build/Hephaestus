@@ -86,7 +86,8 @@ final class WholeScopeClaims {
     }
 
     static @Nullable Claim claim(String text) {
-        for (var segment : SEGMENTS.split(APOSTROPHES.matcher(text).replaceAll("'"))) {
+        for (var segment :
+                SEGMENTS.splitAsStream(APOSTROPHES.matcher(text).replaceAll("'")).toList()) {
             var disclaimer = DISCLAIMS.matcher(segment);
             int limit = disclaimer.find() ? disclaimer.start() : segment.length();
             var marker = earlier(first(UNIVERSALS, segment, limit), first(ABSENCES, segment, limit));
