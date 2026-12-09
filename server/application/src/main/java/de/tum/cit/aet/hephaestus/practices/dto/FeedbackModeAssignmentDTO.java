@@ -15,4 +15,9 @@ public record FeedbackModeAssignmentDTO(
         FeedbackModeSource source,
 
         @Schema(description = "Whether the override lets a copy appear on the work. False drops only that place.")
-        boolean workCopyEnabled) {}
+        boolean workCopyEnabled,
+
+        @Schema(
+                description = "Whether the workspace, the group and the practice all let a copy appear on the work."
+                        + " Only the Automatic mode posts there.")
+        boolean workCopyInEffect) {}

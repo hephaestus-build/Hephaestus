@@ -34,10 +34,15 @@ public final class FeedbackModeResolver {
      * wins, and its {@code true} cannot turn on what the workspace turned off.
      */
     public static boolean workCopyOn(Practice practice, @Nullable FeedbackMode workspace, boolean workspaceWorkCopy) {
-        if (workspace == null || !workspaceWorkCopy) return false;
-        PracticeGroup group = practice.getGroup();
         return allows(practice.getFeedbackMode(), practice.isWorkCopyEnabled())
-                && (group == null || allows(group.getFeedbackMode(), group.isWorkCopyEnabled()));
+                && workCopyOnFollowing(practice.getGroup(), workspace, workspaceWorkCopy);
+    }
+
+    /** The same answer for a practice that sets no mode of its own and sits in {@code group}, or in none. */
+    public static boolean workCopyOnFollowing(
+            @Nullable PracticeGroup group, @Nullable FeedbackMode workspace, boolean workspaceWorkCopy) {
+        if (workspace == null || !workspaceWorkCopy) return false;
+        return group == null || allows(group.getFeedbackMode(), group.isWorkCopyEnabled());
     }
 
     /** The flag of an override counts only while the override sets a mode. */
