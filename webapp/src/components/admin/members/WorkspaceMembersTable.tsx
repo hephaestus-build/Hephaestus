@@ -202,6 +202,7 @@ function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: Ro
 					variant="link"
 					size="inline"
 					aria-label={`Use ${providerLabel} role for ${member.name}`}
+					data-agent-confirm={`Sets the role of ${member.name} to follow ${providerLabel} again.`}
 					onClick={() => onFollowProvider(member)}
 				>
 					Use {providerLabel} role
@@ -447,6 +448,7 @@ export function WorkspaceMembersTable({
 								<Button
 									variant="ghost"
 									size="icon-xs"
+									data-agent-confirm={`Hides or shows ${row.original.name} in workspace activity.`}
 									onClick={() =>
 										onToggleHidden(
 											row.original.membership.account.id,

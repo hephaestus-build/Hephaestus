@@ -65,6 +65,14 @@ export const Enrolled = meta.story({
 			"aria-disabled",
 			"true",
 		);
+		await expect(register).toHaveAttribute(
+			"data-agent-confirm",
+			"Registers a passkey for your account and signs you out of your other sessions.",
+		);
+		await expect(canvas.getByRole("button", { name: "Remove Personal device" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Removes Personal device from your passkeys after you confirm.",
+		);
 		await userEvent.click(verify);
 		await expect(args.onVerify).toHaveBeenCalledOnce();
 	},
@@ -88,6 +96,10 @@ export const Verified = meta.story({
 		await expect(canvas.getByRole("button", { name: "Register passkey" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Remove Phone" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Replaces your recovery codes with new ones after you confirm.",
+		);
 	},
 });
 const lastPasskey = [{ id: "test-credential", label: "Personal device" }];

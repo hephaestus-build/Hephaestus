@@ -1,5 +1,8 @@
+import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import type { ReviewContext } from "@/api/types.gen";
+import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { sweepControlsOn } from "@/test/confirm-sweep";
 import {
@@ -22,7 +25,25 @@ function pageOf(id: string): OpenablePage {
 }
 
 async function sweep(page: OpenablePage) {
-	server.use(...accountHandlers, ...instanceHandlers, ...workspaceHandlers());
+	server.use(
+		...accountHandlers,
+		...instanceHandlers,
+		...workspaceHandlers(),
+		// A press on a work item reads whether a review can be asked for.
+		http.get("*/workspaces/:workspaceSlug/practices/review-context", () =>
+			HttpResponse.json({
+				requestAllowed: false,
+				canInspectReviewDetails: false,
+				workspaceId: "1",
+				workspaceSlug: "acme",
+			} satisfies Wire<ReviewContext>),
+		),
+		// A press that writes needs no answer from a fixture: the sweep counts the request, not its result.
+		http.post("*", () => HttpResponse.json({})),
+		http.put("*", () => HttpResponse.json({})),
+		http.patch("*", () => HttpResponse.json({})),
+		http.delete("*", () => HttpResponse.json({})),
+	);
 	return sweepControlsOn(page);
 }
 
@@ -46,7 +67,11 @@ describe("the confirm sweep over the pages that open_page opens", () => {
 	it("reaches the controls it checks, so an empty result is not a pass by default", async () => {
 		const settings = await sweep(pageOf("user-settings"));
 		expect(settings.checked).toStrictEqual(
-			expect.arrayContaining([expect.stringMatching(/: "Delete account"$/u)]),
+			expect.arrayContaining([
+				expect.stringMatching(/: "Delete account"$/u),
+				// Found by the press, not by its kind: it is a quiet button that opens a confirmation.
+				expect.stringMatching(/: "Disconnect/u),
+			]),
 		);
 		const form = await sweep(pageOf("create-practice"));
 		expect(form.checked).toStrictEqual(

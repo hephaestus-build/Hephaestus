@@ -118,7 +118,12 @@ function DataExportRow({
 						Download
 					</Button>
 				) : (
-					<Button pending={isPreparing} variant="outline" onClick={onRequest}>
+					<Button
+						pending={isPreparing}
+						variant="outline"
+						data-agent-confirm="Starts an export of your personal data, which you can then download."
+						onClick={onRequest}
+					>
 						{isFailed ? "Request export again" : "Request export"}
 					</Button>
 				)}

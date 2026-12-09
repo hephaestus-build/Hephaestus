@@ -489,6 +489,11 @@ function PracticeRepositoryForm({
 					// Focusable, so a keyboard reader reaches the button and hears why it is unavailable.
 					focusableWhenDisabled={unchanged}
 					aria-describedby={unchanged ? unchangedId : undefined}
+					data-agent-confirm={
+						changing
+							? "Changes the repository where this workspace's practices are edited."
+							: "Sets the repository where this workspace's practices are edited."
+					}
 				>
 					{pending ? "Saving…" : title}
 				</Button>

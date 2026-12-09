@@ -117,6 +117,11 @@ export const Default = meta.story({
 			throw new Error("No linked account rendered a disconnect control");
 		}
 		await expect(firstTrigger).toBeEnabled();
+		// The press only opens a confirmation, so the sentence says what follows it.
+		await expect(firstTrigger).toHaveAttribute(
+			"data-agent-confirm",
+			expect.stringMatching(/^Disconnects .+ from your account after you confirm\.$/u),
+		);
 
 		// Drive the confirm flow: open the dialog, then confirm. The dialog renders in a portal,
 		// so query the whole document for its destructive "Disconnect" action.

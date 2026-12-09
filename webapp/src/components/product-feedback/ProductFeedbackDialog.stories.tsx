@@ -91,6 +91,10 @@ export const SendsFeedbackWithoutContext = meta.story({
 			dialog.getByRole("textbox", { name: "Your feedback" }),
 			"The list jumps when I open it.",
 		);
+		await expect(dialog.getByRole("button", { name: "Send" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Sends your report about Hephaestus to the admins of this instance.",
+		);
 		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
 		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toHaveValue("");
 	},

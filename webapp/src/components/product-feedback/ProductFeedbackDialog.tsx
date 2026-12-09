@@ -325,6 +325,7 @@ export function ProductFeedbackDialog({
 								pending={pending}
 								type="submit"
 								aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
+								data-agent-confirm="Sends your report about Hephaestus to the admins of this instance."
 							>
 								{pending ? "Sending…" : "Send"}
 								{!pending && (

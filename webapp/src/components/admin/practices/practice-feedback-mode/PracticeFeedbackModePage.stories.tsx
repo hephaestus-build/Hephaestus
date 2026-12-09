@@ -216,6 +216,12 @@ export const WorkspaceDefaultSet = meta.story({
 			),
 		).toBeChecked();
 
+		await expect(
+			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Removes the feedback mode that is set here, so it follows the default again.",
+		);
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
 		);
@@ -572,6 +578,14 @@ export const EveryPracticeSetByHand = meta.story({
 			await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
 		}
 
+		await expect(
+			canvas.getByRole("button", {
+				name: "Reset them to follow it: the practices in Packaging work for review, to this group setting",
+			}),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Resets every practice in Packaging work for review to follow this group setting.",
+		);
 		await userEvent.click(
 			canvas.getByRole("button", {
 				name: "Reset them to follow it: the practices in Packaging work for review, to this group setting",

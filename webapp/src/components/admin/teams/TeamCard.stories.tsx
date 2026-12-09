@@ -1,4 +1,4 @@
-import { fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { TeamInfo } from "@/api/types.gen";
@@ -50,6 +50,11 @@ export const Default = meta.story({
 		onToggleVisibility: fn(),
 		getCatalogLabels: () => [],
 		children: <div className="text-sm text-muted-foreground">Repositories/children slot</div>,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", { name: "Hide Platform Team from workspace activity" }),
+		).toHaveAttribute("data-agent-confirm", "Hides or shows Platform Team in workspace activity.");
 	},
 });
 

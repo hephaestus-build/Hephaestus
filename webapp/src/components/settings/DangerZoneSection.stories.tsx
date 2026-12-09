@@ -60,6 +60,10 @@ const meta = preview.meta({
 /** No export asked for yet. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: "Request export" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Starts an export of your personal data, which you can then download.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Request export" }));
 		await expect(args.dataExport.onRequest).toHaveBeenCalledOnce();
 	},

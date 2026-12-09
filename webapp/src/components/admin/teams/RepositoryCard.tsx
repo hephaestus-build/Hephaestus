@@ -94,6 +94,7 @@ export function RepositoryCard({
 								size="icon-sm"
 								pending={visibilityPending}
 								aria-busy={visibilityPending}
+								data-agent-confirm={`Hides or shows ${repository.nameWithOwner} in the activity of its team.`}
 								onClick={() => {
 									void onToggleVisibility(!repository.hiddenFromContributions);
 								}}
