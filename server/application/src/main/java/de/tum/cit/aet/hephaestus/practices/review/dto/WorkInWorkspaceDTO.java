@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 public record WorkInWorkspaceDTO(
         @NonNull WorkspaceRefDTO workspace,
         @NonNull ReviewContextDTO context,
+
         @Schema(description = "The trace of the caller's latest own review of the work; absent when there is none")
         @Nullable
         OwnItemTraceDTO trace,
@@ -25,5 +26,6 @@ public record WorkInWorkspaceDTO(
         OffsetPageDTO<ResultListDTO> results) {
 
     @Schema(description = "A workspace of the caller")
-    public record WorkspaceRefDTO(@NonNull String slug, @NonNull String displayName) {}
+    public record WorkspaceRefDTO(
+            @NonNull String slug, @NonNull String displayName) {}
 }

@@ -45,11 +45,12 @@ public class ReviewLookupData {
 
     /** The same mirrored work, monitored and indexed by another workspace with its own connection to the provider. */
     @Transactional
-    public ItemRef monitorToo(
-            Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {
+    public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {
         connect(workspace, type);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, mirrored.repository().getNameWithOwner(), mirrored.repository().getNativeId()));
+                workspace,
+                mirrored.repository().getNameWithOwner(),
+                mirrored.repository().getNativeId()));
         return register(workspace, mirrored, pullRequest);
     }
 
@@ -69,7 +70,11 @@ public class ReviewLookupData {
     @Transactional
     public ItemRef register(Workspace workspace, Mirrored mirrored, boolean pullRequest) {
         var parent = index.upsert(new ItemRegistration(
-                workspace.getId(), ScmItemEvents.REPOSITORY, mirrored.repository().getId(), null, null));
+                workspace.getId(),
+                ScmItemEvents.REPOSITORY,
+                mirrored.repository().getId(),
+                null,
+                null));
         return index.upsert(new ItemRegistration(
                 workspace.getId(),
                 pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,

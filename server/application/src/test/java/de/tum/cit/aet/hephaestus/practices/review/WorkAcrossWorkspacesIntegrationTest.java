@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -157,7 +158,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     }
 
     List<String> slugs(JsonNode answer) {
-        return answer.get("workspaces").valueStream()
+        return answer.get("workspaces")
+                .valueStream()
                 .map(entry -> entry.get("workspace").get("slug").asString())
                 .toList();
     }
@@ -197,16 +199,13 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         // A review that the caller may not read says 404 there and nothing here.
         var status = own.returnResult(Void.class).getStatus().value();
         if (status == 404) {
-            assertThat(absent(entry.path("trace"))).as("a trace the route refuses").isTrue();
+            assertThat(absent(entry.path("trace")))
+                    .as("a trace the route refuses")
+                    .isTrue();
         } else {
             assertThat(status).isEqualTo(200);
             assertThat(entry.path("trace"))
-                    .isEqualTo(route(
-                            token,
-                            slug,
-                            "/practices/items/" + itemId + "/own-trace",
-                            "reviewId",
-                            reviewId));
+                    .isEqualTo(route(token, slug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId));
         }
     }
 
@@ -250,7 +249,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         var two = twoWorkspaces();
         var membership = memberships
                 .findByWorkspace_IdAndId_AccountId(
-                        two.second().workspace().getId(), two.first().account().getId())
+                        two.second().workspace().getId(),
+                        Objects.requireNonNull(two.first().account().getId()))
                 .orElseThrow();
         membership.departByProvider(Instant.now());
         memberships.saveAndFlush(membership);
@@ -266,7 +266,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         // The caller is no member of the second workspace; only its own owner is.
         var owner = two.second().workspace().getId();
         memberships.delete(memberships
-                .findByWorkspace_IdAndId_AccountId(owner, two.first().account().getId())
+                .findByWorkspace_IdAndId_AccountId(
+                        owner, Objects.requireNonNull(two.first().account().getId()))
                 .orElseThrow());
         memberships.flush();
         var stranger = data.member(data.scenario().workspace().getId());
@@ -357,14 +358,19 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         var measured = trace.measure(
                 http,
                 client -> client.get()
-                        .uri(b -> b.path("/user/work").queryParam("url", two.url()).build())
+                        .uri(b -> b.path("/user/work")
+                                .queryParam("url", two.url())
+                                .build())
                         .headers(h -> h.setBearerAuth(two.token()))
                         .exchange()
                         .expectStatus()
                         .isOk()
                         .expectBody(Void.class)
                         .returnResult());
-        System.out.printf(Locale.ROOT, "WORK_ACROSS_SQL\tmatching=2\tstatements=%d%n", measured.sql().size());
+        System.out.printf(
+                Locale.ROOT,
+                "WORK_ACROSS_SQL\tmatching=2\tstatements=%d%n",
+                measured.sql().size());
         assertThat(measured.sql()).isNotEmpty();
     }
 }

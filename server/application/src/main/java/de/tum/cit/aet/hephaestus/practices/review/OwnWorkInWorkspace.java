@@ -64,8 +64,8 @@ public class OwnWorkInWorkspace {
     }
 
     private @Nullable OwnItemTraceDTO latestTrace(WorkspaceContext workspace, long itemId) {
-        var latest = reviews.list(
-                        workspace, new OwnReviewFilter(null, itemId, null, null, null, false), PageRequest.of(0, 1))
+        var latest = reviews
+                .list(workspace, new OwnReviewFilter(null, itemId, null, null, null, false), PageRequest.of(0, 1))
                 .stream()
                 .findFirst();
         if (latest.isEmpty()) {
