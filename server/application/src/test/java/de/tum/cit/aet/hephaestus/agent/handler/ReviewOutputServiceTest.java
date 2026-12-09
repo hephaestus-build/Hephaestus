@@ -1513,9 +1513,10 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     @Test
     void shouldQuoteAboutAHundredAndTwentyCharactersOfALongSegmentCutOnlyBetweenWords() {
-        var segment = "The design shows its primary navigation at the top of the screen with the Borrow and Return and"
-                + " Search buttons in a row and the header of each screen carries a visible text label that matches"
-                + " what it does and more words follow to make it long";
+        // No comma or joining word: each of those starts a new segment, and a short segment is quoted whole.
+        var segment = "The design shows its primary navigation at the top of the screen where the header of each screen"
+                + " carries a visible text label that matches what it does for the people who use the app every day"
+                + " on small phones";
 
         var claim = Objects.requireNonNull(WholeScopeClaims.claim(segment));
 
@@ -1529,11 +1530,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @Test
     void shouldNeverCutASurrogatePairWhenNoWhitespaceIsNearTheCut() {
         var emoji = new String(Character.toChars(0x1F600));
-        var segment = emoji.repeat(60) + " and every control " + emoji.repeat(60);
+        var segment = emoji.repeat(60) + " every control " + emoji.repeat(60);
 
         var claim = Objects.requireNonNull(WholeScopeClaims.claim(segment));
 
-        assertThat(claim.clause()).isEqualTo("…and every control…");
+        assertThat(claim.clause()).isEqualTo("…every control…");
     }
 
     @Test
