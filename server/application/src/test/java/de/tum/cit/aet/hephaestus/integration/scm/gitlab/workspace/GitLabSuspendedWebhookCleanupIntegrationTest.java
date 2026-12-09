@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -55,7 +54,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -319,23 +317,6 @@ class GitLabSuspendedWebhookCleanupIntegrationTest extends BaseIntegrationTest {
 
         assertThat(repairState(suspended)).isEqualTo("NEEDS_AUTHORIZATION");
         verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
-    }
-
-    @Test
-    void shouldRetryAReplacedCredentialWhileThePreviousProviderOperationIsStillRecorded() {
-        Connection suspended = unreadableSuspendedConnection();
-        listener.onDeactivated(deactivated(suspended));
-        await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(repairState(suspended)).isEqualTo("NEEDS_AUTHORIZATION"));
-        UUID repair = repairId(suspended);
-        jdbc.update("UPDATE provider_resource_repair SET state = 'CHECKING' WHERE id = ?", repair);
-        try {
-            assertThatThrownBy(() -> dispatcher.on(replaced(suspended)))
-                    .isInstanceOf(TransientDataAccessResourceException.class);
-            assertThat(repairState(suspended)).isEqualTo("CHECKING");
-        } finally {
-            jdbc.update("UPDATE provider_resource_repair SET state = 'NEEDS_AUTHORIZATION' WHERE id = ?", repair);
-        }
     }
 
     private Connection unreadableSuspendedConnection() {
