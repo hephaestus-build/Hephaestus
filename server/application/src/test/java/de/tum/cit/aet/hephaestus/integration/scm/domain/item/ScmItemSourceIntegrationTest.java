@@ -74,6 +74,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.subissue.GitHubSubIssueS
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
@@ -96,6 +99,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCaptureDecision;
@@ -113,6 +117,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1566,6 +1571,43 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldBackAResultWhosePracticeCouldReadTheDiffThoughItCitesOnlyTheDescription() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        commitOn(fixture, pullRef, memberWithNoAi(fixture));
+        var declaring =
+                scenario(fixture, pullRef, withSources(PullRequestContentSource.CORE, PullRequestContentSource.DIFF));
+        link(fixture, fixture.author(), declaring.account());
+        var result =
+                resultData.result(declaring, ResultOutcome.MET, Instant.now().minusSeconds(30));
+        retainCompleteCustody(result);
+        citeOnly(result, PullRequestContentSource.CORE);
+
+        assertThat(deliverable(result)).isFalse();
+    }
+
+    private static PracticeDefinition withSources(SourceKind... kinds) {
+        var base = DefinitionTestFixtures.definition(
+                ScmItemEvents.PULL_REQUEST, "Explain the change", "Check the description.", null);
+        return new PracticeDefinition(
+                base.name(),
+                base.reviewOn(),
+                base.appliesWhen(),
+                base.about(),
+                new PracticeReads(
+                        "3.1.0",
+                        Arrays.stream(kinds)
+                                .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
+                                .toList()),
+                base.reviewedBy(),
+                base.criteria(),
+                base.script(),
+                base.scan(),
+                base.lineNotes(),
+                base.guidance());
+    }
+
+    @Test
     @Disabled("needs the custody change of fix/past-result-survives-quoted-person-choice")
     void shouldDeliverADescriptionOnlyResultWhoseCaptureNamedARefusingCommitAuthor() {
         var fixture = fixture(IdentityProviderType.GITHUB);
@@ -1696,13 +1738,20 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewIntegrationData.Scenario parentScenario(Fixture fixture, ItemRef item) {
+        return scenario(
+                fixture,
+                item,
+                DefinitionTestFixtures.definition(
+                        item.kind(), "Track parent progress", "Check tracked progress.", null));
+    }
+
+    private ReviewIntegrationData.Scenario scenario(Fixture fixture, ItemRef item, PracticeDefinition definition) {
         var account = resultData.member(item.workspaceId());
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
                 fixture.workspace().getId(),
                 "progress-" + UUID.randomUUID(),
                 item.kind(),
-                DefinitionTestFixtures.definition(
-                        item.kind(), "Track parent progress", "Check tracked progress.", null),
+                definition,
                 null,
                 0,
                 account.getId()));

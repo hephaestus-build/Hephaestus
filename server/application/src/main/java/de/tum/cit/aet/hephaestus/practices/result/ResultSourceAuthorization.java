@@ -15,6 +15,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
@@ -46,6 +49,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
@@ -63,6 +68,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final ProblemRepository problems;
     private final ProductItemRepository itemRows;
     private final List<ItemSourceAccess> access;
+    private final PracticeVersionRepository versions;
+    private final ObjectMapper mapper;
 
     public HistoryCustody custody(ResultFacts result) {
         return custody(result, lookups(result.workspaceId()));
@@ -269,6 +276,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
+        // The sources that each practice version declares; empty when its definition cannot be read.
+        private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
+        // Registered by prefetchChecks and read in one batch, as the items below are.
+        private final Set<Long> pendingVersions = new LinkedHashSet<>();
         private @Nullable List<PersonIdentityResolver.Provider> providers;
         // Filled by prefetch for a read of many rows; a row it has not seen reads its own, as a single check does.
         private final Set<UUID> prefetchedReviews = new HashSet<>();
@@ -332,6 +343,11 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         void prefetchChecks(long workspaceId, List<ResultFacts> owned, Collection<HistoryCustody> custody) {
             pendingWorkspace = workspaceId;
             owned.stream()
+                    .map(ResultFacts::practiceVersionId)
+                    .filter(Objects::nonNull)
+                    .filter(id -> !declaredSources.containsKey(id))
+                    .forEach(pendingVersions::add);
+            owned.stream()
                     .map(ResultFacts::itemId)
                     .filter(id -> !items.containsKey(id))
                     .forEach(pendingItems::add);
@@ -344,6 +360,38 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .map(ResultFacts::reviewId)
                     .filter(job -> !suppressedJobs.containsKey(job))
                     .forEach(pendingJobs::add);
+        }
+
+        /**
+         * Every source that the practice of {@code result} declares, and so could read: the agent's read tools refuse any
+         * other. Empty when the result names no practice version, or its definition cannot be read.
+         */
+        Optional<Set<SourceKind>> declaredSources(ResultFacts result) {
+            var version = result.practiceVersionId();
+            if (version == null) return Optional.empty();
+            if (!declaredSources.containsKey(version)) {
+                var unread = new LinkedHashSet<Long>();
+                unread.add(version);
+                if (result.workspaceId() == pendingWorkspace) unread.addAll(pendingVersions);
+                pendingVersions.removeAll(unread);
+                unread.forEach(id -> declaredSources.put(id, Optional.empty()));
+                for (var chunk : chunks(List.copyOf(unread)))
+                    for (var found : versions.findByWorkspaceIdAndIdIn(result.workspaceId(), chunk))
+                        declaredSources.put(Objects.requireNonNull(found.getId()), sourcesOf(found));
+            }
+            return Objects.requireNonNull(declaredSources.get(version));
+        }
+
+        private Optional<Set<SourceKind>> sourcesOf(PracticeVersion version) {
+            try {
+                var definition = mapper.treeToValue(version.getDefinition(), PracticeDefinition.class);
+                var reads = new ArrayList<>(definition.reads().sources());
+                var scan = definition.scan();
+                if (scan != null) reads.addAll(scan.reads().sources());
+                return Optional.of(reads.stream().map(read -> read.source()).collect(Collectors.toSet()));
+            } catch (JacksonException | IllegalArgumentException unreadable) {
+                return Optional.empty();
+            }
         }
 
         private void readPendingItems(long workspaceId) {
@@ -734,7 +782,11 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
     }
 
-    /** Whether the result read a part of its work that some people keep from AI. */
+    /**
+     * Whether the result could read a part of its work that some people keep from AI: what it cites or consulted, and
+     * every source that its practice declares. A result whose practice cannot be read counts as one that could read
+     * every part.
+     */
     private boolean readsWithheldPart(
             ResultFacts result, @Nullable List<String> kinds, SourceReadAudience audience, Lookups lookups) {
         var item = lookups.item(result.workspaceId(), result.itemId());
@@ -742,7 +794,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         Set<SourceKind> consulted = null;
         Set<String> cited = new HashSet<>();
         try {
-            if (kinds != null) consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toSet());
+            if (kinds != null)
+                consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toCollection(HashSet::new));
             for (var problem : lookups.problems(result))
                 for (var citation : problem.getCitations()) {
                     var kind = citation.path("sourceKind");
@@ -753,8 +806,15 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         } catch (IllegalArgumentException unavailable) {
             return true;
         }
-        var owner = owner(item.orElseThrow());
-        return owner.isEmpty() || owner.orElseThrow().withholds(item.orElseThrow(), consulted, cited, audience);
+        var found = owner(item.orElseThrow());
+        if (found.isEmpty()) return true;
+        var owner = found.orElseThrow();
+        // Nobody refuses any part of most work, and the practice is then not read.
+        if (!owner.withholds(item.orElseThrow(), null, cited, audience)) return false;
+        var declared = lookups.declaredSources(result);
+        if (consulted == null || declared.isEmpty()) return true;
+        consulted.addAll(declared.orElseThrow());
+        return owner.withholds(item.orElseThrow(), consulted, cited, audience);
     }
 
     private boolean sourcePermits(
