@@ -93,7 +93,7 @@ Use the default prop to start (`defaultValue`, `defaultOpen`, `defaultChecked`, 
 - Tailwind: `data-pressed:bg-neutral-100`. CSS: `[data-slot="select-trigger"][data-open]`.
 - Popups get `data-starting-style` before they enter and `data-ending-style` while they exit, and stay mounted until the exit finishes. Put exit styles on `data-ending-style`.
 - Popups expose `--anchor-width`, `--available-height` and `--transform-origin`.
-- `@layer ui-sdk;` goes at the top of the global stylesheet so your styles win.
+- `@import "@ui-sdk/core/layer.css";` goes at the top of the global stylesheet, so your styles win and server-rendered markup is right before it hydrates.
 
 ## 6. Framework rules
 

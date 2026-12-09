@@ -528,7 +528,7 @@ A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@u
 - **Changes come with details.** `onValueChange(value, details)` gives `details.reason`, `details.source` (`keyboard`, `mouse`, `agent`…) and `details.cancel()`. Pass them through. Do not flatten a callback to a boolean.
 - **A component that UI SDK does not ship is a primitive.** Write it with `definePrimitive` and render it with `createParts` from `@ui-sdk/react/primitive`. Do not hand-roll `role="toolbar"`, `"listbox"`, `"tree"`, `"radiogroup"` or `"dialog"` in markup.
 
-`src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
+`src/styles.css` imports `@ui-sdk/core/layer.css` first, so our styles win over the CSS that UI SDK adds.
 Our classes style every part today.
 ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.

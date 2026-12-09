@@ -1,5 +1,5 @@
-/* UI SDK adds a little CSS in this layer when a part mounts. Declared first, so every layer and rule below wins over it. */
-@layer ui-sdk;
+/* First, so every layer and rule below wins over UI SDK's. It also keeps server-rendered `hidden` parts hidden before hydration. */
+@import "@ui-sdk/core/layer.css";
 
 @import "tailwindcss";
 

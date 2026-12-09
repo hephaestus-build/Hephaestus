@@ -107,8 +107,8 @@ export async function applyPageProposal(
 			.snapshot()
 			.filter(
 				(entry) =>
-					// A long page ends with `{ ref: "more" }`, how many it left out: no control, and no element.
-					entry.component !== "more" &&
+					// Drops every entry with no action: the trailing "more" and "closed" placeholders, and a control nobody can change.
+					entry.actions.length > 0 &&
 					entry.offPage !== true &&
 					entry.value !== REDACTED &&
 					!isSecretControl(entry.ref),

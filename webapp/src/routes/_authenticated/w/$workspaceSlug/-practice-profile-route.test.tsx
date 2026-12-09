@@ -300,7 +300,7 @@ function appendModalDialog(side?: "right") {
 	return button;
 }
 
-/** Presses search (⌘K) and send feedback (⌘⇧F); each is `false` when the app took the key. */
+/** Presses search (⌘K) and send feedback (⇧⌘F); each is `false` when the app took the key. */
 async function pressGlobalShortcuts(target: HTMLElement) {
 	let keys: boolean[] = [];
 	await act(async () => {
