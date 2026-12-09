@@ -477,7 +477,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox));
+        sandboxes.authenticate(token(sandbox), ADDRESS);
         var bound = Instant.now().plus(Duration.ofMinutes(11)).truncatedTo(ChronoUnit.MICROS);
 
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> runs.limit(lease.fence(), bound)))
