@@ -2,28 +2,28 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.profile.OwnReviewFilter;
 import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
-import de.tum.cit.aet.hephaestus.practices.result.ResultFeedQuery;
-import de.tum.cit.aet.hephaestus.practices.result.ResultQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.practices.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.practices.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 /**
- * What one workspace says about a piece of work to the signed-in member, through the services that the workspace's
- * own routes call: {@code resolveReviewContext}, {@code listOwnItemReviews}, {@code getOwnItemTrace},
- * {@code getOwnDeliveredWorkFeedback} and {@code listOwnResults}. It adds no query of its own, so the visibility rules
- * of those routes, including withheld feedback, apply unchanged.
+ * Whether one workspace knows a piece of work, and where the signed-in member's latest own review of it stands,
+ * through the services that the workspace's own routes call: {@code resolveReviewContext},
+ * {@code listOwnItemReviews} and {@code getOwnItemTrace}. It adds no query of its own, so the visibility rules of
+ * those routes apply unchanged.
  *
  * <p>A separate bean so that method security runs: the caller binds the workspace's context first, as the workspace
  * filter does, and {@code isMember} then judges it exactly as it judges a workspace route.
@@ -33,34 +33,46 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class OwnWorkInWorkspace {
 
-    /** What the extension's report lists: the first page of own results that a person can read. */
-    static final int RESULT_PAGE_SIZE = 25;
+    private static final Logger log = LoggerFactory.getLogger(OwnWorkInWorkspace.class);
 
     private final ReviewContextService contexts;
     private final PracticeProfileReviewService reviews;
     private final OwnItemTraceQueryService traces;
-    private final DeliveredWorkFeedbackService feedback;
-    private final ResultQueryService results;
 
-    /** Fails with {@link EntityNotFoundException} when the workspace has no reviewed work here: its route's 404. */
+    /**
+     * Empty only when the workspace has no reviewed work at the address. A failure to find that out propagates,
+     * because it says nothing about the work. A failure to read the trace keeps the work and says that the review
+     * status is unavailable.
+     */
     @PreAuthorize("@workspaceSecure.isMember()")
-    public WorkInWorkspaceDTO read(WorkspaceContext workspace, String url) {
-        long workspaceId = workspace.id();
-        var context = contexts.resolve(workspaceId, url);
+    public Optional<WorkInWorkspaceDTO> read(WorkspaceContext workspace, String url) {
+        ReviewContextDTO context;
+        try {
+            context = contexts.resolve(workspace.id(), url);
+        } catch (EntityNotFoundException noWork) {
+            return Optional.empty();
+        }
         var item = context.item();
         if (item == null) {
-            throw new EntityNotFoundException("Work", url);
+            return Optional.empty();
         }
-        long itemId = Long.parseLong(item.id());
-        return new WorkInWorkspaceDTO(
-                new WorkspaceRefDTO(workspace.slug(), workspace.displayName()),
-                context,
-                latestTrace(workspace, itemId),
-                feedback.get(workspaceId, url),
-                OffsetPageDTO.from(results.listOwnResults(
-                        workspaceId,
-                        new ResultFeedQuery(null, null, null, null, itemId, null, true, ResultSort.ACTIONABILITY),
-                        PageRequest.of(0, RESULT_PAGE_SIZE))));
+        try {
+            var trace = latestTrace(workspace, Long.parseLong(item.id()));
+            return Optional.of(new WorkInWorkspaceDTO(ref(workspace), context, trace, false));
+        } catch (RuntimeException failure) {
+            log.atWarn()
+                    .addKeyValue("event.name", "work.lookup.failed")
+                    .addKeyValue("workspace.id", workspace.id())
+                    .addKeyValue("work.lookup.part", "trace")
+                    .addKeyValue("error.type", failure.getClass().getName())
+                    .setCause(failure)
+                    .log("Could not read the review status of a piece of work");
+            return Optional.of(new WorkInWorkspaceDTO(ref(workspace), context, null, true));
+        }
+    }
+
+    static WorkspaceRefDTO ref(WorkspaceContext workspace) {
+        return new WorkspaceRefDTO(workspace.slug(), workspace.displayName());
     }
 
     private @Nullable OwnItemTraceDTO latestTrace(WorkspaceContext workspace, long itemId) {

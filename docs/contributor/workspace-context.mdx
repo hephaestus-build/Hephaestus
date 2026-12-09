@@ -231,6 +231,19 @@ The controller rule in `MultiTenancyArchitectureTest` decides by exact type and 
   Examples are the sandbox token, the Slack request signature and GitHub's own authorization.
   A test proves that the credential bounds the workspace.
 
+### Reads across the caller's workspaces
+
+A read that answers for each workspace of the caller, such as `GET /user/work`, uses this pattern:
+
+1. Get the workspaces from the account's own membership rows, through `MemberWorkspaces`.
+   `WorkspaceAdmission` decides which rows admit the account. The workspace filter asks the same class.
+2. For each workspace, set `WorkspaceContextHolder`. Then call a bean method that has
+   `@PreAuthorize("@workspaceSecure.isMember()")`. Clear the context in `finally`.
+3. Do not depend on `CurrentScmIdentityHolder` or on instance-admin elevation.
+   Only the workspace filter sets them.
+   A service that reads one of them gives a different answer here than on a workspace route.
+4. When one workspace fails, name it as unavailable. A failure is never an empty answer.
+
 ## Testing
 
 Integration tests must create a workspace and grant membership before hitting scoped endpoints:

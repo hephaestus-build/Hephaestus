@@ -1,29 +1,29 @@
 package de.tum.cit.aet.hephaestus.practices.review.dto;
 
-import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.practices.result.dto.ResultListDTO;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.trace.dto.OwnItemTraceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(
-        description = "What one workspace of the caller knows about a piece of work, as the caller's own reads of"
-                + " that workspace return it: the review context, the latest own review's trace, the recorded"
-                + " feedback comments and the first page of the own results")
+@Schema(description = "A workspace of the caller that knows a piece of work")
+@JsonInclude(JsonInclude.Include.ALWAYS)
 public record WorkInWorkspaceDTO(
         @NonNull WorkspaceRefDTO workspace,
         @NonNull ReviewContextDTO context,
 
-        @Schema(description = "The trace of the caller's latest own review of the work; absent when there is none")
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                nullable = true,
+                description = "The trace of the caller's latest own review of the work; null when there is none, and"
+                        + " when it could not be read")
         @Nullable
         OwnItemTraceDTO trace,
 
-        @NonNull DeliveredWorkFeedbackDTO feedback,
-
-        @Schema(description = "The caller's own results on the work that a person can read, most actionable first")
-        @NonNull
-        OffsetPageDTO<ResultListDTO> results) {
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The trace could not be read, so a null trace does not say that there is no review")
+        boolean traceUnavailable) {
 
     @Schema(description = "A workspace of the caller")
     public record WorkspaceRefDTO(
