@@ -12,34 +12,49 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface ProjectTeamJoinLinkRepository extends JpaRepository<ProjectTeamJoinLink, UUID> {
 
-    record Link(String token, Instant createdAt) {}
+    record Link(String token, Instant createdAt, Instant expiresAt) {}
 
+    /** The team's link that still works. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository$Link(l.token, l.createdAt)
-        FROM ProjectTeamJoinLink l WHERE l.workspaceId = :workspaceId AND l.teamId = :teamId
+        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository$Link(
+            l.token, l.createdAt, l.expiresAt)
+        FROM ProjectTeamJoinLink l
+        WHERE l.workspaceId = :workspaceId AND l.teamId = :teamId AND l.expiresAt > CURRENT_TIMESTAMP
         """)
     Optional<Link> findOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
-    /** The team whose link this token is, in this workspace. */
-    @Query("SELECT l.teamId FROM ProjectTeamJoinLink l WHERE l.workspaceId = :workspaceId AND l.token = :token")
+    /** The team whose working link this token is, in this workspace. */
+    @Query("""
+        SELECT l.teamId FROM ProjectTeamJoinLink l
+        WHERE l.workspaceId = :workspaceId AND l.token = :token AND l.expiresAt > CURRENT_TIMESTAMP
+        """)
     Optional<UUID> findTeamOfToken(@Param("workspaceId") long workspaceId, @Param("token") String token);
 
-    /** The team's link while it is still this token. The caller holds the team, which a revoke also takes first. */
+    /**
+     * The team's link while it is still this token and works at this moment. The caller holds the team, which a revoke
+     * also takes first.
+     */
     @Query(
             value = "SELECT team_id FROM project_team_join_link"
-                    + " WHERE workspace_id = :workspaceId AND team_id = :teamId AND token = :token FOR SHARE",
+                    + " WHERE workspace_id = :workspaceId AND team_id = :teamId AND token = :token"
+                    + " AND expires_at > clock_timestamp() FOR SHARE",
             nativeQuery = true)
     Optional<UUID> holdLink(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("token") String token);
 
-    /** Makes the team's link unless it has one. The caller holds the team, so no other link appears meanwhile. */
+    /**
+     * Makes the team's link unless it has one that works: an expired one is replaced. The caller holds the team, so no
+     * other link appears meanwhile.
+     */
     @Modifying
     @Query(value = """
         INSERT INTO project_team_join_link(team_id, workspace_id, token, created_at)
         VALUES (:teamId, :workspaceId, :token, clock_timestamp())
-        ON CONFLICT (team_id) DO NOTHING
+        ON CONFLICT (team_id) DO UPDATE
+        SET token = EXCLUDED.token, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at
+        WHERE project_team_join_link.expires_at <= clock_timestamp()
         """, nativeQuery = true)
-    int insertIfAbsent(
+    int insertUnlessLive(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("token") String token);
 
     @Modifying

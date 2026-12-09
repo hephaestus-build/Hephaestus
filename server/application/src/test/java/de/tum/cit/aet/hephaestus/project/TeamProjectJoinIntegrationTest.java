@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,12 +56,12 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TOKEN = "[A-Za-z0-9_-]{43}";
     private static final List<TeamProjectDisclosure> TEAM_FACTS = List.of(
             TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
-            TeamProjectDisclosure.COURSE_AI_RULE,
+            TeamProjectDisclosure.TEAM_AI_RULE,
             TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
     private static final List<TeamProjectDisclosure> NEW_MEMBER_FACTS = List.of(
             TeamProjectDisclosure.JOINING_MAKES_YOU_A_WORKSPACE_MEMBER,
             TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
-            TeamProjectDisclosure.COURSE_AI_RULE,
+            TeamProjectDisclosure.TEAM_AI_RULE,
             TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
 
     @Autowired
@@ -303,6 +305,48 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(rows.members(removed)).isEmpty();
         assertThat(rows.members(personalTeam)).isEmpty();
         assertThat(rows.audit(team)).hasSize(audited);
+    }
+
+    @Test
+    void shouldStopALinkWhenItExpiresAndReplaceItOnTheNextMake() {
+        var first = madeLinkDTO();
+        assertThat(first.expiresAt()).isCloseTo(first.createdAt().plus(30, ChronoUnit.DAYS), within(1, ChronoUnit.SECONDS));
+        var unknown = refusal(join(student, "A".repeat(43)));
+
+        jdbc.update(
+                "UPDATE project_team_join_link SET created_at = created_at - interval '31 days',"
+                        + " expires_at = expires_at - interval '31 days' WHERE team_id = ?",
+                team);
+
+        assertThat(refusal(preview(student, course.getWorkspaceSlug(), first.token())))
+                .isEqualTo(unknown);
+        assertThat(refusal(join(student, first.token()))).isEqualTo(unknown);
+        assertThat(rows.members(team)).isEmpty();
+        link(HttpMethod.GET, admin, team).expectStatus().isNotFound().expectBody(Void.class);
+
+        var second = Objects.requireNonNull(link(HttpMethod.POST, admin, team)
+                .expectStatus()
+                .isCreated()
+                .expectBody(TeamProjectJoinLinkDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        assertThat(second.token()).isNotEqualTo(first.token());
+        assertThat(second.expiresAt()).isAfter(first.expiresAt());
+        assertThat(links(team)).isOne();
+        joined(student, second.token());
+        assertThat(refusal(join(student, first.token()))).isEqualTo(unknown);
+    }
+
+    @Test
+    void shouldRemoveAnExpiredLinkOnRevokeWithoutRecordingIt() {
+        madeLink();
+        jdbc.update("UPDATE project_team_join_link SET expires_at = now() - interval '1 minute' WHERE team_id = ?", team);
+
+        link(HttpMethod.DELETE, admin, team).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(links(team)).isZero();
+        assertThat(rows.audit(team)).hasSize(1);
     }
 
     /** J1. */
@@ -627,13 +671,16 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private String madeLink() {
+        return madeLinkDTO().token();
+    }
+
+    private TeamProjectJoinLinkDTO madeLinkDTO() {
         return Objects.requireNonNull(link(HttpMethod.POST, admin, team)
-                        .expectStatus()
-                        .is2xxSuccessful()
-                        .expectBody(TeamProjectJoinLinkDTO.class)
-                        .returnResult()
-                        .getResponseBody())
-                .token();
+                .expectStatus()
+                .is2xxSuccessful()
+                .expectBody(TeamProjectJoinLinkDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     /** A live link of a new team in {@code in}, made before the case changes that workspace. */

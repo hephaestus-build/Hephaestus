@@ -23,7 +23,7 @@ public enum TeamProjectDisclosure {
      * The course sets the AI for team work. Joining asks no AI question (ADR 0165). The preview and the join always
      * send it.
      */
-    COURSE_AI_RULE,
+    TEAM_AI_RULE,
     /**
      * The person's own conversations stay private. Joining a team shares none of them. The preview and the join always
      * send it.
