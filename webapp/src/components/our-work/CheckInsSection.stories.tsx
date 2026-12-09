@@ -79,6 +79,7 @@ export const ActiveAndPaused = meta.story({
 		const saved = canvas.getByRole("list", { name: "Your check-ins" });
 		await expect(within(saved).getAllByText(NOT_SENT_YET)).toHaveLength(2);
 		await expect(canvas.getAllByText(NOT_SENT_YET)).toHaveLength(3);
+		await expect(canvas.getByText("Paused. Resume it to make it active again.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
 		await expect(onChangeState).toHaveBeenCalledWith(ACTIVE, "PAUSED");
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));
@@ -93,6 +94,7 @@ export const StopAsksFirst = meta.story({
 		onChangeState.mockClear();
 		await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
 		await expect(onChangeState).not.toHaveBeenCalled();
+		await expect(await screen.findByText(/Stopping ends this check-in/u)).toBeVisible();
 		await userEvent.click(await screen.findByRole("button", { name: "Stop check-in" }));
 		await expect(onChangeState).toHaveBeenCalledWith(ACTIVE, "STOPPED");
 	},

@@ -70,7 +70,7 @@ describe("CheckInsSection", () => {
 		active.getByText("Next: Monday, 7 December 2026 at 09:00");
 		const paused = row("Every Thursday at 16:30 (America/New_York)");
 		paused.getByText("Paused");
-		paused.getByText("Paused. Resume it to get the next one.");
+		paused.getByText("Paused. Resume it to make it active again.");
 	});
 
 	it("pauses an active check-in and resumes a paused one", async () => {

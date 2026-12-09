@@ -170,8 +170,9 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 					Check-ins
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					A check-in is a short message from Hephaestus each week, at a time you choose. Only you
-					see it. While Hephaestus is paused in your contact settings, check-ins are skipped.
+					A check-in is a day and time each week that you choose for a short message from
+					Hephaestus. Only you see it. While Hephaestus is paused in your contact settings,
+					check-ins are skipped.
 				</p>
 			</div>
 			{state.status === "loading" && (
@@ -255,7 +256,7 @@ function CheckInRow({
 	const stopped = checkIn.state === "STOPPED";
 	let detail = "Stopped. Add a new check-in to start again.";
 	if (checkIn.state === "PAUSED") {
-		detail = "Paused. Resume it to get the next one.";
+		detail = "Paused. Resume it to make it active again.";
 	} else if (checkIn.nextOccurrenceAt !== undefined) {
 		detail = `Next: ${formatZonedDayTime(checkIn.nextOccurrenceAt, checkIn.timeZone)}`;
 	} else if (!stopped) {
@@ -328,8 +329,8 @@ function CheckInRow({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Stop this check-in?</AlertDialogTitle>
 						<AlertDialogDescription>
-							{when}. Hephaestus sends no more of it, and you cannot resume it. To start again, add
-							a new check-in.
+							{when}. Stopping ends this check-in, and you cannot resume it. To start again, add a
+							new check-in.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
