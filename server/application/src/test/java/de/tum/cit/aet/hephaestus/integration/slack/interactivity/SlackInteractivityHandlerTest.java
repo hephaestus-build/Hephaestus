@@ -49,7 +49,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 42L;
     private static final long RATER_ID = 7L;
-    private static final long ACCOUNT_ID = 11L;
     private static final String TEAM = "T1";
     private static final String USER = "U1";
     private static final String CHANNEL = "D9";
