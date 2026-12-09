@@ -289,7 +289,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 ## Amendment of 2026-12-09: the weekly digest ends in one release
 
 **Status of this amendment:** Accepted (coordinator decision of 2026-12-09).
-**Basis:** Felix questioned the notice period of item 5 of the amendment of 2026-12-08. That item was a coordinator decision. This amendment replaces it.
+**Basis:** The maintainer questioned the notice period of item 5 of the amendment of 2026-12-08. That item was a coordinator decision. This amendment replaces it.
 
 1. **The weekly digest is removed in one release.** No notices come first, and step 5 of decision 6 does not wait for them.
    - The release removes the digest schedule, the digest run, its Slack and email transport, its setting and its UI.

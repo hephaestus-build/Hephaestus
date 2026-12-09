@@ -162,12 +162,10 @@ A run has two time limits. Dispatch, gateway wake and claim check both limits. T
 Live runs use the database clock. During a [replay](./mentoring-evaluation.mdx#internal-evaluation-controls), conversation work deadlines use the controlled clock. Lease lifetimes use the database clock in both modes.
 
 - The **start window** (`start_within_seconds`) limits how long a run can wait for room after it is due.
-  The reaper checks this window when a run is first in its subject.   When the window elapses, the reaper ends the run as `NOT_STARTED`.
+  The reaper checks this window when a run is first in its subject.
+  When the window elapses, the reaper ends the run as `NOT_STARTED`.
   A question gets the same window when a requeue makes it due again.
   Enqueue latency and retries do not move this cutoff.
-  Erasing a retired digest stops its turn and cancels its run in the erasure transaction.
-  The reaper stops queued digests that an earlier server erased without ending the run.
-  A subject claim also cleans up those digests in its own conversation.
 - **Deadline** (`deadline`): it bounds the current claim.
   A live conversation attempt stores its absolute work limit from the turn's database start plus the model timeout.
   The run deadline includes the grace to end the attempt.

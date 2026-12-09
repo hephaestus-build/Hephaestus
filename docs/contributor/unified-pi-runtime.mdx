@@ -377,8 +377,8 @@ An erased entry is no longer due, so a crash or another replica starts again at 
 A person whose erasure fails is passed over for the rest of the run.
 The replica then tries that person after everyone else, until a run gets back to them.
 
-A thread on a retired weekly digest can still discuss a piece through `link_result` or `link_problem`.
-A `show_feedback` call for a piece of the digest gets `422`, because that feedback is not `READY`.
+A thread reply on a retired weekly digest gets only the text of the digest entry.
+The context folder has no digest facts file.
 [ADR 0057 § Weekly digest](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0057-one-heph-conversation-per-developer.md#weekly-digest) owns what the digest lists.
 
 ## Slack replies
