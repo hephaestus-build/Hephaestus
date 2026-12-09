@@ -133,9 +133,13 @@ describe("workspace setup summary", () => {
 				},
 			}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row(false)?.status).toBe("done");
-		expect(row(false)?.summary).toMatch(/Copies on the work are off, so nothing is posted there\.$/u);
+		expect(row(false)?.summary).toMatch(
+			/Copies on the work are off, so nothing is posted there\.$/u,
+		);
 		// A group or practice turned the copy off for every Automatic practice, under a workspace that has it on.
-		expect(row(true)?.summary).toMatch(/Copies on the work are off, so nothing is posted there\.$/u);
+		expect(row(true)?.summary).toMatch(
+			/Copies on the work are off, so nothing is posted there\.$/u,
+		);
 	});
 
 	it("says for how many Automatic practices copies post on the work", () => {

@@ -1142,7 +1142,13 @@ export const zFeedbackModeRollup = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	automaticWorkCopyOff: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	defaultMode: zFeedbackMode,
+	defaultModeChosen: z.boolean(),
+	defaultWorkCopyEnabled: z.boolean(),
 	off: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -1160,6 +1166,7 @@ export const zFeedbackModeAssignment = z.object({
 	override: zFeedbackMode.nullable(),
 	source: zFeedbackModeSource,
 	workCopyEnabled: z.boolean(),
+	workCopyInEffect: z.boolean(),
 });
 
 /**
@@ -5113,7 +5120,9 @@ export const zCatalogPracticePreview = z.object({
 	definition: zPracticeDefinition.optional(),
 	etag: z.string().optional(),
 	group: zCatalogAdoptionGroup.optional(),
-	initialFeedbackMode: zFeedbackMode.optional(),
+	inheritedFeedbackMode: zFeedbackMode.optional(),
+	inheritedFeedbackModeSource: zFeedbackModeSource.optional(),
+	inheritedWorkCopyEnabled: z.boolean().optional(),
 	kind: z.string().optional(),
 	offeredDigest: z.string().optional(),
 	slug: z.string().optional(),

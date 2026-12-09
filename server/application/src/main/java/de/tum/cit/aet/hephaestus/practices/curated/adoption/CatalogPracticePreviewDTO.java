@@ -11,6 +11,7 @@ public record CatalogPracticePreviewDTO(
         PracticeDefinition definition,
         CatalogAdoptionAvailability availability,
         CatalogAdoptionGroupDTO group,
+
         @Schema(description = "The mode the practice follows after adoption. It sets none of its own.")
         FeedbackMode inheritedFeedbackMode,
 
@@ -19,5 +20,6 @@ public record CatalogPracticePreviewDTO(
 
         @Schema(description = "Whether a copy of its feedback appears on the work after adoption.")
         boolean inheritedWorkCopyEnabled,
+
         String offeredDigest,
         String etag) {}

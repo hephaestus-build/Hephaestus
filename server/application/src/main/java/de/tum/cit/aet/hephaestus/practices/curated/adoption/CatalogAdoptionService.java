@@ -87,7 +87,8 @@ public class CatalogAdoptionService {
         }
         List<Practice> added = plan.practices().stream()
                 .filter(practice -> practice.availability() == CatalogAdoptionAvailability.AVAILABLE)
-                .map(practice -> practiceService.createPracticeFromCatalog(context, practice.slug(), practice.document()))
+                .map(practice ->
+                        practiceService.createPracticeFromCatalog(context, practice.slug(), practice.document()))
                 .toList();
         List<Practice> moved = new ArrayList<>();
         int position = 0;

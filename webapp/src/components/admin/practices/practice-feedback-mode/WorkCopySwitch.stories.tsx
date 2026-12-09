@@ -50,7 +50,10 @@ export const AlsoSetsTheMode = meta.story({
 		await expect(control).toHaveAccessibleDescription(
 			"This also sets Testing to Automatic, so it stops following the workspace default.",
 		);
-		await expect(control).toHaveAttribute("data-agent-confirm", expect.stringContaining("This also sets"));
+		await expect(control).toHaveAttribute(
+			"data-agent-confirm",
+			expect.stringContaining("This also sets"),
+		);
 	},
 });
 

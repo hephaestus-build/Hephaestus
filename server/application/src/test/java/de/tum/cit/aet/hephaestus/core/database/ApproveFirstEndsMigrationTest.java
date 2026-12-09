@@ -79,8 +79,7 @@ class ApproveFirstEndsMigrationTest {
             // A workspace inserted later stores no default mode, so its switch starts off too.
             assertThat(rows(database, """
                     SELECT table_name || ' ' || column_default FROM information_schema.columns
-                    WHERE table_schema = 'public' AND column_name = 'work_copy_enabled' ORDER BY table_name"""))
-                    .containsExactly("practice true", "practice_group true", "workspace false");
+                    WHERE table_schema = 'public' AND column_name = 'work_copy_enabled' ORDER BY table_name""")).containsExactly("practice true", "practice_group true", "workspace false");
 
             // Overrides: only an Approve first override changes.
             assertThat(rows(database, """

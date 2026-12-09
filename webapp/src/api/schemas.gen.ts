@@ -1610,8 +1610,18 @@ export const CatalogPracticePreviewSchema = {
 		group: {
 			$ref: "#/components/schemas/CatalogAdoptionGroup",
 		},
-		initialFeedbackMode: {
+		inheritedFeedbackMode: {
 			$ref: "#/components/schemas/FeedbackMode",
+			description: "The mode the practice follows after adoption. It sets none of its own.",
+		},
+		inheritedFeedbackModeSource: {
+			$ref: "#/components/schemas/FeedbackModeSource",
+			description:
+				"The level that the inherited mode comes from: the group, the workspace or the instance.",
+		},
+		inheritedWorkCopyEnabled: {
+			type: "boolean",
+			description: "Whether a copy of its feedback appears on the work after adoption.",
 		},
 		kind: {
 			type: "string",
@@ -4971,8 +4981,13 @@ export const FeedbackModeAssignmentSchema = {
 			description:
 				"Whether the override lets a copy appear on the work. False drops only that place.",
 		},
+		workCopyInEffect: {
+			type: "boolean",
+			description:
+				"Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.",
+		},
 	},
-	required: ["effective", "override", "source", "workCopyEnabled"],
+	required: ["effective", "override", "source", "workCopyEnabled", "workCopyInEffect"],
 } as const;
 
 export const FeedbackModeRollupSchema = {
@@ -4986,8 +5001,21 @@ export const FeedbackModeRollupSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		automaticWorkCopyOff: {
+			type: "integer",
+			format: "int32",
+		},
 		defaultMode: {
 			$ref: "#/components/schemas/FeedbackMode",
+		},
+		defaultModeChosen: {
+			type: "boolean",
+			description:
+				"Whether the workspace stored a default mode. Without one, nothing posts on the work.",
+		},
+		defaultWorkCopyEnabled: {
+			type: "boolean",
+			description: "Whether the workspace default lets a copy appear on the work.",
 		},
 		off: {
 			type: "integer",
@@ -4998,7 +5026,16 @@ export const FeedbackModeRollupSchema = {
 			format: "int32",
 		},
 	},
-	required: ["approveFirst", "automatic", "defaultMode", "off", "onRequest"],
+	required: [
+		"approveFirst",
+		"automatic",
+		"automaticWorkCopyOff",
+		"defaultMode",
+		"defaultModeChosen",
+		"defaultWorkCopyEnabled",
+		"off",
+		"onRequest",
+	],
 } as const;
 
 export const FeedbackModeSourceSchema = {

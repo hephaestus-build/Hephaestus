@@ -258,7 +258,10 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 
 // Only Automatic posts on the work, so the sentence follows the Automatic practices, not the workspace switch alone:
 // a group or practice can turn its copy off under a workspace that has it on.
-function workCopySentence(fact: Extract<FeedbackModeFact, { status: "known" }>, noPractices: boolean): string {
+function workCopySentence(
+	fact: Extract<FeedbackModeFact, { status: "known" }>,
+	noPractices: boolean,
+): string {
 	const automatic = fact.automatic + fact.automaticWorkCopyOff;
 	if (automatic === 0) {
 		if (!noPractices || fact.defaultMode !== "AUTOMATIC") return "";

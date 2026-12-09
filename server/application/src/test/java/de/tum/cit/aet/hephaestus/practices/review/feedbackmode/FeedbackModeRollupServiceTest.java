@@ -69,7 +69,8 @@ class FeedbackModeRollupServiceTest extends BaseUnitTest {
         when(defaults.rawDefaultFeedbackMode(WORKSPACE)).thenReturn(null);
         when(defaults.forWorkspace(WORKSPACE)).thenReturn(WorkspaceReviewDefaults.UNSET);
         when(practices.findByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(practice(FeedbackMode.AUTOMATIC, true, null, true), practice(null, true, null, true)));
+                .thenReturn(
+                        List.of(practice(FeedbackMode.AUTOMATIC, true, null, true), practice(null, true, null, true)));
 
         var rollup = service.rollup(WORKSPACE);
 

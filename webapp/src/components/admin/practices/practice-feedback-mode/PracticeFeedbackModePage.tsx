@@ -749,12 +749,7 @@ function GroupSection({
 								label={`Post on the work for ${bucket.name}`}
 								confirm={`Lets Hephaestus post a copy of its feedback on the work for the practices in ${bucket.name}.`}
 								checked={groupCopy.allowed}
-								alsoSets={alsoSetsSentence(
-									bucket.name,
-									group.feedbackMode,
-									"GROUP",
-									null,
-								)}
+								alsoSets={alsoSetsSentence(bucket.name, group.feedbackMode, "GROUP", null)}
 								lockedBecause={
 									groupCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[groupCopy.lock]
 								}
@@ -894,12 +889,7 @@ function PracticeFeedbackModeRow({
 					confirm={`Lets Hephaestus post a copy of its feedback on the work for ${name}.`}
 					checked={workCopy.allowed}
 					lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
-					alsoSets={alsoSetsSentence(
-						name,
-						practice.feedbackMode,
-						"PRACTICE",
-						groupName ?? null,
-					)}
+					alsoSets={alsoSetsSentence(name, practice.feedbackMode, "PRACTICE", groupName ?? null)}
 					pending={pending}
 					onChange={(enabled) => onSetWorkCopy(practice, enabled)}
 				/>

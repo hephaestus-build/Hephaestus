@@ -723,7 +723,18 @@ export type CatalogPracticePreview = {
 	definition?: PracticeDefinition;
 	etag?: string;
 	group?: CatalogAdoptionGroup;
-	initialFeedbackMode?: FeedbackMode;
+	/**
+	 * The mode the practice follows after adoption. It sets none of its own.
+	 */
+	inheritedFeedbackMode?: FeedbackMode;
+	/**
+	 * The level that the inherited mode comes from: the group, the workspace or the instance.
+	 */
+	inheritedFeedbackModeSource?: FeedbackModeSource;
+	/**
+	 * Whether a copy of its feedback appears on the work after adoption.
+	 */
+	inheritedWorkCopyEnabled?: boolean;
 	kind?: string;
 	offeredDigest?: string;
 	slug?: string;
@@ -2529,12 +2540,25 @@ export type FeedbackModeAssignment = {
 	 * Whether the override lets a copy appear on the work. False drops only that place.
 	 */
 	workCopyEnabled: boolean;
+	/**
+	 * Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.
+	 */
+	workCopyInEffect: boolean;
 };
 
 export type FeedbackModeRollup = {
 	approveFirst: number;
 	automatic: number;
+	automaticWorkCopyOff: number;
 	defaultMode: FeedbackMode;
+	/**
+	 * Whether the workspace stored a default mode. Without one, nothing posts on the work.
+	 */
+	defaultModeChosen: boolean;
+	/**
+	 * Whether the workspace default lets a copy appear on the work.
+	 */
+	defaultWorkCopyEnabled: boolean;
 	off: number;
 	onRequest: number;
 };

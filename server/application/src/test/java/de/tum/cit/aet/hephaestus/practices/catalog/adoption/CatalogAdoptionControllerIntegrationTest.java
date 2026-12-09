@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -116,7 +116,9 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                         workspace.getWorkspaceSlug(),
                         source.slug())
                 .headers(TestAuthUtils.withCurrentUser())
-                .header("If-Match", Objects.requireNonNull(preview.getResponseHeaders().getETag()))
+                .header(
+                        "If-Match",
+                        Objects.requireNonNull(preview.getResponseHeaders().getETag()))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -137,7 +139,8 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var workspace = createWorkspace("adopt-group-mode", "Adopt", "adopt-org", AccountType.ORG, owner);
         var offer = catalog.effectiveCatalog().installableGroups().stream()
                 .filter(group -> catalog.effectiveCatalog().installablePractices().stream()
-                        .anyMatch(practice -> group.slug().equals(practice.effective().groupSlug())))
+                        .anyMatch(practice ->
+                                group.slug().equals(practice.effective().groupSlug())))
                 .findFirst()
                 .orElseThrow();
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
@@ -164,7 +167,9 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
                         workspace.getWorkspaceSlug(),
                         offer.slug())
                 .headers(TestAuthUtils.withCurrentUser())
-                .header("If-Match", Objects.requireNonNull(preview.getResponseHeaders().getETag()))
+                .header(
+                        "If-Match",
+                        Objects.requireNonNull(preview.getResponseHeaders().getETag()))
                 .exchange()
                 .expectStatus()
                 .is2xxSuccessful()

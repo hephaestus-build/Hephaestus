@@ -185,12 +185,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
                         + " AND destination IN ('PRACTICE_PAGE','CONVERSATION')",
                 workspace.getId(),
                 reviewId);
-        assertThat(stored)
-                .hasSize(2)
-                .allSatisfy(row -> {
-                    assertThat(row.get("state")).isEqualTo(FeedbackState.READY.name());
-                    assertThat(row.get("stop_reason")).isNull();
-                });
+        assertThat(stored).hasSize(2).allSatisfy(row -> {
+            assertThat(row.get("state")).isEqualTo(FeedbackState.READY.name());
+            assertThat(row.get("stop_reason")).isNull();
+        });
         assertThat(jdbc.queryForList(
                         "SELECT destination FROM feedback WHERE workspace_id=? AND review_id=?"
                                 + " AND stop_reason IN ('NO_EVIDENCE','UNCORROBORATED','EVIDENCE_NOT_PERMITTED')",

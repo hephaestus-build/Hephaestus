@@ -294,7 +294,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 writeToken,
                 "set_practice_feedback_mode",
                 Map.of("slug", "mcp-moded", "feedbackMode", "OFF", "workCopyEnabled", false)));
-        assertThat(copyOff.path("feedbackMode").path("workCopyEnabled").asBoolean()).isFalse();
+        assertThat(copyOff.path("feedbackMode").path("workCopyEnabled").asBoolean())
+                .isFalse();
         Map<String, Object> inherit = new HashMap<>();
         inherit.put("slug", "mcp-moded");
         inherit.put("feedbackMode", null);
@@ -530,9 +531,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 writeToken,
                 "set_default_feedback_mode",
                 Map.of(
-                        "etag", copyOff.path("etag").asString(),
-                        "defaultFeedbackMode", "AUTOMATIC",
-                        "workCopyEnabled", true)));
+                        "etag",
+                        copyOff.path("etag").asString(),
+                        "defaultFeedbackMode",
+                        "AUTOMATIC",
+                        "workCopyEnabled",
+                        true)));
         assertThat(copyOn.path("workCopyEnabled").asBoolean()).isTrue();
         Map<String, Object> noDefault = new HashMap<>();
         noDefault.put("etag", copyOn.path("etag").asString());
