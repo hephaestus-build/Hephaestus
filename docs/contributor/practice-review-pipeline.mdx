@@ -930,6 +930,102 @@ No production code calls the composer yet.
 It also fails when any class other than the scope builds a handoff.
 The cutover gate is in ADR 0121 § Update — 2026-11-26.
 
+### Copy guardrails
+
+The four guardrails of [ADR 0121](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) decision 7 check each copy on the work.
+`Guardrails.check` runs them in this order, and the first refusal decides.
+Each refusal has a `GuardrailRefusal.Reason`, and `toModel()` gives its text for the model.
+The guardrails read only their arguments. They write no copy state. `CopyGuardrailsWriteNothingArchTest` keeps them away from every write path.
+
+No production code calls them yet. The planned work-place composer calls `CopyGuardrailCheck` on each tool call and again at commit.
+After a refusal, the model writes the copy once more. The composer settles a second refusal.
+
+The **eligible set** of a copy holds the problems of one review, account and version that pass all of these conditions:
+
+- The result of the problem is Not met. A capture failure gives no Not met result, so it adds no problem.
+- The feedback mode of its practice lets the work show it unasked (`FeedbackPlaces`).
+- Every reader of the work may read its result (`PublicReviewEligibility`).
+- No confirmed exclusion leaves it out.
+
+The guardrails are these:
+
+1. **Destination rules.** Main's check of the prepared rows must let the work take a copy now.
+   That check is `FeedbackGate` through `checkPackage`: author only, open, not a draft and no repeat.
+   The eligible set must hold at least one problem.
+2. **Observation references.** Each cited problem must be in the eligible set.
+   A cited problem that the work's readers cannot read is refused with its own reason. The model reads the same text as for an unknown problem. So a refusal does not show that a private problem exists.
+   Each outcome or delivery statement must equal the server's rows. The public history must still hold (`publicationRefusal`).
+3. **Required problems.** This check reads the sanitized copy as a reader sees it: its text and code, without markup.
+   Text that may be struck (`~~…~~`, or `~…~` on GitHub) does not count.
+   In each paragraph, heading or table cell, it runs from the first tilde run of a length to the last.
+   This strikes more than GitHub does, on purpose: a refused copy is written again.
+   A table cell after the header row's last column does not count, because GitHub does not show it.
+   The copy states each Critical and Major problem of the eligible set.
+   The part that first cites the problem shows its stored label and statement word for word.
+   Each end must be a word boundary as Unicode defines it (UAX #29).
+   So `15` or `1.5` does not stand for a stored `5`.
+   A mark or joiner belongs to the letter before it.
+   A letter may follow a stop such as `。`, because Japanese and Chinese prose puts no blank there.
+   A statement that shows no text, such as only an image, asks for no words.
+   Its label must still show.
+   The check reads the stored text inline only, so a line that starts like a heading keeps its `#`.
+   The stored text keeps its tildes and the words between them, so only the copy is struck.
+   Thus a copy that keeps two of their tilde runs in one such block is refused.
+   A tilde in code strikes nothing, so the refusal tells the model to write each tilde as code.
+   The label must also show on its own, not only inside the statement.
+   In the text, that label comes before every problem of lower severity, whatever the order of the citations.
+   A lower problem stands where its label first shows outside the words of the required problems.
+   Without its label, it stands at the start of the first part that cites it.
+   A part that also cites a required problem cannot place it.
+   Severity orders the required problems, then the server's order, so equal observations give equal required problems.
+4. **Markdown sanitization.** `CopyMarkdown` keeps text, emphasis, code, lists, task lists, and links to the work's host and to the instance.
+   It drops images, raw HTML, HTML comments and link definitions.
+   It strips tag characters and bidirectional and other hidden characters from the text and from link titles.
+   It also drops an unpaired surrogate, so two halves never pair into a hidden character.
+   A link to another host keeps its text and loses its target.
+   So does a link with a scheme other than HTTP or HTTPS.
+   Each run that a provider would make live becomes code, which neither provider links.
+   Such runs are mentions, e-mail addresses, bare addresses that may not link, `GH-n`, and GitLab quick actions.
+   References to another repository in the form `owner/repo#n` or `owner/repo!n` are such runs too.
+   Each pattern follows a provider's own rule, and takes more where it cannot follow it exactly.
+   `CopyMarkdown.LIVE` names the rule that each pattern follows: cmark-gfm, comrak, or a reference filter.
+   A scheme is live after any character but an ASCII letter, such as a digit or `鍵`.
+   An address runs on to a blank or `<`, through quotes and backticks.
+   An e-mail domain may hold `_` and may start with a dot.
+   A run can start right after a code span, so two runs that touch both become code.
+   These stay as written: GitLab's `sibling-project#n`, `owner/repo@sha`, and full links to the work's host.
+   A link to the work's host that holds a `$` becomes code. A `$` in code would end the link.
+   Such a link stays a link only when a blank or a line end follows it.
+   A code span, emphasis or link right after it would extend the address to another host.
+   A code span also takes the mention run that directly follows it, and code spans that touch become one.
+   A code fence loses its info string, so no provider draws it as a diagram, math or a suggestion.
+   An indented code block becomes a fenced one, so no layer that strips or flattens lines makes it live.
+   A drop or stripped character leaves no edge blank or line break, and no empty emphasis or link.
+   A link keeps a blank at its own edge, because it may be all that separates two words.
+   At a paragraph edge or a line break, only spaces and tabs are blanks. A wide blank such as U+3000 is text.
+   An emphasis edge loses every Unicode blank, because its flanking rule counts them all.
+   A `+` that starts a line before a blank or the line end is escaped, so it starts no list.
+   A pipe that ends a line loses the spaces and tabs after it, and its line break is soft.
+   Then both parsers count the same cells in a row.
+   GitHub builds no table whose header row and delimiter row differ in their cell count.
+   The sanitizer escapes such a delimiter row, so the check also reads one paragraph.
+   It repeats this until no table changes, because an escaped row can start a new table.
+   Each run of `$` in text becomes code, so no `$…$` or `` $`…`$ `` becomes math.
+   A backslash or an entity does not stop math on GitHub.
+   The sanitizer first joins the text that a dropped, unlinked or emptied node split.
+   So it escapes the run that the reader sees, such as `@<b></b>carol`.
+   A drop can change what the output means, such as emphasis that kept an address apart from the next text.
+   So the sanitizer repeats its pass until the output does not change, at most eight times.
+   A part that still changes is refused (`MARKDOWN_UNSETTLED`). So sanitizing a sanitized copy gives the same copy.
+   Only `CopyMarkdown.addressed` adds a mention.
+   A part that is empty after sanitization is refused. Delivery still writes each copy for its provider (`PostedText`).
+
+GitHub and GitLab take a copy on the work, so the guardrails apply to them.
+On GitLab, a soft line break joins two lines, so a hard break made soft after a final pipe joins them.
+Nobody sees this today, because `PostedText` removes hard breaks before it posts.
+Slack and Outline get no copy on the work.
+`practice_copy_guardrail_checks_total` counts each check by `outcome` ([Metrics](/admin/metrics)).
+
 ### Feedback producer at seal
 
 [ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) gives each sealed review one producer: `LEGACY`, `MENTOR`, `WORK_PLACE`, `TEAM` or `OBSERVATIONS`.
