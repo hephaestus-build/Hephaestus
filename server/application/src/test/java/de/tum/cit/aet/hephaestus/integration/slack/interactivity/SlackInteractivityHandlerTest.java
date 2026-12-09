@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -277,6 +278,19 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
         handleBlockActions(blockActions(SlackConversationPosts.FEEDBACK_ACTION, "HELPFUL:" + ANSWER_ID));
 
         verify(conversationService).handleFeedback(TEAM, CHANNEL, USER, "HELPFUL:" + ANSWER_ID);
+    }
+
+    @Test
+    void shouldSayOnlyToThemThatTheDigestEndedWhenTheyPressAnOldDigestNotesTurnOff() {
+        handleBlockActions(blockActions(SlackInteractivityHandler.RETIRED_WEEKLY_DIGEST_TURN_OFF, ""));
+
+        verify(messageService)
+                .sendEphemeralForWorkspace(
+                        eq(WORKSPACE_ID),
+                        eq(CHANNEL),
+                        eq(USER),
+                        anyList(),
+                        eq(SlackInteractivityHandler.WEEKLY_DIGEST_ENDED));
     }
 
     @Test

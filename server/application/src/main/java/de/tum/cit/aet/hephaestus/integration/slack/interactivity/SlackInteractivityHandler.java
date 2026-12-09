@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 
+import static com.slack.api.model.block.Blocks.section;
+import static com.slack.api.model.block.composition.BlockCompositions.markdownText;
+
 import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackAppHomeService;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +51,13 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackInteractivityHandler {
+
+    /** The {@code action_id} of the turn-off button on Slack notes that the retired weekly digest posted. */
+    static final String RETIRED_WEEKLY_DIGEST_TURN_OFF = "weekly_digest_turn_off";
+
+    /** The answer to a press on that button: the digest has ended, so there is nothing to turn off. */
+    static final String WEEKLY_DIGEST_ENDED = "The weekly digest has ended, so there is nothing to turn off."
+            + " To get a weekly message from Hephaestus, turn on the weekly reflection under Our work.";
 
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 
@@ -146,6 +157,7 @@ public class SlackInteractivityHandler {
                 case SlackConversationPosts.FEEDBACK_ACTION ->
                     conversationService.handleFeedback(
                             teamId, channelId, slackUserId, action.path("value").asString(""));
+                case RETIRED_WEEKLY_DIGEST_TURN_OFF -> answerWeeklyDigestEnded(workspaceId, slackUserId, channelId);
                 default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
             }
         }
@@ -224,6 +236,25 @@ public class SlackInteractivityHandler {
                 log.debug("Slack opt-out App Home refresh was unavailable: {}", failure.slackError());
             }
         }
+    }
+
+    /** Tells only the person who pressed an old digest note's turn-off button that the digest has ended. */
+    private void answerWeeklyDigestEnded(long workspaceId, String slackUserId, String channelId) {
+        if (channelId.isBlank()) {
+            return;
+        }
+        followUpExecutor.execute(() -> {
+            try {
+                messageService.sendEphemeralForWorkspace(
+                        workspaceId,
+                        channelId,
+                        slackUserId,
+                        List.of(section(s -> s.text(markdownText(WEEKLY_DIGEST_ENDED)))),
+                        WEEKLY_DIGEST_ENDED);
+            } catch (SlackSendException e) {
+                log.debug("slack.interactivity: weekly digest ended answer failed: {}", e.slackError());
+            }
+        });
     }
 
     private void handleChannelMessageOptIn(long workspaceId, String teamId, String slackUserId, Instant decidedAt) {

@@ -265,6 +265,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 4. **No direct path.** Nothing starts the work-place composer or writes a work copy for a `WORK_PLACE` review without a recorded mentor decision for that reference.
    If the inbox refuses the reference, the review records the stop reason and sends nothing. It never falls back to a direct composition.
 5. **The weekly digest is a legacy route.** It writes a recap outside the mentor's decision. Decision 5 did not name it.
+   _The [amendment of 2026-12-09](#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release) replaces the rest of this item: the digest ends in one release, with no notices._
    It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
    - Hephaestus sends a notice as its own message to each person who has the digest on when the notices begin. It uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
    - It sends the notice twice, at least one week apart.
@@ -283,8 +284,22 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
-- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. _Replaced by the amendment of 2026-12-09._ A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
 
-## Update — 2026-12-09: the weekly digest is retired
+## Amendment of 2026-12-09: the weekly digest ends in one release
 
-The weekly digest no longer exists. The statements here about the digest as a legacy route and about its end with the `LEGACY` producer are void. The rules of this decision for the hand-off to the mentor stand.
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-09).
+**Basis:** Felix questioned the notice period of item 5 of the amendment of 2026-12-08. That item was a coordinator decision. This amendment replaces it.
+
+1. **The weekly digest is removed in one release.** No notices come first, and step 5 of decision 6 does not wait for them.
+   - The release removes the digest schedule, the digest run, its Slack and email transport, its setting and its UI.
+   - The release note tells people who had the digest on that it ended. It names the weekly reflection under **Our work**.
+   - Digests that were already written stay in the person's conversation as history. Erasure, export and retention still cover them.
+   - A press on the turn-off button of an old Slack digest note answers that the digest has ended. It is never a silent no-op.
+   - No digest subscription becomes a weekly reflection without the person's choice.
+2. **The hand-off to the mentor stands.** The other items of the amendment of 2026-12-08 do not change.
+
+**Confirmation of this amendment:**
+
+- `WeeklyDigestRetirementMigrationTest`: the migration deletes the digest subscriptions and ends the queued digest work. Finished digests and their messages stay.
+- `SlackInteractivityHandlerTest`: a press on an old digest note's turn-off button gets the answer that the digest has ended.
