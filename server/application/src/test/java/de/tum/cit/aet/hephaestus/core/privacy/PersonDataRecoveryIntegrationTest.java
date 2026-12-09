@@ -1366,7 +1366,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         recoverDefaultProjectEnds(workEndFacts(teamWorkspaceId, now, today));
 
         Instant earliest = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
-        assertThat(defaultProjectEnd(teamWorkspaceId)).as("the last fact cleared the end").isNull();
+        assertThat(defaultProjectEnd(teamWorkspaceId))
+                .as("the last fact cleared the end")
+                .isNull();
         assertThat(expiresAt(version)).isEqualTo(earliest);
         assertThat(expiresAt(secondTeamVersion))
                 .as("the workspace fact caps every team's versions")
@@ -1406,7 +1408,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         today.plusDays(40).toEpochDay(),
                         today.plusDays(60).toEpochDay()));
 
-        assertThat(defaultProjectEnd(teamWorkspaceId)).as("the last fact sets the end").isEqualTo(today.plusDays(40));
+        assertThat(defaultProjectEnd(teamWorkspaceId))
+                .as("the last fact sets the end")
+                .isEqualTo(today.plusDays(40));
         assertThat(expiresAt(version)).as("never a later end").isEqualTo(early);
     }
 
@@ -1425,7 +1429,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         recoverDefaultProjectEnds(facts);
         Instant expiry = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
-        assertThat(defaultProjectEnd(teamWorkspaceId)).as("the first replay cleared the end").isNull();
+        assertThat(defaultProjectEnd(teamWorkspaceId))
+                .as("the first replay cleared the end")
+                .isNull();
         assertThat(expiresAt(version)).as("the first replay capped the version").isEqualTo(expiry);
         // The journal as before the first replay, so the second one runs every step again.
         assertThat(PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark))
@@ -1619,7 +1625,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d}},
                  {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%4$s","accountId":%6$d}}]}
                 """.formatted(
-                teamWorkspaceId, removed, UUID.randomUUID(), teamOf(elsewhere), left, student, teamWorkspaceId, teamOf(kept), student));
+                        teamWorkspaceId,
+                        removed,
+                        UUID.randomUUID(),
+                        teamOf(elsewhere),
+                        left,
+                        student,
+                        teamWorkspaceId,
+                        teamOf(kept),
+                        student));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();

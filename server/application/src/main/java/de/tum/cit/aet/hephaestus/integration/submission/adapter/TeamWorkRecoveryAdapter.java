@@ -31,7 +31,8 @@ class TeamWorkRecoveryAdapter implements RestoredTeamWork {
 
     @Override
     @Transactional
-    public void changeDefaultProjectEndAgain(long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil) {
+    public void changeDefaultProjectEndAgain(
+            long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil) {
         if (defaultProjectEndsOn == null || keepUntil == null) {
             retention.delete(workspaceId);
             return;

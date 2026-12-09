@@ -20,8 +20,10 @@ final class PrivacyJournalReferences {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     // The range of a default project end and the longest keep period, as TeamWorkRetentionService and its properties
     // accept them.
-    private static final long EARLIEST_PROJECT_END_DAY = LocalDate.of(2000, 1, 1).toEpochDay();
-    private static final long LATEST_PROJECT_END_DAY = LocalDate.of(2100, 12, 31).toEpochDay();
+    private static final long EARLIEST_PROJECT_END_DAY =
+            LocalDate.of(2000, 1, 1).toEpochDay();
+    private static final long LATEST_PROJECT_END_DAY =
+            LocalDate.of(2100, 12, 31).toEpochDay();
     private static final long LONGEST_KEEP_DAYS = 3660;
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",

@@ -32,5 +32,6 @@ public interface RestoredTeamWork {
      * period. Team mentoring and the workspace state do not matter: the restore must hold what the live installation
      * held.
      */
-    void changeDefaultProjectEndAgain(long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil);
+    void changeDefaultProjectEndAgain(
+            long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil);
 }

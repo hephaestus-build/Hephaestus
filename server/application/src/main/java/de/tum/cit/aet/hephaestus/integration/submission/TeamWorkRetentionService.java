@@ -67,7 +67,8 @@ public class TeamWorkRetentionService {
     @Transactional(readOnly = true)
     public TeamWorkRetentionDTO read(long workspaceId) {
         requireTeamMentoring(workspaceId);
-        return describe(workspaceId, retention.findDefaultProjectEnd(workspaceId).orElse(null));
+        return describe(
+                workspaceId, retention.findDefaultProjectEnd(workspaceId).orElse(null));
     }
 
     /**
@@ -78,10 +79,11 @@ public class TeamWorkRetentionService {
     public TeamWorkRetentionDTO set(long workspaceId, LocalDate defaultProjectEndsOn, boolean confirmed) {
         holdForChange(workspaceId);
         if (defaultProjectEndsOn.isBefore(EARLIEST_PROJECT_END) || defaultProjectEndsOn.isAfter(LATEST_PROJECT_END)) {
-            throw new InvalidInputException(
-                    "The default project end must be between " + EARLIEST_PROJECT_END + " and " + LATEST_PROJECT_END + ".");
+            throw new InvalidInputException("The default project end must be between " + EARLIEST_PROJECT_END + " and "
+                    + LATEST_PROJECT_END + ".");
         }
-        @Nullable LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
+        @Nullable
+        LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
         Instant keepUntil = keepUntil(defaultProjectEndsOn);
         long shortened = retention.countShortened(workspaceId, keepUntil);
         if (shortened > 0 && !confirmed) {
@@ -113,7 +115,8 @@ public class TeamWorkRetentionService {
      */
     public void clear(long workspaceId) {
         holdForChange(workspaceId);
-        @Nullable LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
+        @Nullable
+        LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
         if (before == null || retention.delete(workspaceId) == 0) {
             // A repeated request answers only once the first one's recovery record is stored.
             journal.confirmPending(
@@ -136,7 +139,10 @@ public class TeamWorkRetentionService {
      * so the log may carry all of it.
      */
     private void recordChange(
-            long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil, int versionsShortened) {
+            long workspaceId,
+            @Nullable LocalDate defaultProjectEndsOn,
+            @Nullable Instant keepUntil,
+            int versionsShortened) {
         UUID entryId = UUID.randomUUID();
         @Nullable Long endsOnDay = defaultProjectEndsOn == null ? null : defaultProjectEndsOn.toEpochDay();
         @Nullable

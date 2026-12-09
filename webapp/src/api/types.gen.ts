@@ -7642,9 +7642,9 @@ export type SetTeamWorkRetentionRequest = {
 	 */
 	confirm?: boolean;
 	/**
-	 * The day the course ends.
+	 * The default project end: the last day of the workspace's project work.
 	 */
-	courseEndsOn: Date;
+	defaultProjectEndsOn: Date;
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
@@ -8430,19 +8430,19 @@ export type TeamSummary = {
  */
 export type TeamWorkRetention = {
 	/**
-	 * The course end. Absent while none is set: each version then ends 365 days after it was submitted.
+	 * The default project end. Absent while none is set: each version then ends 365 days after it was submitted.
 	 */
-	courseEndsOn?: Date;
+	defaultProjectEndsOn?: Date;
 	/**
 	 * The earliest end of a version that members can still read. It can be earlier than keepUntil, because a stored end never moves later. Absent when no such version exists.
 	 */
 	earliestStoredEnd?: Date;
 	/**
-	 * How long the instance keeps work after the course end, as an ISO-8601 period.
+	 * How long the instance keeps work after the default project end, as an ISO-8601 period.
 	 */
-	keepAfterCourseEnd: string;
+	keepAfterProjectEnd: string;
 	/**
-	 * When the work ends: the start of the day after the course end plus the keep period, in UTC. Absent while no course end is set. A version never ends later than 365 days after it was submitted.
+	 * When the work ends: the start of the day after the default project end plus the keep period, in UTC. Absent while no default project end is set. A version never ends later than 365 days after it was submitted.
 	 */
 	keepUntil?: Date;
 };
@@ -17539,7 +17539,7 @@ export type ClearTeamWorkRetentionErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The course end is cleared and its recovery record is pending (journal-pending)
+	 * The default project end is cleared and its recovery record is pending (journal-pending)
 	 */
 	503: ProblemDetail;
 	/**
@@ -17557,7 +17557,7 @@ export type ClearTeamWorkRetentionError =
 
 export type ClearTeamWorkRetentionResponses = {
 	/**
-	 * The workspace has no course end
+	 * The workspace has no default project end
 	 */
 	204: void;
 };
@@ -17597,7 +17597,7 @@ export type GetTeamWorkRetentionError =
 
 export type GetTeamWorkRetentionResponses = {
 	/**
-	 * The course end and when the team work it covers ends
+	 * The default project end and when the team work it covers ends
 	 */
 	200: TeamWorkRetention;
 };
@@ -17627,7 +17627,7 @@ export type SetTeamWorkRetentionErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The course end is set and its recovery record is pending (journal-pending)
+	 * The default project end is set and its recovery record is pending (journal-pending)
 	 */
 	503: ProblemDetail;
 	/**
@@ -17645,7 +17645,7 @@ export type SetTeamWorkRetentionError =
 
 export type SetTeamWorkRetentionResponses = {
 	/**
-	 * The course end is set
+	 * The default project end is set
 	 */
 	200: TeamWorkRetention;
 };

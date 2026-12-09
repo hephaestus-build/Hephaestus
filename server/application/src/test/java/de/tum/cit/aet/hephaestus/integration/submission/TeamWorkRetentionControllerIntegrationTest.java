@@ -235,7 +235,10 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
         read(course, token(admin), 404);
-        put(course, token(admin), defaultProjectEnd, true).expectStatus().isNotFound().expectBody(Void.class);
+        put(course, token(admin), defaultProjectEnd, true)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         delete(course, token(admin)).expectStatus().isNotFound().expectBody(Void.class);
 
         assertThat(stored(course)).isNull();

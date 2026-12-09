@@ -1362,8 +1362,8 @@ export const createTeamProjectJoinLinkResponseTransformer = async (
 };
 
 const teamWorkRetentionSchemaResponseTransformer = (data: any) => {
-	if (data.courseEndsOn) {
-		data.courseEndsOn = new Date(data.courseEndsOn);
+	if (data.defaultProjectEndsOn) {
+		data.defaultProjectEndsOn = new Date(data.defaultProjectEndsOn);
 	}
 	if (data.earliestStoredEnd) {
 		data.earliestStoredEnd = new Date(data.earliestStoredEnd);
