@@ -48,9 +48,9 @@ class PutPracticeInUseTool implements McpTool {
                         "put_practice_in_use",
                         "Put a draft practice in use",
                         "Puts a draft practice in use, so that reviews can select it. Use it after try_practice showed"
-                                + " the result that you want. The practice starts in feedback mode Off: its first"
-                                + " observations count for nobody until you choose a mode with"
-                                + " set_practice_feedback_mode. A practice in use cannot become a draft again. Undo it with"
+                                + " the result that you want. The practice starts in feedback mode Off: nobody receives"
+                                + " feedback from it until you choose a mode with set_practice_feedback_mode. A"
+                                + " practice in use cannot become a draft again. Undo it with"
                                 + " set_practice_feedback_mode OFF, then update_practice to reviewed by nobody. Only a"
                                 + " draft practice is accepted: list_practice_drafts lists them."),
                 INPUT_SCHEMA,
