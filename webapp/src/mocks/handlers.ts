@@ -15,6 +15,7 @@ import type {
 	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
+	PersonalAiReadiness,
 	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
@@ -108,6 +109,10 @@ export const handlers = [
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.
 	http.get("*/user/ai-choice", () =>
 		HttpResponse.json({ choice: null, updatedAt: null } satisfies Wire<AccountAiChoice>),
+	),
+	// With no AI choice, Hephaestus cannot answer outside a workspace either.
+	http.get("*/user/personal-ai", () =>
+		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
 	// No goal and no check-ins: settings offers a new check-in without a goal follow-up.
