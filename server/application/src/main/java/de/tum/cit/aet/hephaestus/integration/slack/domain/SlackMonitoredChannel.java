@@ -92,7 +92,7 @@ public class SlackMonitoredChannel {
     @Column(name = "last_history_synced_ts", length = 32)
     private @Nullable String lastHistorySyncedTs;
 
-    /** When the last history-sync window completed; drives staleness-first ordering under a request budget. */
+    /** When the last history-sync window completed or failed; drives staleness-first ordering under a request budget. */
     @Column(name = "history_synced_at")
     private @Nullable Instant historySyncedAt;
 

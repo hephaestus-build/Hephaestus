@@ -120,6 +120,16 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             @Param("slackChannelId") String slackChannelId,
             @Param("deferredAt") Instant deferredAt);
 
+    /** Put a channel whose history sync failed behind the others; its watermark stays, so its next turn retries. */
+    @Modifying
+    @Transactional
+    @Query("UPDATE SlackMonitoredChannel c SET c.historySyncedAt = :deferredAt "
+            + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
+    int deferHistorySync(
+            @Param("workspaceId") Long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("deferredAt") Instant deferredAt);
+
     @Modifying
     @Transactional
     @Query("UPDATE SlackMonitoredChannel c SET c.lastSyncError = :error "

@@ -152,7 +152,6 @@ public class SlackChannelHistorySyncService {
                         repliesBudget,
                         repliesBudgetExhausted,
                         now,
-                        synced == 0,
                         cancelled);
                 if (count == null) {
                     skipped++;
@@ -166,6 +165,8 @@ public class SlackChannelHistorySyncService {
                 skipped++;
                 failed++;
                 failedChannels.add(channel.getSlackChannelId());
+                // It goes behind the others, so a channel that keeps failing takes no run's whole budget from them.
+                monitoredChannelRepository.deferHistorySync(workspaceId, channel.getSlackChannelId(), now);
                 String reason = reasonOf(e);
                 monitoredChannelRepository.recordHistorySyncError(
                         workspaceId, channel.getSlackChannelId(), "History sync failed (" + reason + ")");
@@ -207,8 +208,6 @@ public class SlackChannelHistorySyncService {
     /**
      * Sync one channel's window. Returns the number of messages routed through ingest when the watermark advanced, or
      * {@code null} when the channel was skipped (no announcement stamp, consent flipped mid-sync, budget out).
-     *
-     * @param wholeRun no channel before this one took its share of the budgets
      */
     private @Nullable Long syncChannel(
             long workspaceId,
@@ -218,7 +217,6 @@ public class SlackChannelHistorySyncService {
             SlackSyncBudget repliesBudget,
             AtomicBoolean repliesBudgetExhausted,
             Instant windowEnd,
-            boolean wholeRun,
             BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
         Instant announcedAt = channel.getConsentAnnouncedAt();
@@ -237,6 +235,9 @@ public class SlackChannelHistorySyncService {
         List<SlackLiveMessage> stored = reconciler.stored(workspaceId, channelId, floor, latest);
         Map<String, Message> returned = new HashMap<>();
         long ingested = 0;
+        // Only a window that gets a whole budget and still does not fit is passed; with less, it waits for its turn.
+        boolean wholeHistoryBudget = historyBudget.used() == 0;
+        boolean wholeRepliesBudget = repliesBudget.used() == 0;
         boolean readToTheEnd = true;
         String cursor = null;
         do {
@@ -249,7 +250,7 @@ public class SlackChannelHistorySyncService {
                 return null;
             }
             if (!historyBudget.acquire(cancelled)) {
-                if (!wholeRun || historyBudget.available() || cancelled.getAsBoolean()) {
+                if (!wholeHistoryBudget || historyBudget.available() || cancelled.getAsBoolean()) {
                     return null; // no watermark advance, re-fetched next night
                 }
                 readToTheEnd = false;
@@ -264,7 +265,8 @@ public class SlackChannelHistorySyncService {
                     ReplySync replySync = syncReplies(
                             workspaceId, channel, message, floor, repliesBudget, repliesBudgetExhausted, cancelled);
                     ingested += replySync.ingested();
-                    if (!replySync.complete() && (!wholeRun || repliesBudget.available() || cancelled.getAsBoolean())) {
+                    if (!replySync.complete()
+                            && (!wholeRepliesBudget || repliesBudget.available() || cancelled.getAsBoolean())) {
                         return null;
                     }
                 }
