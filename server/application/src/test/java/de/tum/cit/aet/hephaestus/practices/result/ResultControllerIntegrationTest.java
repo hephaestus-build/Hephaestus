@@ -252,6 +252,23 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLabelEachListedResultByItsOutcomeCurrentnessAndOrigin() {
+        var own = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        get("/practices/results?itemId=" + own.getItemId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].outcomeLabel.code")
+                .isEqualTo("practice.outcome.not-met")
+                .jsonPath("$.content[0].outcomeLabel.text")
+                .isEqualTo("Not met")
+                .jsonPath("$.content[0].currentnessLabel.code")
+                .value(code -> assertThat(code.toString()).startsWith("practice.currentness."))
+                .jsonPath("$.content[0].originLabel.code")
+                .value(code -> assertThat(code.toString()).startsWith("review.origin."));
+    }
+
+    @Test
     void currentAndEndedResultsRemainInHistory() {
         var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
         data.end(old, Instant.now().minusSeconds(30));

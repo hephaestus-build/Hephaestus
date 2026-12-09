@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
@@ -13,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -29,6 +32,9 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     SyncTargetProvider syncTargets;
+
+    @Autowired
+    JsonMapper json;
 
     Scenario scenario;
 
@@ -85,6 +91,27 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.item.kind")
                 .isEqualTo("scm.pull_request");
+    }
+
+    @Test
+    void shouldLabelTheReasonARequestIsNotAllowedAndOnlyThen() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        var answer = json.readTree(new String(
+                Objects.requireNonNull(context(url(item))
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .returnResult()
+                        .getResponseBody())));
+
+        boolean allowed = answer.get("requestAllowed").asBoolean();
+        assertThat(answer.path("reasonLabel").isMissingNode() || answer.path("reasonLabel").isNull())
+                .isEqualTo(allowed);
+        if (!allowed) {
+            assertThat(answer.get("reasonLabel").get("code").asString()).isEqualTo("review-context.request-not-allowed");
+            assertThat(answer.get("reasonLabel").get("text").asString())
+                    .isEqualTo(answer.get("reasonDescription").asString());
+        }
     }
 
     @Test

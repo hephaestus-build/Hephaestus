@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.result.dto;
 
+import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLabels;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
@@ -44,8 +46,54 @@ public record ResultListDTO(
 
         @Nullable Instant acceptedAt,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProblemSummaryDTO> problems) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProblemSummaryDTO> problems,
+        LabelDTO outcomeLabel,
+        @Nullable LabelDTO severityLabel,
+        LabelDTO currentnessLabel,
+        @Schema(description = "Absent unless currentness is UNVERIFIABLE.") @Nullable LabelDTO unverifiableReasonLabel,
+        LabelDTO originLabel) {
     public ResultListDTO {
         problems = List.copyOf(problems);
+    }
+
+    public ResultListDTO(
+            UUID id,
+            UUID reviewId,
+            ItemRefDTO item,
+            String practiceSlug,
+            String practiceName,
+            ResultOutcome outcome,
+            @Nullable Severity severity,
+            @Nullable String summary,
+            ReviewOrigin origin,
+            Instant recordedAt,
+            Currentness currentness,
+            @Nullable UnverifiableReason unverifiableReason,
+            @Nullable Instant capturedAt,
+            @Nullable Instant markedIncorrectAt,
+            @Nullable Instant acceptedAt,
+            List<ProblemSummaryDTO> problems) {
+        this(
+                id,
+                reviewId,
+                item,
+                practiceSlug,
+                practiceName,
+                outcome,
+                severity,
+                summary,
+                origin,
+                recordedAt,
+                currentness,
+                unverifiableReason,
+                capturedAt,
+                markedIncorrectAt,
+                acceptedAt,
+                problems,
+                PracticeLabels.outcome(outcome),
+                severity == null ? null : PracticeLabels.severity(severity),
+                PracticeLabels.currentness(currentness),
+                unverifiableReason == null ? null : PracticeLabels.unverifiableReason(unverifiableReason),
+                PracticeLabels.reviewOrigin(origin));
     }
 }

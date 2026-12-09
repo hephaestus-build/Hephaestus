@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.review.dto;
 
+import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLabels;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
@@ -16,4 +18,29 @@ public record DeliveredWorkFeedbackCopyDTO(
         @Nullable Integer startLine,
         @Nullable Integer endLine,
         @Nullable CitationSide side,
-        @NonNull Instant postedAt) {}
+        @NonNull Instant postedAt,
+        LabelDTO kindLabel) {
+
+    public DeliveredWorkFeedbackCopyDTO(
+            UUID id,
+            FeedbackCopyKind kind,
+            @Nullable String externalRef,
+            @Nullable String externalUrl,
+            @Nullable String path,
+            @Nullable Integer startLine,
+            @Nullable Integer endLine,
+            @Nullable CitationSide side,
+            Instant postedAt) {
+        this(
+                id,
+                kind,
+                externalRef,
+                externalUrl,
+                path,
+                startLine,
+                endLine,
+                side,
+                postedAt,
+                PracticeLabels.feedbackCopyKind(kind));
+    }
+}

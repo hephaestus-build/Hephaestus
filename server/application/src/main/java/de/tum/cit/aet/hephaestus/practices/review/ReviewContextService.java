@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLabels;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
@@ -35,12 +36,14 @@ public class ReviewContextService {
         var item = items.atUrl(workspaceId, url).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
         var account = SecurityUtils.getCurrentAccountId().orElseThrow();
         boolean allowed = requests.mayRequest(workspaceId, items.pin(item, null), account);
+        var refusal = allowed ? null : PracticeLabels.requestNotAllowed();
         return new ReviewContextDTO(
                 Long.toString(workspaceId),
                 workspaces.findById(workspaceId).orElseThrow().slug(),
                 references.items(workspaceId, List.of(item.itemId())).get(item.itemId()),
                 allowed,
                 access.isAdmin(),
-                allowed ? null : "Only the author or an assignee, or a workspace admin, can request this review.");
+                refusal == null ? null : refusal.text(),
+                refusal);
     }
 }
