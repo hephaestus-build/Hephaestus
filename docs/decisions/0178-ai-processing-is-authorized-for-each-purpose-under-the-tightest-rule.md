@@ -230,6 +230,26 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 - An explicit `NO_AI` choice stops personal processing and does not change the team review.
 - A route with unknown retention is refused for every review and personal use. A route with recorded terms is selected.
 
+## Update — 2026-12-09: an AI choice covers a person's own work
+
+**Status of this update:** Accepted (Felix, 2026-12-09). It states what R4 means by "every included subject".
+
+A person's AI choice governs AI processing of their own work as the subject of a review, and the feedback about them.
+Their own work is their changes, their items and their messages.
+It does not govern the repository files that a review reads as context for someone else's work.
+The repository belongs to the team, and an admin connects it.
+
+- **Subjects.** The reviewed item's author, assignees, review author and merger are subjects.
+  So are the authors of the commits in a reviewed pull request.
+  So are the authors of the comments, threads and replies that a source holds.
+- **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
+  A checkout of the files and history is the same for every reviewer.
+- **Rejected: a refusal for each file.** It needs blame for every line, and it hides files that the team owns.
+- **Rejected: a refusal for the whole history.** One past contributor would withhold every repository-reading practice for the team.
+- **Why.** GitHub Copilot code review, CodeRabbit and Sourcegraph Cody treat code in a connected repository as team content.
+
+[Practice feedback language](../contributor/practice-feedback-language.mdx#member-onboarding-and-ai-choices) states the rule as a term.
+
 ## Amendment of 2026-12-10: who is an included subject
 
 **Status of this amendment:** Accepted (coordinator, 2026-12-09).

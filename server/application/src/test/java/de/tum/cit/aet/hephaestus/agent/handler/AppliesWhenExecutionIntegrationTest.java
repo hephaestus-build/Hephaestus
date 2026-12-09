@@ -59,7 +59,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureContext;
@@ -989,13 +988,14 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     /**
-     * One person's refusal covers one source. The item's source here refuses the repository tree for a contributor who
-     * chose No AI, which {@code ScmCaptureContributors} does for a tree contributor, and captures every other source.
-     * The practice that reads the tree is withheld for consent, and the practice that reads the comments is captured.
+     * One person's refusal covers one source. The item's source here refuses the diff for a commit author who chose
+     * No AI, which {@code ScmCaptureContributors} does for the commits of a reviewed pull request, and captures every
+     * other source. The practice that reads the diff is withheld for consent, and the practice that reads the comments
+     * is captured.
      */
     @Test
     void shouldWithholdOnlyThePracticeThatReadsTheRefusedSourceAndCaptureTheOther() {
-        var pending = pending(readingAlso(RepositoryTreeContentSource.KIND));
+        var pending = pending(readingAlso(PullRequestContentSource.DIFF));
         var scenario = pending.scenario();
         var comments = practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
@@ -1015,7 +1015,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         when(source.pin(assignment.item(), assignment.version())).thenReturn(snapshot);
         when(source.capture(eq(snapshot), any())).thenAnswer(call -> {
             CaptureRequest request = call.getArgument(1);
-            if (request.sources().contains(RepositoryTreeContentSource.KIND)) {
+            if (request.sources().contains(PullRequestContentSource.DIFF)) {
                 throw new ItemCaptureException(
                         ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
             }
@@ -1035,9 +1035,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         }
 
         long workspaceId = job.getWorkspaceId();
-        var treeMembership = reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(
+        var diffMembership = reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(
                 workspaceId, job.getReviewId(), scenario.practice().getId(), job.getId());
-        assertThat(treeMembership).singleElement().satisfies(member -> {
+        assertThat(diffMembership).singleElement().satisfies(member -> {
             assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
             assertThat(member.getReason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
@@ -1047,12 +1047,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             assertThat(member.getState()).isNotEqualTo(ReviewItemState.WITHHELD);
             assertThat(member.getReason()).isNull();
         });
-        var tree = practices
+        var diff = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         workspaceId, job.getReviewId(), scenario.practice().getId())
                 .orElseThrow();
-        assertThat(tree.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(tree.getReason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        assertThat(diff.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+        assertThat(diff.getReason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         var captured = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(workspaceId, job.getReviewId(), comments.getId())
                 .orElseThrow();

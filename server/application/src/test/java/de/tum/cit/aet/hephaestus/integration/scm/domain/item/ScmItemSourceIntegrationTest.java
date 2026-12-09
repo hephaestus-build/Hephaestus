@@ -46,10 +46,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCom
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -231,9 +228,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemMergeTimeQuery mergeTimes;
-
-    @Autowired
-    private CommitRepository commits;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -573,36 +567,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
         }
         assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
-        var historyAuthor = users.saveAndFlush(TestUserFactory.createUser(
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                "history-" + UUID.randomUUID(),
-                fixture.provider()));
-        var historicalCommit = new Commit();
-        historicalCommit.setSha("e".repeat(40));
-        historicalCommit.setMessage("Earlier repository work");
-        historicalCommit.setAuthoredAt(Instant.now());
-        historicalCommit.setCommittedAt(Instant.now());
-        historicalCommit.setRepository(fixture.repository());
-        historicalCommit.setAuthor(historyAuthor);
-        commits.saveAndFlush(historicalCommit);
-        UUID restriction = databaseTestUtils.erase(
-                Objects.requireNonNull(fixture.provider().getId()), Long.toString(historyAuthor.getNativeId()), "");
-        try {
-            assertThatThrownBy(() -> sources.capture(
-                            pullSnapshot,
-                            new CaptureRequest(
-                                    UUID.randomUUID(),
-                                    UUID.randomUUID(),
-                                    1,
-                                    Set.of(RepositoryTreeContentSource.KIND),
-                                    "3.1.0",
-                                    3)))
-                    .isInstanceOfSatisfying(
-                            ItemCaptureException.class,
-                            failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
-        } finally {
-            jdbc.update("DELETE FROM identity_restriction WHERE id=?", restriction);
-        }
         assertThat(mergeTimes.mergedAt(holder.workspaceId(), List.of(issueRef, pullRef, reviewRef)))
                 .isEmpty();
         Instant mergedAt = Instant.parse("2026-10-14T10:00:00Z");
