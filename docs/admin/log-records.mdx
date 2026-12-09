@@ -171,11 +171,13 @@ The `privacy.journal.bucket_check_failed` event means the server could not verif
 The `privacy.journal.checksum_mismatch` event means an object under the entry's key had a different checksum.
 Investigate the journal bucket before retrying the entry.
 
-The `team_work.retention.changed` event follows a change of a default project end.
+The `team_work.retention.changed` event follows a change of a default project end or of a team project end.
 It carries the journal entry ID in `privacy.journal.entry.id` and the workspace in `workspace.id`.
-`team_work.end_scope` is `WORKSPACE`: the default project end covers the whole workspace.
-`team_work.cleared` says whether the change cleared the default project end.
-For a set, `team_work.ends_on_day` and `team_work.keep_until_day` hold the default project end and the keep-until as days since 1970-01-01.
+
+`team_work.end_scope` is `WORKSPACE` for the default project end, which covers the whole workspace.
+It is `TEAM_PROJECT` for the end of one team project, and `team_work.team_id` then holds the team project.
+`team_work.cleared` says whether the change cleared the end.
+For a set, `team_work.ends_on_day` and `team_work.keep_until_day` hold the end and the keep-until as days since 1970-01-01.
 
 `team_work.versions_shortened` counts the versions that the change ended earlier.
 The fact names no person, so the event carries all of it for a recovery without the journal bucket.

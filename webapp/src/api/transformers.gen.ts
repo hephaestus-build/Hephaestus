@@ -116,6 +116,7 @@ import type {
 	GetSlackUserPreferencesResponse,
 	GetTeamDiscussionResponse,
 	GetTeamProjectJoinLinkResponse,
+	GetTeamProjectWorkEndResponse,
 	GetTeamReviewResponse,
 	GetTeamWorkRetentionResponse,
 	GetWorkspaceResponse,
@@ -205,6 +206,7 @@ import type {
 	SetPracticeFeedbackModeResponse,
 	SetPracticeRepositoryResponse,
 	SetReviewScheduleEnabledResponse,
+	SetTeamProjectWorkEndResponse,
 	SetTeamWorkRetentionResponse,
 	StartPracticeTrialResponse,
 	StartScanResponse,
@@ -1523,6 +1525,33 @@ export const createTeamProjectJoinLinkResponseTransformer = async (
 	data: any,
 ): Promise<CreateTeamProjectJoinLinkResponse> => {
 	data = teamProjectJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamProjectWorkEndSchemaResponseTransformer = (data: any) => {
+	if (data.earliestStoredEnd) {
+		data.earliestStoredEnd = new Date(data.earliestStoredEnd);
+	}
+	if (data.endsOn) {
+		data.endsOn = new Date(data.endsOn);
+	}
+	if (data.keepUntil) {
+		data.keepUntil = new Date(data.keepUntil);
+	}
+	return data;
+};
+
+export const getTeamProjectWorkEndResponseTransformer = async (
+	data: any,
+): Promise<GetTeamProjectWorkEndResponse> => {
+	data = teamProjectWorkEndSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setTeamProjectWorkEndResponseTransformer = async (
+	data: any,
+): Promise<SetTeamProjectWorkEndResponse> => {
+	data = teamProjectWorkEndSchemaResponseTransformer(data);
 	return data;
 };
 

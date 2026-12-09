@@ -25,9 +25,12 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -38,6 +41,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +54,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Tag("integration")
 class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    private static final String WORK_END = "/workspaces/{slug}/admin/team-projects/{teamProjectId}/work-end";
 
     @MockitoBean
     private PrivacyJournalObjectStore bucket;
@@ -95,6 +101,9 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Test
     void shouldWaitForAWorkspaceDeletionFactAndConfirmItOnTheSameRequest() {
@@ -174,6 +183,66 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 WHERE j.kind = 'RECORD_DELETED' AND g.account_id = ?
                 """, Boolean.class, account)).containsExactly(true);
         });
+    }
+
+    /**
+     * A clear of a team project's end waits for its fact. While it is pending, only a repeated clear of the same team
+     * project waits for it: an empty clear of another team project, or of the workspace's end, answers at once.
+     */
+    @Test
+    void shouldWaitOnlyForThePendingClearOfTheSameTeamProject() {
+        when(bucket.store(any(), any())).thenReturn(true);
+        Workspace fixture = WorkspaceTestFixtures.activeWorkspace(
+                "journal-work-end-" + UUID.randomUUID().toString().substring(0, 8));
+        fixture.setPublicActivityEnabled(false);
+        Workspace teamWorkspace = workspaces.save(fixture);
+        long workspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspaceId);
+        long admin = Objects.requireNonNull(persistAccount("Ada Admin").getId());
+        workspaceMembershipService.createMembership(teamWorkspace, admin, WorkspaceRole.ADMIN);
+        UUID t = UUID.randomUUID();
+        UUID u = UUID.randomUUID();
+        for (UUID team : List.of(t, u)) {
+            jdbc.update(
+                    "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                    team,
+                    workspaceId);
+        }
+        client.put()
+                .uri(WORK_END, teamWorkspace.getWorkspaceSlug(), u)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
+                .bodyValue(Map.of("endsOn", "2099-02-28", "confirm", true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        when(bucket.store(any(), any())).thenReturn(false);
+        expectJournalPending(clear(teamWorkspace, admin, WORK_END, u));
+        clear(teamWorkspace, admin, WORK_END, t).expectStatus().isNoContent().expectBody(Void.class);
+        clear(teamWorkspace, admin, "/workspaces/{slug}/admin/team-work/retention", null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        expectJournalPending(clear(teamWorkspace, admin, WORK_END, u));
+
+        when(bucket.store(any(), any())).thenReturn(true);
+        clear(teamWorkspace, admin, WORK_END, u).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(jdbc.queryForList("""
+                SELECT shipped_at IS NOT NULL FROM privacy_journal
+                WHERE kind = 'TEAM_WORK_END_CHANGED' AND refs->>'teamId' = ? AND (refs->>'cleared')::boolean
+                """, Boolean.class, u.toString())).containsExactly(true);
+    }
+
+    private WebTestClient.ResponseSpec clear(Workspace workspace, long admin, String route, @Nullable UUID team) {
+        return client.delete()
+                .uri(
+                        route,
+                        team == null
+                                ? new Object[] {workspace.getWorkspaceSlug()}
+                                : new Object[] {workspace.getWorkspaceSlug(), team})
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
+                .exchange();
     }
 
     private WebTestClient.ResponseSpec deleteGoal(String path, String token) {
