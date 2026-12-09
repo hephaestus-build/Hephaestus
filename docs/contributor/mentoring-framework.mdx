@@ -52,7 +52,7 @@ flowchart LR
 | Later work | A different item that starts after the feedback | What that item shows, and whether Hephaestus helped on it before its review. It never says that the earlier feedback caused it. |
 
 A new version of the same item is never later work.
-Hephaestus claims that a practice was applied only on later work that it can see ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md), proposed).
+Hephaestus claims that a practice was applied only on later work that it can see ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md)).
 
 ## Who may do what
 
@@ -234,7 +234,7 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0168 | A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly. | B | Proposed |
 | 0169 | An MCP client drafts a mentoring plan under its own scopes, and only the browser publishes it. | P | Proposed |
 | 0172 | An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent. | B | Proposed |
-| 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Proposed |
+| 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Accepted |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0.
 In this table, ADR 0168 and ADR 0169, both proposed, build on ADR 0148.
@@ -287,8 +287,8 @@ These principles come from the research above. The design keeps each one with a 
 | Goals belong to the person. | Only the person's act writes a goal or lets a record travel. |
 | Evidence before opinion. | Observations, private check outcomes and self-reports are separate records. Admission checks every candidate observation. |
 | Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. |
-| Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173, proposed). |
-| What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173, proposed). |
+| Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173). |
+| What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173). |
 | Grow the person's own judgment. | "Give me a hint first" is one choice away. |
 | Hold on evidence, yield on evidence. | Repetition and seniority never move a correct point. A fact moves it at once. |
 | A private, safe space, never a monitoring tool. | Concrete readers on every record. No admin view of one person. |
@@ -693,7 +693,7 @@ Three contexts take part, and each one keeps its own intent:
 - A project seeks outcomes.
 
 This section describes the target design, not a release plan.
-[ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) (proposed) decides when Hephaestus can claim that a practice was applied.
+[ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) decides when Hephaestus can claim that a practice was applied.
 Each other rule cites the ADR that owns it.
 
 ### Whose intent
@@ -859,8 +859,8 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
 | Team decisions, team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamDecisionsAdapter`, `TeamPlaceWriter`, `TeamGuidanceReader` |
-| Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173, proposed |
-| Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3, proposed |
+| Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
+| Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |
 | Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
 | Mentoring plans | Not built | ADR 0168, proposed |

@@ -1,6 +1,6 @@
 # ADR 0173: Hephaestus claims that a practice was applied only on later work it can see, and otherwise asks, waits or stays silent
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-01
 **Authors:** Felix T.J. Dietrich
 
@@ -134,23 +134,24 @@ Option 7.
 
 ## Confirmation
 
-Not enforced. The design is proposed. Each implementing pull request adds its checks, and its review catches a missing one:
+Not enforced. Nothing of it is built yet. Each implementing pull request adds its checks, and its review catches a missing one:
 
-- `LaterWorkClaimTest` fails when a new version of the same item, or a mirror of it, counts as later work.
-- `HelpBeforeReviewTest` fails when a point records `NONE_RECORDED` after a private check of its item, or after a turn whose basis holds it.
+- LaterWorkClaimTest fails when a new version of the same item, or a mirror of it, counts as later work.
+- HelpBeforeReviewTest fails when a point records `NONE_RECORDED` after a private check of its item.
+  It also fails when the point records it after a turn whose basis holds that item.
   It also fails when fading counts a point with recorded help.
   It also fails when another person's private check or turn sets the value.
   It also fails when a team or staff route returns the value.
-- `OutOfViewTextTest` fails when an out-of-view text says that the person missed, failed or skipped a practice.
-- `CouldNotCheckLaterWorkTest` fails when a later item whose review stopped reads as out of view.
+- OutOfViewTextTest fails when an out-of-view text says that the person missed, failed or skipped a practice.
+- CouldNotCheckLaterWorkTest fails when a later item whose review stopped reads as out of view.
   It also fails when a turn asks the person about that item while a retry can still check it.
   It also fails when a pair that the workspace chose not to review says "could not check".
-- `GoalFollowUpOutOfViewTest` fails when an agreed dated goal follow-up is skipped only because no later work is in view.
+- GoalFollowUpOutOfViewTest fails when an agreed dated goal follow-up is skipped only because no later work is in view.
   It also fails when its notice holds a question or a claim.
-- `HelpModeTest` fails when growth sets the help mode, or when a direct request in a turn does not win.
-- `EarlierGoalAnswerTest` fails when an answer that an earlier revision of a goal shaped reaches a model turn.
-- `GoalMatchPersistsNothingTest` fails when a goal match writes a row other than the turn's own messages and basis.
-- `TeamLaterWorkNoMemberCreditTest` fails when a team revisit on later work names a member as the one who applied the practice.
+- HelpModeTest fails when growth sets the help mode, or when a direct request in a turn does not win.
+- EarlierGoalAnswerTest fails when an answer that an earlier revision of a goal shaped reaches a model turn.
+- GoalMatchPersistsNothingTest fails when a goal match writes a row other than the turn's own messages and basis.
+- TeamLaterWorkNoMemberCreditTest fails when a team revisit on later work names a member as the one who applied the practice.
 
 ## Revisit trigger
 
@@ -164,3 +165,23 @@ Not enforced. The design is proposed. Each implementing pull request adds its ch
 - Bastani et al., [Generative AI without guardrails can harm learning](https://doi.org/10.1073/pnas.2422633122), PNAS, 2025. In a field experiment in high-school mathematics, students with an answer-giving tutor did better while assisted and worse afterwards. Decisions 2 and 3 record help and keep it out of fading. Decision 3 keeps the rule that Hephaestus never writes submitted work. It is not evidence about software engineering.
 - Wood, Bruner and Ross, [The role of tutoring in problem solving](https://doi.org/10.1111/j.1469-7610.1976.tb00381.x), Journal of Child Psychology and Psychiatry, 1976. A tutor's help is contingent on the learner's current state. Decision 3 lets each turn pick the form of support.
 - Oliveira et al., [AI-assisted code review as a scaffold for code quality and self-regulated learning](https://doi.org/10.1145/3786580.3786956), ICSE SEET, 2026. Its measure of response is a later commit on the same pull request. Decision 1 calls that a repair and not application.
+
+## Update — 2026-12-09: accepted by the coordinator, and the three open points settled
+
+The coordinator accepted this ADR on 2026-12-09, after an Opus review and a Sonnet adversarial review with no blockers.
+The reviews left three points open. This update settles them:
+
+1. **The anchor time of a team's submitted version.** Out of scope here.
+   Decision 1 sets no anchor for team work, and the later update of ADR 0165 sets it (#5804).
+2. **A replacement pull request.** Decision 1 counts a pull request as the same work, not later work, only when all of these are true:
+   - It has the same head repository and the same head branch as an earlier pull request.
+   - That earlier pull request was closed without a merge before the new one was opened.
+   - The earlier pull request had feedback on that practice.
+
+   A reused branch name after a merge starts new work.
+   This rule is the one case where two canonical item keys of ADR 0130 decision 6 are the same work.
+3. **More than one help value.** `help_before_review` holds one value.
+   When more than one value applies, the point records the help that is closest to that practice on that work.
+   The order is `EARLIER_FEEDBACK`, then `PRIVATE_CHECK`, then `CONVERSATION`.
+   Text names the recorded value.
+   The order changes no count, because fading counts only `NONE_RECORDED` (decision 3).
