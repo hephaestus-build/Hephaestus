@@ -37,7 +37,7 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 
 1. **It reads your work.**
    It reads pull requests, merge requests, issues and reviews from connected repositories.
-   It can also use selected Outline collections and new messages in Slack channels after it announces monitoring.
+   It can also use selected Outline collections and messages in Slack channels where it announced monitoring.
    You can turn off use of your own channel messages.
 2. **It gives feedback on your team's practices.**
    When a review finds a problem it can point to in your work, it can suggest a next step.

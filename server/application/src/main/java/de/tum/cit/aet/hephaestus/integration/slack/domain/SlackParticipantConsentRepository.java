@@ -74,6 +74,9 @@ public interface SlackParticipantConsentRepository
             @Param("optedOut") boolean optedOut,
             @Param("decidedAt") Instant decidedAt);
 
+    /** Disconnect: delete the rows that record no opt-out. */
+    long deleteByWorkspaceIdAndIngestionOptedOutFalse(Long workspaceId);
+
     /** Workspace purge: delete every consent row for one workspace. */
     long deleteByWorkspaceId(Long workspaceId);
 }

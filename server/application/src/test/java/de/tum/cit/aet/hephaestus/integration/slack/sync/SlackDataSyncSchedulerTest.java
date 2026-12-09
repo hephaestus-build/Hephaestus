@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,8 +37,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.core.task.AsyncTaskExecutor;
-import org.springframework.core.task.SimpleAsyncTaskExecutor;
 
 @Tag("unit")
 class SlackDataSyncSchedulerTest extends BaseUnitTest {
@@ -81,13 +80,8 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
      * PATCH off Slack round trips, not as behaviour under test — running it inline makes the assertions
      * deterministic without a latch.
      */
-    private static AsyncTaskExecutor inlineExecutor() {
-        return new SimpleAsyncTaskExecutor() {
-            @Override
-            public void execute(Runnable task) {
-                task.run();
-            }
-        };
+    private static Executor inlineExecutor() {
+        return Runnable::run;
     }
 
     @Test

@@ -55,8 +55,9 @@ import org.springframework.stereotype.Component;
  *       them while they stay that way.</li>
  * </ul>
  *
- * <p>The watermark advances only when a channel's window completed cleanly (cursor exhausted, no errors); a partial
- * window is simply re-fetched next night.
+ * <p>The watermark advances when a channel's window completed cleanly (cursor exhausted, no errors); a partial window
+ * is re-fetched next night. A window that one run's whole budget cannot read keeps what was read (the newest messages
+ * first) and advances too. Otherwise it would repeat forever and hold every channel behind it.
  */
 @Component
 @ConditionalOnServerRole
@@ -151,6 +152,7 @@ public class SlackChannelHistorySyncService {
                         repliesBudget,
                         repliesBudgetExhausted,
                         now,
+                        synced == 0,
                         cancelled);
                 if (count == null) {
                     skipped++;
@@ -203,8 +205,10 @@ public class SlackChannelHistorySyncService {
     }
 
     /**
-     * Sync one channel's window. Returns the number of messages routed through ingest on clean completion, or
+     * Sync one channel's window. Returns the number of messages routed through ingest when the watermark advanced, or
      * {@code null} when the channel was skipped (no announcement stamp, consent flipped mid-sync, budget out).
+     *
+     * @param wholeRun no channel before this one took its share of the budgets
      */
     private @Nullable Long syncChannel(
             long workspaceId,
@@ -214,6 +218,7 @@ public class SlackChannelHistorySyncService {
             SlackSyncBudget repliesBudget,
             AtomicBoolean repliesBudgetExhausted,
             Instant windowEnd,
+            boolean wholeRun,
             BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
         Instant announcedAt = channel.getConsentAnnouncedAt();
@@ -232,6 +237,7 @@ public class SlackChannelHistorySyncService {
         List<SlackLiveMessage> stored = reconciler.stored(workspaceId, channelId, floor, latest);
         Map<String, Message> returned = new HashMap<>();
         long ingested = 0;
+        boolean readToTheEnd = true;
         String cursor = null;
         do {
             // Re-check consent before every request: a channel revoked mid-sync must stop consuming budget, and its
@@ -243,7 +249,11 @@ public class SlackChannelHistorySyncService {
                 return null;
             }
             if (!historyBudget.acquire(cancelled)) {
-                return null; // budget exhausted mid-window: no watermark advance, re-fetched next night
+                if (!wholeRun || historyBudget.available() || cancelled.getAsBoolean()) {
+                    return null; // no watermark advance, re-fetched next night
+                }
+                readToTheEnd = false;
+                break;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
                     workspaceId, channelId, floor, latest, cursor, properties.historyPageLimit());
@@ -254,7 +264,7 @@ public class SlackChannelHistorySyncService {
                     ReplySync replySync = syncReplies(
                             workspaceId, channel, message, floor, repliesBudget, repliesBudgetExhausted, cancelled);
                     ingested += replySync.ingested();
-                    if (!replySync.complete()) {
+                    if (!replySync.complete() && (!wholeRun || repliesBudget.available() || cancelled.getAsBoolean())) {
                         return null;
                     }
                 }
@@ -262,8 +272,16 @@ public class SlackChannelHistorySyncService {
             cursor = page.nextCursor();
         } while (cursor != null);
 
-        // A reply the budget leaves unread here is compared later, by the pass over older messages.
-        reconciler.removeAbsent(workspaceId, channel, stored, returned, repliesBudget, cancelled);
+        if (readToTheEnd) {
+            // A reply the budget leaves unread here is compared later, by the pass over older messages.
+            reconciler.removeAbsent(workspaceId, channel, stored, returned, repliesBudget, cancelled);
+        } else {
+            // A message that was not read proves no deletion.
+            log.warn(
+                    "slack.sync: window of workspaceId={} channelId={} needs more than one run's history budget",
+                    workspaceId,
+                    channelId);
+        }
         return monitoredChannelRepository.advanceHistoryWatermark(workspaceId, channelId, latest, clock.instant()) == 1
                 ? ingested
                 : null;

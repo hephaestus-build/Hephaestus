@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.retention;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
@@ -88,9 +89,10 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         // Ingested content.
         verify(slackMessageRepository).deleteByWorkspaceId(42L);
         verify(slackThreadRepository).deleteByWorkspaceId(42L);
-        // Consent registrations (per-channel) + per-person opt-out records — the consent state is cleared.
+        // Consent registrations (per-channel) are cleared. Of the per-person rows, the opt-outs stay.
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
-        verify(slackParticipantConsentRepository).deleteByWorkspaceId(42L);
+        verify(slackParticipantConsentRepository).deleteByWorkspaceIdAndIngestionOptedOutFalse(42L);
+        verify(slackParticipantConsentRepository, never()).deleteByWorkspaceId(42L);
         // Every Hephaestus entry written in Slack, and the Slack DM identities of Hephaestus conversations.
         verify(conversationEntries).redactSlackEntries(42L);
         verify(conversationEntries).redactCopyingToolResults(42L, null, true);

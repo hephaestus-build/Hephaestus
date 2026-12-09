@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelR
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -122,6 +123,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private PersonDataWriteFence personWriteFence;
+
+    @Autowired
+    private SlackWorkspaceContentEraser contentEraser;
 
     private SlackWorkspaceResolver workspaceResolver;
     private SlackRosterIdentityResolver identityResolver;
@@ -333,6 +337,24 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         // The message sent while opted out stays absent (no retroactive ingest).
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();
+    }
+
+    @Test
+    void shouldStillRefuseAnOptedOutAuthorWhenSlackWasDisconnected() {
+        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
+        participantConsentRepository.decide(workspaceId, ALLOWED_USER, false, Instant.now());
+
+        contentEraser.eraseWorkspace(workspaceId);
+
+        assertThat(new SlackParticipantConsentGate(participantConsentRepository)
+                        .ingestionAllowed(workspaceId, OPTED_OUT_USER))
+                .isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM slack_participant_consent WHERE workspace_id=? AND slack_user_id=?",
+                        Long.class,
+                        workspaceId,
+                        ALLOWED_USER))
+                .isZero();
     }
 
     @Test

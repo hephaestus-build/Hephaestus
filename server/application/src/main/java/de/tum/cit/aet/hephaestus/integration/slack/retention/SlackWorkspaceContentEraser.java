@@ -66,7 +66,8 @@ public class SlackWorkspaceContentEraser {
         // The tool results that could have copied a channel message go with the messages they copied.
         conversationEntries.redactCopyingToolResults(workspaceId, null, true);
         conversations.clearSlackIdentities(workspaceId);
-        slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
+        // An opt-out stays until the workspace is purged: after a reconnect, a channel's history is read again.
+        slackParticipantConsentRepository.deleteByWorkspaceIdAndIngestionOptedOutFalse(workspaceId);
         mentorRows.eraseSlackRows(workspaceId);
         // A reconnect starts without any grant: its owner chooses again.
         var _ = personalContext.deleteByWorkspaceId(workspaceId);
