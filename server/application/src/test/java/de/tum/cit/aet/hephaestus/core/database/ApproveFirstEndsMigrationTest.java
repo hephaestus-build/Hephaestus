@@ -70,6 +70,12 @@ class ApproveFirstEndsMigrationTest {
                             "981002 AUTOMATIC false 8",
                             "981003 AUTOMATIC true 7",
                             "981004 ON_REQUEST true 7");
+            // A workspace with no stored default shows its copy as off, so no row may store it on.
+            assertThat(rows(
+                            database,
+                            "SELECT count(*)::text FROM workspace"
+                                    + " WHERE practice_default_feedback_mode IS NULL AND work_copy_enabled"))
+                    .containsExactly("0");
 
             // Overrides: only an Approve first override changes.
             assertThat(rows(database, """
