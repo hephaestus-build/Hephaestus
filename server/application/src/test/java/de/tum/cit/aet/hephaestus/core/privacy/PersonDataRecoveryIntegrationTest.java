@@ -44,12 +44,15 @@ import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.PrintWriter;
@@ -58,6 +61,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -191,28 +197,60 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"""
+    @ValueSource(
+            strings = {
+                """
                 false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""", """
+                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
+                """
+                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""",
+                """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""",
+                """
                 false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
-                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
+                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""",
+                """
+                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""",
+                """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""",
+                """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
+                """
                 false,[{"kind":"TEAM_MEMBER_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""", """
-                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""", """
-                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
+                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""",
+                """
+                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""",
+                """
+                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""",
+                """
                 false,[{"kind":"TEAM_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
-                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
+                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""",
+                """
+                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""",
+                """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]""",
+                """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false}}]""",
+                """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""",
+                """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"cleared":true}}]""",
+                """
+                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
+                 "refs":{"workspaceId":3,"endScope":"TEAM_PROJECT","teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","cleared":true}}]""",
+                """
                 false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
-                 "recordedAt":"2999-01-01T00:00:00Z"}]"""})
+                 "recordedAt":"2999-01-01T00:00:00Z"}]"""
+            })
     void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
             throws Exception {
         String[] parts = noLaterFactsAndFacts.split(",", 2);
@@ -1300,6 +1338,220 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .as("the team of the other workspace, which nobody left")
                 .isEqualTo(1);
         assertThat(members(student)).isEqualTo(3);
+    }
+
+    /**
+     * Workspace end facts replay in the order the journal recorded them, whatever order the manifest lists them in.
+     * Every recorded keep-until caps every available version of the workspace, also a keep-until in the future, and the
+     * last fact sets the workspace's end. Another workspace keeps its versions. The recorded keep-until counts, not one
+     * from today's keep period.
+     */
+    @Test
+    void shouldReplayWorkspaceEndFactsInRecordingOrderAndCapEveryVersionOfTheWorkspace() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        Workspace otherWorkspace = workspace("recovery-work-end-other");
+        long other = Objects.requireNonNull(otherWorkspace.getId());
+        long student = account("Student");
+        var memberships = beans.getBean(MembershipService.class);
+        memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(course, student);
+        UUID secondTeamVersion = teamVersion(course, student);
+        UUID elsewhere = teamVersion(other, student);
+        Instant otherEnd = expiresAt(elsewhere);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        recoverCourseEnds(workEndFacts(course, now, today));
+
+        Instant earliest = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+        assertThat(courseEnd(course)).as("the last fact cleared the end").isNull();
+        assertThat(expiresAt(version)).isEqualTo(earliest);
+        assertThat(expiresAt(secondTeamVersion))
+                .as("the workspace fact caps every team's versions")
+                .isEqualTo(earliest);
+        assertThat(expiresAt(elsewhere)).isEqualTo(otherEnd);
+    }
+
+    /** A later end or a clear never moves a version's end later, and the last fact still sets the workspace's end. */
+    @Test
+    void shouldNeverMoveAnEndLaterWhenALaterEndOrAClearReplays() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end-later");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(course, student);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant early = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+
+        recoverCourseEnds("""
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":true}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
+                """.formatted(
+                        course,
+                        UUID.randomUUID(),
+                        now.minusSeconds(180),
+                        today.plusDays(1).toEpochDay(),
+                        today.plusDays(5).toEpochDay(),
+                        UUID.randomUUID(),
+                        now.minusSeconds(120),
+                        UUID.randomUUID(),
+                        now.minusSeconds(60),
+                        today.plusDays(40).toEpochDay(),
+                        today.plusDays(60).toEpochDay()));
+
+        assertThat(courseEnd(course)).as("the last fact sets the end").isEqualTo(today.plusDays(40));
+        assertThat(expiresAt(version)).as("never a later end").isEqualTo(early);
+    }
+
+    /** The steps are idempotent: the same facts, replayed again after the journal lost them, leave the same rows. */
+    @Test
+    void shouldLeaveTheSameRowsWhenTheSameWorkspaceEndFactsReplayTwice() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end-twice");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(course, student);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String facts = workEndFacts(course, Instant.now().truncatedTo(ChronoUnit.SECONDS), today);
+        long mark = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+
+        recoverCourseEnds(facts);
+        Instant expiry = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+        assertThat(courseEnd(course)).as("the first replay cleared the end").isNull();
+        assertThat(expiresAt(version)).as("the first replay capped the version").isEqualTo(expiry);
+        // The journal as before the first replay, so the second one runs every step again.
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark))
+                .as("the first replay recorded its three facts")
+                .isEqualTo(3);
+        recoverCourseEnds(facts);
+
+        assertThat(courseEnd(course)).isNull();
+        assertThat(expiresAt(version)).isEqualTo(expiry);
+    }
+
+    /** Set, set later, then clear, listed out of their recording order. */
+    private static String workEndFacts(long workspace, Instant now, LocalDate today) {
+        return """
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":true}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%4$s","recordedAt":"%5$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%6$d,"keepUntilDay":%7$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
+                """.formatted(
+                        workspace,
+                        UUID.randomUUID(),
+                        now.minusSeconds(60),
+                        UUID.randomUUID(),
+                        now.minusSeconds(180),
+                        today.plusDays(1).toEpochDay(),
+                        today.plusDays(5).toEpochDay(),
+                        UUID.randomUUID(),
+                        now.minusSeconds(120),
+                        today.plusDays(3).toEpochDay(),
+                        today.plusDays(20).toEpochDay());
+    }
+
+    /**
+     * The producer writes the facts, a restore loses the changes and the journal rows, and recovery replays the facts
+     * that the journal recorded. The course end and the version's end come back exactly as the live installation had
+     * them.
+     */
+    @Test
+    void shouldRestoreTheExactEndAndExpiryFromTheFactsThatTheServiceRecorded() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-work-end-live");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", course);
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        UUID backupVersion = teamVersion(course, student);
+        Instant backupEnd = expiresAt(backupVersion);
+        long mark = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+        var retention = beans.getBean(TeamWorkRetentionService.class);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        retention.set(course, today.minusMonths(6).plusDays(5), true);
+        retention.set(course, today.minusMonths(6).plusDays(20), true);
+        Instant liveEnd = expiresAt(backupVersion);
+        LocalDate liveCourseEnd = courseEnd(course);
+        assertThat(liveEnd).as("the first set shortened the version").isBefore(backupEnd);
+        // The facts as the journal recorded them: the bucket object, or the log events without a bucket.
+        String facts = String.join(
+                ",",
+                jdbc.query(
+                        "SELECT entry_id, refs::text, recorded_at FROM privacy_journal"
+                                + " WHERE id > ? AND kind = 'TEAM_WORK_END_CHANGED' ORDER BY id",
+                        (row, index) -> """
+                                {"kind":"TEAM_WORK_END_CHANGED","entryId":"%s","recordedAt":"%s","refs":%s}""".formatted(
+                                row.getObject(1, UUID.class),
+                                Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                                row.getString(2)),
+                        mark));
+
+        // The restore: the backup's journal, no course end, and the version with the backup's end.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+        jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", course);
+        UUID restoredVersion = teamVersion(course, student);
+        recoverCourseEnds(facts);
+
+        assertThat(courseEnd(course)).isEqualTo(liveCourseEnd);
+        assertThat(expiresAt(restoredVersion)).isEqualTo(liveEnd);
+    }
+
+    /** A workspace that the restore does not hold, or that is purged, gets no course end: the fact has no target. */
+    @Test
+    void shouldSetNoCourseEndForAWorkspaceThatTheRestoreDoesNotHoldOrThatIsPurged() throws Exception {
+        Workspace purgedWorkspace = workspace("recovery-course-end-purged");
+        long purged = Objects.requireNonNull(purgedWorkspace.getId());
+        beans.getBean(WorkspaceLifecycleService.class).purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
+        long absent = Objects.requireNonNull(jdbc.queryForObject("SELECT max(id) + 1000 FROM workspace", Long.class));
+        long day = LocalDate.now(ZoneOffset.UTC).plusDays(10).toEpochDay();
+        String recordedAt =
+                Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).toString();
+
+        recoverCourseEnds("""
+                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
+                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
+                  "refs":{"workspaceId":%2$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
+                """.formatted(purged, absent, recordedAt, day, day + 1));
+
+        assertThat(courseEnd(purged)).isNull();
+        assertThat(courseEnd(absent)).isNull();
+    }
+
+    private void recoverCourseEnds(String facts) throws Exception {
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(facts));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+    }
+
+    private @Nullable LocalDate courseEnd(long workspace) {
+        List<LocalDate> ends = jdbc.query(
+                "SELECT course_ends_on FROM team_work_retention WHERE workspace_id = ?",
+                (row, index) -> row.getObject(1, LocalDate.class),
+                workspace);
+        return ends.isEmpty() ? null : ends.getFirst();
+    }
+
+    private Instant expiresAt(UUID version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT expires_at FROM team_item_version WHERE id = ?", Timestamp.class, version))
+                .toInstant();
     }
 
     /** No record tells which links staff revoked after the restore point, so every start deletes every link. */

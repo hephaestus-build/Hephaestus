@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.core.privacy.spi;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Ends again, after a database restore, what the erasure recovery manifest lists of submitted team work. Only a version
@@ -22,4 +25,11 @@ public interface RestoredTeamWork {
      * @return how many notes it deleted
      */
     int deleteDepartedNotesAgain(long workspaceId, long accountId);
+
+    /**
+     * Sets the course end again and ends each available version no later than the keep-until it recorded, or clears the
+     * course end when both are null. The recorded keep-until counts, not one from today's keep period. Team mentoring
+     * and the workspace state do not matter: the restore must hold what the live installation held.
+     */
+    void changeCourseEndAgain(long workspaceId, @Nullable LocalDate courseEndsOn, @Nullable Instant keepUntil);
 }

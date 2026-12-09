@@ -73,6 +73,10 @@ public class TeamWorkRetentionController {
             description = "The change would end submitted work earlier than planned and was sent without confirm"
                     + " (problem type retention-shortens), or another change got in the way (concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The course end is set and its recovery record is pending (journal-pending)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_WORK_RETENTION")
     public TeamWorkRetentionDTO set(
             WorkspaceContext workspace, @Valid @RequestBody SetTeamWorkRetentionRequestDTO request) {
@@ -92,6 +96,10 @@ public class TeamWorkRetentionController {
     @ApiResponse(
             responseCode = "409",
             description = "Another change got in the way (problem type concurrent-modification)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The course end is cleared and its recovery record is pending (journal-pending)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_WORK_RETENTION")
     @RecentSignInExempt(reason = "clears a date that only later submissions read; an admin can set it again")

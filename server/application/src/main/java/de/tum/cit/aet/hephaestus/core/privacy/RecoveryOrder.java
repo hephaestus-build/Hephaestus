@@ -16,11 +16,14 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLAC
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_MEMBER_REMOVED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_REMOVED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_VERSION_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +48,7 @@ final class RecoveryOrder {
             MEMBERSHIP_ENDED,
             TEAM_REMOVED,
             TEAM_MEMBER_REMOVED,
+            TEAM_WORK_END_CHANGED,
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
             // Names the replies that the people step may settle, by digest; it has no step of its own.
@@ -105,6 +109,20 @@ final class RecoveryOrder {
     static List<PersonDataRecovery.WorkspaceDeparture> departures(List<Replay> replays) {
         return of(replays, MEMBERSHIP_ENDED).stream()
                 .map(fact -> new PersonDataRecovery.WorkspaceDeparture(id(fact, "workspaceId"), id(fact, "accountId")))
+                .toList();
+    }
+
+    /** In the order the journal recorded them, so each workspace ends with its last course end. */
+    static List<PersonDataRecovery.WorkEndChange> workEndChanges(List<Replay> replays) {
+        return of(replays, TEAM_WORK_END_CHANGED).stream()
+                .map(fact -> Boolean.TRUE.equals(fact.refs().get("cleared"))
+                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), null, null)
+                        : new PersonDataRecovery.WorkEndChange(
+                                id(fact, "workspaceId"),
+                                LocalDate.ofEpochDay(id(fact, "endsOnDay")),
+                                LocalDate.ofEpochDay(id(fact, "keepUntilDay"))
+                                        .atStartOfDay(ZoneOffset.UTC)
+                                        .toInstant()))
                 .toList();
     }
 

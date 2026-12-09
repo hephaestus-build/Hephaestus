@@ -466,18 +466,27 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                         .anyMatch(pair -> pair.key.equals("privacy.journal.entry.id") && id.equals(pair.value)))
                 .singleElement()
                 .satisfies(event -> {
+                    // Only these fields: a reference can name a person, and the log would keep it after the erasure.
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.key)
                             .containsExactly(
                                     "event.name",
                                     "privacy.journal.kind",
                                     "privacy.journal.entry.id",
+                                    "privacy.journal.recorded.at",
                                     "privacy.journal.target.ids");
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.value)
-                            .containsExactly("privacy.journal.recorded", kind, id, targets);
+                            .containsExactly("privacy.journal.recorded", kind, id, recordedAt(id), targets);
                     assertThat(event.getFormattedMessage()).isEqualTo("Recorded a privacy fact");
                 });
+    }
+
+    private static Instant recordedAt(UUID entryId) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT recorded_at FROM privacy_journal WHERE entry_id = ?", Timestamp.class, entryId))
+                .toInstant();
     }
 
     private void observeBackup(@Nullable Instant oldest, Instant observed) {

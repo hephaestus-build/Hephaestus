@@ -55,6 +55,12 @@ final class RestoredOwnerContent {
         }
     }
 
+    /** Sets or clears each course end again, in the order the journal recorded them. */
+    void changeCourseEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
+        for (var change : changes)
+            teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
+    }
+
     void deleteAgain(List<PersonDataRecovery.MessageDeletion> deletedMessages, Set<UUID> recordIds) {
         for (var message : deletedMessages) messages.deleteAgain(message.workspaceId(), message.entryId());
         if (recordIds.isEmpty()) return;
