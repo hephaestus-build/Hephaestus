@@ -226,8 +226,7 @@ public class ResultPresentation {
     /**
      * The developer's own feedback on each of {@code results}, read for all of them at once and keyed by result id. Only
      * the {@linkplain FeedbackState#VISIBLE_TO_DEVELOPER states the developer may learn of} are read. A withdrawn piece
-     * is left out, as the profile overview and the response guard read it: it accepts no response. A
-     * restore returns it with its earlier response.
+     * or edited piece is left out unless the developer still has a flag to take back. That row keeps only its receipt.
      */
     public Map<UUID, List<OwnFeedbackRefDTO>> ownFeedback(long workspaceId, Collection<ResultFacts> results) {
         Map<UUID, List<OwnFeedbackRefDTO>> byResult = new HashMap<>();
@@ -238,7 +237,10 @@ public class ResultPresentation {
                         Collectors.mapping(ResultFacts::id, Collectors.toSet())))
                 .forEach((developer, ids) -> {
                     var rows = communication.ownFeedback(workspaceId, developer, ids).stream()
-                            .filter(row -> FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState()))
+                            .filter(row -> FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState())
+                                    || (row.getState() == FeedbackState.REPLACED
+                                            && row.getDeliveredAt() != null
+                                            && row.getFlagged()))
                             .toList();
                     if (rows.isEmpty()) return;
                     var feedbackIds = rows.stream()
@@ -257,10 +259,12 @@ public class ResultPresentation {
                                                     row.getPostedAt()),
                                             Collectors.toList())));
                     rows.stream()
-                            .filter(row -> !withdrawn.containsKey(row.getId()))
+                            .filter(row -> row.getFlagged() || !withdrawn.containsKey(row.getId()))
                             .forEach(row -> {
+                                boolean takenBack = withdrawn.containsKey(row.getId());
+                                boolean receiptOnly = takenBack || row.getState() == FeedbackState.REPLACED;
                                 var responded = row.getRespondedAt();
-                                var response = responded == null
+                                var response = receiptOnly || responded == null
                                         ? null
                                         : new FeedbackResponseDTO(
                                                 row.getResolution(), row.getUsefulness(), row.getComment(), responded);
@@ -271,7 +275,8 @@ public class ResultPresentation {
                                                 row.getState(),
                                                 row.getDeliveredAt(),
                                                 response,
-                                                copies.getOrDefault(row.getId(), List.of())));
+                                                receiptOnly ? List.of() : copies.getOrDefault(row.getId(), List.of()),
+                                                takenBack ? Boolean.TRUE : null));
                             });
                 });
         return byResult;

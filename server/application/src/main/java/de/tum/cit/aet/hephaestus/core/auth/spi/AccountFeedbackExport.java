@@ -14,6 +14,8 @@ public interface AccountFeedbackExport {
 
     List<Response> responses(long accountId);
 
+    List<Flag> flags(long accountId);
+
     /**
      * One delivered feedback. A withdrawn feedback keeps its dates and drops its text.
      *
@@ -48,4 +50,13 @@ public interface AccountFeedbackExport {
             @Nullable String usefulness,
             @Nullable String comment,
             Instant createdAt) {}
+
+    /** A flag the account sent. Withdrawal keeps the dates and clears the note. */
+    record Flag(
+            String workspace,
+            UUID feedbackId,
+            @Nullable String note,
+            List<String> readers,
+            Instant flaggedAt,
+            @Nullable Instant withdrawnAt) {}
 }

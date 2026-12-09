@@ -277,6 +277,29 @@ export const Reflow = meta.story({
 });
 
 /** A delivered, then withdrawn piece keeps its receipt, flagged. A developer's answer never shows here (ADR 0164). */
+export const WithAFlag = meta.story({
+	args: {
+		result: {
+			status: "ready",
+			result: resultDetail({
+				flags: [
+					{
+						destination: "PRACTICE_PAGE",
+						note: "The linked file is from an earlier version.",
+						flaggedAt: hoursBefore(1),
+					},
+				],
+			}),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Feedback flagged")).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Flags" })).toHaveTextContent(
+			"The linked file is from an earlier version.",
+		);
+	},
+});
+
 export const WithdrawnFeedback = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());

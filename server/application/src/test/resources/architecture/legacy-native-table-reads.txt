@@ -177,7 +177,6 @@ practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository r
 practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository reads workspace of workspace x1
 practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository reads conversation of conversation x1
 practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository reads conversation_turn of conversation x1
-practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository reads workspace of workspace x2
 practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository reads conversation of conversation x1
 practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository reads conversation_entry of conversation x1
 practices de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository reads identity_provider of integration.core x8

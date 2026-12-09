@@ -1092,6 +1092,27 @@ export const zFeedbackDestination = z.string();
 
 export const zFeedbackFilter = z.enum(["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"]);
 
+/**
+ * A flag shared with the staff caller, with the feedback id only for a public work copy.
+ */
+export const zFeedbackFlag = z.object({
+	destination: zFeedbackDestination,
+	feedbackId: z.uuid().optional(),
+	flaggedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	note: z.string().optional(),
+});
+
+export const zFeedbackFlagReader = z.object({
+	id: z.string().regex(/^[1-9][0-9]*$/),
+	name: z.string(),
+	self: z.boolean(),
+});
+
+export const zFeedbackFlagRequest = z.object({
+	note: z.string().min(0).max(2000).optional(),
+	readerIds: z.array(z.string().regex(/^[1-9][0-9]*$/)),
+});
+
 export const zFeedbackLocation = z.enum([
 	"GITHUB",
 	"GITLAB",
@@ -2500,6 +2521,16 @@ export const zOwnFeedbackCopyRef = z.object({
 	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zOwnFeedbackFlag = z.object({
+	flaggedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	note: z.string().optional(),
+	readers: z.array(z.string()),
+});
+
+export const zOwnFeedbackFlagState = z.object({
+	flag: zOwnFeedbackFlag.optional(),
+});
+
 export const zOwnFeedbackRef = z.object({
 	copies: z.array(zOwnFeedbackCopyRef),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -2507,6 +2538,7 @@ export const zOwnFeedbackRef = z.object({
 	id: z.uuid(),
 	response: zFeedbackResponse.optional(),
 	state: zFeedbackState,
+	withdrawn: z.boolean().optional(),
 });
 
 export const zOwnItemEvent = z.object({
@@ -6574,6 +6606,7 @@ export const zReviewProblem = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 	evidenceHidden: z.boolean(),
+	flaggedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	group: zGroupRef.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -6644,6 +6677,7 @@ export const zReviewResult = z.object({
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
 	feedback: zReviewFeedbackCounts,
+	flaggedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
@@ -7968,6 +8002,7 @@ export const zReviewProblemDetail = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 	evidenceHidden: z.boolean(),
+	flaggedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	group: zGroupRef.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -8008,6 +8043,7 @@ export const zReviewResultDetail = z.object({
 	example: zResultExample.nullable(),
 	explanation: z.string().nullable(),
 	feedback: z.array(zReviewBoundFeedback),
+	flags: z.array(zFeedbackFlag),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),

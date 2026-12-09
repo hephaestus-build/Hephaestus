@@ -77,6 +77,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `ENTRY_DELETED` | `workspaceId`, `entryId` | `conversation.message_deleted` |
 | `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
 | `TEAM_VERSION_WITHDRAWN` | `workspaceId`, `versionId` | the journal event |
+| `FEEDBACK_FLAG_WITHDRAWN` | `workspaceId`, `flagId`, `decidedAt` | the journal event. If the journal object is unavailable, use the event's `@timestamp` as `refs.decidedAt`. |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId` | the journal event |
 | `TEAM_REMOVED` | `workspaceId`, `teamId` | the journal event |
 | `TEAM_MEMBER_REMOVED` | `workspaceId`, `teamId`, `accountId` | the journal event |

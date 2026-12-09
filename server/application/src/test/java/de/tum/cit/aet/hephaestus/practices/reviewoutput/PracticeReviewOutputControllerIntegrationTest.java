@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.FlagCorrections;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +66,12 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    FlagCorrections corrections;
+
+    @Autowired
+    IdentityProviderRepository identityProviders;
 
     /** ADR 0125: no staff read names the developer of a result, and none selects a person. */
     @Test
@@ -256,7 +266,124 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .exists();
     }
 
-    private void disagree(Result result, String explanation, Instant at) {
+    @Test
+    void shouldShowOnlyTheFlagToItsNamedReaderInTheDrawerAndLists() {
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var result = data.result(scenario, ResultOutcome.NOT_MET, now);
+        String privateReason = "A private explanation of the disagreement.";
+        UUID feedback = disagree(result, privateReason, now);
+        // A flag write must pass the person-data fence for a native identity.
+        var provider = IdentityProviderFixtures.gitHub(identityProviders);
+        String subject = Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        assertThat(jdbc.sql("""
+            INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)
+            VALUES (:account, :provider, :subject, 'MANUAL')
+            """)
+                        .param("account", scenarioAccountId)
+                        .param("provider", Objects.requireNonNull(provider.getId()))
+                        .param("subject", subject)
+                        .update())
+                .as("the sender's linked identity")
+                .isOne();
+        long namedAdmin =
+                Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
+        jdbc.sql("UPDATE membership SET role='ADMIN' WHERE workspace_id=:ws AND account_id=:reader")
+                .param("ws", scenario.workspace().getId())
+                .param("reader", namedAdmin)
+                .update();
+        http.put()
+                .uri(root() + "/practices/feedback/" + feedback + "/flag")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .bodyValue(Map.of(
+                        "note",
+                        "Check the linked file.",
+                        "readerIds",
+                        List.of(Long.toString(scenarioAccountId), Long.toString(namedAdmin))))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        long newcomer =
+                Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
+        jdbc.sql("UPDATE membership SET role='ADMIN' WHERE workspace_id=:ws AND account_id=:reader")
+                .param("ws", scenario.workspace().getId())
+                .param("reader", newcomer)
+                .update();
+        assertThat(corrections.inCorrection(scenario.workspace().getId(), namedAdmin, List.of(result.getId())))
+                .containsExactly(new FlagCorrections.CorrectionScope(result.getId(), null));
+        assertThat(corrections.inCorrection(scenario.workspace().getId(), newcomer, List.of(result.getId())))
+                .isEmpty();
+
+        var drawer = "/practices/reviews/results/" + result.getId();
+        get(drawer)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.flags[0].note")
+                .isEqualTo("Check the linked file.")
+                .jsonPath("$.flags[0].destination")
+                .isEqualTo("PRACTICE_PAGE")
+                .jsonPath("$.flags[0].flaggedAt")
+                .exists()
+                .jsonPath("$.flags[0].accountId")
+                .doesNotExist()
+                .jsonPath("$.flags[0].feedbackId")
+                .doesNotExist()
+                .jsonPath("$.disagreements")
+                .doesNotExist();
+        assertThat(get(drawer)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody())
+                .doesNotContain(privateReason);
+        getAs(drawer, namedAdmin)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.flags[0].note")
+                .isEqualTo("Check the linked file.");
+        getAs(drawer, newcomer)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.flags")
+                .isEmpty();
+        for (String list : List.of(
+                "/practices/reviews/results?itemId=" + result.getItemId(),
+                "/practices/reviews/problems?openOnly=false&resultId=" + result.getId())) {
+            get(list + "&flagged=true")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].flaggedAt")
+                    .exists()
+                    .jsonPath("$.content[0].disagreedAt")
+                    .doesNotExist();
+            getAs(list + "&flagged=true", newcomer)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content")
+                    .isEmpty();
+            getAs(list + "&flagged=false", newcomer)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].flaggedAt")
+                    .doesNotExist();
+        }
+    }
+
+    private WebTestClient.ResponseSpec getAs(String path, long accountId) {
+        return http.get()
+                .uri(root() + path)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + accountId))
+                .exchange();
+    }
+
+    private UUID disagree(Result result, String explanation, Instant at) {
         var feedback = UUID.randomUUID();
         long ws = scenario.workspace().getId();
         jdbc.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
@@ -285,6 +412,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .param("comment", explanation)
                 .param("at", Timestamp.from(at))
                 .update();
+        return feedback;
     }
 
     @Test

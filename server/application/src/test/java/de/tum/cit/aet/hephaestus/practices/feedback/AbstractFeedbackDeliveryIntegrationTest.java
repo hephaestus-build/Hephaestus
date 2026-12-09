@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PostedCopyCorrector
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
@@ -82,6 +83,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -104,6 +106,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @MockitoBean
     ConversationReadinessQuery conversationReadiness;
+
+    /** The real checks, which a subclass may stub for one case without a Spring context of its own. */
+    @MockitoSpyBean
+    protected EvidenceAuthorization evidenceAuthorization;
 
     @Autowired
     protected ActionExecutor executor;

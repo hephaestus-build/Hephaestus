@@ -39,6 +39,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         }
         rows.deleteWorkspaceTeamAdvice(ws);
+        // Deleting feedback also removes its flags and their reader rows.
         rows.deleteWorkspaceFeedback(ws);
         rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);

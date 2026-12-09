@@ -24,8 +24,8 @@ public class ErasableExportSources {
         return bundle.withErasableSources(
                 conversations.messages(accountId),
                 teamMessages.messages(accountId),
-                feedback.received(accountId),
-                feedback.responses(accountId),
+                new ExportBundle.ErasableFeedback(
+                        feedback.received(accountId), feedback.responses(accountId), feedback.flags(accountId)),
                 goals.words(accountId),
                 personalContext.grants(accountId));
     }

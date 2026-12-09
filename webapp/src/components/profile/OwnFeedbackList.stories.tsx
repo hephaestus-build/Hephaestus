@@ -2,6 +2,14 @@ import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { FeedbackFlagActionProps } from "@/components/practice-vocabulary/FeedbackFlagAction";
+import {
+	flagReadersError,
+	flagReadersLoading,
+	flagSent,
+	noFlagReaders,
+	openFlag,
+} from "@/stories/feedback-flag-states";
 import {
 	expectNoPageOverflow,
 	expectReachableControls,
@@ -17,10 +25,11 @@ import { OwnFeedbackList } from "./OwnFeedbackList";
 
 function Answerable({
 	pending = false,
+	flag,
 	...props
-}: ComponentProps<typeof OwnFeedbackList> & { pending?: boolean }) {
+}: ComponentProps<typeof OwnFeedbackList> & { pending?: boolean; flag?: FeedbackFlagActionProps }) {
 	const responses = useStoryFeedbackResponses({ pending });
-	return <OwnFeedbackList {...props} responses={responses} />;
+	return <OwnFeedbackList {...props} responses={{ ...responses, flagProps: () => flag }} />;
 }
 
 const ratedHelpful = {
@@ -240,5 +249,64 @@ export const Reflow = meta.story({
 				response.getByRole("button", { name }),
 			),
 		);
+	},
+});
+
+export const FlagReadersLoading = meta.story({
+	render: (args) => <Answerable {...args} flag={flagReadersLoading} />,
+});
+
+export const FlagReadersError = meta.story({
+	render: (args) => <Answerable {...args} flag={flagReadersError} />,
+});
+
+export const NoFlagReaders = meta.story({
+	render: (args) => <Answerable {...args} flag={noFlagReaders} />,
+});
+
+export const FlagSent = meta.story({
+	render: (args) => <Answerable {...args} flag={flagSent} />,
+});
+
+export const WithdrawnFlag = meta.story({
+	render: (args) => <Answerable {...args} flag={{ ...openFlag, open: false }} />,
+});
+
+export const WithdrawnFeedbackWithAFlag = meta.story({
+	args: { feedback: [{ ...ratedHelpful, withdrawn: true, copies: [] }] },
+	render: (args) => <Answerable {...args} flag={{ ...flagSent, withdrawn: true }} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This feedback was withdrawn.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Withdraw flag" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Disagree" })).toBeNull();
+	},
+});
+
+export const EditedFeedbackWithAFlag = meta.story({
+	args: { feedback: [{ ...ratedHelpful, state: "REPLACED", response: undefined, copies: [] }] },
+	render: (args) => <Answerable {...args} flag={flagSent} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This feedback was edited.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Withdraw flag" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Disagree" })).toBeNull();
+	},
+});
+
+export const ReplacedPracticePageFeedbackWithAFlag = meta.story({
+	args: {
+		feedback: [
+			{
+				...ratedHelpful,
+				destination: "PRACTICE_PAGE",
+				state: "REPLACED",
+				response: undefined,
+				copies: [],
+			},
+		],
+	},
+	render: (args) => <Answerable {...args} flag={flagSent} />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Newer feedback replaced this feedback.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Withdraw flag" })).toBeVisible();
 	},
 });

@@ -12,6 +12,7 @@ public enum PrivacyJournalKind {
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
     ENTRY_DELETED("workspaceId", "entryId"),
+    FEEDBACK_FLAG_WITHDRAWN("workspaceId", "flagId", "decidedAt"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
     SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "slackUserId", "scope", "decidedAt"),

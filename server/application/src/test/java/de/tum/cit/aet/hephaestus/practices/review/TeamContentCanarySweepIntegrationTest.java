@@ -280,6 +280,14 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practice-profile/overview",
                     "PracticeProfileOverviewDTO: standings, counts and item refs labelled by their provider source; no result, problem or feedback text."),
             Map.entry(
+                    W + "/practices/feedback/{feedbackId}/flag",
+                    "OwnFeedbackFlagStateDTO: the developer's own flag note, a time and readers' names; a team"
+                            + " review's feedback reads as unknown (FeedbackRecipientAccess.requireShown)."),
+            Map.entry(
+                    W + "/practices/feedback/{feedbackId}/flag/readers",
+                    "FeedbackFlagReaderDTO: workspace admins' ids and names; a team review's feedback reads as"
+                            + " unknown (FeedbackRecipientAccess.requireShown)."),
+            Map.entry(
                     W + "/practices/workspace-overview",
                     "PracticesAcrossWorkspaceDTO: counts and group splits (ADR 0125)."),
             Map.entry(

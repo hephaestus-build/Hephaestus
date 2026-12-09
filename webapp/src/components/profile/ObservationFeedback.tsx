@@ -53,7 +53,7 @@ const FEEDBACK_BOX = "rounded-xl border border-foreground/15 bg-background p-3 s
  */
 export function ObservationFeedback({ feedback: given, links }: ObservationFeedbackProps) {
 	const today = new Date(useNow());
-	const feedback = exposedFeedback(given);
+	const feedback = observationFeedback(given);
 	if (feedback.length === 0) {
 		return null;
 	}
@@ -94,9 +94,21 @@ export function ObservationFeedback({ feedback: given, links }: ObservationFeedb
 	);
 }
 
-/** The delivered and the partly delivered feedback: the only feedback the developer pages name. */
+/** An observation links to feedback the reader can still open at its destination. */
+export function observationFeedback(feedback: OwnFeedbackRef[]): OwnFeedbackRef[] {
+	return exposedFeedback(feedback).filter(
+		(piece) => piece.withdrawn !== true && piece.state !== "REPLACED",
+	);
+}
+
+/** Feedback the developer was shown, including an edited revision with a flag to take back. */
 export function exposedFeedback(feedback: OwnFeedbackRef[]): OwnFeedbackRef[] {
-	return feedback.filter((piece) => piece.state === "DELIVERED" || isPartialDelivery(piece));
+	return feedback.filter(
+		(piece) =>
+			piece.state === "DELIVERED" ||
+			isPartialDelivery(piece) ||
+			(piece.state === "REPLACED" && piece.deliveredAt != null),
+	);
 }
 
 /** The way to the feedback where it lives: its comment on the work, or its place in Hephaestus. */

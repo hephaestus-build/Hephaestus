@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -18,14 +19,15 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     /** Delivered feedback addressed to the account in the given states, oldest delivery first. */
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
-        SELECT w.slug AS workspace, f.id AS feedbackId, f.destination AS destination, f.body AS body,
-          f.created_at AS createdAt, f.delivered_at AS deliveredAt,
-          (SELECT CASE WHEN d.action='WITHDRAW' THEN d.decided_at END FROM (""" + FeedbackVisibilitySql.LATEST + """
-          ) d) AS withdrawnAt
-        FROM feedback f JOIN workspace w ON w.id=f.workspace_id
-        WHERE f.person_account_id=:accountId AND f.delivered_at IS NOT NULL AND f.state IN (:states)
-        ORDER BY f.delivered_at, f.id
-        """, nativeQuery = true)
+          SELECT f.workspace_id AS workspaceId, f.id AS feedbackId, f.destination AS destination, f.body AS body,
+            f.created_at AS createdAt, f.delivered_at AS deliveredAt,
+            (SELECT CASE WHEN d.action='WITHDRAW' THEN d.decided_at END FROM (\
+          """ + FeedbackVisibilitySql.LATEST + """
+            ) d) AS withdrawnAt
+          FROM feedback f
+          WHERE f.person_account_id=:accountId AND f.delivered_at IS NOT NULL AND f.state IN (:states)
+          ORDER BY f.delivered_at, f.id
+          """, nativeQuery = true)
     List<Received> findReceived(@Param("accountId") long accountId, @Param("states") Collection<String> states);
 
     /**
@@ -55,18 +57,38 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
      */
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
-        SELECT w.slug AS workspace, r.feedback_id AS feedbackId, r.resolution AS resolution,
+        SELECT r.workspace_id AS workspaceId, r.feedback_id AS feedbackId, r.resolution AS resolution,
           r.usefulness AS usefulness, r.comment AS comment, r.created_at AS createdAt
         FROM feedback_response r
         JOIN feedback f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
-        JOIN workspace w ON w.id=r.workspace_id
         WHERE f.person_account_id=:accountId
         ORDER BY r.created_at, r.id::text
         """, nativeQuery = true)
     List<Response> findResponses(@Param("accountId") long accountId);
 
+    @WorkspaceAgnostic("The self-service export reads the account's own flags in every workspace")
+    @Query(value = """
+        SELECT fg.workspace_id, fg.id AS flag_id, f.id AS feedback_id, fg.note,
+          fg.created_at, fg.withdrawn_at, fg.reader_count, fr.account_id
+        FROM feedback_flag fg
+        JOIN feedback f ON f.workspace_id=fg.workspace_id AND f.id=fg.feedback_id
+        LEFT JOIN feedback_flag_reader fr ON fr.workspace_id=fg.workspace_id AND fr.flag_id=fg.id
+        WHERE f.person_account_id=:accountId AND
+        """ + TeamAudience.FEEDBACK + " ORDER BY fg.created_at,fg.id,fr.account_id", nativeQuery = true)
+    List<FlagReader> findFlags(@Param("accountId") long accountId);
+
+    record FlagReader(
+            long workspaceId,
+            UUID flagId,
+            UUID feedbackId,
+            @Nullable String note,
+            Instant flaggedAt,
+            @Nullable Instant withdrawnAt,
+            int readerCount,
+            @Nullable Long readerId) {}
+
     interface Received {
-        String getWorkspace();
+        long getWorkspaceId();
 
         UUID getFeedbackId();
 
@@ -108,7 +130,7 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     }
 
     interface Response {
-        String getWorkspace();
+        long getWorkspaceId();
 
         UUID getFeedbackId();
 

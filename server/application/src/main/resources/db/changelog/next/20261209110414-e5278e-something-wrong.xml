@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796561569650-1" author="hephaestus">
+        <createTable tableName="feedback_flag">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="feedback_flagPK"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="feedback_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="note" type="TEXT"/>
+            <column name="reader_count" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="withdrawn_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796561569650-2" author="hephaestus">
+        <createTable tableName="feedback_flag_reader">
+            <column name="flag_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="feedback_flag_readerPK"/>
+            </column>
+            <column name="account_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="feedback_flag_readerPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796561569650-3" author="hephaestus">
+        <addUniqueConstraint columnNames="id, workspace_id" constraintName="uk_feedback_flag_workspace_id" tableName="feedback_flag"/>
+    </changeSet>
+    <changeSet id="1796561569650-4" author="hephaestus">
+        <createIndex indexName="idx_feedback_flag_feedback" tableName="feedback_flag">
+            <column name="feedback_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796561569650-5" author="hephaestus">
+        <createIndex indexName="idx_feedback_flag_reader_account" tableName="feedback_flag_reader">
+            <column name="account_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796561569650-6" author="hephaestus">
+        <createIndex indexName="idx_feedback_flag_reader_flag" tableName="feedback_flag_reader">
+            <column name="flag_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796561569650-7" author="hephaestus">
+        <comment>The flag tables' constraints that the JPA diff does not express: the note and reader-count checks, the keys to feedback, workspace, flag and account, and one active flag per feedback. The workspace keys' indexes stay with their keys.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.feedback_flag
+    ADD CONSTRAINT ck_feedback_flag_note CHECK (note IS NULL OR char_length(note) &lt;= 2000),
+    ADD CONSTRAINT ck_feedback_flag_reader_count CHECK (reader_count > 0),
+    ADD CONSTRAINT sfk_feedback_flag_feedback FOREIGN KEY (feedback_id, workspace_id)
+        REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_feedback_flag_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace(id) ON DELETE RESTRICT;
+CREATE INDEX idx_feedback_flag_workspace_id ON public.feedback_flag (workspace_id);
+CREATE UNIQUE INDEX ux_feedback_flag_active ON public.feedback_flag (feedback_id, workspace_id) WHERE withdrawn_at IS NULL;
+ALTER TABLE public.feedback_flag_reader
+    ADD CONSTRAINT sfk_feedback_flag_reader_flag FOREIGN KEY (flag_id, workspace_id)
+        REFERENCES public.feedback_flag(id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_feedback_flag_reader_account FOREIGN KEY (account_id)
+        REFERENCES public.account(id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_feedback_flag_reader_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace(id) ON DELETE RESTRICT;
+CREATE INDEX idx_feedback_flag_reader_workspace_id ON public.feedback_flag_reader (workspace_id);
+        </sql>
+        <rollback>
+            <sql>DROP INDEX public.idx_feedback_flag_reader_workspace_id</sql>
+            <sql>ALTER TABLE public.feedback_flag_reader DROP CONSTRAINT sfk_feedback_flag_reader_workspace, DROP CONSTRAINT sfk_feedback_flag_reader_account, DROP CONSTRAINT sfk_feedback_flag_reader_flag</sql>
+            <sql>DROP INDEX public.ux_feedback_flag_active</sql>
+            <sql>DROP INDEX public.idx_feedback_flag_workspace_id</sql>
+            <sql>ALTER TABLE public.feedback_flag DROP CONSTRAINT sfk_feedback_flag_workspace, DROP CONSTRAINT sfk_feedback_flag_feedback, DROP CONSTRAINT ck_feedback_flag_reader_count, DROP CONSTRAINT ck_feedback_flag_note</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796561569650-8" author="hephaestus">
+        <comment>The privacy journal admits that a developer withdrew a flag (ADR 0121, amendment of 2026-12-06, item 5).</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.privacy_journal
+    DROP CONSTRAINT ck_privacy_journal_kind,
+    ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
+        'ACCOUNT_ERASED', 'PERSON_ERASED', 'WORKSPACE_PURGED', 'CONNECTION_ERASED', 'COLLECTION_ERASED',
+        'ENTRY_DELETED', 'SLACK_CHANNEL_ERASED', 'SLACK_MESSAGE_CHANGED', 'SLACK_PARTICIPANT_WITHDRAWN',
+        'REPOSITORY_REMOVED', 'SCOPE_ERASED', 'RECORD_DELETED', 'GROWTH_DELETED', 'SEGMENT_ITEM_FORGOTTEN',
+        'TRANSFER_REVOKED', 'RECORD_KEPT_OUT', 'SPACE_EXCLUDED', 'TRANSFER_RECALLED', 'SUPPORT_SHARE_REVOKED',
+        'DRIVER_BINDING_REVOKED', 'WORKSPACE_POLICY_NARROWED', 'MEMBERSHIP_ENDED', 'ACCOUNT_SUSPENDED',
+        'SESSION_REVOKED', 'CONSENT_WITHDRAWN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_OWED',
+        'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
+        'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
+        'TEAM_WORK_END_CHANGED', 'FEEDBACK_FLAG_WITHDRAWN')) NOT VALID;
+        </sql>
+        <rollback>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.privacy_journal
+    DROP CONSTRAINT ck_privacy_journal_kind,
+    ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
+        'ACCOUNT_ERASED', 'PERSON_ERASED', 'WORKSPACE_PURGED', 'CONNECTION_ERASED', 'COLLECTION_ERASED',
+        'ENTRY_DELETED', 'SLACK_CHANNEL_ERASED', 'SLACK_MESSAGE_CHANGED', 'SLACK_PARTICIPANT_WITHDRAWN',
+        'REPOSITORY_REMOVED', 'SCOPE_ERASED', 'RECORD_DELETED', 'GROWTH_DELETED', 'SEGMENT_ITEM_FORGOTTEN',
+        'TRANSFER_REVOKED', 'RECORD_KEPT_OUT', 'SPACE_EXCLUDED', 'TRANSFER_RECALLED', 'SUPPORT_SHARE_REVOKED',
+        'DRIVER_BINDING_REVOKED', 'WORKSPACE_POLICY_NARROWED', 'MEMBERSHIP_ENDED', 'ACCOUNT_SUSPENDED',
+        'SESSION_REVOKED', 'CONSENT_WITHDRAWN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_OWED',
+        'RESEARCH_REMOVAL_RECORDED', 'RESEARCH_MAPPING_ERASED', 'EXPERIMENT_WITHDRAWN', 'EXPERIMENT_KEY_DESTROYED',
+        'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
+        'TEAM_WORK_END_CHANGED')) NOT VALID;
+        </rollback>
+    </changeSet>
+    <changeSet id="1796561569650-9" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.privacy_journal VALIDATE CONSTRAINT ck_privacy_journal_kind;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1796561569650-10" author="hephaestus">
+        <comment>A ready export of the developer holds their flags with notes and readers' names. A withdrawal, a deleted flag or a deleted reader leaves an older version in it, so each expires the export (RowSweepRule EXPORT_SOURCES_CHANGED).</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A reader's erasure deletes only the reader rows; the export of the developer who flagged names that reader.
+CREATE FUNCTION public.account_export_feedback_flag_readers_deleted() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.person_account_id, NULL, NULL)
+    FROM (SELECT DISTINCT f.person_account_id FROM deleted_readers deleted
+          JOIN public.feedback_flag flag ON flag.id = deleted.flag_id AND flag.workspace_id = deleted.workspace_id
+          JOIN public.feedback f ON f.id = flag.feedback_id AND f.workspace_id = flag.workspace_id
+          WHERE f.person_account_id IS NOT NULL AND f.delivered_at IS NOT NULL ORDER BY 1) owner;
+    RETURN NULL;
+END
+$$;
+-- Statement triggers, so a workspace purge or a person erasure fences each owner once per statement.
+CREATE TRIGGER trg_feedback_flag_deleted_exports
+    AFTER DELETE ON public.feedback_flag
+    REFERENCING OLD TABLE AS deleted_parts
+    FOR EACH STATEMENT EXECUTE FUNCTION public.account_export_feedback_parts_deleted();
+CREATE TRIGGER trg_feedback_flag_reader_deleted_exports
+    AFTER DELETE ON public.feedback_flag_reader
+    REFERENCING OLD TABLE AS deleted_readers
+    FOR EACH STATEMENT EXECUTE FUNCTION public.account_export_feedback_flag_readers_deleted();
+-- A row trigger: only a withdrawal, which clears the note, changes what an export shows of a flag.
+CREATE TRIGGER trg_feedback_flag_withdrawn_exports
+    AFTER UPDATE OF withdrawn_at, note ON public.feedback_flag
+    FOR EACH ROW
+    WHEN (OLD.withdrawn_at IS NULL AND (OLD.withdrawn_at, OLD.note) IS DISTINCT FROM (NEW.withdrawn_at, NEW.note))
+    EXECUTE FUNCTION public.account_export_feedback_copy_changed();
+        ]]></sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_feedback_flag_withdrawn_exports ON public.feedback_flag</sql>
+            <sql>DROP TRIGGER trg_feedback_flag_reader_deleted_exports ON public.feedback_flag_reader</sql>
+            <sql>DROP TRIGGER trg_feedback_flag_deleted_exports ON public.feedback_flag</sql>
+            <sql>DROP FUNCTION public.account_export_feedback_flag_readers_deleted()</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796561569650-11" author="hephaestus">
+        <comment>Check current workspace administrator authority in the same statement as a protected read.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.is_active_workspace_administrator(tenant_id bigint, reader_id bigint)
+RETURNS boolean
+LANGUAGE sql STABLE STRICT SECURITY INVOKER
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.membership m
+        JOIN public.account a ON a.id = m.account_id
+        WHERE m.workspace_id = tenant_id AND m.account_id = reader_id AND m.left_at IS NULL
+          AND m.role IN ('ADMIN', 'OWNER') AND a.status = 'ACTIVE'
+    )
+$$;
+        ]]></sql>
+        <rollback><sql>DROP FUNCTION public.is_active_workspace_administrator(bigint, bigint);</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

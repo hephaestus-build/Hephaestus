@@ -39,6 +39,20 @@ const meta = preview.meta({
 });
 
 /** Delivered feedback at each destination, each with the way to read it where it is. */
+export const WithdrawnFromTheObservation = meta.story({
+	args: { feedback: [{ ...onWork, withdrawn: true, copies: [] }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("list", { name: "Feedback from this observation" })).toBeNull();
+	},
+});
+
+export const EditedFromTheObservation = meta.story({
+	args: { feedback: [{ ...onWork, state: "REPLACED", copies: [] }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("list", { name: "Feedback from this observation" })).toBeNull();
+	},
+});
+
 export const Delivered = meta.story({
 	play: async ({ canvas }) => {
 		const pieces = within(canvas.getByRole("list", { name: "Feedback from this observation" }))

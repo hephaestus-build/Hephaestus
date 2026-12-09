@@ -65,4 +65,6 @@ public record ReviewProblemDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant acceptedAt,
 
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant flaggedAt,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant recordedAt) {}

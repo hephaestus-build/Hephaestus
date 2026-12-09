@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredFeedbackFlags;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
@@ -1046,6 +1047,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                                             .toList()),
                                             beans.getBean(RestoredTeamWork.class),
                                             beans.getBean(RestoredTeamProjects.class)),
+                                    beans.getBean(RestoredFeedbackFlags.class),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),

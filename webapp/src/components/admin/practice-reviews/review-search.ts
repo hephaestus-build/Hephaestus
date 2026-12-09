@@ -131,6 +131,7 @@ export const resultsSearchSchema = z
 		currentness: z.enum(CURRENTNESS_VALUES).optional().catch(undefined),
 		markedIncorrect: flag,
 		accepted: flag,
+		flagged: flag,
 		// The endpoint's `sort`: the shared time order, or this list's own "Most actionable first". A
 		// link to a sibling tab carries only a time order (`carriedScope`).
 		order: z.enum(RESULT_SORTS).optional().catch(undefined),
@@ -144,6 +145,7 @@ export const problemsSearchSchema = z
 		currentness: z.enum(CURRENTNESS_VALUES).optional().catch(undefined),
 		markedIncorrect: flag,
 		accepted: flag,
+		flagged: flag,
 	})
 	.transform(canonicalDateRange);
 
@@ -269,6 +271,7 @@ export function resultsQuery(
 		currentness: search.currentness,
 		markedIncorrect: search.markedIncorrect,
 		accepted: search.accepted,
+		flagged: search.flagged,
 		sort: search.order,
 	};
 }
@@ -288,6 +291,7 @@ export function problemsQuery(
 		currentness: search.currentness,
 		markedIncorrect: search.markedIncorrect,
 		accepted: search.accepted,
+		flagged: search.flagged,
 		sort: search.order,
 	};
 }

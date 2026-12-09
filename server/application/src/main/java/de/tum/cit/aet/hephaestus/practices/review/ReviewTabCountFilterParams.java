@@ -34,10 +34,22 @@ public record ReviewTabCountFilterParams(
                 .validated();
     }
 
-    ResultQueryFilter results() {
+    ResultQueryFilter results(long readerAccountId) {
         return new ReviewResultFilterParams(
-                        reviewId, itemId, itemKind, practiceSlug, groupSlug, null, null, null, null, null, from, to)
-                .toFilter();
+                        reviewId,
+                        itemId,
+                        itemKind,
+                        practiceSlug,
+                        groupSlug,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        from,
+                        to)
+                .toFilter(readerAccountId);
     }
 
     ReviewProblemFilterParams problems() {
@@ -48,6 +60,7 @@ public record ReviewTabCountFilterParams(
                 itemKind,
                 practiceSlug,
                 groupSlug,
+                null,
                 null,
                 null,
                 null,

@@ -174,6 +174,12 @@ describe("practice review search", () => {
 });
 
 describe("result outcome filter", () => {
+	it("sends the Flagged facet to both staff lists", () => {
+		expect(resultsQuery(resultsSearchSchema.parse({ flagged: true }), 25).flagged).toBe(true);
+		expect(problemsQuery(problemsSearchSchema.parse({ flagged: false }), 25).flagged).toBe(false);
+		expect(resultsQuery(resultsSearchSchema.parse({}), 25).flagged).toBeUndefined();
+	});
+
 	it("sends all four outcomes through one filter", () => {
 		const outcome = ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"];
 		expect(resultsQuery(resultsSearchSchema.parse({ outcome }), 25).outcome).toStrictEqual(outcome);

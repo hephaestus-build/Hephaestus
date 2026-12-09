@@ -1,9 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ProfileReview } from "@/api/types.gen";
+import { queryOperationId } from "@/lib/query-operation-id";
 import { server } from "@/mocks/server";
 import { detailFeedback, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -14,6 +15,7 @@ beforeAll(async () => loadRouteCode("/w/acme/feedback/1902"), ROUTE_RENDER_WAIT.
 
 const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/reviews";
 const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
+const FLAG_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/flag";
 
 const ratedReview: ProfileReview = {
 	...detailReview,
@@ -33,6 +35,7 @@ let reads: { workspaceSlug: string; itemId: string }[] = [];
 beforeEach(() => {
 	reads = [];
 	server.use(
+		http.get(FLAG_PATH, () => HttpResponse.json({})),
 		http.get(REVIEWS_PATH, ({ params }) => {
 			reads.push({ workspaceSlug: String(params.workspaceSlug), itemId: String(params.itemId) });
 			return HttpResponse.json({
@@ -68,6 +71,43 @@ function serveTwoReviewPages(): string[] {
 		}),
 	);
 	return pages;
+}
+
+function serveFlagWithAStalePreview() {
+	const readerA = { id: "14", name: "Alex Reader", self: false };
+	const readerB = { id: "25", name: "Morgan Reader", self: false };
+	const writes: unknown[] = [];
+	const previews: string[] = [];
+	const withdrawals: string[] = [];
+	let sent = false;
+	server.use(
+		http.get(FLAG_PATH, () =>
+			HttpResponse.json(
+				sent ? { flag: { flaggedAt: daysBefore(1), readers: [readerB.name] } } : {},
+			),
+		),
+		http.get(`${FLAG_PATH}/readers`, ({ params }) => {
+			previews.push(String(params.feedbackId));
+			return HttpResponse.json([writes.length === 0 ? readerA : readerB]);
+		}),
+		http.put(FLAG_PATH, async ({ request }) => {
+			writes.push(await request.json());
+			if (writes.length === 1) {
+				return HttpResponse.json(
+					{ status: 409, detail: "The readers changed. Check them again." },
+					{ status: 409 },
+				);
+			}
+			sent = true;
+			return HttpResponse.json({ flaggedAt: daysBefore(1), readers: [readerB.name] });
+		}),
+		http.delete(FLAG_PATH, ({ params }) => {
+			withdrawals.push(String(params.feedbackId));
+			sent = false;
+			return new HttpResponse(null, { status: 204 });
+		}),
+	);
+	return { previews, writes, withdrawals };
 }
 
 describe("the page a comment on the work links to", () => {
@@ -190,6 +230,132 @@ describe("the page a comment on the work links to", () => {
 		await waitFor(() => {
 			expect(cleared).toStrictEqual([detailFeedback.id]);
 		});
+	});
+
+	it("shows the named readers, submits their IDs, refreshes a stale preview, and withdraws", async () => {
+		const { previews, writes, withdrawals } = serveFlagWithAStalePreview();
+		renderRouteAt("/w/acme/feedback/1902");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Something’s wrong" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByText("Alex Reader");
+		await userEvent.type(
+			screen.getByRole("textbox", { name: "Note (optional)" }),
+			"Check the file.",
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await screen.findByText("The readers changed. Check them again.");
+		await screen.findByText("Morgan Reader");
+		expect(
+			screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note (optional)" }).value,
+		).toBe("Check the file.");
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		const sent = await screen.findByText("Sent to Morgan Reader");
+		await waitFor(() => expect(document.activeElement).toBe(sent));
+		expect(previews).toStrictEqual([detailFeedback.id, detailFeedback.id]);
+		expect(writes).toStrictEqual([
+			{ note: "Check the file.", readerIds: ["14"] },
+			{ note: "Check the file.", readerIds: ["25"] },
+		]);
+		await userEvent.click(screen.getByRole("button", { name: "Withdraw flag" }));
+		const action = await screen.findByRole("button", { name: "Something’s wrong" });
+		await waitFor(() => expect(document.activeElement).toBe(action));
+		expect(withdrawals).toStrictEqual([detailFeedback.id]);
+	});
+
+	it("removes the edited receipt after withdrawal and returns focus to the page heading", async () => {
+		const withdrawals: string[] = [];
+		let feedback: ProfileReview["feedback"] = [
+			{ ...detailFeedback, state: "REPLACED", copies: [] },
+		];
+		server.use(
+			http.get(REVIEWS_PATH, () =>
+				HttpResponse.json({
+					content: [
+						{
+							...detailReview,
+							feedback,
+						},
+					],
+					page: 0,
+					size: 10,
+					totalElements: 1,
+					totalPages: 1,
+				}),
+			),
+			http.get(FLAG_PATH, () =>
+				HttpResponse.json({ flag: { flaggedAt: daysBefore(1), readers: ["Alex Reader"] } }),
+			),
+			http.delete(FLAG_PATH, ({ params }) => {
+				withdrawals.push(String(params.feedbackId));
+				feedback = [];
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+		await screen.findByText("This feedback was edited.");
+		await userEvent.click(await screen.findByRole("button", { name: "Withdraw flag" }));
+		await waitFor(() => {
+			expect(screen.queryByText("This feedback was edited.")).toBeNull();
+			expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { level: 1, name: "Your feedback on pull request #902" }),
+			);
+		});
+		expect(screen.queryByRole("button", { name: "Something’s wrong" })).toBeNull();
+		expect(withdrawals).toStrictEqual([detailFeedback.id]);
+	});
+
+	it("returns focus to the heading when an edit races withdrawal", async () => {
+		let feedback: ProfileReview["feedback"] = [detailFeedback];
+		server.use(
+			http.get(REVIEWS_PATH, () =>
+				HttpResponse.json({
+					content: [{ ...detailReview, feedback }],
+					page: 0,
+					size: 10,
+					totalElements: 1,
+					totalPages: 1,
+				}),
+			),
+			http.get(FLAG_PATH, () =>
+				HttpResponse.json({ flag: { flaggedAt: daysBefore(1), readers: ["Alex Reader"] } }),
+			),
+			http.delete(FLAG_PATH, () => {
+				feedback = [{ ...detailFeedback, state: "REPLACED", copies: [] }];
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		const client = renderRouteAt("/w/acme/feedback/1902");
+		const withdraw = await screen.findByRole("button", { name: "Withdraw flag" });
+		expect(screen.queryByText("This feedback was edited.")).toBeNull();
+		await userEvent.click(withdraw);
+		await screen.findByText("This feedback was edited.");
+
+		feedback = [];
+		await act(async () =>
+			client.refetchQueries({
+				predicate: ({ queryKey }) => queryOperationId(queryKey) === "listOwnItemReviews",
+			}),
+		);
+		await waitFor(() => {
+			expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { level: 1, name: "Your feedback on pull request #902" }),
+			);
+		});
+	});
+
+	it("explains why a flag cannot be sent when the preview has no readers", async () => {
+		server.use(http.get(`${FLAG_PATH}/readers`, () => HttpResponse.json([])));
+		renderRouteAt("/w/acme/feedback/1902");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Something’s wrong" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByText("No workspace admins can read this flag.");
+		expect(screen.getByRole("button", { name: "Send" }).getAttribute("aria-disabled")).toBe("true");
+		await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+		expect(screen.queryByRole("textbox", { name: "Note (optional)" })).toBeNull();
 	});
 
 	it("does not ask for anything when the address names no item", async () => {

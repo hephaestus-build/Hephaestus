@@ -136,6 +136,14 @@ public class JdbcPersonDataStore implements PersonDataContributor {
         return exportWhere(bindings, "(" + selected() + ") AND (" + predicate + ")");
     }
 
+    /** Applies a delivery predicate without changing the keys selected for erasure. */
+    protected List<JsonNode> exportSelectedWhere(PersonDataSelection selection, PersonScope scope, String delivery) {
+        if (selection.rows().isEmpty()) return List.of();
+        var bindings = new LinkedHashMap<>(parameters(scope, mapper));
+        bindings.putAll(selectionParameters(selection));
+        return exportWhere(bindings, "(" + selected() + ") AND (" + delivery + ")");
+    }
+
     private List<JsonNode> exportWhere(Map<String, Object> bindings, String where) {
         String projection = "jsonb_build_object("
                 + String.join(

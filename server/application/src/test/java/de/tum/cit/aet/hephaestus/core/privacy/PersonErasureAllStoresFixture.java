@@ -439,6 +439,22 @@ final class PersonErasureAllStoresFixture {
                 "removal_reason",
                 CANARY);
         row("feedback_response", "workspace_id", workspace, "feedback_id", person.feedback(), "comment", CANARY);
+        UUID feedbackFlagId = UUID.randomUUID();
+        row(
+                "feedback_flag",
+                "id",
+                feedbackFlagId,
+                "workspace_id",
+                workspace,
+                "feedback_id",
+                person.feedback(),
+                "note",
+                CANARY,
+                "reader_count",
+                1,
+                "created_at",
+                now);
+        row("feedback_flag_reader", "flag_id", feedbackFlagId, "workspace_id", workspace, "account_id", account);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM problem WHERE result_id=? AND workspace_id=?", UUID.class, person.result(), workspace));
         seeded.add(new SeededRow("problem", Map.of("id", problemId)));

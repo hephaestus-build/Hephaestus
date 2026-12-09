@@ -90,6 +90,22 @@ erDiagram
         TIMESTAMPTZ decided_at "NOT NULL"
     }
 
+    FeedbackFlag {
+        UUID id PK,UK
+        TIMESTAMPTZ created_at "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        TEXT note
+        INTEGER reader_count "NOT NULL"
+        TIMESTAMPTZ withdrawn_at
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    FeedbackFlagReader {
+        UUID flag_id PK,FK
+        BIGINT account_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
     FeedbackResponse {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -607,6 +623,8 @@ erDiagram
     Account ||--o{ FeedbackDecision : has
     Feedback ||--o{ FeedbackDecision : has
     Workspace ||--o{ FeedbackDecision : has
+    Feedback ||--o{ FeedbackFlag : has
+    Workspace ||--o{ FeedbackFlag : has
     Feedback ||--o{ FeedbackResponse : has
     Workspace ||--o{ FeedbackResponse : has
     FeedbackCopy ||--o{ FeedbackThreadResolution : has
@@ -682,6 +700,9 @@ erDiagram
     Result }o--o{ FeedbackBasi : result_id
     Result }o--o{ FeedbackBasi : result_id
     Workspace }o--o{ FeedbackBasi : has
+    Account }o--o{ FeedbackFlagReader : has
+    FeedbackFlag }o--o{ FeedbackFlagReader : has
+    Workspace }o--o{ FeedbackFlagReader : has
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed
     Item }o--o{ ReviewBatchTarget : reviewed
     Workspace }o--o{ ReviewBatchTarget : reviewed

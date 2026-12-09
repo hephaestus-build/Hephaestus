@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
 import java.util.Arrays;
@@ -46,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 @ErasesColumns({
     "result.person_account_id",
     "feedback.person_account_id",
+    "feedback_flag_reader.account_id",
     "feedback_basis.person_account_id",
     "review_item_copied_identity.subject",
     "work_copy_generation.account_id"
@@ -53,6 +55,8 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores({
     "practice_version",
     "feedback_response",
+    "feedback_flag",
+    "feedback_flag_reader",
     "feedback_thread_resolution",
     "feedback_thread_resolution_actor",
     "feedback_copy",
@@ -230,6 +234,56 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -220),
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "feedback_flag_reader",
+                                "feedback_flag_reader",
+                                "t.account_id=:account",
+                                "flag_id,workspace_id,account_id",
+                                "flag_id,workspace_id,account_id",
+                                "",
+                                -222) {
+                            @Override
+                            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                                return exportSelectedWhere(selection, frozenScope, """
+                                    t.account_id=:account
+                                    AND EXISTS (
+                                        SELECT 1 FROM feedback_flag fg
+                                        JOIN feedback f ON f.workspace_id=fg.workspace_id AND f.id=fg.feedback_id
+                                        WHERE fg.workspace_id=t.workspace_id AND fg.id=t.flag_id
+                                          AND (f.person_account_id=:account OR (fg.withdrawn_at IS NULL
+                                              AND public.is_active_workspace_administrator(t.workspace_id,t.account_id)
+                                          )) AND
+                                    """ + TeamAudience.FEEDBACK + ")");
+                            }
+                        },
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "feedback_flag",
+                                "feedback_flag",
+                                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
+                                "id,workspace_id,feedback_id,note,created_at,withdrawn_at,reader_count",
+                                "id,workspace_id",
+                                "",
+                                -221) {
+                            @Override
+                            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                                return exportSelectedWhere(selection, frozenScope, """
+                                    EXISTS (
+                                        SELECT 1 FROM feedback f
+                                        WHERE f.workspace_id=t.workspace_id AND f.id=t.feedback_id
+                                          AND (f.person_account_id=:account OR (t.withdrawn_at IS NULL
+                                              AND public.is_active_workspace_administrator(t.workspace_id,:account)
+                                              AND EXISTS (
+                                                  SELECT 1 FROM feedback_flag_reader fr
+                                                  WHERE fr.workspace_id=t.workspace_id AND fr.flag_id=t.id
+                                                    AND fr.account_id=:account
+                                              ))) AND
+                                    """ + TeamAudience.FEEDBACK + ")");
+                            }
+                        },
                         // A thread resolution goes with the developer's copy.
                         new JdbcPersonDataStore(
                                 jdbc,

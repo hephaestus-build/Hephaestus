@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useEffect, useId, useState } from "react";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
@@ -7,6 +8,7 @@ import { ItemFeedbackPage } from "@/components/profile/ItemFeedbackPage";
 import { reviewFeedState } from "@/components/profile/reviews";
 import { buttonVariants } from "@/components/ui/button";
 import { useFeedbackResponseWrite } from "@/hooks/use-feedback-response-write";
+import { useOwnFeedbackFlags } from "@/hooks/use-own-feedback-flags";
 import { REVIEW_PAGE_SIZE } from "@/hooks/use-practice-group-detail";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
@@ -30,6 +32,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/feedback/
 function ItemFeedbackRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const { itemId } = Route.useLoaderData();
+	const headingId = useId();
+	const [withdrawnFeedbackId, setWithdrawnFeedbackId] = useState<string>();
 	const listOptions = listOwnItemReviewsInfiniteOptions({
 		path: { workspaceSlug, itemId },
 		query: { size: REVIEW_PAGE_SIZE },
@@ -40,11 +44,29 @@ function ItemFeedbackRoute() {
 	});
 	useQueryReadRefusal(listOptions.queryKey, reviews.isError, reviews.error);
 	const responses = useFeedbackResponseWrite(workspaceSlug);
+	const feedback =
+		reviews.data?.pages.flatMap((page) =>
+			page.content.flatMap((review) =>
+				review.feedback.filter((piece) => piece.deliveredAt != null),
+			),
+		) ?? [];
+	const flagProps = useOwnFeedbackFlags(workspaceSlug, feedback, setWithdrawnFeedbackId);
+	const removedReceiptId =
+		reviews.isSuccess && !feedback.some((piece) => piece.id === withdrawnFeedbackId)
+			? withdrawnFeedbackId
+			: undefined;
+	useEffect(() => {
+		// If the receipt held focus when the refresh removed it, move to the page heading.
+		if (removedReceiptId !== undefined && document.activeElement === document.body) {
+			document.getElementById(headingId)?.focus();
+		}
+	}, [headingId, removedReceiptId]);
 	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
 	return (
 		<ItemFeedbackPage
+			headingId={headingId}
 			feed={reviewFeedState(reviews)}
-			responses={responses}
+			responses={{ ...responses, flagProps }}
 			profileLink={
 				practicesEnabled === true ? (
 					<Link

@@ -60,6 +60,17 @@ export const Unfiltered = meta.story({
 	},
 });
 
+export const Flagged = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const filter = canvas.getByRole("button", { name: "Flagged" });
+		await userEvent.click(filter);
+		await expect(filter).toHaveAttribute("aria-pressed", "true");
+		await expect(args.onPatch).toHaveBeenCalledWith({ flagged: true });
+		await userEvent.click(filter);
+		await expect(args.onPatch).toHaveBeenLastCalledWith({ flagged: undefined });
+	},
+});
+
 export const FilteredCountReadsDifferently = meta.story({
 	args: {
 		search: { ...UNFILTERED, severity: ["MAJOR"] },

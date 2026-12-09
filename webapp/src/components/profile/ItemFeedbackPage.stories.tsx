@@ -46,7 +46,7 @@ export const Default = meta.story({
 			"href",
 			detailReviews[0]?.review.item.url ?? "",
 		);
-		await expect(canvas.getByText(/Workspace admins read your reason/u)).toBeVisible();
+		await expect(canvas.getByText(/Only you see your answers and notes/u)).toBeVisible();
 		// An answer to private feedback holds back only private feedback, so the promise names both places.
 		await expect(
 			canvas.getByText(
@@ -71,6 +71,15 @@ export const WithProfileLink = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "See all your feedback" })).toBeVisible();
+	},
+});
+
+export const FocusableHeading = meta.story({
+	args: { headingId: "item-feedback-heading" },
+	play: async ({ canvas }) => {
+		const heading = canvas.getByRole("heading", { level: 1 });
+		await expect(heading).toHaveAttribute("id", "item-feedback-heading");
+		await expect(heading).toHaveAttribute("tabindex", "-1");
 	},
 });
 

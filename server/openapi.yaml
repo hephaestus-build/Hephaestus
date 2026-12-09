@@ -130,6 +130,7 @@ tags:
 - name: consumer-dead-letter
 - name: feedback
 - name: feedback-admin
+- name: feedback-flag
 - name: feedback-review
 - name: git-hub-installation-admin
 - description: The setup page that GitHub returns a person to after they install the
@@ -13410,6 +13411,215 @@ paths:
       summary: Read your practice feedback
       tags:
       - practice-page-feedback
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag:
+    delete:
+      operationId: withdrawOwnFeedbackFlag
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Flag withdrawn or there was no active flag
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Delivered feedback not found for the current recipient
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Withdraw a feedback flag and clear its note
+      tags:
+      - feedback-flag
+    get:
+      operationId: getOwnFeedbackFlag
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnFeedbackFlagState"
+          description: Current flag state returned
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Delivered feedback not found for the current recipient
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the current flag on delivered feedback
+      tags:
+      - feedback-flag
+    put:
+      operationId: sendOwnFeedbackFlag
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackFlagRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnFeedbackFlag"
+          description: Flag sent
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Invalid flag
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Delivered feedback not found for the current recipient
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Readers changed, no readers, an active flag exists, or feedback\
+            \ was withdrawn, edited, or replaced"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Send a feedback flag to the previewed readers
+      tags:
+      - feedback-flag
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag/readers:
+    get:
+      operationId: listOwnFeedbackFlagReaders
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeedbackFlagReader"
+          description: Current flag readers returned
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Delivered feedback not found for the current recipient
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The feedback was withdrawn, edited, or replaced"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Preview who can read a new feedback flag
+      tags:
+      - feedback-flag
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
     delete:
       operationId: clearOwnFeedbackResponse
@@ -15679,6 +15889,11 @@ paths:
         schema:
           type: boolean
       - in: query
+        name: flagged
+        required: false
+        schema:
+          type: boolean
+      - in: query
         name: from
         required: false
         schema:
@@ -15902,6 +16117,11 @@ paths:
           type: boolean
       - in: query
         name: accepted
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: flagged
         required: false
         schema:
           type: boolean
@@ -23558,6 +23778,52 @@ components:
       - ON_GITHUB
       - RESOLVED
       - ALL
+    FeedbackFlag:
+      type: object
+      description: "A flag shared with the staff caller, with the feedback id only\
+        \ for a public work copy."
+      properties:
+        destination:
+          $ref: "#/components/schemas/FeedbackDestination"
+        feedbackId:
+          type: string
+          format: uuid
+        flaggedAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+      required:
+      - destination
+      - flaggedAt
+    FeedbackFlagReader:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+        name:
+          type: string
+        self:
+          type: boolean
+      required:
+      - id
+      - name
+      - self
+    FeedbackFlagRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        readerIds:
+          type: array
+          items:
+            type: string
+            pattern: "^[1-9][0-9]*$"
+      required:
+      - readerIds
     FeedbackItem:
       type: object
       properties:
@@ -26861,6 +27127,26 @@ components:
       - id
       - kind
       - postedAt
+    OwnFeedbackFlag:
+      type: object
+      properties:
+        flaggedAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+        readers:
+          type: array
+          items:
+            type: string
+      required:
+      - flaggedAt
+      - readers
+    OwnFeedbackFlagState:
+      type: object
+      properties:
+        flag:
+          $ref: "#/components/schemas/OwnFeedbackFlag"
     OwnFeedbackRef:
       type: object
       properties:
@@ -26880,6 +27166,10 @@ components:
           $ref: "#/components/schemas/FeedbackResponse"
         state:
           $ref: "#/components/schemas/FeedbackState"
+        withdrawn:
+          type: boolean
+          description: The feedback was withdrawn. The recipient can still take back
+            their flag.
       required:
       - copies
       - destination
@@ -32026,6 +32316,11 @@ components:
           format: int32
         evidenceHidden:
           type: boolean
+        flaggedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         group:
           anyOf:
           - $ref: "#/components/schemas/GroupRef"
@@ -32088,6 +32383,7 @@ components:
       - currentness
       - endLine
       - evidenceHidden
+      - flaggedAt
       - group
       - id
       - item
@@ -32148,6 +32444,11 @@ components:
           format: int32
         evidenceHidden:
           type: boolean
+        flaggedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         group:
           anyOf:
           - $ref: "#/components/schemas/GroupRef"
@@ -32214,6 +32515,7 @@ components:
       - currentness
       - endLine
       - evidenceHidden
+      - flaggedAt
       - group
       - id
       - item
@@ -32465,6 +32767,11 @@ components:
           $ref: "#/components/schemas/Currentness"
         feedback:
           $ref: "#/components/schemas/ReviewFeedbackCounts"
+        flaggedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         id:
           type: string
           format: uuid
@@ -32518,6 +32825,7 @@ components:
       - capturedAt
       - currentness
       - feedback
+      - flaggedAt
       - id
       - item
       - markedIncorrectAt
@@ -32605,6 +32913,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewBoundFeedback"
+        flags:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackFlag"
         id:
           type: string
           format: uuid
@@ -32680,6 +32992,7 @@ components:
       - example
       - explanation
       - feedback
+      - flags
       - id
       - item
       - itemVersion

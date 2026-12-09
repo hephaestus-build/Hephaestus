@@ -164,6 +164,7 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
+                        "flagged",
                         "from",
                         "to");
         assertThat(parameters(ReviewProblemFilterParams.class))
@@ -178,6 +179,7 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
+                        "flagged",
                         "from",
                         "to",
                         "resultId",

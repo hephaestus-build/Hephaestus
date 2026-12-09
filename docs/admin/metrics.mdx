@@ -22,6 +22,7 @@ This page lists the metrics that the runtime roles export on their management po
 | `practice_result_recorded_total` | Counter | `outcome` | Results that a review recorded: `met`, `not_met`, `does_not_apply` or `could_not_determine` |
 | `practice_result_marked_total` | Counter | `kind`, `change` | Marks that people set or removed. `kind` is `incorrect` or `accepted`, and `change` is `set` or `removed` |
 | `practice_feedback_response_total` | Counter | `resolution` | Counts changes in feedback resolution. The value is `addressed` for Addressed and `other` for Disagree and Not applicable. A comment or a usefulness rating alone does not count |
+| `practice_feedback_flag_total` | Counter | None | Flags that developers send to named workspace admins and owners |
 
 A practice is not a label, because each workspace can add practices.
 To compare practices, read the database.

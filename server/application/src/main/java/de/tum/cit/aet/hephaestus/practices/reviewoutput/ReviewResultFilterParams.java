@@ -24,29 +24,31 @@ public record ReviewResultFilterParams(
         @Nullable Currentness currentness,
         @Nullable Boolean markedIncorrect,
         @Nullable Boolean accepted,
+        @Nullable Boolean flagged,
 
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
         Instant from,
 
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable
         Instant to) {
-    public ResultQueryFilter toFilter() {
+    public ResultQueryFilter toFilter(long readerAccountId) {
         QueryFilterSupport.requireWindow(from, to);
         if (itemKind != null) new ItemKind(itemKind);
         return new ResultQueryFilter(
-                reviewId,
-                itemId,
-                itemKind,
-                practiceSlug,
-                groupSlug,
-                // A staff read never selects a person (ADR 0125).
-                null,
-                outcome,
-                severity,
-                currentness,
-                markedIncorrect,
-                accepted,
-                from,
-                to);
+                        reviewId,
+                        itemId,
+                        itemKind,
+                        practiceSlug,
+                        groupSlug,
+                        // A staff read never selects a person (ADR 0125).
+                        null,
+                        outcome,
+                        severity,
+                        currentness,
+                        markedIncorrect,
+                        accepted,
+                        from,
+                        to)
+                .withFlag(flagged, readerAccountId);
     }
 }

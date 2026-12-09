@@ -61,6 +61,17 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Long> findAdministratorAccountIds(@Param("workspaceId") long workspaceId);
 
+    /** Rechecks the role and departure after any concurrent membership update finishes. */
+    @Query(value = """
+        SELECT m.account_id FROM membership m
+        WHERE m.workspace_id = :workspaceId AND m.account_id IN (:accountIds) AND m.left_at IS NULL
+          AND m.role IN ('ADMIN', 'OWNER')
+        ORDER BY m.account_id
+        FOR SHARE
+        """, nativeQuery = true)
+    List<Long> lockAdministratorAccountIds(
+            @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
+
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
@@ -102,13 +113,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     List<Long> lockStandingMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    @Query("""
-        SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
-          AND m.role IN (de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.ADMIN,
-                         de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole.OWNER)
-          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE
-        """)
+    @Query(value = "SELECT public.is_active_workspace_administrator(:workspaceId,:accountId)", nativeQuery = true)
     boolean isAdministrator(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query("""

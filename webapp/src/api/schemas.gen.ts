@@ -4602,6 +4602,65 @@ export const FeedbackFilterSchema = {
 	enum: ["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"],
 } as const;
 
+export const FeedbackFlagSchema = {
+	type: "object",
+	description:
+		"A flag shared with the staff caller, with the feedback id only for a public work copy.",
+	properties: {
+		destination: {
+			$ref: "#/components/schemas/FeedbackDestination",
+		},
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		flaggedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		note: {
+			type: "string",
+		},
+	},
+	required: ["destination", "flaggedAt"],
+} as const;
+
+export const FeedbackFlagReaderSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+			pattern: "^[1-9][0-9]*$",
+		},
+		name: {
+			type: "string",
+		},
+		self: {
+			type: "boolean",
+		},
+	},
+	required: ["id", "name", "self"],
+} as const;
+
+export const FeedbackFlagRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		readerIds: {
+			type: "array",
+			items: {
+				type: "string",
+				pattern: "^[1-9][0-9]*$",
+			},
+		},
+	},
+	required: ["readerIds"],
+} as const;
+
 export const FeedbackItemSchema = {
 	type: "object",
 	properties: {
@@ -8458,6 +8517,35 @@ export const OwnFeedbackCopyRefSchema = {
 	required: ["id", "kind", "postedAt"],
 } as const;
 
+export const OwnFeedbackFlagSchema = {
+	type: "object",
+	properties: {
+		flaggedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		note: {
+			type: "string",
+		},
+		readers: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["flaggedAt", "readers"],
+} as const;
+
+export const OwnFeedbackFlagStateSchema = {
+	type: "object",
+	properties: {
+		flag: {
+			$ref: "#/components/schemas/OwnFeedbackFlag",
+		},
+	},
+} as const;
+
 export const OwnFeedbackRefSchema = {
 	type: "object",
 	properties: {
@@ -8483,6 +8571,10 @@ export const OwnFeedbackRefSchema = {
 		},
 		state: {
 			$ref: "#/components/schemas/FeedbackState",
+		},
+		withdrawn: {
+			type: "boolean",
+			description: "The feedback was withdrawn. The recipient can still take back their flag.",
 		},
 	},
 	required: ["copies", "destination", "id", "state"],
@@ -14872,6 +14964,10 @@ export const ReviewProblemSchema = {
 		evidenceHidden: {
 			type: "boolean",
 		},
+		flaggedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
 		group: {
 			anyOf: [
 				{
@@ -14958,6 +15054,7 @@ export const ReviewProblemSchema = {
 		"currentness",
 		"endLine",
 		"evidenceHidden",
+		"flaggedAt",
 		"group",
 		"id",
 		"item",
@@ -15018,6 +15115,10 @@ export const ReviewProblemDetailSchema = {
 		},
 		evidenceHidden: {
 			type: "boolean",
+		},
+		flaggedAt: {
+			type: ["string", "null"],
+			format: "date-time",
 		},
 		group: {
 			anyOf: [
@@ -15111,6 +15212,7 @@ export const ReviewProblemDetailSchema = {
 		"currentness",
 		"endLine",
 		"evidenceHidden",
+		"flaggedAt",
 		"group",
 		"id",
 		"item",
@@ -15397,6 +15499,10 @@ export const ReviewResultSchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		flaggedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -15472,6 +15578,7 @@ export const ReviewResultSchema = {
 		"capturedAt",
 		"currentness",
 		"feedback",
+		"flaggedAt",
 		"id",
 		"item",
 		"markedIncorrectAt",
@@ -15592,6 +15699,12 @@ export const ReviewResultDetailSchema = {
 				$ref: "#/components/schemas/ReviewBoundFeedback",
 			},
 		},
+		flags: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FeedbackFlag",
+			},
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -15687,6 +15800,7 @@ export const ReviewResultDetailSchema = {
 		"example",
 		"explanation",
 		"feedback",
+		"flags",
 		"id",
 		"item",
 		"itemVersion",

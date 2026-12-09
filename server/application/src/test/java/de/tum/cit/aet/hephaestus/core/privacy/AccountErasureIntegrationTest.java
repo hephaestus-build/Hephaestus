@@ -1955,6 +1955,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 firstResult.getId(),
                 onWork.getId());
         allStores.seed(subject);
+        var otherResult = practiceResultRepository
+                .findById(otherDerived.getFirst().practiceResultIds().getFirst())
+                .orElseThrow();
+        var otherFeedback = modelFixtures.feedback(
+                otherResult, FeedbackDestination.ON_WORK, FeedbackState.READY, "Another developer's own guidance.");
+        var otherFlag = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO feedback_flag(id,workspace_id,feedback_id,note,created_at,reader_count)
+            VALUES(?,?,?,'An unrelated flag.',now(),2)
+            """, otherFlag, firstWorkspace, otherFeedback.getId());
+        jdbc.update(
+                "INSERT INTO feedback_flag_reader(flag_id,workspace_id,account_id) VALUES (?,?,?),(?,?,?)",
+                otherFlag,
+                firstWorkspace,
+                subject.account(),
+                otherFlag,
+                firstWorkspace,
+                Objects.requireNonNull(administrator.getId()));
         allStores.seedScm(target.getId(), Objects.requireNonNull(scm.getId()), 997000L);
         var github = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -2160,6 +2178,20 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.get("client_session")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);
         assertThat(counts.get("mcp_client_grant")).isEqualTo(1L);
+        assertThat(counts.get("feedback_flag")).isEqualTo(1L);
+        assertThat(counts.get("feedback_flag_reader")).isEqualTo(2L);
+        assertThat(export.path("stores").path("feedback_flag"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("feedback_id").asString())
+                        .isEqualTo(onWork.getId().toString()));
+        assertThat(export.path("stores").path("feedback_flag_reader"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("flag_id").asString())
+                        .isEqualTo(export.path("stores")
+                                .path("feedback_flag")
+                                .path(0)
+                                .path("id")
+                                .asString()));
         assertThat(export.path("stores").path("mcp_client_grant").toString())
                 .doesNotContain("code_challenge", "state-credential-canary");
         assertThat(export.path("stores").path("client_sign_in_handoff").toString())
@@ -2277,10 +2309,22 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // derived from inputs exported elsewhere: both are erased, never exported.
         Set<String> erasedNotExported =
                 Set.of(ConversationEntryRepository.COPIES_PERSON_DATA_STORE, "composer_transcript_part");
-        counts.forEach((store, count) -> assertThat(
-                        (long) export.path("stores").path(store).size())
-                .as("Frozen preview/export parity for %s", store)
-                .isEqualTo(erasedNotExported.contains(store) ? 0L : count));
+        // Flag export checks access at read time. Erasure still uses every frozen key.
+        Set<String> accessFiltered = Set.of("feedback_flag", "feedback_flag_reader");
+        var selections = personData.selections(preview.request());
+        counts.forEach((store, count) -> {
+            if (accessFiltered.contains(store)) {
+                assertThat((long) Objects.requireNonNull(selections.get(store))
+                                .rows()
+                                .size())
+                        .as("Frozen preview/erasure selection parity for %s", store)
+                        .isEqualTo(count);
+            } else {
+                assertThat((long) export.path("stores").path(store).size())
+                        .as("Frozen preview/export parity for %s", store)
+                        .isEqualTo(erasedNotExported.contains(store) ? 0L : count);
+            }
+        });
         assertThat(export.path("stores").path("conversation_entry"))
                 .allSatisfy(
                         row -> assertThat(row.path("text").asString()).isIn("Delivered guidance", "Retained question"));
@@ -2369,6 +2413,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        assertThat(jdbc.queryForObject("SELECT note FROM feedback_flag WHERE id=?", String.class, otherFlag))
+                .isEqualTo("An unrelated flag.");
+        assertThat(jdbc.queryForList(
+                        "SELECT account_id FROM feedback_flag_reader WHERE flag_id=?", Long.class, otherFlag))
+                .containsExactly(administratorId);
         assertThat(jdbc.queryForList(
                         "SELECT serialized_event FROM event_publication WHERE event_type = ?",
                         String.class,

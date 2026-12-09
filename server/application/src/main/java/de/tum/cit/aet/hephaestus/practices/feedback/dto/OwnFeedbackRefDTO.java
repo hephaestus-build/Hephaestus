@@ -17,7 +17,10 @@ public record OwnFeedbackRefDTO(
 
         @Nullable FeedbackResponseDTO response,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OwnFeedbackCopyRefDTO> copies) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OwnFeedbackCopyRefDTO> copies,
+
+        @Schema(description = "The feedback was withdrawn. The recipient can still take back their flag.") @Nullable
+        Boolean withdrawn) {
     public OwnFeedbackRefDTO {
         copies = List.copyOf(copies);
     }

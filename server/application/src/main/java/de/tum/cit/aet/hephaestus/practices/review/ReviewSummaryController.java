@@ -104,10 +104,11 @@ public class ReviewSummaryController {
     public ReviewTabCountsDTO tabCounts(
             WorkspaceContext ws, @Valid @ParameterObject ReviewTabCountFilterParams filter) {
         var problems = filter.problems();
+        long reader = SecurityUtils.getCurrentAccountId().orElseThrow();
         return new ReviewTabCountsDTO(
                 queryService.count(ws.id(), filter.reviews()),
-                results.countResults(ws.id(), filter.results()),
-                results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
+                results.countResults(ws.id(), filter.results(reader)),
+                results.countProblems(ws.id(), problems.toResultFilter(reader), problems.toProblemFilter()),
                 feedback.count(ws.id(), filter.feedback()));
     }
 

@@ -54,6 +54,8 @@ public record ReviewResultDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant acceptedAt,
 
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant flaggedAt,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProblemSummaryDTO> problems,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewAnchorDTO> anchors,

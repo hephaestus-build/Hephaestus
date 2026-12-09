@@ -505,6 +505,9 @@ import type {
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
+	GetOwnFeedbackFlagData,
+	GetOwnFeedbackFlagErrors,
+	GetOwnFeedbackFlagResponses,
 	GetOwnFeedbackResponseData,
 	GetOwnFeedbackResponseErrors,
 	GetOwnFeedbackResponseResponses,
@@ -801,6 +804,9 @@ import type {
 	ListOutlineCollectionsData,
 	ListOutlineCollectionsErrors,
 	ListOutlineCollectionsResponses,
+	ListOwnFeedbackFlagReadersData,
+	ListOwnFeedbackFlagReadersErrors,
+	ListOwnFeedbackFlagReadersResponses,
 	ListOwnGroupReviewsData,
 	ListOwnGroupReviewsErrors,
 	ListOwnGroupReviewsResponses,
@@ -1099,6 +1105,9 @@ import type {
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
+	SendOwnFeedbackFlagData,
+	SendOwnFeedbackFlagErrors,
+	SendOwnFeedbackFlagResponses,
 	SetCatalogGroupStatusData,
 	SetCatalogGroupStatusErrors,
 	SetCatalogGroupStatusResponses,
@@ -1276,6 +1285,9 @@ import type {
 	VerifyPasskeyData,
 	VerifyPasskeyErrors,
 	VerifyPasskeyResponses,
+	WithdrawOwnFeedbackFlagData,
+	WithdrawOwnFeedbackFlagErrors,
+	WithdrawOwnFeedbackFlagResponses,
 	WithdrawPublicUsageData,
 	WithdrawPublicUsageErrors,
 	WithdrawPublicUsageResponses,
@@ -8693,6 +8705,102 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page",
+		...options,
+	});
+
+/**
+ * Withdraw a feedback flag and clear its note
+ */
+export const withdrawOwnFeedbackFlag = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawOwnFeedbackFlagData, ThrowOnError>,
+): RequestResult<WithdrawOwnFeedbackFlagResponses, WithdrawOwnFeedbackFlagErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawOwnFeedbackFlagResponses,
+		WithdrawOwnFeedbackFlagErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag",
+		...options,
+	});
+
+/**
+ * Get the current flag on delivered feedback
+ */
+export const getOwnFeedbackFlag = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnFeedbackFlagData, ThrowOnError>,
+): RequestResult<GetOwnFeedbackFlagResponses, GetOwnFeedbackFlagErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnFeedbackFlagResponses,
+		GetOwnFeedbackFlagErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag",
+		...options,
+	});
+
+/**
+ * Send a feedback flag to the previewed readers
+ */
+export const sendOwnFeedbackFlag = <ThrowOnError extends boolean = false>(
+	options: Options<SendOwnFeedbackFlagData, ThrowOnError>,
+): RequestResult<SendOwnFeedbackFlagResponses, SendOwnFeedbackFlagErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SendOwnFeedbackFlagResponses,
+		SendOwnFeedbackFlagErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Preview who can read a new feedback flag
+ */
+export const listOwnFeedbackFlagReaders = <ThrowOnError extends boolean = false>(
+	options: Options<ListOwnFeedbackFlagReadersData, ThrowOnError>,
+): RequestResult<
+	ListOwnFeedbackFlagReadersResponses,
+	ListOwnFeedbackFlagReadersErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListOwnFeedbackFlagReadersResponses,
+		ListOwnFeedbackFlagReadersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag/readers",
 		...options,
 	});
 

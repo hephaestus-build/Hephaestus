@@ -1831,6 +1831,7 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 		capturedAt: spec.capturedAt === undefined ? null : new Date(spec.capturedAt),
 		markedIncorrectAt: activeMarkAt(spec, "INCORRECT"),
 		acceptedAt: activeMarkAt(spec, "ACCEPTED"),
+		flaggedAt: null,
 		problemCount: problems.length,
 		problems: hidden
 			? []
@@ -1907,6 +1908,7 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			capturedAt: result.capturedAt,
 			markedIncorrectAt: result.markedIncorrectAt,
 			acceptedAt: result.acceptedAt,
+			flaggedAt: null,
 			recordedAt: result.recordedAt,
 		};
 	});
@@ -2328,6 +2330,7 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),
+		flags: [],
 		feedback: feedbackFor(resultId).map(({ review: owner, item }) =>
 			boundFeedbackOf(toFeedback(owner, item)),
 		),

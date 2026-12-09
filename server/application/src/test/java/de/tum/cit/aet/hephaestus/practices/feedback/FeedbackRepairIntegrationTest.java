@@ -3,12 +3,17 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackCopyReader;
@@ -18,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMet
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackFlagReaderDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
@@ -26,10 +32,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,6 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
@@ -48,7 +58,146 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Autowired
     PersonDataWriteFence privacy;
 
+    @Autowired
+    WebTestClient http;
+
+    @Autowired
+    IdentityRepository identities;
+
     private boolean readbackUnavailable;
+
+    @Test
+    void shouldLetTheDeveloperWithdrawAFlagFromTheOriginalAfterACommentEdit() {
+        prepare(false);
+        var sender = transport(false).sender();
+        sender.send(workspace.getId(), feedbackId);
+        String root = "/workspaces/" + workspace.getWorkspaceSlug();
+        String token = "mock-jwt-member-" + developerId;
+        String flagPath = root + "/practices/feedback/" + feedbackId + "/flag";
+        // An active administrator besides the developer, who reads the flag as staff. The linked identity lets the
+        // account write, so the withdrawal below reaches the recipient check.
+        var reader = persistUser("flag-reader");
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, reader);
+        long staff = accountId(reader);
+        jdbc.update("""
+                INSERT INTO membership(workspace_id,account_id,role,joined_at,review_selected,hidden,public_activity_seen)
+                VALUES (?,?,'ADMIN',now(),false,false,false)
+                """, workspace.getId(), staff);
+        var readers = Objects.requireNonNull(http.get()
+                        .uri(flagPath + "/readers")
+                        .headers(h -> h.setBearerAuth(token))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBodyList(FeedbackFlagReaderDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .stream()
+                .map(FeedbackFlagReaderDTO::id)
+                .toList();
+        http.put()
+                .uri(flagPath)
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("readerIds", readers, "note", "Check the original wording."))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        var edit = changed("Cover the exception path.");
+        repairs.check(edit, feedbackId, "flagged-edit");
+        var revision = repairs.prepare(edit, feedbackId, "flagged-edit")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        sender.send(workspace.getId(), revision);
+        assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
+
+        // The send fixture stubs evidence checks and has no live provider evidence for the profile trace.
+        doReturn(Set.of(supportingResult.getId()))
+                .when(evidenceAuthorization)
+                .permitsAll(eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
+        String ownReview = root + "/practice-profile/reviews/" + reviewId;
+        String receipt = "$.feedback[?(@.id == '%s')]".formatted(feedbackId);
+        http.get()
+                .uri(ownReview)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(receipt + ".state")
+                .isEqualTo(List.of("REPLACED"))
+                .jsonPath(receipt + ".copies[*]")
+                .isEmpty()
+                .jsonPath(receipt + ".response")
+                .isEmpty();
+        http.get()
+                .uri(flagPath)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.flag.note")
+                .isEqualTo("Check the original wording.");
+        assertThat(readers).contains(Long.toString(staff));
+        String staffToken = "mock-jwt-member-" + staff;
+        String drawer = root + "/practices/reviews/results/" + supportingResult.getId();
+        http.get()
+                .uri(drawer)
+                .headers(h -> h.setBearerAuth(staffToken))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.flags[0].feedbackId")
+                .isEqualTo(feedbackId.toString())
+                .jsonPath("$.flags[0].note")
+                .isEqualTo("Check the original wording.");
+        http.delete()
+                .uri(flagPath)
+                .headers(h -> h.setBearerAuth(staffToken))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        http.delete()
+                .uri(flagPath)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        http.get()
+                .uri(ownReview)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(receipt)
+                .isEmpty();
+        http.get()
+                .uri(drawer)
+                .headers(h -> h.setBearerAuth(staffToken))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.flags")
+                .isEmpty();
+        http.put()
+                .uri(flagPath)
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("readerIds", readers))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This feedback was edited.");
+    }
 
     @Test
     void shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification() {

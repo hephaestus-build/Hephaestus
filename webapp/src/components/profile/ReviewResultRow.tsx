@@ -38,7 +38,7 @@ import {
 } from "./evidence";
 import { EvidenceFileBlock } from "./EvidenceFileBlock";
 import {
-	exposedFeedback,
+	observationFeedback,
 	type ObservationFeedbackLinks,
 	ObservationFeedback,
 } from "./ObservationFeedback";
@@ -175,10 +175,10 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 }
 
 /**
- * The feedback an observation shows: only what has a confirmed first exposure.
+ * The feedback an observation shows, without withdrawal receipts for the item feed.
  */
 function deliveredFeedback(result: ResultList | ResultDetail) {
-	return isResultDetail(result) ? exposedFeedback(result.feedback) : [];
+	return isResultDetail(result) ? observationFeedback(result.feedback) : [];
 }
 
 export function ReviewResultRow({

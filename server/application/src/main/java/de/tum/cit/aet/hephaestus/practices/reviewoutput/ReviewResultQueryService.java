@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.FlagCorrections;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -51,6 +53,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -69,7 +72,10 @@ public class ReviewResultQueryService {
     private final TeamContentReader teamContent;
     private final SubmittedSnapshots snapshots;
     private final SubmittedVersions versions;
+    private final FlagCorrections flags;
 
+    /** The filter, count and timestamps share a snapshot if a reader loses access during the list read. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
         var content = teamContent.read(workspaceId);
         var rows = results.list(workspaceId, filter.readableBy(content), sort, false, page);
@@ -98,7 +104,8 @@ public class ReviewResultQueryService {
         return rows.stream()
                 .collect(Collectors.toMap(
                         Problem::getId,
-                        problem -> problemRow(problem, Objects.requireNonNull(parents.get(problem.getResultId())))));
+                        problem ->
+                                problemRow(problem, Objects.requireNonNull(parents.get(problem.getResultId())), null)));
     }
 
     /**
@@ -110,6 +117,11 @@ public class ReviewResultQueryService {
         var permitted = authorization.permitsAll(workspaceId, facts, purpose);
         var anchors = anchors(workspaceId, content, permitted);
         var ids = content.stream().map(Result::getId).toList();
+        Map<UUID, Instant> flagged = new HashMap<>();
+        if (!member) {
+            latestFlags(workspaceId, ids)
+                    .forEach((scope, time) -> flagged.merge(scope.resultId(), time, ReviewResultQueryService::later));
+        }
         var marked = listRows.markTimes(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(
                         ReviewResultListRepository.MarkTime::resultId,
@@ -152,6 +164,7 @@ public class ReviewResultQueryService {
                             freshness.capturedAt(),
                             activeMarks.get(ResultMarkKind.INCORRECT),
                             activeMarks.get(ResultMarkKind.ACCEPTED),
+                            flagged.get(r.id()),
                             summaries.getOrDefault(r.id(), List.of()),
                             anchors.getOrDefault(r.id(), List.of()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
@@ -303,7 +316,10 @@ public class ReviewResultQueryService {
                 marks.listOfReadableResult(ws, id).stream()
                         .map(m -> presentation.mark(ws, m))
                         .toList(),
-                presentation.boundFeedback(r, content));
+                presentation.boundFeedback(r, content),
+                SecurityUtils.getCurrentAccountId()
+                        .map(reader -> flags.flags(ws, reader, id))
+                        .orElseGet(List::of));
     }
 
     /** The marks of a result that the reader may read: a team review's result for a reader of its team. */
@@ -311,12 +327,15 @@ public class ReviewResultQueryService {
         return marks.list(workspaceId, resultId, teamContent.read(workspaceId));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<ReviewProblemDTO> listProblems(
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var content = teamContent.read(workspaceId);
         var rows = results.problems(workspaceId, filter.readableBy(content), child, page);
         var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
-        return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
+        var flagged = latestFlags(workspaceId, parents.keySet());
+        return rows.map(
+                p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId())), problemFlaggedAt(p, flagged)));
     }
 
     public long countResults(long workspaceId, ResultQueryFilter filter) {
@@ -339,7 +358,7 @@ public class ReviewResultQueryService {
                 ended -> results.findReadable(p.getResultId(), ws, content.teamsParameter(), ended), "Problem", id);
         var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
                 .get(p.getResultId()));
-        var row = problemRow(p, parent);
+        var row = problemRow(p, parent, problemFlaggedAt(p, latestFlags(ws, List.of(p.getResultId()))));
         var v = parent.view();
         return new ReviewProblemDetailDTO(
                 row.id(),
@@ -362,6 +381,7 @@ public class ReviewResultQueryService {
                 row.capturedAt(),
                 row.markedIncorrectAt(),
                 row.acceptedAt(),
+                row.flaggedAt(),
                 row.recordedAt(),
                 presentation.problem(p, !row.evidenceHidden()),
                 bound(v, !row.evidenceHidden()));
@@ -421,7 +441,26 @@ public class ReviewResultQueryService {
         return parents;
     }
 
-    private ReviewProblemDTO problemRow(Problem p, Parent parent) {
+    private Map<FlagCorrections.CorrectionScope, Instant> latestFlags(long ws, Collection<UUID> resultIds) {
+        return SecurityUtils.getCurrentAccountId()
+                .map(reader -> flags.latest(ws, reader, resultIds))
+                .orElseGet(Map::of);
+    }
+
+    private static @Nullable Instant problemFlaggedAt(
+            Problem problem, Map<FlagCorrections.CorrectionScope, Instant> latest) {
+        var whole = latest.get(new FlagCorrections.CorrectionScope(problem.getResultId(), null));
+        var part = latest.get(new FlagCorrections.CorrectionScope(problem.getResultId(), problem.getId()));
+        if (whole == null) return part;
+        if (part == null) return whole;
+        return later(whole, part);
+    }
+
+    private static Instant later(Instant left, Instant right) {
+        return left.isAfter(right) ? left : right;
+    }
+
+    private ReviewProblemDTO problemRow(Problem p, Parent parent, @Nullable Instant flaggedAt) {
         var r = parent.result();
         var v = parent.view();
         boolean permitted = parent.permitted();
@@ -452,6 +491,7 @@ public class ReviewResultQueryService {
                 freshness.capturedAt(),
                 parent.marks().get(ResultMarkKind.INCORRECT),
                 parent.marks().get(ResultMarkKind.ACCEPTED),
+                flaggedAt,
                 r.getRecordedAt());
     }
 }

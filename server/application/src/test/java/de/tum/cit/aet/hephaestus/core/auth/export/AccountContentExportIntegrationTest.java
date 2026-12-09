@@ -103,8 +103,10 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 .withErasableSources(
                         conversations.messages(account),
                         List.of(),
-                        feedbackExport.received(account),
-                        feedbackExport.responses(account),
+                        new ExportBundle.ErasableFeedback(
+                                feedbackExport.received(account),
+                                feedbackExport.responses(account),
+                                feedbackExport.flags(account)),
                         null,
                         List.of());
 
@@ -147,6 +149,47 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "Replaced words",
                         "another member",
                         "The wording was wrong");
+    }
+
+    @Test
+    void shouldExportOnlyTheAccountsOwnFlagsAndReplaceAnErasedReadersName() {
+        var scenario = data.scenario();
+        long developer = Objects.requireNonNull(scenario.account().getId());
+        long workspace = scenario.workspace().getId();
+        var reader = data.member(workspace);
+        long readerId = Objects.requireNonNull(reader.getId());
+        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        UUID feedback = feedback(result, developer, "DELIVERED", "One piece of feedback.", AT);
+        UUID flag = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO feedback_flag(id,workspace_id,feedback_id,note,created_at,reader_count)
+            VALUES(:id,:ws,:feedback,'Check the source.',:at,2)
+            """)
+                .param("id", flag)
+                .param("ws", workspace)
+                .param("feedback", feedback)
+                .param("at", Timestamp.from(AT))
+                .update();
+        jdbc.sql("INSERT INTO feedback_flag_reader(flag_id,workspace_id,account_id) VALUES" + " (:id,:ws,:reader)")
+                .param("id", flag)
+                .param("ws", workspace)
+                .param("reader", readerId)
+                .update();
+
+        var bundle = assembler
+                .assemble(developer)
+                .withErasableSources(
+                        List.of(),
+                        List.of(),
+                        new ExportBundle.ErasableFeedback(List.of(), List.of(), feedbackExport.flags(developer)),
+                        null,
+                        List.of());
+        assertThat(bundle.feedbackFlags()).singleElement().satisfies(entry -> {
+            assertThat(entry.feedbackId()).isEqualTo(feedback);
+            assertThat(entry.note()).isEqualTo("Check the source.");
+            assertThat(entry.readers()).containsExactly(reader.getDisplayName(), "a former admin");
+        });
+        assertThat(feedbackExport.flags(readerId)).isEmpty();
     }
 
     private UUID conversation(long workspace, long account) {

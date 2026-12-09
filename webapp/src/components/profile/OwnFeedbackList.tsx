@@ -20,6 +20,7 @@ import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
+import { FeedbackFlagAction } from "@/components/practice-vocabulary/FeedbackFlagAction";
 import { Button } from "@/components/ui/button";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
@@ -43,26 +44,43 @@ export function OwnFeedbackList({ feedback: given, responses }: OwnFeedbackListP
 	}
 	return (
 		<ul aria-label="Your feedback" className="flex min-w-0 flex-col gap-3">
-			{feedback.map((piece) => (
-				<li key={piece.id} className="flex min-w-0 flex-col gap-2.5">
-					<p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-						<StatusBadge def={definitionFor(FEEDBACK_DESTINATION_DEFS, piece.destination)} />
-						{piece.deliveredAt !== undefined && (
-							<span>
-								{isPartialDelivery(piece) ? "First appeared" : "Delivered"}{" "}
-								{formatShortDay(piece.deliveredAt)}
-							</span>
+			{feedback.map((piece) => {
+				const flag = responses?.flagProps?.(piece.id);
+				const replaced = piece.state === "REPLACED";
+				const receiptOnly = replaced || piece.withdrawn === true;
+				const replacementMessage =
+					piece.destination === "ON_WORK"
+						? "This feedback was edited."
+						: "Newer feedback replaced this feedback.";
+				return (
+					<li key={piece.id} className="flex min-w-0 flex-col gap-2.5">
+						<p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+							<StatusBadge def={definitionFor(FEEDBACK_DESTINATION_DEFS, piece.destination)} />
+							{piece.deliveredAt !== undefined && (
+								<span>
+									{isPartialDelivery(piece) ? "First appeared" : "Delivered"}{" "}
+									{formatShortDay(piece.deliveredAt)}
+								</span>
+							)}
+						</p>
+						{isPartialDelivery(piece) && (
+							<p className="text-sm">{partialDeliveryDescription(piece)}</p>
 						)}
-					</p>
-					{isPartialDelivery(piece) && (
-						<p className="text-sm">{partialDeliveryDescription(piece)}</p>
-					)}
-					<CopyLinks feedback={piece} />
-					{responses !== undefined && piece.deliveredAt !== undefined && (
-						<FeedbackResponse feedback={piece} responses={responses} />
-					)}
-				</li>
-			))}
+						<CopyLinks feedback={piece} />
+						{receiptOnly && (
+							<p className="text-sm">
+								{replaced ? replacementMessage : "This feedback was withdrawn."}
+							</p>
+						)}
+						{responses !== undefined && piece.deliveredAt !== undefined && !receiptOnly && (
+							<FeedbackResponse feedback={piece} responses={responses} />
+						)}
+						{flag !== undefined && (
+							<FeedbackFlagAction {...flag} withdrawn={receiptOnly || flag.withdrawn === true} />
+						)}
+					</li>
+				);
+			})}
 		</ul>
 	);
 }

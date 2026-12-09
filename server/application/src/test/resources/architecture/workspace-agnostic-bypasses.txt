@@ -560,6 +560,7 @@ de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository.absorbDevel
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository.deferDeveloperConstraints()
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository.validateDeveloperConstraints()
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryFreshness
+de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findFlags(long)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findPostedPieces(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findReceived(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackExportRepository.findResponses(long)

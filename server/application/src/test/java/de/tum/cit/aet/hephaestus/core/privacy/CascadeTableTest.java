@@ -724,6 +724,8 @@ class CascadeTableTest extends BaseUnitTest {
             "feedback_copy",
             "feedback_decision",
             "feedback_decision_actor",
+            "feedback_flag",
+            "feedback_flag_reader",
             "feedback_response",
             "feedback_thread_resolution",
             "feedback_thread_resolution_actor",

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountStatusLocks;
 import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
@@ -32,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
-public class AccountDirectoryService implements AccountDirectory, CommittedConsentQuery, FirstAgreementAnswers {
+public class AccountDirectoryService
+        implements AccountDirectory, AccountStatusLocks, CommittedConsentQuery, FirstAgreementAnswers {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 
@@ -83,6 +85,16 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
                     default -> false;
                 })
                 .orElse(false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<Long> holdActiveAccounts(Collection<Long> accountIds) {
+        if (accountIds.isEmpty()) return Set.of();
+        return accounts.lockStatusesForShare(accountIds).stream()
+                .filter(row -> Account.Status.ACTIVE.name().equals(row.getStatus()))
+                .map(AccountRepository.AccountStatusRow::getId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

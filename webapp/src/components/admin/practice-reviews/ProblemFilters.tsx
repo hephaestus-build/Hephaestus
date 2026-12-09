@@ -4,7 +4,12 @@ import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "./AppliedFacetPills";
-import { hasObservationFilter, markFilterPills, type PracticeFacetOption } from "./ResultFilters";
+import {
+	FlaggedFilter,
+	hasObservationFilter,
+	markFilterPills,
+	type PracticeFacetOption,
+} from "./ResultFilters";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";
@@ -18,6 +23,7 @@ export function clearedProblemFacets(): Partial<ProblemsSearch> {
 		currentness: undefined,
 		markedIncorrect: undefined,
 		accepted: undefined,
+		flagged: undefined,
 	};
 }
 
@@ -71,7 +77,12 @@ export function ProblemFilters({
 			groups={groups}
 			practices={practices}
 			record={record}
-			facets={severity.control}
+			facets={
+				<>
+					{severity.control}
+					<FlaggedFilter flagged={search.flagged} onChange={(flagged) => onPatch({ flagged })} />
+				</>
+			}
 			pills={severity.pills}
 			referencePills={markFilterPills(search, onPatch)}
 			hasFacet={hasProblemFacet(search)}

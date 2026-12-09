@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackFlagDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ResultEvidenceDTO;
@@ -90,10 +91,12 @@ public record ReviewResultDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int evidenceVersion,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean evidenceHidden,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ResultMarkDTO> marks,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewBoundFeedbackDTO> feedback) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewBoundFeedbackDTO> feedback,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackFlagDTO> flags) {
     public ReviewResultDetailDTO {
         problems = List.copyOf(problems);
         marks = List.copyOf(marks);
         feedback = List.copyOf(feedback);
+        flags = List.copyOf(flags);
     }
 }

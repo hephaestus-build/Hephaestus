@@ -2,10 +2,18 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
+import {
+	flagReadersError,
+	flagReadersLoading,
+	flagSent,
+	noFlagReaders,
+	openFlag,
+} from "@/stories/feedback-flag-states";
 import { expectSettledVisible } from "@/stories/overlay";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { conversation, issue, pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
@@ -290,6 +298,49 @@ export const MarkdownBody = meta.story({
 			"_blank",
 		);
 		await expect(retries.querySelector("em")).toHaveTextContent("three");
+	},
+});
+
+export const FlagReadersLoading = meta.story({ args: { flag: flagReadersLoading } });
+
+export const FlagReadersError = meta.story({ args: { flag: flagReadersError } });
+
+export const NoFlagReaders = meta.story({ args: { flag: noFlagReaders } });
+
+export const FlagSent = meta.story({
+	args: { flag: flagSent },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Sent to Alex Reader and Morgan Reader")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Not helpful" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Withdraw flag" })).toBeVisible();
+	},
+});
+
+export const WithdrawnFlag = meta.story({ args: { flag: { ...openFlag, open: false } } });
+
+export const WithdrawnFeedbackWithAFlag = meta.story({
+	args: {
+		card: { ...card, state: "withdrawn" },
+		flag: { ...flagSent, withdrawn: true },
+	},
+	render: (args) => (
+		<Stateful<boolean> initial>
+			{(sent, setSent) => (
+				<PracticeFeedbackCard
+					{...args}
+					flag={{
+						...flagSent,
+						current: sent ? flagSent.current : undefined,
+						onWithdraw: () => setSent(false),
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas, userEvent: user }) => {
+		await expect(canvas.queryByRole("button", { name: "Disagree" })).toBeNull();
+		await user.click(canvas.getByRole("button", { name: "Withdraw flag" }));
+		await expect(canvas.getByText("Flag withdrawn")).toHaveFocus();
 	},
 });
 

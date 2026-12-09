@@ -7,6 +7,7 @@ import type {
 	ReviewRef,
 } from "@/api/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
+import type { FeedbackFlagActionProps } from "@/components/practice-vocabulary/FeedbackFlagAction";
 import { hasText } from "@/lib/text";
 import {
 	type InfiniteQueryLike,
@@ -49,6 +50,8 @@ export function reviewFeedState(
  * write names the feedback, never the result.
  */
 export interface FeedbackResponseControls {
+	/** The flag action comes from its own queries and writes. */
+	flagProps?: (feedbackId: string) => FeedbackFlagActionProps | undefined;
 	/**
 	 * Applies `change` over the response that stands — the one being written, else `recorded` — and
 	 * writes the complete result, so a new resolution keeps the usefulness and a new usefulness

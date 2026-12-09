@@ -185,6 +185,24 @@ export const ListedResult = meta.story({
 	},
 });
 
+export const EditedReceiptOnly = meta.story({
+	args: {
+		result: { ...strength, feedback: [{ ...detailFeedback, state: "REPLACED", copies: [] }] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
+	},
+});
+
+export const WithdrawnReceiptOnly = meta.story({
+	args: {
+		result: { ...strength, feedback: [{ ...detailFeedback, withdrawn: true, copies: [] }] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
+	},
+});
+
 export const StaleWithoutEvidence = meta.story({
 	args: {
 		result: { ...strength, currentness: "STALE", explanation: null, evidence: null },

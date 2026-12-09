@@ -14,6 +14,7 @@ import type {
 	ResponseControl,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { useFeedbackResponseWrite } from "@/hooks/use-feedback-response-write";
+import { useOwnFeedbackFlags } from "@/hooks/use-own-feedback-flags";
 
 export interface PracticePageFeedbackRequest {
 	workspaceSlug: string;
@@ -129,6 +130,10 @@ export function usePracticePageFeedback({
 		enabled,
 	});
 	const feedback = feedbackQuery.data ?? [];
+	const flagProps = useOwnFeedbackFlags(
+		workspaceSlug,
+		feedback.filter((item) => item.readAt !== null),
+	);
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { pendingResponses } = responses;
 	const recordedOf = (feedbackId: string): FeedbackResponse | undefined =>
@@ -176,6 +181,7 @@ export function usePracticePageFeedback({
 	return {
 		cards: feedback.map((item) => toFeedbackCard(item, groups)),
 		ratingProps: (feedbackId) => ({
+			flag: flagProps(feedbackId),
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
 			openBand: openBand?.feedbackId === feedbackId ? openBand.band : undefined,

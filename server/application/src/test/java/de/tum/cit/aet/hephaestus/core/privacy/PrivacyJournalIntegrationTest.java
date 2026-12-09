@@ -459,6 +459,30 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         assertLoggedIds(appender.list, erasure, PrivacyJournalKind.PERSON_ERASED, Map.of());
     }
 
+    @Test
+    void shouldRecordOnlyFlagAndWorkspaceIdsInTheFlagWithdrawalLog() {
+        UUID entry = UUID.randomUUID();
+        UUID flag = UUID.randomUUID();
+        Instant decidedAt = Instant.now();
+        Map<String, Object> targets = Map.of("workspaceId", 357L, "flagId", flag);
+        Map<String, Object> refs = Map.of("workspaceId", 357L, "flagId", flag, "decidedAt", decidedAt);
+        var appender = new ListAppender<ILoggingEvent>();
+        var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            transactions.executeWithoutResult(
+                    status -> journal.record(entry, PrivacyJournalKind.FEEDBACK_FLAG_WITHDRAWN, refs));
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertLoggedIds(appender.list, entry, PrivacyJournalKind.FEEDBACK_FLAG_WITHDRAWN, targets);
+        assertThat(jdbc.queryForList("""
+                        SELECT refs->>'decidedAt' FROM privacy_journal
+                        WHERE entry_id=? AND kind='FEEDBACK_FLAG_WITHDRAWN' AND refs->>'flagId'=?
+                        """, String.class, entry, flag.toString())).containsExactly(decidedAt.toString());
+    }
+
     private static void assertLoggedIds(
             List<ILoggingEvent> events, UUID id, PrivacyJournalKind kind, Map<String, Object> targets) {
         assertThat(events)

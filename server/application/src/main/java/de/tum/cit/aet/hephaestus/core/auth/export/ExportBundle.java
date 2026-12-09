@@ -36,17 +36,17 @@ public record ExportBundle(
         List<AccountTeamMessageExport.Message> teamMessages,
         List<AccountFeedbackExport.Received> feedbackReceived,
         List<AccountFeedbackExport.Response> feedbackResponses,
+        List<AccountFeedbackExport.Flag> feedbackFlags,
         @Nullable String personalGoal,
         List<AccountPersonalContextExport.Grant> slackPersonalContext) {
     /** Current export schema version: the major part changes on a breaking shape change, the minor on a new field. */
-    public static final String SCHEMA_VERSION = "2.5";
+    public static final String SCHEMA_VERSION = "2.6";
 
     /** The sources that another person's erasure can remove, which the worker reads under the owner's export fence. */
     public ExportBundle withErasableSources(
             List<AccountConversationExport.Message> messages,
             List<AccountTeamMessageExport.Message> teamDiscussion,
-            List<AccountFeedbackExport.Received> received,
-            List<AccountFeedbackExport.Response> responses,
+            ErasableFeedback feedback,
             @Nullable String goal,
             List<AccountPersonalContextExport.Grant> grants) {
         return new ExportBundle(
@@ -63,11 +63,18 @@ public record ExportBundle(
                 passkeys,
                 messages,
                 teamDiscussion,
-                received,
-                responses,
+                feedback.received(),
+                feedback.responses(),
+                feedback.flags(),
                 goal,
                 grants);
     }
+
+    /** The feedback to the account and the account's answers and flags on it, which another person's erasure can remove. */
+    public record ErasableFeedback(
+            List<AccountFeedbackExport.Received> received,
+            List<AccountFeedbackExport.Response> responses,
+            List<AccountFeedbackExport.Flag> flags) {}
 
     public record Passkey(
             String label,

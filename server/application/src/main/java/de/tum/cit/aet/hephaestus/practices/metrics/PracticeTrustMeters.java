@@ -16,10 +16,12 @@ import org.springframework.stereotype.Component;
 public class PracticeTrustMeters {
 
     private final MeterRegistry registry;
+    private final Counter flagged;
 
     /** Registers every series at zero, so that {@code increase()} also sees the first event after a start. */
     public PracticeTrustMeters(MeterRegistry registry) {
         this.registry = registry;
+        flagged = registry.counter(PracticeMetrics.FEEDBACK_FLAG);
         for (ResultOutcome outcome : ResultOutcome.values()) recordedCounter(outcome);
         for (ResultMarkKind kind : ResultMarkKind.values()) {
             markedCounter(kind, false);
@@ -38,6 +40,10 @@ public class PracticeTrustMeters {
 
     public void responded(FeedbackResolution resolution) {
         respondedCounter(resolution).increment();
+    }
+
+    public void flagged() {
+        flagged.increment();
     }
 
     private Counter recordedCounter(ResultOutcome outcome) {

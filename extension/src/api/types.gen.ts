@@ -2362,6 +2362,27 @@ export type FeedbackDestination = string;
 
 export type FeedbackFilter = "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVED" | "ALL";
 
+/**
+ * A flag shared with the staff caller, with the feedback id only for a public work copy.
+ */
+export type FeedbackFlag = {
+	destination: FeedbackDestination;
+	feedbackId?: string;
+	flaggedAt: string;
+	note?: string;
+};
+
+export type FeedbackFlagReader = {
+	id: string;
+	name: string;
+	self: boolean;
+};
+
+export type FeedbackFlagRequest = {
+	note?: string;
+	readerIds: Array<string>;
+};
+
 export type FeedbackItem = {
 	account?: FeedbackAccountRef;
 	allowPublic: boolean;
@@ -4567,6 +4588,16 @@ export type OwnFeedbackCopyRef = {
 	postedAt: string;
 };
 
+export type OwnFeedbackFlag = {
+	flaggedAt: string;
+	note?: string;
+	readers: Array<string>;
+};
+
+export type OwnFeedbackFlagState = {
+	flag?: OwnFeedbackFlag;
+};
+
 export type OwnFeedbackRef = {
 	copies: Array<OwnFeedbackCopyRef>;
 	deliveredAt?: string;
@@ -4574,6 +4605,10 @@ export type OwnFeedbackRef = {
 	id: string;
 	response?: FeedbackResponse;
 	state: FeedbackState;
+	/**
+	 * The feedback was withdrawn. The recipient can still take back their flag.
+	 */
+	withdrawn?: boolean;
 };
 
 export type OwnItemEvent = {
@@ -6892,6 +6927,7 @@ export type ReviewProblem = {
 	currentness: Currentness;
 	endLine: null | number;
 	evidenceHidden: boolean;
+	flaggedAt: string | null;
 	group: GroupRef | null;
 	id: string;
 	item: ItemRef;
@@ -6932,6 +6968,7 @@ export type ReviewProblemDetail = {
 	currentness: Currentness;
 	endLine: null | number;
 	evidenceHidden: boolean;
+	flaggedAt: string | null;
 	group: GroupRef | null;
 	id: string;
 	item: ItemRef;
@@ -7052,6 +7089,7 @@ export type ReviewResult = {
 	capturedAt: string | null;
 	currentness: Currentness;
 	feedback: ReviewFeedbackCounts;
+	flaggedAt: string | null;
 	id: string;
 	item: ItemRef;
 	markedIncorrectAt: string | null;
@@ -7094,6 +7132,7 @@ export type ReviewResultDetail = {
 	example: ResultExample | null;
 	explanation: string | null;
 	feedback: Array<ReviewBoundFeedback>;
+	flags: Array<FeedbackFlag>;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -21841,6 +21880,180 @@ export type GetOwnPracticePageFeedbackResponses = {
 export type GetOwnPracticePageFeedbackResponse =
 	GetOwnPracticePageFeedbackResponses[keyof GetOwnPracticePageFeedbackResponses];
 
+export type WithdrawOwnFeedbackFlagData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag";
+};
+
+export type WithdrawOwnFeedbackFlagErrors = {
+	/**
+	 * Delivered feedback not found for the current recipient
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawOwnFeedbackFlagError =
+	WithdrawOwnFeedbackFlagErrors[keyof WithdrawOwnFeedbackFlagErrors];
+
+export type WithdrawOwnFeedbackFlagResponses = {
+	/**
+	 * Flag withdrawn or there was no active flag
+	 */
+	204: void;
+};
+
+export type WithdrawOwnFeedbackFlagResponse =
+	WithdrawOwnFeedbackFlagResponses[keyof WithdrawOwnFeedbackFlagResponses];
+
+export type GetOwnFeedbackFlagData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag";
+};
+
+export type GetOwnFeedbackFlagErrors = {
+	/**
+	 * Delivered feedback not found for the current recipient
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnFeedbackFlagError = GetOwnFeedbackFlagErrors[keyof GetOwnFeedbackFlagErrors];
+
+export type GetOwnFeedbackFlagResponses = {
+	/**
+	 * Current flag state returned
+	 */
+	200: OwnFeedbackFlagState;
+};
+
+export type GetOwnFeedbackFlagResponse =
+	GetOwnFeedbackFlagResponses[keyof GetOwnFeedbackFlagResponses];
+
+export type SendOwnFeedbackFlagData = {
+	body: FeedbackFlagRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag";
+};
+
+export type SendOwnFeedbackFlagErrors = {
+	/**
+	 * Invalid flag
+	 */
+	400: ProblemDetail;
+	/**
+	 * Delivered feedback not found for the current recipient
+	 */
+	404: ProblemDetail;
+	/**
+	 * Readers changed, no readers, an active flag exists, or feedback was withdrawn, edited, or replaced
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SendOwnFeedbackFlagError = SendOwnFeedbackFlagErrors[keyof SendOwnFeedbackFlagErrors];
+
+export type SendOwnFeedbackFlagResponses = {
+	/**
+	 * Flag sent
+	 */
+	200: OwnFeedbackFlag;
+};
+
+export type SendOwnFeedbackFlagResponse =
+	SendOwnFeedbackFlagResponses[keyof SendOwnFeedbackFlagResponses];
+
+export type ListOwnFeedbackFlagReadersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/flag/readers";
+};
+
+export type ListOwnFeedbackFlagReadersErrors = {
+	/**
+	 * Delivered feedback not found for the current recipient
+	 */
+	404: ProblemDetail;
+	/**
+	 * The feedback was withdrawn, edited, or replaced
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOwnFeedbackFlagReadersError =
+	ListOwnFeedbackFlagReadersErrors[keyof ListOwnFeedbackFlagReadersErrors];
+
+export type ListOwnFeedbackFlagReadersResponses = {
+	/**
+	 * Current flag readers returned
+	 */
+	200: Array<FeedbackFlagReader>;
+};
+
+export type ListOwnFeedbackFlagReadersResponse =
+	ListOwnFeedbackFlagReadersResponses[keyof ListOwnFeedbackFlagReadersResponses];
+
 export type ClearOwnFeedbackResponseData = {
 	body?: never;
 	path: {
@@ -23445,6 +23658,7 @@ export type ListReviewProblemsData = {
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
+		flagged?: boolean;
 		from?: string;
 		to?: string;
 		resultId?: string;
@@ -23572,6 +23786,7 @@ export type ListReviewResultsData = {
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
+		flagged?: boolean;
 		from?: string;
 		to?: string;
 		sort?: ResultSort;

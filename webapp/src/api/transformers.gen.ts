@@ -77,6 +77,7 @@ import type {
 	GetOwnActivityResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
+	GetOwnFeedbackFlagResponse,
 	GetOwnFeedbackResponseResponse,
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
@@ -190,6 +191,7 @@ import type {
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
 	RevokeSupportShareResponse,
+	SendOwnFeedbackFlagResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
@@ -2399,6 +2401,32 @@ export const getOwnPracticePageFeedbackResponseTransformer = async (
 	return data;
 };
 
+const ownFeedbackFlagSchemaResponseTransformer = (data: any) => {
+	data.flaggedAt = new Date(data.flaggedAt);
+	return data;
+};
+
+const ownFeedbackFlagStateSchemaResponseTransformer = (data: any) => {
+	if (data.flag) {
+		data.flag = ownFeedbackFlagSchemaResponseTransformer(data.flag);
+	}
+	return data;
+};
+
+export const getOwnFeedbackFlagResponseTransformer = async (
+	data: any,
+): Promise<GetOwnFeedbackFlagResponse> => {
+	data = ownFeedbackFlagStateSchemaResponseTransformer(data);
+	return data;
+};
+
+export const sendOwnFeedbackFlagResponseTransformer = async (
+	data: any,
+): Promise<SendOwnFeedbackFlagResponse> => {
+	data = ownFeedbackFlagSchemaResponseTransformer(data);
+	return data;
+};
+
 export const clearOwnFeedbackResponseResponseTransformer = async (
 	data: any,
 ): Promise<ClearOwnFeedbackResponseResponse> => {
@@ -2841,6 +2869,9 @@ const reviewProblemSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
+	if (data.flaggedAt) {
+		data.flaggedAt = new Date(data.flaggedAt);
+	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
@@ -2867,6 +2898,9 @@ const reviewProblemDetailSchemaResponseTransformer = (data: any) => {
 	}
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
+	}
+	if (data.flaggedAt) {
+		data.flaggedAt = new Date(data.flaggedAt);
 	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
@@ -2913,6 +2947,9 @@ const reviewResultSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
+	if (data.flaggedAt) {
+		data.flaggedAt = new Date(data.flaggedAt);
+	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
@@ -2930,6 +2967,11 @@ export const listReviewResultsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewResultsResponse> => {
 	data = offsetPageDtoReviewResultSchemaResponseTransformer(data);
+	return data;
+};
+
+const feedbackFlagSchemaResponseTransformer = (data: any) => {
+	data.flaggedAt = new Date(data.flaggedAt);
 	return data;
 };
 
@@ -2954,6 +2996,7 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	data.feedback = data.feedback.map((item: any) =>
 		reviewBoundFeedbackSchemaResponseTransformer(item),
 	);
+	data.flags = data.flags.map((item: any) => feedbackFlagSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);

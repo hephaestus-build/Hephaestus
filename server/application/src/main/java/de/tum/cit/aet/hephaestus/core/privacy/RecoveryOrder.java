@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLL
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.FEEDBACK_FLAG_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
@@ -44,6 +45,7 @@ final class RecoveryOrder {
             COLLECTION_ERASED,
             ENTRY_DELETED,
             RECORD_DELETED,
+            FEEDBACK_FLAG_WITHDRAWN,
             TEAM_VERSION_WITHDRAWN,
             MEMBERSHIP_ENDED,
             TEAM_REMOVED,

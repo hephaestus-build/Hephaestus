@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
-import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseRequestDTO;
@@ -27,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class FeedbackResponseService {
 
     private final FeedbackResponseRepository responses;
-    private final FeedbackRepository feedbackRepository;
+    private final FeedbackRecipientAccess recipientAccess;
     private final FeedbackVisibilityService visibility;
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final PersonDataWriteFence privacy;
@@ -53,7 +52,7 @@ public class FeedbackResponseService {
             @Nullable String comment) {
         validate(resolution, usefulness, comment);
         requireWritable(developerId);
-        requireShown(workspaceId, feedbackId, developerId, true);
+        recipientAccess.requireShown(workspaceId, feedbackId, developerId, true);
         if (visibility.withdrawn(workspaceId, feedbackId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This feedback was withdrawn.");
         }
@@ -74,7 +73,7 @@ public class FeedbackResponseService {
     public FeedbackResponseDTO deleteResponse(WorkspaceContext workspace, UUID feedbackId) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         requireWritable(developerId);
-        requireShown(workspace.id(), feedbackId, developerId, true);
+        recipientAccess.requireShown(workspace.id(), feedbackId, developerId, true);
         var current = responses.findCurrent(workspace.id(), feedbackId);
         if (current.filter(
                         row -> row.getResolution() == null && row.getUsefulness() == null && row.getComment() == null)
@@ -86,7 +85,8 @@ public class FeedbackResponseService {
 
     @Transactional(readOnly = true)
     public FeedbackResponseDTO getResponse(WorkspaceContext workspace, UUID feedbackId) {
-        requireShown(workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), false);
+        recipientAccess.requireShown(
+                workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), false);
         return responses
                 .findCurrent(workspace.id(), feedbackId)
                 .map(FeedbackResponseDTO::from)
@@ -109,18 +109,6 @@ public class FeedbackResponseService {
                 comment);
         return FeedbackResponseDTO.from(
                 responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
-    }
-
-    /** A team review's feedback reads as unknown, as in every reader that exists today (ADR 0167 decision 3). */
-    private Feedback requireShown(long workspaceId, UUID feedbackId, long developerId, boolean lock) {
-        if (feedbackRepository.findShown(feedbackId, workspaceId).isEmpty())
-            throw new EntityNotFoundException("Feedback", feedbackId.toString());
-        Feedback feedback = (lock
-                        ? feedbackRepository.lockByIdAndWorkspaceId(feedbackId, workspaceId)
-                        : feedbackRepository.findByIdAndWorkspaceId(feedbackId, workspaceId))
-                .filter(row -> row.getDeveloperId() == developerId && row.getDeliveredAt() != null)
-                .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
-        return feedback;
     }
 
     private void requireWritable(long developerId) {

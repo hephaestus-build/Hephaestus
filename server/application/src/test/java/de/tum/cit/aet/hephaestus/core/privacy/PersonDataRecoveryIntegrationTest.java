@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredFeedbackFlags;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
@@ -45,12 +46,17 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionService;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -100,6 +106,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @ExtendWith(OutputCaptureExtension.class)
 class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
@@ -279,6 +286,65 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(beans.getBean(WorkspaceRepository.class).findById(Objects.requireNonNull(purged.getId())))
                 .as("no step ran before the missing one was found")
                 .isPresent();
+    }
+
+    @Test
+    void shouldRecoverAFlagWithdrawalFromTheLogWithoutJournalShipping() throws Exception {
+        assertThat(beans.getBean(PrivacyJournalShipping.class).enabled()).isFalse();
+        var reviews = beans.getBean(ReviewIntegrationData.class);
+        var scenario = reviews.scenario();
+        var result = reviews.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var feedback = beans.getBean(PracticeModelTestFixtures.class)
+                .feedback(result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Add a focused test.");
+        long workspaceId = feedback.getWorkspaceId();
+        UUID flag = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO feedback_flag (id,workspace_id,feedback_id,note,created_at,reader_count)
+            VALUES (?,?,?,'Check this feedback.',now(),1)
+            """, flag, workspaceId, feedback.getId());
+
+        Instant restorePoint = Instant.now();
+        UUID entry = UUID.randomUUID();
+        var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))
+                    .executeWithoutResult(status -> beans.getBean(PrivacyJournal.class)
+                            .record(
+                                    entry,
+                                    PrivacyJournalKind.FEEDBACK_FLAG_WITHDRAWN,
+                                    Map.of("workspaceId", workspaceId, "flagId", flag, "decidedAt", Instant.now())));
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertThat(appender.list).hasSize(1);
+        var event = appender.list.getFirst();
+        Map<String, Object> fields = new HashMap<>();
+        event.getKeyValuePairs().forEach(pair -> fields.put(pair.key, pair.value));
+        assertThat(fields)
+                .containsEntry("event.name", "privacy.journal.recorded")
+                .containsEntry("privacy.journal.entry.id", entry);
+        ObjectNode refs = mapper.valueToTree(fields.get("privacy.journal.target.ids"));
+        assertThat(refs.propertyNames()).containsExactlyInAnyOrder("workspaceId", "flagId");
+        refs.put("decidedAt", event.getInstant().toString());
+        var fact = new PrivacyJournalManifest.Fact(
+                (UUID) fields.get("privacy.journal.entry.id"),
+                (PrivacyJournalKind) Objects.requireNonNull(fields.get("privacy.journal.kind")),
+                refs,
+                null);
+        var manifest =
+                new PrivacyJournalManifest(PrivacyJournalManifest.VERSION, restorePoint, false, null, List.of(fact));
+
+        // The restored backup still holds the active flag and has no journal row for the withdrawal.
+        assertThat(jdbc.update("DELETE FROM privacy_journal WHERE entry_id=?", entry))
+                .isOne();
+        recover(manifest(mapper.writeValueAsString(manifest)), service);
+
+        assertThat(jdbc.queryForObject("""
+            SELECT withdrawn_at IS NOT NULL AND note IS NULL FROM feedback_flag WHERE workspace_id=? AND id=?
+            """, Boolean.class, workspaceId, flag)).isTrue();
     }
 
     @Test
@@ -2350,6 +2416,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         (owner, ids) -> {},
                                         beans.getBean(RestoredTeamWork.class),
                                         beans.getBean(RestoredTeamProjects.class)),
+                                beans.getBean(RestoredFeedbackFlags.class),
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),

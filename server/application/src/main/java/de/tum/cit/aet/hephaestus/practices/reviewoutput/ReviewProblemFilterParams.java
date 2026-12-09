@@ -22,13 +22,14 @@ public record ReviewProblemFilterParams(
         @Nullable Currentness currentness,
         @Nullable Boolean markedIncorrect,
         @Nullable Boolean accepted,
+        @Nullable Boolean flagged,
         @Nullable Instant from,
         @Nullable Instant to,
         @Nullable UUID resultId,
         @Nullable String path,
         @Nullable Boolean openOnly,
         @Nullable ReviewListSort sort) {
-    public ResultQueryFilter toResultFilter() {
+    public ResultQueryFilter toResultFilter(long readerAccountId) {
         return new ReviewResultFilterParams(
                         reviewId,
                         itemId,
@@ -40,9 +41,10 @@ public record ReviewProblemFilterParams(
                         currentness,
                         markedIncorrect,
                         accepted,
+                        flagged,
                         from,
                         to)
-                .toFilter();
+                .toFilter(readerAccountId);
     }
 
     public ProblemQueryFilter toProblemFilter() {

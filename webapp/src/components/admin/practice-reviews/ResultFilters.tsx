@@ -11,6 +11,7 @@ import {
 	type ResultMarkKind,
 } from "@/components/practice-vocabulary/result-mark-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { Button } from "@/components/ui/button";
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "./AppliedFacetPills";
@@ -25,6 +26,7 @@ const SEVERITY_OPTIONS = statusFacetOptions(SEVERITY_DEFS);
 export interface ObservationSearch {
 	markedIncorrect?: boolean;
 	accepted?: boolean;
+	flagged?: boolean;
 }
 
 const MARK_FILTERS: readonly { kind: ResultMarkKind; key: "markedIncorrect" | "accepted" }[] = [
@@ -36,23 +38,58 @@ export function markFilterPills(
 	search: ObservationSearch,
 	onPatch: (patch: ObservationSearch) => void,
 ): ReactNode {
-	return MARK_FILTERS.map(({ kind, key }) => {
-		const value = search[key];
-		return (
-			value !== undefined && (
+	return (
+		<>
+			{MARK_FILTERS.map(({ kind, key }) => {
+				const value = search[key];
+				return (
+					value !== undefined && (
+						<ReferenceFilterPill
+							key={key}
+							label={RESULT_MARK_DEFS[kind].label}
+							value={value ? "Only" : "Excluded"}
+							onClear={() => onPatch({ [key]: undefined })}
+						/>
+					)
+				);
+			})}
+			{search.flagged === false && (
 				<ReferenceFilterPill
-					key={key}
-					label={RESULT_MARK_DEFS[kind].label}
-					value={value ? "Only" : "Excluded"}
-					onClear={() => onPatch({ [key]: undefined })}
+					label="Flagged"
+					value="Excluded"
+					onClear={() => onPatch({ flagged: undefined })}
 				/>
-			)
-		);
-	});
+			)}
+		</>
+	);
 }
 
 export function hasObservationFilter(search: ObservationSearch): boolean {
-	return search.markedIncorrect !== undefined || search.accepted !== undefined;
+	return (
+		search.markedIncorrect !== undefined ||
+		search.accepted !== undefined ||
+		search.flagged !== undefined
+	);
+}
+
+export function FlaggedFilter({
+	flagged,
+	onChange,
+}: {
+	flagged?: boolean;
+	onChange: (flagged: boolean | undefined) => void;
+}) {
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			pressedTone="neutral"
+			aria-pressed={flagged === true}
+			onClick={() => onChange(flagged === true ? undefined : true)}
+		>
+			Flagged
+		</Button>
+	);
 }
 
 /**
@@ -81,6 +118,7 @@ export function clearedResultFacets(): Partial<ResultsSearch> {
 		currentness: undefined,
 		markedIncorrect: undefined,
 		accepted: undefined,
+		flagged: undefined,
 	};
 }
 
@@ -172,6 +210,7 @@ export function ResultFilters({
 				<>
 					{outcome.control}
 					{severity.control}
+					<FlaggedFilter flagged={search.flagged} onChange={(flagged) => onPatch({ flagged })} />
 				</>
 			}
 			pills={[...outcome.pills, ...severity.pills]}

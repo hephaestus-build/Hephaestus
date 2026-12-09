@@ -27,7 +27,10 @@ public interface ResultCommunicationRepository extends Repository<Result, UUID> 
     List<BoundFeedback> boundFeedback(long ws, UUID id, String endedReviews);
 
     @Query(value = """
-        SELECT DISTINCT b.result_id AS resultId,f.id,f.destination,f.state,f.delivered_at AS deliveredAt,s.resolution,s.usefulness,s.comment,s.created_at AS respondedAt
+        SELECT DISTINCT b.result_id AS resultId,f.id,f.destination,f.state,f.delivered_at AS deliveredAt,
+            s.resolution,s.usefulness,s.comment,s.created_at AS respondedAt,
+            EXISTS(SELECT 1 FROM feedback_flag fg
+                WHERE fg.workspace_id=f.workspace_id AND fg.feedback_id=f.id AND fg.withdrawn_at IS NULL) AS flagged
         FROM feedback f JOIN feedback_basis b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id LEFT JOIN LATERAL (SELECT r.* FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) s ON true
         WHERE f.workspace_id=:ws AND f.person_account_id=:developer AND b.result_id IN (:ids)
           AND\s""" + FeedbackDisplayEvidence.COMMUNICATED + """
@@ -80,6 +83,8 @@ public interface ResultCommunicationRepository extends Repository<Result, UUID> 
 
         @Nullable
         Instant getRespondedAt();
+
+        boolean getFlagged();
     }
 
     interface OwnCopy {

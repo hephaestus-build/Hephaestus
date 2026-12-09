@@ -36,6 +36,27 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
+    void shouldReplayOnlyTheWithdrawnFlagAndKeepItsNoteOutOfTheManifest() {
+        Map<String, Object> refs = Map.of(
+                "workspaceId", 37L, "flagId", UUID.randomUUID(), "decidedAt", Instant.parse("2026-12-06T00:00:00Z"));
+        var kind = PrivacyJournalKind.FEEDBACK_FLAG_WITHDRAWN;
+        assertThat(readBack(kind, refs)).isEqualTo(refs);
+        assertThat(RecoveryOrder.STEPS).contains(kind);
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        kind,
+                        Map.of(
+                                "workspaceId",
+                                37L,
+                                "flagId",
+                                UUID.randomUUID(),
+                                "decidedAt",
+                                Instant.EPOCH,
+                                "note",
+                                "Private")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldReadBackAnImmutableReleaseAndItsLaterMappingErasure() {
         var releasedAt = Instant.parse("2026-11-24T12:00:00Z");
         var closedAt = releasedAt.plusSeconds(2);

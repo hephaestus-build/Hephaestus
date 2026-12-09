@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredFeedbackFlags;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
@@ -31,6 +32,7 @@ class RecoverySteps {
     private final RestoredWorkspacePurges purges;
     private final RestoredCollectionErasures collections;
     private final RestoredOwnerContent content;
+    private final RestoredFeedbackFlags flags;
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
@@ -49,7 +51,12 @@ class RecoverySteps {
                     RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)
                             Objects.requireNonNull(fact.refs().get("collectionId")));
         content.deleteAgain(RecoveryOrder.messageDeletions(replays), RecoveryOrder.recordDeletions(replays));
-        // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.FEEDBACK_FLAG_WITHDRAWN)) {
+            flags.withdrawAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.uuid(fact, "flagId"), (Instant)
+                    Objects.requireNonNull(fact.refs().get("decidedAt")));
+        }
+        // Before the people: a departure finds its notes through the submitter, which erasing the
+        // account removes.
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
         content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));
         // After the purges: a workspace that the restore does not hold, or that is purged, keeps no course end.

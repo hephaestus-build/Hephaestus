@@ -13,6 +13,7 @@ import type { FeedbackResponseControls, ReviewFeedState } from "./reviews";
 
 export interface ItemFeedbackPageProps {
 	feed: ReviewFeedState;
+	headingId?: string;
 	/** The reader's response to each piece of feedback; absent where they may not respond. */
 	responses?: FeedbackResponseControls;
 	/**
@@ -38,7 +39,12 @@ function feedbackTitle(item: ItemRef | undefined): string {
 	return numbered ? `Your feedback on ${noun} ${item.label}` : `Your feedback on this ${noun}`;
 }
 
-export function ItemFeedbackPage({ feed, responses, profileLink }: ItemFeedbackPageProps) {
+export function ItemFeedbackPage({
+	feed,
+	headingId,
+	responses,
+	profileLink,
+}: ItemFeedbackPageProps) {
 	// Every review here is of the one item the page is for.
 	const item = feed.status === "ready" ? feed.reviews[0]?.review.item : undefined;
 	// Anyone who can see a comment can follow its link, so the reader here may not be the author.
@@ -48,6 +54,7 @@ export function ItemFeedbackPage({ feed, responses, profileLink }: ItemFeedbackP
 		<div className="flex max-w-4xl min-w-0 flex-col gap-6">
 			<div className="space-y-2">
 				<PageHeader
+					headingId={headingId}
 					icon={<MessageSquareTextIcon />}
 					title={feedbackTitle(item)}
 					// Read-only, the page offers no responses, so it does not describe them.

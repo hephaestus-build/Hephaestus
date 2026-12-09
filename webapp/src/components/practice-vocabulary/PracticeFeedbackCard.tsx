@@ -1,6 +1,7 @@
 import { Meter, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
 import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
+import { FeedbackFlagAction, type FeedbackFlagActionProps } from "./FeedbackFlagAction";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -160,6 +161,7 @@ export interface PracticeFeedbackCardEntry {
 
 /** The card props that let one piece of feedback be rated and answered. */
 export interface FeedbackRatingProps {
+	flag?: FeedbackFlagActionProps;
 	usefulness?: FeedbackUsefulness;
 	/**
 	 * The reader's answer, the one standing or the one being written. Addressed and Not applicable
@@ -336,6 +338,7 @@ export function PracticeFeedbackCard({
 	onSendComment,
 	onSkipComment,
 	onDisagree,
+	flag,
 	onSendDisagreement,
 	onResolve,
 	onLearnMore,
@@ -442,6 +445,7 @@ export function PracticeFeedbackCard({
 						<time dateTime={timestamp.toISOString()}>{shownTimestamp}</time>
 					</span>
 				</div>
+				<FeedbackFlagBand flag={flag} withdrawn />
 			</article>
 		);
 	}
@@ -673,8 +677,26 @@ export function PracticeFeedbackCard({
 						onSkip={onSkipComment}
 					/>
 				)}
+				<FeedbackFlagBand flag={flag} />
 			</div>
 		</article>
+	);
+}
+
+function FeedbackFlagBand({
+	flag,
+	withdrawn = false,
+}: {
+	flag?: FeedbackFlagActionProps;
+	withdrawn?: boolean;
+}) {
+	if (flag === undefined) {
+		return null;
+	}
+	return (
+		<div className={cn("border-t px-4 py-3 empty:hidden", INNER_RULE)}>
+			<FeedbackFlagAction {...flag} withdrawn={withdrawn} />
+		</div>
 	);
 }
 

@@ -65,7 +65,11 @@ public class PracticeReviewOutputController {
             @RequestParam(defaultValue = "NEWEST") ResultSort sort,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(query.list(ws.id(), filter.toFilter(), sort, PageRequest.of(page, size)));
+        return OffsetPageDTO.from(query.list(
+                ws.id(),
+                filter.toFilter(SecurityUtils.getCurrentAccountId().orElseThrow()),
+                sort,
+                PageRequest.of(page, size)));
     }
 
     @GetMapping("/results/{resultId}")
@@ -93,7 +97,10 @@ public class PracticeReviewOutputController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
         return OffsetPageDTO.from(query.listProblems(
-                ws.id(), filter.toResultFilter(), filter.toProblemFilter(), PageRequest.of(page, size)));
+                ws.id(),
+                        filter.toResultFilter(
+                                SecurityUtils.getCurrentAccountId().orElseThrow()),
+                filter.toProblemFilter(), PageRequest.of(page, size)));
     }
 
     @GetMapping("/problems/{problemId}")

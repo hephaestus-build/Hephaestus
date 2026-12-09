@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -55,6 +57,9 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private PersonDataDelivery delivery;
+
+    @Autowired
+    private ReviewIntegrationData reviews;
 
     private Workspace workspace;
     private long person;
@@ -165,6 +170,123 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(stores.path("slack_message")).isEmpty();
         assertThat(stores.path("support_share")).isEmpty();
     }
+
+    @Test
+    void shouldLeaveOutTheFlagReaderKeyAfterTheReaderIsDemoted() {
+        var flagged = flaggedFeedback();
+        workspaceMembershipService.createMembership(flagged.workspace(), person, Membership.WorkspaceRole.ADMIN);
+        jdbc.update(
+                "INSERT INTO feedback_flag_reader (flag_id, workspace_id, account_id) VALUES (?,?,?)",
+                flagged.id(),
+                flagged.workspace().getId(),
+                person);
+        UUID request = previewPerson();
+        deliver(request).isOk().expectBody(Void.class);
+        assertThat(download(person, request).path("stores").path("feedback_flag_reader"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("flag_id").asString())
+                        .isEqualTo(flagged.id().toString()));
+
+        jdbc.update(
+                "UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?",
+                flagged.workspace().getId(),
+                person);
+
+        assertThat(download(person, request).path("stores").path("feedback_flag_reader"))
+                .isEmpty();
+        var selected = personData.selections(personData.get(request).request());
+        assertThat(Objects.requireNonNull(selected.get("feedback_flag_reader")).rows())
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldKeepTheDevelopersOwnFlagReaderKeyAfterDemotionAndWithdrawal() {
+        var flagged = flaggedFeedback();
+        long developer = flagged.developerId();
+        long workspaceId = flagged.workspace().getId();
+        jdbc.update(
+                "INSERT INTO feedback_flag_reader (flag_id, workspace_id, account_id) VALUES (?,?,?)",
+                flagged.id(),
+                workspaceId,
+                developer);
+        UUID request = preview(developer, List.of());
+        deliver(request).isOk().expectBody(Void.class);
+
+        jdbc.update(
+                "UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?", workspaceId, developer);
+        assertThat(download(developer, request).path("stores").path("feedback_flag_reader"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("flag_id").asString())
+                        .isEqualTo(flagged.id().toString()));
+
+        jdbc.update(
+                "UPDATE feedback_flag SET withdrawn_at=now(),note=NULL WHERE workspace_id=? AND id=?",
+                workspaceId,
+                flagged.id());
+        assertThat(download(developer, request).path("stores").path("feedback_flag_reader"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("flag_id").asString())
+                        .isEqualTo(flagged.id().toString()));
+    }
+
+    @Test
+    void shouldLeaveOutAnotherPersonsFlagWhenTheCaptureCopiedTheRecipientsData() {
+        var flagged = flaggedFeedback();
+        var provider = ensureGitHubProvider();
+        String subject = Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        jdbc.update(
+                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?,?,?,'MANUAL')",
+                person,
+                provider.getId(),
+                subject);
+        jdbc.update("""
+            UPDATE review_item SET detail=detail || jsonb_build_object(
+                'custody',jsonb_build_object('sourceJobIds',jsonb_build_array(CAST(? AS text))))
+            WHERE workspace_id=? AND review_id=?
+            """, UUID.randomUUID(), flagged.workspace().getId(), flagged.reviewId());
+        jdbc.update("""
+            INSERT INTO review_item_copied_identity
+                (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject)
+            SELECT workspace_id,review_id,practice_id,item_id,'GITHUB','https://github.com',?
+            FROM review_item WHERE workspace_id=? AND review_id=?
+            """, subject, flagged.workspace().getId(), flagged.reviewId());
+
+        UUID request = previewPerson();
+        var selected = personData.selections(personData.get(request).request());
+        assertThat(Objects.requireNonNull(selected.get("feedback_flag")).rows())
+                .singleElement()
+                .satisfies(row -> assertThat(row.columns().get("id"))
+                        .isEqualTo(flagged.id().toString()));
+        deliver(request).isOk().expectBody(Void.class);
+
+        assertThat(download(person, request).path("stores").path("feedback_flag"))
+                .isEmpty();
+    }
+
+    private FlaggedFeedback flaggedFeedback() {
+        var scenario = reviews.scenario();
+        var result = reviews.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var feedback = UUID.randomUUID();
+        long ws = scenario.workspace().getId();
+        jdbc.update("""
+            INSERT INTO feedback (id,workspace_id,review_id,item_id,person_account_id,destination,state,body,
+                created_at,delivered_at)
+            VALUES (?,?,?,?,?,'PRACTICE_PAGE','DELIVERED','Add a focused test.',now(),now())
+            """, feedback, ws, result.getReviewId(), result.getItemId(), result.getDeveloperId());
+        jdbc.update("""
+            INSERT INTO feedback_basis (id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            VALUES (gen_random_uuid(),?,?,?,?,0)
+            """, ws, feedback, result.getId(), result.getDeveloperId());
+        var flag = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO feedback_flag (id,workspace_id,feedback_id,note,created_at,reader_count)
+            VALUES (?,?,?,'Check this feedback.',now(),1)
+            """, flag, ws, feedback);
+        return new FlaggedFeedback(
+                scenario.workspace(), result.getReviewId(), flag, Objects.requireNonNull(result.getDeveloperId()));
+    }
+
+    private record FlaggedFeedback(Workspace workspace, UUID reviewId, UUID id, long developerId) {}
 
     /**
      * A share whose transaction starts before the preview, with an earlier creation time, and commits after it is not

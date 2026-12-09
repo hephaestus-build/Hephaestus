@@ -53,7 +53,6 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private void record(UUID entryId, PrivacyJournalKind kind, Map<String, Object> refs, boolean replyWaits) {
         var recoveryRefs = recoveryReferences(kind, refs);
         PrivacyJournalReferences.validate(kind, recoveryRefs);
-        var targetIds = PrivacyJournalReferences.logTargetIds(recoveryRefs);
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
         var requestScope = PrivacyJournalShipping.ERASURE_REQUEST;
         @Nullable UUID erasureRequestId = requestScope.isBound() ? requestScope.get() : null;
@@ -76,6 +75,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         Instant recordedAt = inserted.getFirst();
         // The recording time orders a kind's facts in a recovery without the journal bucket. The event never carries
         // references: some name a person, and a log line would keep them after the erasure.
+        var targetIds = PrivacyJournalReferences.logTargetIds(recoveryRefs);
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "privacy.journal.recorded")
                 .addKeyValue("privacy.journal.kind", kind)

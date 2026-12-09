@@ -23,7 +23,10 @@ public record ResultQueryFilter(
         @Nullable Boolean accepted,
         @Nullable Instant from,
         @Nullable Instant to,
-        TeamContent teamContent) {
+        TeamContent teamContent,
+        @Nullable FlagFilter flag) {
+    public record FlagFilter(long readerAccountId, boolean flagged) {}
+
     public static final ResultQueryFilter ALL =
             new ResultQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
@@ -56,7 +59,8 @@ public record ResultQueryFilter(
                 accepted,
                 from,
                 to,
-                TeamContent.NONE);
+                TeamContent.NONE,
+                null);
     }
 
     /**
@@ -78,6 +82,27 @@ public record ResultQueryFilter(
                 accepted,
                 from,
                 to,
-                content);
+                content,
+                flag);
+    }
+
+    public ResultQueryFilter withFlag(@Nullable Boolean flagged, long readerAccountId) {
+        if (flagged == null) return this;
+        return new ResultQueryFilter(
+                reviewId,
+                itemId,
+                itemKind,
+                practiceSlug,
+                groupSlug,
+                developerId,
+                outcomes,
+                severities,
+                currentness,
+                markedIncorrect,
+                accepted,
+                from,
+                to,
+                teamContent,
+                new FlagFilter(readerAccountId, flagged));
     }
 }

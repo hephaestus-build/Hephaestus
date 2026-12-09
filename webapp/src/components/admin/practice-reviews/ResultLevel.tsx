@@ -35,6 +35,7 @@ import {
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { formatShortDay, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
@@ -146,7 +147,7 @@ export function ResultLevel({
 	}
 
 	const { result: record } = state;
-	const { problems } = record;
+	const { flags, problems } = record;
 	const citations = record.evidence?.citations ?? [];
 	const openQuestions = record.evidence?.openQuestions ?? [];
 	const incorrect = activeMark(record, "INCORRECT");
@@ -186,6 +187,47 @@ export function ResultLevel({
 
 					<SheetSection part="details" foldKey={levelFoldKey("result", "details")}>
 						<div className="space-y-6">
+							{flags.length > 0 && (
+								<Section level={4} size="sm" title="Flags">
+									<ul aria-label="Flags" className="space-y-3">
+										{flags.map((flag, index) => {
+											const destination = definitionFor(
+												FEEDBACK_DESTINATION_DEFS,
+												flag.destination,
+											).label;
+											return (
+												<li
+													key={`${flag.flaggedAt.toISOString()}:${index}`}
+													className="space-y-1 text-sm"
+												>
+													<p className="flex flex-wrap gap-x-2 gap-y-1">
+														{flag.feedbackId == null ? (
+															destination
+														) : (
+															<DetailStackLink
+																entry={feedbackLevel(flag.feedbackId)}
+																single
+																className="font-medium underline-offset-4 hover:underline"
+															>
+																{destination}
+															</DetailStackLink>
+														)}
+														<time
+															className="text-muted-foreground"
+															dateTime={flag.flaggedAt.toISOString()}
+														>
+															{formatShortDay(flag.flaggedAt)} {formatTime(flag.flaggedAt)}
+														</time>
+													</p>
+													{hasText(flag.note) && (
+														<p className="break-words whitespace-pre-wrap">{flag.note}</p>
+													)}
+												</li>
+											);
+										})}
+									</ul>
+								</Section>
+							)}
 							{hasText(record.explanation) && (
 								// Every outcome carries an explanation, so its heading names none: a met or
 								// inapplicable observation raised nothing.
@@ -343,6 +385,14 @@ function actorName(account: ResultMark["createdBy"]): string {
 
 export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 	const events: SheetEvent[] = [{ key: "recorded", at: result.recordedAt, title: "Recorded" }];
+	for (const [index, flag] of result.flags.entries()) {
+		events.push({
+			key: `flag-${index}`,
+			at: flag.flaggedAt,
+			title: "Feedback flagged",
+			detail: definitionFor(FEEDBACK_DESTINATION_DEFS, flag.destination).label,
+		});
+	}
 	for (const mark of result.marks) {
 		events.push({
 			key: mark.id,

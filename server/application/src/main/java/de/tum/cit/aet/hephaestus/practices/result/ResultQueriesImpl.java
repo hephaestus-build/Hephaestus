@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
+import de.tum.cit.aet.hephaestus.practices.feedback.FlagCorrections;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
@@ -97,9 +98,11 @@ public class ResultQueriesImpl implements ResultQueries {
 
     private Selection resultSelection(long workspaceId, ResultQueryFilter filter, boolean displayableOnly) {
         var selection = selection(workspaceId, filter);
-        return displayableOnly
-                ? new Selection(selection.where() + " AND r.outcome <> 'DOES_NOT_APPLY'", selection.params())
-                : selection;
+        var where = new StringBuilder(selection.where());
+        var params = new LinkedHashMap<>(selection.params());
+        addFlag(where, params, filter.flag(), FlagCorrections.RESULT_IN_CORRECTION);
+        if (displayableOnly) where.append(" AND r.outcome <> 'DOES_NOT_APPLY'");
+        return new Selection(where.toString(), params);
     }
 
     @Override
@@ -138,6 +141,7 @@ public class ResultQueriesImpl implements ResultQueries {
         var s = selection(workspaceId, filter);
         var where = new StringBuilder(s.where());
         var params = new LinkedHashMap<>(s.params());
+        addFlag(where, params, filter.flag(), FlagCorrections.PROBLEM_IN_CORRECTION);
         add(where, params, "child.result_id=:resultId", "resultId", child.resultId());
         add(
                 where,
@@ -366,6 +370,21 @@ public class ResultQueriesImpl implements ResultQueries {
         if (f.accepted() != null) where.append(" AND " + (f.accepted() ? "" : "NOT ") + ACCEPTED);
         if (f.currentness() != null) sourceCurrentness(ws, JOIN, where, params, f.currentness());
         return new Selection(where.toString(), params);
+    }
+
+    private static void addFlag(
+            StringBuilder where,
+            Map<String, Object> params,
+            ResultQueryFilter.@Nullable FlagFilter filter,
+            String predicate) {
+        if (filter != null) {
+            add(
+                    where,
+                    params,
+                    (filter.flagged() ? "" : "NOT ") + predicate,
+                    "readerAccountId",
+                    filter.readerAccountId());
+        }
     }
 
     private static void add(

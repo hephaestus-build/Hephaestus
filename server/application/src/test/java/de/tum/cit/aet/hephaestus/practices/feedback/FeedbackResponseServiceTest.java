@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,7 +52,12 @@ class FeedbackResponseServiceTest {
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final FeedbackResponseService service = new FeedbackResponseService(
-            responses, feedback, visibility, current, privacy, new PracticeTrustMeters(meters));
+            responses,
+            new FeedbackRecipientAccess(feedback),
+            visibility,
+            current,
+            privacy,
+            new PracticeTrustMeters(meters));
     final UUID id = UUID.randomUUID();
 
     @BeforeEach
@@ -85,7 +91,7 @@ class FeedbackResponseServiceTest {
                 .state(FeedbackState.UNCONFIRMED)
                 .deliveredAt(at)
                 .build();
-        when(feedback.findShown(id, 1)).thenReturn(Optional.of(row));
+        when(feedback.findShownIds(1, List.of(id))).thenReturn(List.of(id));
         when(feedback.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
     }
 

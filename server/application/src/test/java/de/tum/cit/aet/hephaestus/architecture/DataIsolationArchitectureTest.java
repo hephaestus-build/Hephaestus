@@ -96,6 +96,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Product feedback and copies each carry the tenant independently.
             "Feedback", // direct workspace_id scalar
             "FeedbackCopy", // direct workspace_id scalar
+            "FeedbackFlag", // direct workspace_id scalar
+            "FeedbackFlagReader", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore
             // auto-classified scoped by WorkspaceScopedTables (absent from GLOBAL_TABLES). Listed here
             // so a future refactor that drops the column trips slackEntitiesCarryDirectWorkspaceId().

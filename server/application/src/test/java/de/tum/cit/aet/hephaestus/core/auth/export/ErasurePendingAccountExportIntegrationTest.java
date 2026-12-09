@@ -438,6 +438,11 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
             public List<Response> responses(long accountId) {
                 return feedbackExport.responses(accountId);
             }
+
+            @Override
+            public List<Flag> flags(long accountId) {
+                return feedbackExport.flags(accountId);
+            }
         };
 
         var generation = CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, teammate));

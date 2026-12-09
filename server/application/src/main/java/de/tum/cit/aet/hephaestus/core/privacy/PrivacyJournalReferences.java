@@ -33,6 +33,7 @@ final class PrivacyJournalReferences {
             "enrolmentId",
             "entryId",
             "experimentId",
+            "flagId",
             "grantId",
             "growthPointId",
             "itemId",
@@ -283,6 +284,7 @@ final class PrivacyJournalReferences {
                     "endsOnDay",
                     "keepUntilDay" -> positiveLong(value);
             case "entryId",
+                    "flagId",
                     "keepTokenId",
                     "keepSessionId",
                     "sessionId",
