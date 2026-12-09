@@ -29,8 +29,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Each change of a course end records a privacy fact in its transaction, so a restore of an older backup sets it again.
- * The log line after the commit carries the whole fact and its entry ID, for a recovery without the journal bucket.
+ * Each change of a default project end records a privacy fact in its transaction, so a restore of an older backup sets
+ * it again. The log line after the commit carries the whole fact and its entry ID, for a recovery without the journal
+ * bucket.
  */
 class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -72,10 +73,10 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldRecordEverySetAndEveryClearThatRemovedACourseEnd() {
-        LocalDate courseEndsOn = LocalDate.of(2099, 2, 28);
-        put(courseEndsOn);
-        put(courseEndsOn);
+    void shouldRecordEverySetAndEveryClearThatRemovedADefaultProjectEnd() {
+        LocalDate defaultProjectEndsOn = LocalDate.of(2099, 2, 28);
+        put(defaultProjectEndsOn);
+        put(defaultProjectEndsOn);
         delete();
         delete();
         // The same date again, and a clear of nothing: neither changes the setting, so neither writes an audit row.
@@ -87,7 +88,7 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
         for (JsonNode set : facts.subList(0, 2)) {
             assertThat(set.path("endScope").stringValue()).isEqualTo("WORKSPACE");
             assertThat(set.path("cleared").booleanValue()).isFalse();
-            assertThat(set.path("endsOnDay").longValue()).isEqualTo(courseEndsOn.toEpochDay());
+            assertThat(set.path("endsOnDay").longValue()).isEqualTo(defaultProjectEndsOn.toEpochDay());
             assertThat(set.path("keepUntilDay").longValue())
                     .as("the keep-until of the default six months, as a day")
                     .isEqualTo(LocalDate.of(2099, 8, 29).toEpochDay());
@@ -100,8 +101,8 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldLogTheWholeFactWithItsEntryIdAfterTheCommit() {
-        LocalDate courseEndsOn = LocalDate.of(2099, 2, 28);
-        put(courseEndsOn);
+        LocalDate defaultProjectEndsOn = LocalDate.of(2099, 2, 28);
+        put(defaultProjectEndsOn);
         delete();
 
         List<Map<String, Object>> lines = logged.list.stream()
@@ -132,7 +133,7 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
                 .containsEntry("privacy.journal.entry.id", entryIds.get(0))
                 .containsEntry("team_work.end_scope", "WORKSPACE")
                 .containsEntry("team_work.cleared", false)
-                .containsEntry("team_work.ends_on_day", courseEndsOn.toEpochDay())
+                .containsEntry("team_work.ends_on_day", defaultProjectEndsOn.toEpochDay())
                 .containsEntry(
                         "team_work.keep_until_day", LocalDate.of(2099, 8, 29).toEpochDay());
         assertThat(lines.get(1))
@@ -156,9 +157,9 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
         return pairs;
     }
 
-    private void put(LocalDate courseEndsOn) {
+    private void put(LocalDate defaultProjectEndsOn) {
         Map<String, Object> body = new HashMap<>();
-        body.put("courseEndsOn", courseEndsOn.toString());
+        body.put("defaultProjectEndsOn", defaultProjectEndsOn.toString());
         body.put("confirm", true);
         client.put()
                 .uri(ROUTE, course.getWorkspaceSlug())

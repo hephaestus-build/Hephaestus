@@ -91,7 +91,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "project_team_join_link",
             // A team, a kind and times, no account and no title: the title and the submitter are on each version.
             "team_item",
-            // A workspace's course end and when it was set, no account.
+            // A workspace's default project end and when it was set, no account.
             "team_work_retention",
             // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
             "project_team_repository",

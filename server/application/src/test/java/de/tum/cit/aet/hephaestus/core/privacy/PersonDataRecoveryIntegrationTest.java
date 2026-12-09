@@ -1292,45 +1292,45 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /** K5: a departure deletes the person's notes in that workspace again and withdraws nothing. */
     @Test
     void shouldWithdrawAgainTheListedTeamWorkAndDeleteTheNotesOfADepartedPerson() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-course");
+        Workspace teamWorkspace = workspace("recovery-team-work");
         Workspace otherWorkspace = workspace("recovery-other");
-        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
         long other = Objects.requireNonNull(otherWorkspace.getId());
         long student = account("Student");
         long departed = account("Departed");
         var memberships = beans.getBean(MembershipService.class);
-        memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
-        memberships.createMembership(courseWorkspace, departed, WorkspaceRole.MEMBER);
+        memberships.createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(teamWorkspace, departed, WorkspaceRole.MEMBER);
         memberships.createMembership(otherWorkspace, departed, WorkspaceRole.MEMBER);
-        UUID listed = teamVersion(course, student);
-        UUID kept = teamVersion(course, student);
-        UUID left = teamVersion(course, departed);
+        UUID listed = teamVersion(teamWorkspaceId, student);
+        UUID kept = teamVersion(teamWorkspaceId, student);
+        UUID left = teamVersion(teamWorkspaceId, departed);
         UUID elsewhere = teamVersion(other, departed);
-        UUID expired = teamVersion(course, student);
+        UUID expired = teamVersion(teamWorkspaceId, student);
         jdbc.update(
                 "UPDATE team_item_version SET state = 'EXPIRED', title = NULL WHERE id = ? AND workspace_id = ?",
                 expired,
-                course);
+                teamWorkspaceId);
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%1$d,"versionId":"%2$s"}},
                  {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%1$d,"versionId":"%3$s"}},
                  {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%4$d,"versionId":"%5$s"}},
                  {"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":%1$d,"accountId":%6$d}}]}
-                """.formatted(course, listed, expired, other, kept, departed));
+                """.formatted(teamWorkspaceId, listed, expired, other, kept, departed));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
             assertThat(processing).isTrue();
         }
 
-        assertThat(versionState(course, listed)).isEqualTo("WITHDRAWN");
-        assertThat(versionState(course, left)).isEqualTo("AVAILABLE");
-        assertThat(notes(course, left)).isZero();
+        assertThat(versionState(teamWorkspaceId, listed)).isEqualTo("WITHDRAWN");
+        assertThat(versionState(teamWorkspaceId, left)).isEqualTo("AVAILABLE");
+        assertThat(notes(teamWorkspaceId, left)).isZero();
         // A version that another workspace names, that expired, or that nothing lists keeps its state.
-        assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
-        assertThat(notes(course, kept)).isOne();
-        assertThat(versionState(course, expired)).isEqualTo("EXPIRED");
+        assertThat(versionState(teamWorkspaceId, kept)).isEqualTo("AVAILABLE");
+        assertThat(notes(teamWorkspaceId, kept)).isOne();
+        assertThat(versionState(teamWorkspaceId, expired)).isEqualTo("EXPIRED");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
         assertThat(notes(other, elsewhere)).isOne();
         // The restore brought the departed person's team memberships back: the listed departure ends them again.
@@ -1348,25 +1348,25 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldReplayWorkspaceEndFactsInRecordingOrderAndCapEveryVersionOfTheWorkspace() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-work-end");
-        long course = Objects.requireNonNull(courseWorkspace.getId());
+        Workspace teamWorkspace = workspace("recovery-work-end");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
         Workspace otherWorkspace = workspace("recovery-work-end-other");
         long other = Objects.requireNonNull(otherWorkspace.getId());
         long student = account("Student");
         var memberships = beans.getBean(MembershipService.class);
-        memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
         memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
-        UUID version = teamVersion(course, student);
-        UUID secondTeamVersion = teamVersion(course, student);
+        UUID version = teamVersion(teamWorkspaceId, student);
+        UUID secondTeamVersion = teamVersion(teamWorkspaceId, student);
         UUID elsewhere = teamVersion(other, student);
         Instant otherEnd = expiresAt(elsewhere);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
-        recoverCourseEnds(workEndFacts(course, now, today));
+        recoverDefaultProjectEnds(workEndFacts(teamWorkspaceId, now, today));
 
         Instant earliest = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
-        assertThat(courseEnd(course)).as("the last fact cleared the end").isNull();
+        assertThat(defaultProjectEnd(teamWorkspaceId)).as("the last fact cleared the end").isNull();
         assertThat(expiresAt(version)).isEqualTo(earliest);
         assertThat(expiresAt(secondTeamVersion))
                 .as("the workspace fact caps every team's versions")
@@ -1377,16 +1377,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /** A later end or a clear never moves a version's end later, and the last fact still sets the workspace's end. */
     @Test
     void shouldNeverMoveAnEndLaterWhenALaterEndOrAClearReplays() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-work-end-later");
-        long course = Objects.requireNonNull(courseWorkspace.getId());
+        Workspace teamWorkspace = workspace("recovery-work-end-later");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
         long student = account("Student");
-        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
-        UUID version = teamVersion(course, student);
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(teamWorkspaceId, student);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Instant early = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
 
-        recoverCourseEnds("""
+        recoverDefaultProjectEnds("""
                  {"kind":"TEAM_WORK_END_CHANGED","entryId":"%2$s","recordedAt":"%3$s",
                   "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
                  {"kind":"TEAM_WORK_END_CHANGED","entryId":"%6$s","recordedAt":"%7$s",
@@ -1394,7 +1394,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"TEAM_WORK_END_CHANGED","entryId":"%8$s","recordedAt":"%9$s",
                   "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%10$d,"keepUntilDay":%11$d}}
                 """.formatted(
-                        course,
+                        teamWorkspaceId,
                         UUID.randomUUID(),
                         now.minusSeconds(180),
                         today.plusDays(1).toEpochDay(),
@@ -1406,34 +1406,34 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         today.plusDays(40).toEpochDay(),
                         today.plusDays(60).toEpochDay()));
 
-        assertThat(courseEnd(course)).as("the last fact sets the end").isEqualTo(today.plusDays(40));
+        assertThat(defaultProjectEnd(teamWorkspaceId)).as("the last fact sets the end").isEqualTo(today.plusDays(40));
         assertThat(expiresAt(version)).as("never a later end").isEqualTo(early);
     }
 
     /** The steps are idempotent: the same facts, replayed again after the journal lost them, leave the same rows. */
     @Test
     void shouldLeaveTheSameRowsWhenTheSameWorkspaceEndFactsReplayTwice() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-work-end-twice");
-        long course = Objects.requireNonNull(courseWorkspace.getId());
+        Workspace teamWorkspace = workspace("recovery-work-end-twice");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
         long student = account("Student");
-        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
-        UUID version = teamVersion(course, student);
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(teamWorkspaceId, student);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        String facts = workEndFacts(course, Instant.now().truncatedTo(ChronoUnit.SECONDS), today);
+        String facts = workEndFacts(teamWorkspaceId, Instant.now().truncatedTo(ChronoUnit.SECONDS), today);
         long mark = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
 
-        recoverCourseEnds(facts);
+        recoverDefaultProjectEnds(facts);
         Instant expiry = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
-        assertThat(courseEnd(course)).as("the first replay cleared the end").isNull();
+        assertThat(defaultProjectEnd(teamWorkspaceId)).as("the first replay cleared the end").isNull();
         assertThat(expiresAt(version)).as("the first replay capped the version").isEqualTo(expiry);
         // The journal as before the first replay, so the second one runs every step again.
         assertThat(PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark))
                 .as("the first replay recorded its three facts")
                 .isEqualTo(3);
-        recoverCourseEnds(facts);
+        recoverDefaultProjectEnds(facts);
 
-        assertThat(courseEnd(course)).isNull();
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isNull();
         assertThat(expiresAt(version)).isEqualTo(expiry);
     }
 
@@ -1462,26 +1462,26 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The producer writes the facts, a restore loses the changes and the journal rows, and recovery replays the facts
-     * that the journal recorded. The course end and the version's end come back exactly as the live installation had
-     * them.
+     * that the journal recorded. The default project end and the version's end come back exactly as the live
+     * installation had them.
      */
     @Test
     void shouldRestoreTheExactEndAndExpiryFromTheFactsThatTheServiceRecorded() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-work-end-live");
-        long course = Objects.requireNonNull(courseWorkspace.getId());
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", course);
+        Workspace teamWorkspace = workspace("recovery-work-end-live");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", teamWorkspaceId);
         long student = account("Student");
-        beans.getBean(MembershipService.class).createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
-        UUID backupVersion = teamVersion(course, student);
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID backupVersion = teamVersion(teamWorkspaceId, student);
         Instant backupEnd = expiresAt(backupVersion);
         long mark = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
         var retention = beans.getBean(TeamWorkRetentionService.class);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        retention.set(course, today.minusMonths(6).plusDays(5), true);
-        retention.set(course, today.minusMonths(6).plusDays(20), true);
+        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(5), true);
+        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(20), true);
         Instant liveEnd = expiresAt(backupVersion);
-        LocalDate liveCourseEnd = courseEnd(course);
+        LocalDate liveDefaultProjectEnd = defaultProjectEnd(teamWorkspaceId);
         assertThat(liveEnd).as("the first set shortened the version").isBefore(backupEnd);
         // The facts as the journal recorded them: the bucket object, or the log events without a bucket.
         String facts = String.join(
@@ -1496,20 +1496,23 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 row.getString(2)),
                         mark));
 
-        // The restore: the backup's journal, no course end, and the version with the backup's end.
+        // The restore: the backup's journal, no default project end, and the version with the backup's end.
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
-        jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", course);
-        UUID restoredVersion = teamVersion(course, student);
-        recoverCourseEnds(facts);
+        jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", teamWorkspaceId);
+        UUID restoredVersion = teamVersion(teamWorkspaceId, student);
+        recoverDefaultProjectEnds(facts);
 
-        assertThat(courseEnd(course)).isEqualTo(liveCourseEnd);
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isEqualTo(liveDefaultProjectEnd);
         assertThat(expiresAt(restoredVersion)).isEqualTo(liveEnd);
     }
 
-    /** A workspace that the restore does not hold, or that is purged, gets no course end: the fact has no target. */
+    /**
+     * A workspace that the restore does not hold, or that is purged, gets no default project end: the fact has no
+     * target.
+     */
     @Test
-    void shouldSetNoCourseEndForAWorkspaceThatTheRestoreDoesNotHoldOrThatIsPurged() throws Exception {
-        Workspace purgedWorkspace = workspace("recovery-course-end-purged");
+    void shouldSetNoDefaultProjectEndForAWorkspaceThatTheRestoreDoesNotHoldOrThatIsPurged() throws Exception {
+        Workspace purgedWorkspace = workspace("recovery-project-end-purged");
         long purged = Objects.requireNonNull(purgedWorkspace.getId());
         beans.getBean(WorkspaceLifecycleService.class).purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
         long absent = Objects.requireNonNull(jdbc.queryForObject("SELECT max(id) + 1000 FROM workspace", Long.class));
@@ -1517,7 +1520,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String recordedAt =
                 Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).toString();
 
-        recoverCourseEnds("""
+        recoverDefaultProjectEnds("""
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}},
                  {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"%3$s",
                   "refs":{"workspaceId":%1$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}},
@@ -1525,11 +1528,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                   "refs":{"workspaceId":%2$d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%4$d,"keepUntilDay":%5$d}}
                 """.formatted(purged, absent, recordedAt, day, day + 1));
 
-        assertThat(courseEnd(purged)).isNull();
-        assertThat(courseEnd(absent)).isNull();
+        assertThat(defaultProjectEnd(purged)).isNull();
+        assertThat(defaultProjectEnd(absent)).isNull();
     }
 
-    private void recoverCourseEnds(String facts) throws Exception {
+    private void recoverDefaultProjectEnds(String facts) throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(facts));
@@ -1540,9 +1543,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private @Nullable LocalDate courseEnd(long workspace) {
+    private @Nullable LocalDate defaultProjectEnd(long workspace) {
         List<LocalDate> ends = jdbc.query(
-                "SELECT course_ends_on FROM team_work_retention WHERE workspace_id = ?",
+                "SELECT default_project_ends_on FROM team_work_retention WHERE workspace_id = ?",
                 (row, index) -> row.getObject(1, LocalDate.class),
                 workspace);
         return ends.isEmpty() ? null : ends.getFirst();
@@ -1588,19 +1591,19 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveAgainTheListedTeamsAndTeamMembers() throws Exception {
-        Workspace courseWorkspace = workspace("recovery-teams");
+        Workspace teamWorkspace = workspace("recovery-teams");
         Workspace otherWorkspace = workspace("recovery-teams-other");
-        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
         long other = Objects.requireNonNull(otherWorkspace.getId());
         long student = account("Student");
         long classmate = account("Classmate");
         var memberships = beans.getBean(MembershipService.class);
-        memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
-        memberships.createMembership(courseWorkspace, classmate, WorkspaceRole.MEMBER);
+        memberships.createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(teamWorkspace, classmate, WorkspaceRole.MEMBER);
         memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
-        UUID ofRemovedTeam = teamVersion(course, student);
-        UUID ofRemovedMember = teamVersion(course, student);
-        UUID kept = teamVersion(course, classmate);
+        UUID ofRemovedTeam = teamVersion(teamWorkspaceId, student);
+        UUID ofRemovedMember = teamVersion(teamWorkspaceId, student);
+        UUID kept = teamVersion(teamWorkspaceId, classmate);
         UUID elsewhere = teamVersion(other, student);
         UUID removed = teamOf(ofRemovedTeam);
         UUID left = teamOf(ofRemovedMember);
@@ -1616,19 +1619,19 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d}},
                  {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%4$s","accountId":%6$d}}]}
                 """.formatted(
-                course, removed, UUID.randomUUID(), teamOf(elsewhere), left, student, course, teamOf(kept), student));
+                teamWorkspaceId, removed, UUID.randomUUID(), teamOf(elsewhere), left, student, teamWorkspaceId, teamOf(kept), student));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
             assertThat(processing).isTrue();
         }
 
-        assertThat(versionState(course, ofRemovedTeam)).isEqualTo("WITHDRAWN");
+        assertThat(versionState(teamWorkspaceId, ofRemovedTeam)).isEqualTo("WITHDRAWN");
         // A removed member's work stays with the team, without their note.
-        assertThat(versionState(course, ofRemovedMember)).isEqualTo("AVAILABLE");
-        assertThat(notes(course, ofRemovedMember)).isZero();
-        assertThat(notes(course, kept)).isOne();
-        assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
+        assertThat(versionState(teamWorkspaceId, ofRemovedMember)).isEqualTo("AVAILABLE");
+        assertThat(notes(teamWorkspaceId, ofRemovedMember)).isZero();
+        assertThat(notes(teamWorkspaceId, kept)).isOne();
+        assertThat(versionState(teamWorkspaceId, kept)).isEqualTo("AVAILABLE");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
         assertThat(members(classmate)).isEqualTo(1);
         // The student keeps the memberships of the removed team, which grants nothing, and of the other workspace.

@@ -55,10 +55,10 @@ final class RestoredOwnerContent {
         }
     }
 
-    /** Sets or clears each course end again, in the order the journal recorded them. */
-    void changeCourseEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
+    /** Sets or clears each default project end again, in the order the journal recorded them. */
+    void changeDefaultProjectEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
         for (var change : changes)
-            teamWork.changeCourseEndAgain(change.workspaceId(), change.courseEndsOn(), change.keepUntil());
+            teamWork.changeDefaultProjectEndAgain(change.workspaceId(), change.defaultProjectEndsOn(), change.keepUntil());
     }
 
     void deleteAgain(List<PersonDataRecovery.MessageDeletion> deletedMessages, Set<UUID> recordIds) {

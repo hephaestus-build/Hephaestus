@@ -8,7 +8,7 @@ A database restore brings back the data that Hephaestus erased after the recover
 That is disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 It is also work that a team project submitted and that was withdrawn, and a team project or a team member that was removed.
-And it brings back an earlier course end, and the later end dates of team work that came with it.
+And it brings back an earlier default project end, and the later end dates of team work that came with it.
 Reapply these erasures before the restored server processes data or opens access.
 
 The same run revokes every grant to use personal context in Slack direct messages, because the backup cannot know which grants were revoked later.
@@ -19,7 +19,7 @@ Startup stops if a setting turns background work on beside the profile.
 The profile then reapplies each privacy fact in a manifest, in order.
 
 The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
-Then come removed teams and team members, changed course ends, erased Slack channels, changed Slack messages and people.
+Then come removed teams and team members, changed default project ends, erased Slack channels, changed Slack messages and people.
 Last come account blocks, session revocations and research consent withdrawals.
 Within a kind, facts replay in the order that the journal recorded them.
 Each step is idempotent, so a restart with the same manifest is safe.
@@ -99,11 +99,11 @@ Rules for these kinds:
 
 - `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
 - `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
-- `TEAM_WORK_END_CHANGED`: each course end that a workspace admin set or cleared.
+- `TEAM_WORK_END_CHANGED`: each default project end that a workspace admin set or cleared.
   Take the references from the `team_work.retention.changed` event with the same `privacy.journal.entry.id`.
   It carries them as `team_work.end_scope`, `team_work.cleared`, `team_work.ends_on_day` and `team_work.keep_until_day`.
   `endScope` is `WORKSPACE`. This release stops startup for any other scope, and for a fact without one.
-  Always give `recordedAt`: the last fact of a workspace sets its course end, and a fact without it stops startup.
+  Always give `recordedAt`: the last fact of a workspace sets its default project end, and a fact without it stops startup.
 - `SLACK_CHANNEL_ERASED`: a channel that an admin revoked, or that Slack deleted.
   `erasedAt` is the original erasure time, and `copiesErasedThrough` is the copy cutoff.
   `collected` says whether the erasure also erased the answers that used the channel's messages.
@@ -398,7 +398,7 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each course workspace with a `TEAM_WORK_END_CHANGED` fact has the course end of its last fact.
+5. Each workspace with a `TEAM_WORK_END_CHANGED` fact has the default project end of its last fact.
    No available version of the workspace ends after the smallest `keepUntilDay` of its facts.
 
 ## Troubleshooting

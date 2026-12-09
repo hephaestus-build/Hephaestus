@@ -31,12 +31,12 @@ class TeamWorkRecoveryAdapter implements RestoredTeamWork {
 
     @Override
     @Transactional
-    public void changeCourseEndAgain(long workspaceId, @Nullable LocalDate courseEndsOn, @Nullable Instant keepUntil) {
-        if (courseEndsOn == null || keepUntil == null) {
+    public void changeDefaultProjectEndAgain(long workspaceId, @Nullable LocalDate defaultProjectEndsOn, @Nullable Instant keepUntil) {
+        if (defaultProjectEndsOn == null || keepUntil == null) {
             retention.delete(workspaceId);
             return;
         }
-        retention.save(workspaceId, courseEndsOn);
+        retention.save(workspaceId, defaultProjectEndsOn);
         retention.shorten(workspaceId, keepUntil);
     }
 }

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** What a fact about a changed course end may name: a set carries both days, and a clear carries neither. */
+/** What a fact about a changed default project end may name: a set carries both days, and a clear carries neither. */
 class PrivacyJournalWorkEndReferencesTest extends BaseUnitTest {
 
     private static final PrivacyJournalKind KIND = PrivacyJournalKind.TEAM_WORK_END_CHANGED;

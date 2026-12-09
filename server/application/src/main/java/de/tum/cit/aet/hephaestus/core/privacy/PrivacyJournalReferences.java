@@ -18,10 +18,10 @@ final class PrivacyJournalReferences {
 
     private static final Pattern NATIVE_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    // The range of a course end and the longest keep period, as TeamWorkRetentionService and its properties accept
-    // them.
-    private static final long EARLIEST_COURSE_END_DAY = LocalDate.of(2000, 1, 1).toEpochDay();
-    private static final long LATEST_COURSE_END_DAY = LocalDate.of(2100, 12, 31).toEpochDay();
+    // The range of a default project end and the longest keep period, as TeamWorkRetentionService and its properties
+    // accept them.
+    private static final long EARLIEST_PROJECT_END_DAY = LocalDate.of(2000, 1, 1).toEpochDay();
+    private static final long LATEST_PROJECT_END_DAY = LocalDate.of(2100, 12, 31).toEpochDay();
     private static final long LONGEST_KEEP_DAYS = 3660;
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
@@ -204,12 +204,12 @@ final class PrivacyJournalReferences {
     private static boolean validWorkEndChange(Map<String, Object> refs) {
         if (Boolean.TRUE.equals(refs.get("cleared")))
             return !refs.containsKey("endsOnDay") && !refs.containsKey("keepUntilDay");
-        if (!(refs.get("endsOnDay") instanceof Number courseEnd)
+        if (!(refs.get("endsOnDay") instanceof Number endsOn)
                 || !(refs.get("keepUntilDay") instanceof Number keepUntil)) return false;
-        long day = courseEnd.longValue();
+        long day = endsOn.longValue();
         long until = keepUntil.longValue();
-        return day >= EARLIEST_COURSE_END_DAY
-                && day <= LATEST_COURSE_END_DAY
+        return day >= EARLIEST_PROJECT_END_DAY
+                && day <= LATEST_PROJECT_END_DAY
                 && until - day >= 1
                 && until - day <= LONGEST_KEEP_DAYS + 1;
     }

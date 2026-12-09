@@ -10,36 +10,38 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** A workspace's course end, and the expiry dates of its teams' versions that the course end shortens. */
+/**
+ * A workspace's default project end, and the expiry dates of its teams' versions that the default project end shortens.
+ */
 public interface TeamWorkRetentionRepository extends Repository<TeamWorkRetention, Long> {
 
     /**
-     * Holds the workspace's course end against every other change of it, and against every submit, until the caller's
-     * transaction ends. The caller holds the workspace first.
+     * Holds the workspace's default project end against every other change of it, and against every submit, until the
+     * caller's transaction ends. The caller holds the workspace first.
      */
     @NativeQuery("SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended("
             + "'team_work_retention:' || CAST(:workspaceId AS text), 0))) AS held")
     long holdForChange(@Param("workspaceId") long workspaceId);
 
     /**
-     * Holds the workspace's course end for a submit until the caller's transaction ends: submits do not wait for each
-     * other, and a change of the course end waits for them. The caller holds the workspace first.
+     * Holds the workspace's default project end for a submit until the caller's transaction ends: submits do not wait
+     * for each other, and a change of the default project end waits for them. The caller holds the workspace first.
      */
     @NativeQuery("SELECT count(*) FROM (SELECT pg_advisory_xact_lock_shared(hashtextextended("
             + "'team_work_retention:' || CAST(:workspaceId AS text), 0))) AS held")
     long holdForSubmit(@Param("workspaceId") long workspaceId);
 
-    @Query("SELECT r.courseEndsOn FROM TeamWorkRetention r WHERE r.workspaceId = :workspaceId")
-    Optional<LocalDate> findCourseEnd(@Param("workspaceId") long workspaceId);
+    @Query("SELECT r.defaultProjectEndsOn FROM TeamWorkRetention r WHERE r.workspaceId = :workspaceId")
+    Optional<LocalDate> findDefaultProjectEnd(@Param("workspaceId") long workspaceId);
 
     @Modifying
     @NativeQuery("""
-            INSERT INTO team_work_retention(workspace_id, course_ends_on, updated_at)
-            VALUES (:workspaceId, :courseEndsOn, clock_timestamp())
+            INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at)
+            VALUES (:workspaceId, :defaultProjectEndsOn, clock_timestamp())
             ON CONFLICT (workspace_id)
-            DO UPDATE SET course_ends_on = EXCLUDED.course_ends_on, updated_at = EXCLUDED.updated_at
+            DO UPDATE SET default_project_ends_on = EXCLUDED.default_project_ends_on, updated_at = EXCLUDED.updated_at
             """)
-    void save(@Param("workspaceId") long workspaceId, @Param("courseEndsOn") LocalDate courseEndsOn);
+    void save(@Param("workspaceId") long workspaceId, @Param("defaultProjectEndsOn") LocalDate defaultProjectEndsOn);
 
     @Modifying
     @Query("DELETE FROM TeamWorkRetention r WHERE r.workspaceId = :workspaceId")

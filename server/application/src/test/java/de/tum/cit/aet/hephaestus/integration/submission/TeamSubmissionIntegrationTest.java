@@ -816,9 +816,11 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
     }
 
-    /** R2: a course end ends a new version at its keep-until, or 365 days after submission if that is earlier. */
+    /**
+     * R2: a default project end ends a new version at its keep-until, or 365 days after submission if that is earlier.
+     */
     @Test
-    void shouldEndANewVersionAtTheKeepUntilOfTheCourseEndOrAfter365DaysIfEarlier() {
+    void shouldEndANewVersionAtTheKeepUntilOfTheDefaultProjectEndOrAfter365DaysIfEarlier() {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(10);
         retention.set(id(course), soon, true);
 
@@ -831,7 +833,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(Duration.between(ceiling.submittedAt(), ceiling.expiresAt())).isEqualTo(Duration.ofDays(365));
     }
 
-    /** R8: once the keep-until has passed, the course keeps no new work and nothing is stored. */
+    /** R8: once the keep-until has passed, the workspace keeps no new work and nothing is stored. */
     @Test
     void shouldRefuseASubmissionAndStoreNothingWhenTheKeepUntilHasPassed() {
         retention.set(id(course), LocalDate.now(ZoneOffset.UTC).minusYears(2), true);
@@ -844,9 +846,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    /** R11: a submit waits for a change of the course end, and then reads the new keep-until. */
+    /** R11: a submit waits for a change of the default project end, and then reads the new keep-until. */
     @Test
-    void shouldWaitForAChangeOfTheCourseEndAndThenEndTheVersionAtItsKeepUntil() throws Exception {
+    void shouldWaitForAChangeOfTheDefaultProjectEndAndThenEndTheVersionAtItsKeepUntil() throws Exception {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(3);
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> retention.set(id(course), soon, true));
 

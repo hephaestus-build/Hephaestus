@@ -112,7 +112,7 @@ final class RecoveryOrder {
                 .toList();
     }
 
-    /** In the order the journal recorded them, so each workspace ends with its last course end. */
+    /** In the order the journal recorded them, so each workspace ends with its last default project end. */
     static List<PersonDataRecovery.WorkEndChange> workEndChanges(List<Replay> replays) {
         return of(replays, TEAM_WORK_END_CHANGED).stream()
                 .map(fact -> Boolean.TRUE.equals(fact.refs().get("cleared"))
