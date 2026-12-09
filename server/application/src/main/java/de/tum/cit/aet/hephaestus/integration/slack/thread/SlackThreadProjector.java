@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsen
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -36,8 +37,8 @@ import tools.jackson.databind.node.ObjectNode;
  * channel-ingest substrate into the per-audience, thread-grouped conversation view the conversation sees. The privacy
  * invariant lives here: a thread is only visible to a conversation audience that is itself a <em>participant</em> of it,
  * only while the channel's consent is {@code ACTIVE}, and only its non-tombstoned messages
- * ({@code deleted_at IS NULL}). A turn that may not be read keeps its place as {@link LeftOutWords#MARKER}, without an
- * author.
+ * ({@code deleted_at IS NULL}). A turn whose author refuses it keeps its place as {@link LeftOutWords#MARKER}, without
+ * an author. A turn whose words are not stored yet is no refusal: it withholds the thread until they are.
  *
  * <p>Lives in {@code integration.slack} because it reads Slack's own private tables; the agent consumes the
  * projected payload through the SPI, never the schema. Every query carries an explicit {@code workspace_id}
@@ -286,17 +287,19 @@ public class SlackThreadProjector implements ThreadProjection {
 
     /**
      * Tells an empty thread apart from one nothing of which may be read. The gated read is the authority on what may be
-     * shown; the live-turn count ignores consent. A thread with at least one readable turn is readable, and every other
-     * turn of it is left out.
+     * shown; the live-turn count ignores consent. A turn whose words are not stored yet makes the whole thread not
+     * ready, because it would read as an empty reply: a claim about its author. Otherwise one readable turn makes the
+     * thread readable, and every other turn of it is left out.
      */
     @Override
     public ThreadReadability threadReadability(long workspaceId, String channelId, String threadTs) {
         long live = messageRepository.countLiveTurns(workspaceId, channelId, threadTs);
         if (live == 0) return ThreadReadability.NOT_FOUND;
-        if (messageRepository.countReadableTurns(workspaceId, channelId, threadTs) > 0)
-            return ThreadReadability.READABLE;
-        return messageRepository.countWordlessTurns(workspaceId, channelId, threadTs) > 0
-                ? ThreadReadability.WORDS_ERASED
+        if (!messageRepository
+                .findWordlessTurnTimestamps(workspaceId, channelId, threadTs)
+                .isEmpty()) return ThreadReadability.WORDS_ERASED;
+        return messageRepository.countReadableTurns(workspaceId, channelId, threadTs) > 0
+                ? ThreadReadability.READABLE
                 : ThreadReadability.CONSENT_NOT_ACTIVE;
     }
 
@@ -343,7 +346,10 @@ public class SlackThreadProjector implements ThreadProjection {
                         .findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged())
                         .stream()
                         .collect(Collectors.toMap(SlackThreadMessageRow::slackTs, Function.identity()));
+        var wordless =
+                Set.copyOf(messageRepository.findWordlessTurnTimestamps(workspaceId, key.channelId(), key.threadTs()));
         return messageRepository.findLiveTurnTimestamps(workspaceId, key.channelId(), key.threadTs()).stream()
+                .filter(ts -> !wordless.contains(ts))
                 .map(ts -> new Turn(ts, readable.get(ts)))
                 .toList();
     }

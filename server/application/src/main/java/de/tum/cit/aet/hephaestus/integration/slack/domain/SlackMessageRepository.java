@@ -23,18 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long> {
 
-    /**
-     * Whether a stored message may be read at all: tenant and team, an active connection, an active channel consent,
-     * not tombstoned, its author not opted out, and not erased. The one home of these clauses for every reader.
-     */
-    String MESSAGE_VISIBILITY_GUARD = """
-          AND m.workspaceId=:workspaceId AND c.workspaceId=:workspaceId AND m.slackTeamId=c.slackTeamId
-          AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspace.id=:workspaceId
-            AND active.kind=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.SLACK
-            AND active.state=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE
-            AND active.instanceKey=m.slackTeamId)
-          AND c.consentState=de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
-          AND m.deletedAt IS NULL AND m.text IS NOT NULL AND NOT EXISTS
+    /** The author refuses every read: they opted out, or they were erased. */
+    String MESSAGE_AUTHOR_GUARD = """
+          AND NOT EXISTS
             (SELECT 1 FROM SlackParticipantConsent p WHERE p.workspaceId=:workspaceId
              AND p.slackUserId=m.authorSlackUserId AND p.ingestionOptedOut=TRUE)
           AND NOT EXISTS (
@@ -44,6 +35,21 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
               AND provider.serverUrl='https://slack.com'
               AND s.providerUserKey=m.authorSlackUserId AND s.teamKey=m.slackTeamId)
         """;
+
+    /**
+     * Whether a stored message may be read at all: tenant and team, an active connection, an active channel consent,
+     * not tombstoned, its words stored, and {@link #MESSAGE_AUTHOR_GUARD}. The one home of these clauses for every
+     * reader.
+     */
+    String MESSAGE_VISIBILITY_GUARD = """
+          AND m.workspaceId=:workspaceId AND c.workspaceId=:workspaceId AND m.slackTeamId=c.slackTeamId
+          AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspace.id=:workspaceId
+            AND active.kind=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind.SLACK
+            AND active.state=de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE
+            AND active.instanceKey=m.slackTeamId)
+          AND c.consentState=de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
+          AND m.deletedAt IS NULL AND m.text IS NOT NULL
+        """ + MESSAGE_AUTHOR_GUARD;
 
     /** Every read by or for AI also honours the author's AI choice. */
     String MESSAGE_AI_CONSENT_GUARD = """
@@ -343,12 +349,17 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("threadTs") String threadTs);
 
     /**
-     * Turns of one thread whose earlier words erasure recovery erased ({@link #eraseEditedText}): they have no words
-     * until a history read of the channel stores Slack's.
+     * The send times of the turns of one thread whose earlier words erasure recovery erased
+     * ({@link #eraseEditedText}): they have no words until a history read of the channel stores Slack's. A turn whose
+     * author refuses it stays out of this list, because its words would not be read in any case.
      */
-    @Query(
-            "SELECT COUNT(m) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL AND m.text IS NULL")
-    long countWordlessTurns(
+    @Query("""
+        SELECT m.slackTs FROM SlackMessage m
+        WHERE m.workspaceId=:workspaceId AND m.slackChannelId=:channelId
+          AND (m.slackThreadTs=:threadTs OR m.slackTs=:threadTs)
+          AND m.deletedAt IS NULL AND m.text IS NULL
+        """ + MESSAGE_AUTHOR_GUARD + MESSAGE_AI_CONSENT_GUARD)
+    List<String> findWordlessTurnTimestamps(
             @Param("workspaceId") long workspaceId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs);

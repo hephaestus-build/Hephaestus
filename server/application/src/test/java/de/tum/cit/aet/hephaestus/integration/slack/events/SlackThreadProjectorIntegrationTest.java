@@ -191,7 +191,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldMarkATurnARestoreLeftWithoutWordsUntilItsWordsAreStoredAgain() {
+    void shouldWithholdAThreadWithATurnWhoseWordsARestoreErasedUntilItsWordsAreStoredAgain() {
         long ws = newWorkspace();
         seedChannel(ws, "C1", "ACTIVE");
         seedThread(ws, "C1", "300.0", "300.5", "{100}");
@@ -201,10 +201,10 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM slack_message WHERE workspace_id = ? AND slack_ts = '300.5'", Long.class, ws));
         assertThat(messageRepository.eraseEditedText(ws, edited)).isEqualTo(1);
 
-        assertThat(projector.threadPayload(ws, "C1", "300.0").get("messages").valueStream())
-                .as("never an empty reply under its author's name")
-                .extracting(message -> message.path("text").asString())
-                .containsExactly("root", LeftOutWords.MARKER);
+        // The words are not refused, only not stored yet: neither a marker nor an empty reply stands in for them.
+        assertThat(projector.threadReadability(ws, "C1", "300.0"))
+                .isEqualTo(ThreadProjection.ThreadReadability.WORDS_ERASED);
+        assertThat(projector.threadPayload(ws, "C1", "300.0").get("messages")).isEmpty();
 
         // The next history read stores Slack's words, and the thread reads again.
         messageRepository.applyEdit(ws, "C1", "300.5", "Words after the edit", Instant.now());

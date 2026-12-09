@@ -92,7 +92,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
 
     /**
      * A consented thread on an active connection. Processing needs at least one turn that the AI read guard lets it
-     * read, and leaves the others out. A human recorded standing needs every live turn visible, without the authors'
+     * read, and the words of every turn nobody refuses; it leaves the refused turns out. A human recorded standing needs every live turn visible, without the authors'
      * AI choice, and reads no message body.
      */
     private boolean permitted(ItemRef item, SourceReadAudience audience) {

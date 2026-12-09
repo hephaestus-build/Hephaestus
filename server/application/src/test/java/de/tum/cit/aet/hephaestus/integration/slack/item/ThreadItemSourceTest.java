@@ -265,7 +265,8 @@ class ThreadItemSourceTest extends BaseUnitTest {
     void shouldSayAThreadIsNotReadyWhenNoTurnHasStoredWords() {
         readyThread();
         when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
-        when(messages.countWordlessTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
+        when(messages.findWordlessTurnTimestamps(7L, "C1", "1700000000.000000"))
+                .thenReturn(List.of("1700000000.000000", "1700000001.000000"));
         assertCode(item, ItemCaptureCode.SOURCE_NOT_READY);
     }
 

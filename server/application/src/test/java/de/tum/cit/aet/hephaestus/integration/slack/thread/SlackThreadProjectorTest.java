@@ -198,8 +198,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         threads(thread("C1", "1760000000.000100"));
         when(messageRepository.countReadableTurns(WORKSPACE, "C1", "1760000000.000100"))
                 .thenReturn(0L);
-        when(messageRepository.countWordlessTurns(WORKSPACE, "C1", "1760000000.000100"))
-                .thenReturn(1L);
+        when(messageRepository.findWordlessTurnTimestamps(WORKSPACE, "C1", "1760000000.000100"))
+                .thenReturn(List.of("1760000000.000100"));
 
         assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
                 .isEqualTo(ThreadProjection.ThreadReadability.WORDS_ERASED);
