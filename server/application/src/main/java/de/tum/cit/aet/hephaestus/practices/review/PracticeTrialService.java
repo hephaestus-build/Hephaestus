@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -47,7 +46,7 @@ public class PracticeTrialService {
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
     private final WorkspaceAdminAssurance adminAssurance;
-    private final ItemDescriptorRegistry descriptors;
+    private final TrialTargets targets;
     private final MemberAiPreferences preferences;
     private final PersonProcessingSuppression suppression;
     private final JsonMapper json;
@@ -63,17 +62,7 @@ public class PracticeTrialService {
         var practice = drafts.find(workspaceId, request.practiceSlug())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
-        // ADR 0118 decision 8: in 1.0 a trial reads GitHub and GitLab work only. A kind without roles, such as a
-        // repository, has nobody to review, so it is refused before its pin fetches anything.
-        if (!item.kind().value().startsWith("scm.")
-                || descriptors
-                        .descriptorFor(item.kind())
-                        .map(d -> d.roles().isEmpty())
-                        .orElse(true))
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "A trial can read a GitHub or GitLab pull request, merge request or issue.");
-        return reviews.request(ReviewRequest.builder()
+        var trial = ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(item.itemId())
                 .kind(ReviewKind.ITEM)
@@ -81,8 +70,9 @@ public class PracticeTrialService {
                 .requestedById(accountId)
                 .practiceIds(List.of(practice.getId()))
                 .practiceVersionId(
-                        request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()))
-                .build());
+                        request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));
+        targets.target(workspaceId, item, request.versionId(), trial);
+        return reviews.request(trial.build());
     }
 
     private ItemRef item(long workspaceId, StartTrialRequestDTO request) {
@@ -142,7 +132,8 @@ public class PracticeTrialService {
     /**
      * Whether the admin may read what the trial found through an MCP client, which sends what it reads to the admin's
      * own model (ADR 0110, update of 2026-11-16): the admin started the trial, and every person whose work it read
-     * chose Cloud and is not suppressed. The people are those the review attributes the item to, as model routing
+     * chose Cloud and is not suppressed. For a team's submitted work, the team AI rule permits it instead (ADR 0118,
+     * amendment of 2026-12-09). The people are those the review attributes the item to, as model routing
      * reads them. Work attributed to nobody, or to an account that is gone, has no one who chose Cloud. It runs with no
      * transaction: a preference read that finds no account must not mark a surrounding one rollback-only.
      */
@@ -157,6 +148,8 @@ public class PracticeTrialService {
                 || (item.sourceId() != null
                         && suppression.isSourceSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
+        // A team's submitted work is the team's shared work: the team AI rule governs it, not each member's choice.
+        if (item.kind().isTeamWork()) return targets.teamRulePermits(workspaceId, trialId);
         var members = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId);
         return !members.isEmpty()
                 && members.stream().allMatch(member -> {

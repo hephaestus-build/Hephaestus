@@ -1,0 +1,87 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+
+/**
+ * What a trial may read (ADR 0118 decision 8 and its amendment of 2026-12-09): GitHub and GitLab work with roles, or a
+ * team's submitted work of a reviewable kind. A trial of a team's work reads what a team review reads.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class TrialTargets {
+    private final ItemDescriptorRegistry descriptors;
+    private final TeamItems teams;
+    private final SubmittedVersions submittedVersions;
+    private final TeamAiReviewCheck teamAi;
+
+    /**
+     * Refuses an item that a trial cannot read, before its pin fetches anything. For a team's work, the trial pins one
+     * submitted version, and its results belong to the team that owns the item, as a team review's do.
+     *
+     * @param versionId the submitted version to try; null tries the newest that can still be read
+     */
+    void target(long workspaceId, ItemRef item, @Nullable UUID versionId, ReviewRequest.ReviewRequestBuilder trial) {
+        var descriptor = descriptors.descriptorFor(item.kind());
+        boolean teamWork = item.kind().isTeamWork()
+                && descriptor.map(ItemDescriptor::reviewable).orElse(false);
+        // A kind without roles, such as a repository, has nobody to review.
+        if (!teamWork
+                && (!item.kind().value().startsWith("scm.")
+                        || descriptor.map(d -> d.roles().isEmpty()).orElse(true)))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    "A trial can read a GitHub or GitLab pull request, merge request or issue, or a team's submitted"
+                            + " work.");
+        if (!teamWork) {
+            if (versionId != null)
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        "Only a team's submitted work has versions to name.");
+            return;
+        }
+        long teamItem = Objects.requireNonNull(item.sourceId());
+        var team = teams.teamOf(workspaceId, teamItem)
+                .orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(item.itemId())));
+        trial.version(new ItemVersion(version(workspaceId, teamItem, versionId).toString(), null))
+                .audience(ReviewAudience.TEAM)
+                .audienceTeamId(team);
+    }
+
+    /**
+     * Whether the team AI rule lets a model read the trial's team work. It governs the detail that an MCP client reads,
+     * not each member's AI choice, because the work is the team's shared work.
+     */
+    boolean teamRulePermits(long workspaceId, UUID trialId) {
+        return teamAi.permits(workspaceId, trialId);
+    }
+
+    /** A version of another item reads as one that does not exist, so a refusal shows nothing of another team's work. */
+    private UUID version(long workspaceId, long teamItem, @Nullable UUID named) {
+        if (named == null)
+            return teams.newestAvailableVersion(workspaceId, teamItem)
+                    .orElseThrow(() -> new ReviewRequestRejected(
+                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                            "The team has no submitted version of this work that can still be read."));
+        if (!Objects.equals(
+                submittedVersions.itemsOf(workspaceId, List.of(named)).get(named), teamItem))
+            throw new EntityNotFoundException("Submitted version", named.toString());
+        return named;
+    }
+}

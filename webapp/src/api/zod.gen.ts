@@ -5728,7 +5728,8 @@ export const zStartScanRequest = z.object({
 });
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+ * work can also name its version.
  */
 export const zStartTrialRequest = z.object({
 	itemId: z
@@ -5741,6 +5742,7 @@ export const zStartTrialRequest = z.object({
 		.string()
 		.regex(/^[1-9][0-9]*$/)
 		.optional(),
+	versionId: z.uuid().optional(),
 });
 
 export const zStateBasis = zClaimBasis.and(

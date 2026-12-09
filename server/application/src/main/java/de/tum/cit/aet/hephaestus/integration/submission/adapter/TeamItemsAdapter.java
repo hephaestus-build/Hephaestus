@@ -20,4 +20,10 @@ class TeamItemsAdapter implements TeamItems {
     public Optional<UUID> teamOf(long workspaceId, long teamItemId) {
         return items.findStandingItemTeam(workspaceId, teamItemId);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> newestAvailableVersion(long workspaceId, long teamItemId) {
+        return items.findNewestAvailable(workspaceId, teamItemId);
+    }
 }

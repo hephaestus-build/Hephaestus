@@ -1,0 +1,310 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * An admin tries a draft practice on a team's board (ADR 0118, amendment of 2026-12-09): the trial reads one submitted
+ * version as a team review does, its results belong to the team, and it records nothing.
+ */
+class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
+    private static final ItemKind BOARD = new ItemKind("team.board");
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private WorkspaceModelAssignmentRepository bindings;
+
+    @Autowired
+    private LlmModelResolver resolver;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TeamSubmissions submissions;
+
+    @Autowired
+    private ItemIndexService itemIndex;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private PracticeTrialService trials;
+
+    @Autowired
+    private ReviewMemberAiPolicy aiPolicy;
+
+    /** The table owner, which row-level security does not limit. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    private Scenario course;
+    private UUID team;
+    private long student;
+    private int documents;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        course = data.scenario(BOARD, DefinitionTestFixtures.teamBoard());
+        // The dogfood loop tries a practice that reviews nothing yet.
+        jdbc.update(
+                "UPDATE practice SET state = 'DRAFT' WHERE id = ?",
+                course.practice().getId());
+        // A review plans only with a model bound to practice reviews; no run calls it.
+        AdmittedReviewJobFixtures.snapshot(course.workspace(), connections, models, bindings, resolver, mapper);
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
+        team = team();
+        student = member(team);
+    }
+
+    @Test
+    void shouldTryTheNewestVersionOfTheBoardForTheTeamAndRecordNothing() {
+        var first = submit(student, team, null);
+        var newest = submit(student, team, first.itemId());
+
+        var trial = started(trialOf(board(first), null));
+
+        assertThat(trial.itemVersion()).isEqualTo(newest.versionId().toString());
+        assertThat(jdbc.queryForMap(
+                        "SELECT kind, origin, audience, audience_team_id, version_kind, item_version, requested_by_id"
+                                + " FROM review WHERE id = ?",
+                        trial.id()))
+                .containsEntry("kind", "ITEM")
+                .containsEntry("origin", "TRIAL")
+                .containsEntry("audience", "TEAM")
+                .containsEntry("audience_team_id", team)
+                .containsEntry("version_kind", "SUBMITTED_VERSION")
+                .containsEntry("item_version", newest.versionId().toString())
+                .containsEntry("requested_by_id", course.account().getId());
+        assertThat(jdbc.queryForObject(
+                        "SELECT (SELECT count(*) FROM result WHERE review_id = ?)"
+                                + " + (SELECT count(*) FROM feedback WHERE review_id = ?)"
+                                + " + (SELECT count(*) FROM team_feedback WHERE review_id = ?)",
+                        Long.class,
+                        trial.id(),
+                        trial.id(),
+                        trial.id()))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_event WHERE review_id = ?", Long.class, trial.id()))
+                .isZero();
+    }
+
+    @Test
+    void shouldTryTheSubmittedVersionThatTheAdminNames() {
+        var first = submit(student, team, null);
+        submit(student, team, first.itemId());
+
+        var trial = started(trialOf(board(first), first.versionId()));
+
+        assertThat(trial.itemVersion()).isEqualTo(first.versionId().toString());
+        assertThat(jdbc.queryForObject("SELECT item_version FROM review WHERE id = ?", String.class, trial.id()))
+                .isEqualTo(first.versionId().toString());
+    }
+
+    /** A refusal must not show whether another team's version exists: it reads as a version that does not exist. */
+    @Test
+    void shouldAnswerAVersionOfAnotherTeamsBoardAsAnUnknownVersion() {
+        var ours = submit(student, team, null);
+        var otherTeam = team();
+        var theirs = submit(member(otherTeam), otherTeam, null);
+
+        start(trialOf(board(ours), theirs.versionId()))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        start(trialOf(board(ours), UUID.randomUUID()))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    /**
+     * The team AI rule decides a trial of a board as it decides a team review: with it off, the claim cancels the
+     * trial with {@code TEAM_AI_NOT_PERMITTED} before any model call, and the admin's MCP client gets no detail.
+     */
+    @Test
+    void shouldKeepTheBoardFromEveryModelAndTheDetailFromTheClientWhileTheTeamAiRuleIsOff() {
+        var version = submit(student, team, null);
+        long admin = Objects.requireNonNull(course.account().getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+
+        UUID trial = started(trialOf(board(version), null)).id();
+
+        assertThat(aiPolicy.refusesTeamWork(workspace(), trial)).isTrue();
+        assertThat(trials.mayReadDetail(workspace(), trial, admin)).isFalse();
+
+        // Each member's own choice does not decide the team's shared work; the team rule does.
+        jdbc.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", student);
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
+        assertThat(aiPolicy.refusesTeamWork(workspace(), trial)).isFalse();
+        assertThat(trials.mayReadDetail(workspace(), trial, admin)).isTrue();
+        // Another admin did not start this trial.
+        assertThat(trials.mayReadDetail(workspace(), trial, student)).isFalse();
+    }
+
+    /** A team kind with no reviewable descriptor, and work that is neither GitHub, GitLab nor a team's, are refused. */
+    @Test
+    void shouldRefuseEveryOtherKindOfWorkAndAVersionOfWorkThatHasNone() {
+        for (var kind : new String[] {"team.model", "chat.thread"}) {
+            var other = data.onOtherWork(course, new ItemKind(kind), randomSourceId());
+            start(trialOf(Objects.requireNonNull(other.item().getId()), null))
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("A trial can read a GitHub or GitLab pull request, merge request or issue, or a team's"
+                            + " submitted work.");
+        }
+        var pullRequest = data.onOtherWork(course, new ItemKind("scm.pull_request"), randomSourceId());
+        start(trialOf(Objects.requireNonNull(pullRequest.item().getId()), UUID.randomUUID()))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Only a team's submitted work has versions to name.");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    private Map<String, String> trialOf(long itemId, @Nullable UUID versionId) {
+        var body = new HashMap<String, String>();
+        body.put("practiceSlug", course.practice().getSlug());
+        body.put("itemId", Long.toString(itemId));
+        if (versionId != null) body.put("versionId", versionId.toString());
+        return body;
+    }
+
+    private WebTestClient.ResponseSpec start(Map<String, String> body) {
+        return http.post()
+                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private TrialDTO started(Map<String, String> body) {
+        return Objects.requireNonNull(start(body)
+                .expectStatus()
+                .isAccepted()
+                .expectBody(TrialDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    /** The item that reviews and trials name for the submitted team item. */
+    private long board(Submitted submitted) {
+        return itemIndex
+                .findSource(workspace(), BOARD.value(), submitted.itemId())
+                .orElseThrow()
+                .itemId();
+    }
+
+    private Submitted submit(long account, UUID teamId, @Nullable Long itemId) {
+        // Each version differs, because a submission equal to the newest returns the newest.
+        String text = """
+                {"normalizer":"figma-selection/1","elements":[\
+                {"id":"1:1","kind":"sticky","parent":null,"text":"Return the cup at counter %d"}],"limitations":[]}\
+                """.formatted(documents++);
+        return submissions.submit(
+                new Sender(workspace(), teamId, account),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        itemId,
+                        BOARD,
+                        "figma-selection/1",
+                        text.getBytes(StandardCharsets.UTF_8),
+                        "Cup return",
+                        null,
+                        null),
+                UUID.randomUUID());
+    }
+
+    private UUID team() {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                id,
+                workspace());
+        return id;
+    }
+
+    private long member(UUID teamId) {
+        long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(course.workspace(), id, WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace(),
+                teamId,
+                id);
+        return id;
+    }
+
+    private static long randomSourceId() {
+        return ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE);
+    }
+
+    private long workspace() {
+        return Objects.requireNonNull(course.workspace().getId());
+    }
+}
