@@ -582,9 +582,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         settle(reviewId);
 
-        assertThat(reviewRow(reviewId))
-                .containsEntry("status", "COMPLETE")
-                .containsEntry("stop_reason", null);
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(jdbc.queryForList("SELECT status FROM review_practice WHERE review_id = ?", String.class, reviewId))
                 .as("the continuation measures the practice that the deadline left open")
                 .containsExactly("DONE", "DONE");

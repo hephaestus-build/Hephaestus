@@ -949,6 +949,10 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(output, never()).seal(any(), any());
     }
 
+    /**
+     * An attempt that left a practice open does not seal, however the review's sources moved since: the open practice
+     * runs in the next attempt, and that attempt's start withholds it if its own sources moved.
+     */
     @Test
     void shouldNotSealTheRetryWhileACurrentPracticeIsStillOpen() {
         var assignment = sealable();
@@ -956,7 +960,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
         assertThat(service.sealIfComplete(identity())).isFalse();
 
+        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
+        verify(output, never()).seal(any(), any());
         assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
+        assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults").isMissingNode())
+                .isTrue();
     }
 
     @Test
@@ -967,25 +975,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(service.sealIfComplete(identity())).isTrue();
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-    }
-
-    /**
-     * An attempt that staged one practice and left another open does not seal, however the review's sources moved
-     * since: the open practice runs in the next attempt, and that attempt's start withholds it if its own sources moved.
-     */
-    @Test
-    void shouldKeepTheOpenPracticeForTheNextAttemptWhenAnotherPracticeIsStaged() {
-        var assignment = sealable();
-        when(members.hasStaged(1, job.getReviewId(), job.getId())).thenReturn(true);
-        when(assignments.open(job)).thenReturn(List.of(assignment));
-
-        assertThat(service.sealIfComplete(identity())).isFalse();
-
-        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
-        verify(output, never()).seal(any(), any());
-        assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
-        assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults").isMissingNode())
-                .isTrue();
     }
 
     /** An admitted item review whose public history lists {@code listed}, with an admitted result to compose from. */

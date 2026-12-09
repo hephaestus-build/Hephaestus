@@ -246,7 +246,7 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldCallAStalePracticeReplacedWhileANewerOpenReviewCanStillMeasureIt`
 - `ResultAdmissionIntegrationTest#shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWithheldIt`
 - `ResultAdmissionIntegrationTest#shouldAskOnceForAFollowUpThatReadsTheReviewsOwnOccasionWhenReviewsEndOwingPractices`
-- `ResultAdmissionServiceTest#shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryFindsTheSourcesStale`
+- `ReviewEndToEndIntegrationTest#shouldAdmitTheStagedPracticeWhenAPushMovesTheVersionBeforeTheContinuation`
 - `ReviewJobCompletionServiceTest#shouldCarryEveryPracticeOfARunThatTimedOutBeforeItMeasuredOne`
 
 ## Update — 2026-11-21: a push measures only practices whose feedback reaches someone

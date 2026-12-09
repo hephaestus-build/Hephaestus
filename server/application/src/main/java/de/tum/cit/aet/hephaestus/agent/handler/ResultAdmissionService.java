@@ -304,8 +304,9 @@ public class ResultAdmissionService {
     /**
      * A retry with every practice ended seals without capturing or starting a sandbox. An ended version is sealed at
      * once: its sources are not read, and its practices end with that cause. A practice still open stays open for the
-     * next attempt, whose start withholds it if its own sources moved. The review's combined sources would not do: they
-     * include the discussion, so one new comment would stop practices whose own sources never changed.
+     * next attempt, whose start withholds it if its own sources moved. If that attempt cannot read the reviewed version,
+     * it seals what this attempt staged and owes the rest. The review's combined sources would not do: they include the
+     * discussion, so one new comment would stop practices whose own sources never changed.
      */
     public boolean sealIfComplete(AdmissionIdentity identity) {
         return withAttemptFolder(identity, open -> {

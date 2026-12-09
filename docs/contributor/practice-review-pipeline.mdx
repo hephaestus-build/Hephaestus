@@ -214,7 +214,8 @@ The next readiness edge of the item selects the others with what its own events 
 This is the same rule as for a practice that waits for checks.
 
 An attempt that leaves practices open does not seal because the review's sources moved, for example by a new comment.
-Its open practices run in the next attempt, and each one's own start decides whether its sources changed.
+Its open practices run in the next attempt if that attempt can still read the reviewed version.
+There, each one's own start decides whether its sources changed.
 An attempt seals early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
