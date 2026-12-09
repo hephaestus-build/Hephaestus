@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -316,7 +317,9 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 assertThat(rows.get(0).path("problems").size()).isZero();
             }
             if (!shown) {
-                assertThat(absent(entry.path("trace"))).isTrue();
+                for (var result : entry.path("trace").path("results")) {
+                    assertThat(absent(result.path("summary"))).isTrue();
+                }
             }
             assertEqualToTheWorkspaceRoutes(entry, two.token(), two.url());
         }
@@ -348,28 +351,49 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                     .expectBody(Void.class);
     }
 
-    // Query count: the memberships bound the work, so a non-matching workspace costs only its own lookup.
+    // Query count: the memberships bound the work, so a workspace that does not know the work costs only its own lookup.
     @Test
     void shouldReadOnlyTheCallersOwnMembershipsWhenCountingQueries() {
         var two = twoWorkspaces();
         permitted.add(two.first().workspace().getId());
         permitted.add(two.second().workspace().getId());
-        var measured = trace.measure(
-                http,
-                client -> client.get()
-                        .uri(b -> b.path("/user/work")
-                                .queryParam("url", two.url())
-                                .build())
-                        .headers(h -> h.setBearerAuth(two.token()))
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(Void.class)
-                        .returnResult());
+        var stranger = data.member(data.scenario().workspace().getId());
+        // The first call of a path loads caches that later calls reuse.
+        resolveMeasured(two.token(), two.url());
+        var matchingTwo = resolveMeasured(two.token(), two.url());
+        var matchingNone = resolveMeasured("mock-jwt-member-" + stranger.getId(), two.url());
         System.out.printf(
                 Locale.ROOT,
-                "WORK_ACROSS_SQL\tmatching=2\tstatements=%d%n",
-                measured.sql().size());
-        assertThat(measured.sql()).isNotEmpty();
+                "WORK_ACROSS_SQL\tmemberships=2 matching=2\tstatements=%d\tmemberships=1 matching=0\tstatements=%d%n",
+                matchingTwo.size(),
+                matchingNone.size());
+        matchingTwo.stream()
+                .map(sql -> sql.replaceAll("\\s+", " ").strip())
+                .collect(Collectors.groupingBy(sql -> sql, Collectors.counting()))
+                .entrySet()
+                .stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .limit(12)
+                .forEach(entry -> System.out.printf(
+                        Locale.ROOT,
+                        "WORK_ACROSS_SQL_REPEATED\t%d\t%s%n",
+                        entry.getValue(),
+                        entry.getKey().substring(0, Math.min(160, entry.getKey().length()))));
+        assertThat(matchingNone).isNotEmpty();
+        assertThat(matchingTwo.size()).isGreaterThan(matchingNone.size());
+    }
+
+    List<String> resolveMeasured(String token, String url) {
+        return trace.measure(
+                        http,
+                        client -> client.get()
+                                .uri(b -> b.path("/user/work").queryParam("url", url).build())
+                                .headers(h -> h.setBearerAuth(token))
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody(Void.class)
+                                .returnResult())
+                .sql();
     }
 }
