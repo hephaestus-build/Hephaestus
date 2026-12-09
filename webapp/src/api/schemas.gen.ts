@@ -3938,6 +3938,9 @@ export const DeliveredWorkFeedbackCopySchema = {
 		kind: {
 			$ref: "#/components/schemas/FeedbackCopyKind",
 		},
+		kindLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		path: {
 			type: "string",
 		},
@@ -10903,6 +10906,9 @@ export const ProblemSummarySchema = {
 		severity: {
 			$ref: "#/components/schemas/Severity",
 		},
+		severityLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		summary: {
 			type: "string",
 		},
@@ -12903,6 +12909,9 @@ export const ResultListSchema = {
 		currentness: {
 			$ref: "#/components/schemas/Currentness",
 		},
+		currentnessLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -12917,8 +12926,14 @@ export const ResultListSchema = {
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
+		originLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		outcome: {
 			$ref: "#/components/schemas/ResultOutcome",
+		},
+		outcomeLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 		practiceName: {
 			type: "string",
@@ -12943,6 +12958,9 @@ export const ResultListSchema = {
 		severity: {
 			$ref: "#/components/schemas/Severity",
 		},
+		severityLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		summary: {
 			type: "string",
 		},
@@ -12950,6 +12968,10 @@ export const ResultListSchema = {
 			$ref: "#/components/schemas/UnverifiableReason",
 			description:
 				"Why an unverifiable observation cannot be checked against the work; absent unless currentness is UNVERIFIABLE.",
+		},
+		unverifiableReasonLabel: {
+			$ref: "#/components/schemas/Label",
+			description: "Absent unless currentness is UNVERIFIABLE.",
 		},
 	},
 	required: [
@@ -13657,6 +13679,9 @@ export const ReviewContextSchema = {
 		},
 		reasonDescription: {
 			type: "string",
+		},
+		reasonLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 		requestAllowed: {
 			type: "boolean",
@@ -15387,8 +15412,14 @@ export const ReviewRefSchema = {
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
+		originLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		status: {
 			$ref: "#/components/schemas/ReviewStatus",
+		},
+		statusLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 	},
 	required: ["createdAt", "id", "item", "kind", "origin", "status"],
@@ -15400,12 +15431,18 @@ export const ReviewRequestOutcomeSchema = {
 		reason: {
 			$ref: "#/components/schemas/ReviewRequestReason",
 		},
+		reasonLabel: {
+			$ref: "#/components/schemas/Label",
+		},
 		reviewId: {
 			type: "string",
 			format: "uuid",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewRequestStatus",
+		},
+		statusLabel: {
+			$ref: "#/components/schemas/Label",
 		},
 	},
 	required: ["status"],

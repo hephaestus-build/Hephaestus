@@ -23021,6 +23021,8 @@ components:
           format: uuid
         kind:
           $ref: "#/components/schemas/FeedbackCopyKind"
+        kindLabel:
+          $ref: "#/components/schemas/Label"
         path:
           type: string
         postedAt:
@@ -28789,6 +28791,8 @@ components:
           format: uuid
         severity:
           $ref: "#/components/schemas/Severity"
+        severityLabel:
+          $ref: "#/components/schemas/Label"
         summary:
           type: string
       required:
@@ -30453,6 +30457,8 @@ components:
             \ Absent when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
+        currentnessLabel:
+          $ref: "#/components/schemas/Label"
         id:
           type: string
           format: uuid
@@ -30463,8 +30469,12 @@ components:
           format: date-time
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
+        originLabel:
+          $ref: "#/components/schemas/Label"
         outcome:
           $ref: "#/components/schemas/ResultOutcome"
+        outcomeLabel:
+          $ref: "#/components/schemas/Label"
         practiceName:
           type: string
         practiceSlug:
@@ -30481,12 +30491,17 @@ components:
           format: uuid
         severity:
           $ref: "#/components/schemas/Severity"
+        severityLabel:
+          $ref: "#/components/schemas/Label"
         summary:
           type: string
         unverifiableReason:
           $ref: "#/components/schemas/UnverifiableReason"
           description: Why an unverifiable observation cannot be checked against the
             work; absent unless currentness is UNVERIFIABLE.
+        unverifiableReasonLabel:
+          $ref: "#/components/schemas/Label"
+          description: Absent unless currentness is UNVERIFIABLE.
       required:
       - currentness
       - id
@@ -31065,6 +31080,8 @@ components:
           $ref: "#/components/schemas/ItemRef"
         reasonDescription:
           type: string
+        reasonLabel:
+          $ref: "#/components/schemas/Label"
         requestAllowed:
           type: boolean
         workspaceId:
@@ -32468,8 +32485,12 @@ components:
           $ref: "#/components/schemas/ReviewKind"
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
+        originLabel:
+          $ref: "#/components/schemas/Label"
         status:
           $ref: "#/components/schemas/ReviewStatus"
+        statusLabel:
+          $ref: "#/components/schemas/Label"
       required:
       - createdAt
       - id
@@ -32482,11 +32503,15 @@ components:
       properties:
         reason:
           $ref: "#/components/schemas/ReviewRequestReason"
+        reasonLabel:
+          $ref: "#/components/schemas/Label"
         reviewId:
           type: string
           format: uuid
         status:
           $ref: "#/components/schemas/ReviewRequestStatus"
+        statusLabel:
+          $ref: "#/components/schemas/Label"
       required:
       - status
     ReviewRequestReason:

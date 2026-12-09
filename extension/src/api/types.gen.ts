@@ -2116,6 +2116,7 @@ export type DeliveredWorkFeedbackCopy = {
 	externalUrl?: string;
 	id: string;
 	kind: FeedbackCopyKind;
+	kindLabel?: Label;
 	path?: string;
 	postedAt: string;
 	side?: CitationSide;
@@ -5452,6 +5453,7 @@ export type ProblemDetail = {
 export type ProblemSummary = {
 	id: string;
 	severity: Severity;
+	severityLabel?: Label;
 	summary: string;
 };
 
@@ -6317,22 +6319,30 @@ export type ResultList = {
 	 */
 	capturedAt?: string;
 	currentness: Currentness;
+	currentnessLabel?: Label;
 	id: string;
 	item: ItemRef;
 	markedIncorrectAt?: string;
 	origin: ReviewOrigin;
+	originLabel?: Label;
 	outcome: ResultOutcome;
+	outcomeLabel?: Label;
 	practiceName: string;
 	practiceSlug: string;
 	problems: Array<ProblemSummary>;
 	recordedAt: string;
 	reviewId: string;
 	severity?: Severity;
+	severityLabel?: Label;
 	summary?: string;
 	/**
 	 * Why an unverifiable observation cannot be checked against the work; absent unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason?: UnverifiableReason;
+	/**
+	 * Absent unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReasonLabel?: Label;
 };
 
 export type ResultMark = {
@@ -6539,6 +6549,7 @@ export type ReviewContext = {
 	canInspectReviewDetails: boolean;
 	item?: ItemRef;
 	reasonDescription?: string;
+	reasonLabel?: Label;
 	requestAllowed: boolean;
 	workspaceId: string;
 	workspaceSlug: string;
@@ -7063,13 +7074,17 @@ export type ReviewRef = {
 	itemVersion?: string;
 	kind: ReviewKind;
 	origin: ReviewOrigin;
+	originLabel?: Label;
 	status: ReviewStatus;
+	statusLabel?: Label;
 };
 
 export type ReviewRequestOutcome = {
 	reason?: ReviewRequestReason;
+	reasonLabel?: Label;
 	reviewId?: string;
 	status: ReviewRequestStatus;
+	statusLabel?: Label;
 };
 
 /**

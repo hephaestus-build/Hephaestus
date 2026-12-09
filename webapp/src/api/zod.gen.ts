@@ -1026,33 +1026,6 @@ export const zFeedbackCopyCounts = z.object({
  */
 export const zFeedbackCopyKind = z.string();
 
-export const zDeliveredWorkFeedbackCopy = z.object({
-	endLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	externalRef: z.string().optional(),
-	externalUrl: z.string().optional(),
-	id: z.uuid(),
-	kind: zFeedbackCopyKind,
-	path: z.string().optional(),
-	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	side: zCitationSide.optional(),
-	startLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-});
-
-export const zDeliveredWorkFeedbackItem = z.object({
-	copies: z.array(zDeliveredWorkFeedbackCopy),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	practices: z.array(zDeliveredFeedbackPractice),
-});
-
 export const zFeedbackCopyReadback = z.enum(["ABSENT", "TRANSIENT", "UNKNOWN"]);
 
 export const zFeedbackCopyState = z.enum([
@@ -1812,11 +1785,6 @@ export const zItemRef = z.object({
 	url: z.string().optional(),
 });
 
-export const zDeliveredWorkFeedback = z.object({
-	feedback: z.array(zDeliveredWorkFeedbackItem),
-	item: zItemRef.optional(),
-});
-
 export const zItemFacts = z.object({
 	facts: z.array(zItemFact),
 	item: zItemRef,
@@ -1896,6 +1864,39 @@ export const zConversation = z.object({
 	latestSeq: z.int(),
 	scopeEpoch: z.int().optional(),
 	threads: z.array(zConversationThreadSummary),
+});
+
+export const zDeliveredWorkFeedbackCopy = z.object({
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	externalRef: z.string().optional(),
+	externalUrl: z.string().optional(),
+	id: z.uuid(),
+	kind: zFeedbackCopyKind,
+	kindLabel: zLabel.optional(),
+	path: z.string().optional(),
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	side: zCitationSide.optional(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
+export const zDeliveredWorkFeedbackItem = z.object({
+	copies: z.array(zDeliveredWorkFeedbackCopy),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	practices: z.array(zDeliveredFeedbackPractice),
+});
+
+export const zDeliveredWorkFeedback = z.object({
+	feedback: z.array(zDeliveredWorkFeedbackItem),
+	item: zItemRef.optional(),
 });
 
 /**
@@ -4100,6 +4101,7 @@ export const zReviewContext = z.object({
 	canInspectReviewDetails: z.boolean(),
 	item: zItemRef.optional(),
 	reasonDescription: z.string().optional(),
+	reasonLabel: zLabel.optional(),
 	requestAllowed: z.boolean(),
 	workspaceId: z.string().regex(/^[1-9][0-9]*$/),
 	workspaceSlug: z.string(),
@@ -4433,8 +4435,10 @@ export const zReviewRequestStatus = z.string();
 
 export const zReviewRequestOutcome = z.object({
 	reason: zReviewRequestReason.optional(),
+	reasonLabel: zLabel.optional(),
 	reviewId: z.uuid().optional(),
 	status: zReviewRequestStatus,
+	statusLabel: zLabel.optional(),
 });
 
 export const zReviewResultCounts = z.object({
@@ -4628,7 +4632,9 @@ export const zReviewRef = z.object({
 	itemVersion: z.string().optional(),
 	kind: zReviewKind,
 	origin: zReviewOrigin,
+	originLabel: zLabel.optional(),
 	status: zReviewStatus,
+	statusLabel: zLabel.optional(),
 });
 
 export const zPracticeTraceEntry = z.object({
@@ -5423,6 +5429,7 @@ export const zPracticeStandingResult = z.object({
 export const zProblemSummary = z.object({
 	id: z.uuid(),
 	severity: zSeverity,
+	severityLabel: zLabel.optional(),
 	summary: z.string(),
 });
 
@@ -6408,19 +6415,24 @@ export const zResultList = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	currentness: zCurrentness,
+	currentnessLabel: zLabel.optional(),
 	id: z.uuid(),
 	item: zItemRef,
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	origin: zReviewOrigin,
+	originLabel: zLabel.optional(),
 	outcome: zResultOutcome,
+	outcomeLabel: zLabel.optional(),
 	practiceName: z.string(),
 	practiceSlug: z.string(),
 	problems: z.array(zProblemSummary),
 	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reviewId: z.uuid(),
 	severity: zSeverity.optional(),
+	severityLabel: zLabel.optional(),
 	summary: z.string().optional(),
 	unverifiableReason: zUnverifiableReason.optional(),
+	unverifiableReasonLabel: zLabel.optional(),
 });
 
 export const zListedScanReportItem = z.object({
