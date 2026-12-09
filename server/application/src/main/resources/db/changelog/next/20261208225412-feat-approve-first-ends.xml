@@ -109,9 +109,8 @@
             <columnExists tableName="feedback_copy" columnName="state"/>
             <columnExists tableName="feedback_copy" columnName="stop_reason"/>
             <columnExists tableName="feedback_copy" columnName="write_started_at"/>
-            <columnExists tableName="feedback_send" columnName="state"/>
         </preConditions>
-        <comment>Each unsent Approve first draft closes with its own stop reason and is never posted. A draft is a copy on the work that waits for approval: feedback in the state AWAITING_APPROVAL (FeedbackDeliveryPolicy.prepared). The server ends a withheld piece as WITHHELD with its reason, and withholds its planned copies the same way (FeedbackCopyRepository.withholdPlanned; FeedbackSendStateMachine.project). A piece with a copy whose write started keeps its state, receipt and readback. A pending post of a closed piece ends as DONE, as a rejection ends it (FeedbackDecisionService). Results, private feedback and past approval decisions stay.</comment>
+        <comment>Each unsent Approve first draft closes with its own stop reason and is never posted. A draft is a copy on the work that waits for approval: feedback in the state AWAITING_APPROVAL (FeedbackDeliveryPolicy.prepared). The server ends a withheld piece as WITHHELD with its reason, and withholds its planned copies the same way (FeedbackCopyRepository.withholdPlanned; FeedbackSendStateMachine.project). A piece with a copy whose write started keeps its state, receipt and readback. A draft that waits for approval has no send queued (FeedbackDeliveryPolicy.prepared), so no action changes. Results, private feedback and past approval decisions stay.</comment>
         <sql>
             WITH closed AS (
                 UPDATE feedback f
@@ -124,18 +123,11 @@
                         AND (c.write_started_at IS NOT NULL
                            OR c.state IN ('WRITE_STARTED', 'POSTED', 'FAILED', 'RETRACTED')))
                 RETURNING f.workspace_id, f.id
-            ), withheld_copies AS (
-                UPDATE feedback_copy c
-                SET state = 'WITHHELD', stop_reason = 'APPROVAL_RETIRED'
-                FROM closed
-                WHERE c.workspace_id = closed.workspace_id AND c.feedback_id = closed.id AND c.state = 'PLANNED'
-                RETURNING c.id
             )
-            UPDATE feedback_send s
-            SET state = 'DONE', updated_at = clock_timestamp()
+            UPDATE feedback_copy c
+            SET state = 'WITHHELD', stop_reason = 'APPROVAL_RETIRED'
             FROM closed
-            WHERE s.workspace_id = closed.workspace_id AND s.feedback_id = closed.id
-              AND s.action = 'POST' AND s.state = 'PENDING';
+            WHERE c.workspace_id = closed.workspace_id AND c.feedback_id = closed.id AND c.state = 'PLANNED';
         </sql>
         <rollback>
             <stop>A closed draft cannot be told apart from a piece that was withheld for the same reason. Restore the verified pre-upgrade database backup to bring back the drafts that waited for approval.</stop>

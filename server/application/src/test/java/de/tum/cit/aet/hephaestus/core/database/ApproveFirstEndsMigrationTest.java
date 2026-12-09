@@ -80,10 +80,10 @@ class ApproveFirstEndsMigrationTest {
                     FROM practice WHERE workspace_id BETWEEN 981001 AND 981004 ORDER BY id"""))
                     .containsExactly("981021 AUTOMATIC false", "981022 AUTOMATIC true", "981023 inherit true");
 
-            // The unsent draft closes with its own reason, so do its planned copy and its pending post.
+            // The unsent draft closes with its own reason, and so does its planned copy. A draft waiting for approval
+            // has no send queued (FeedbackDeliveryPolicy.prepared), so no action changes.
             assertThat(rows(database, feedback("981c01"))).containsExactly("WITHHELD APPROVAL_RETIRED");
             assertThat(rows(database, copy("981c01"))).containsExactly("WITHHELD APPROVAL_RETIRED");
-            assertThat(rows(database, send("981c01"))).containsExactly("DONE");
 
             // A write that started keeps its state, its receipt and its readback, and gets no new reason.
             assertThat(rows(database, feedback("981c02"))).containsExactly("AWAITING_APPROVAL null");
@@ -92,7 +92,6 @@ class ApproveFirstEndsMigrationTest {
                             "SELECT state || ' ' || readback || ' ' || (write_started_at IS NOT NULL)"
                                     + " FROM feedback_copy WHERE id = " + uuid("981d02")))
                     .containsExactly("WRITE_STARTED UNKNOWN true");
-            assertThat(rows(database, send("981c02"))).containsExactly("PENDING");
 
             // A delivered copy, its decision and private feedback stay.
             assertThat(rows(database, feedback("981c03"))).containsExactly("DELIVERED null");
@@ -131,10 +130,6 @@ class ApproveFirstEndsMigrationTest {
     private static String copy(String feedbackId) {
         return "SELECT state || ' ' || coalesce(stop_reason, 'null') FROM feedback_copy WHERE feedback_id = "
                 + uuid(feedbackId);
-    }
-
-    private static String send(String feedbackId) {
-        return "SELECT state FROM feedback_send WHERE feedback_id = " + uuid(feedbackId);
     }
 
     private static String uuid(String suffix) {
@@ -181,8 +176,6 @@ class ApproveFirstEndsMigrationTest {
                        (%9$s,981001,%3$s,'SUMMARY',0,'WRITE_STARTED','key-2','marker-2','2026-12-02T00:00:00Z','UNKNOWN',NULL),
                        (%10$s,981001,%4$s,'SUMMARY',0,'POSTED','key-3','marker-3','2026-12-01T00:00:00Z',NULL,'2026-12-01T00:00:00Z'),
                        (%11$s,981003,%6$s,'SUMMARY',0,'PLANNED','key-5','marker-5',NULL,NULL,NULL);
-                INSERT INTO feedback_send(feedback_id,workspace_id,action,state)
-                VALUES (%2$s,981001,'POST','PENDING'),(%3$s,981001,'POST','PENDING');
                 INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,content_digest)
                 VALUES (%12$s,981001,%4$s,'APPROVE','%13$s');
                 SET session_replication_role = DEFAULT;
