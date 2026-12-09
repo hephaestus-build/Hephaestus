@@ -264,13 +264,19 @@ function workCopySentence(
 ): string {
 	const automatic = fact.automatic + fact.automaticWorkCopyOff;
 	if (automatic === 0) {
-		if (!noPractices || fact.defaultMode !== "AUTOMATIC") return "";
+		if (!noPractices || fact.defaultMode !== "AUTOMATIC") {
+			return "";
+		}
 		return fact.defaultWorkCopyEnabled
 			? " Copies on the work are on."
 			: " Copies on the work are off, so nothing is posted there.";
 	}
-	if (fact.automaticWorkCopyOff === 0) return " Copies on the work are on.";
-	if (fact.automatic === 0) return " Copies on the work are off, so nothing is posted there.";
+	if (fact.automaticWorkCopyOff === 0) {
+		return " Copies on the work are on.";
+	}
+	if (fact.automatic === 0) {
+		return " Copies on the work are off, so nothing is posted there.";
+	}
 	return ` Copies on the work are on for ${fact.automatic} of ${automatic} Automatic practices.`;
 }
 

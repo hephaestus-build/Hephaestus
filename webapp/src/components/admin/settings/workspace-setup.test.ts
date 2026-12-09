@@ -31,6 +31,23 @@ const ready: WorkspaceSetupFacts = {
 const statusOf = (facts: WorkspaceSetupFacts) =>
 	Object.fromEntries(workspaceSetupRows(facts).map((row) => [row.id, row.status]));
 
+// Every Automatic practice has its copy off; the workspace switch varies.
+const automaticAllOffRow = (defaultWorkCopyEnabled: boolean) =>
+	workspaceSetupRows({
+		...ready,
+		feedbackMode: {
+			status: "known",
+			approveFirst: 0,
+			onRequest: 0,
+			automatic: 0,
+			automaticWorkCopyOff: 3,
+			off: 0,
+			defaultMode: "AUTOMATIC",
+			defaultModeChosen: true,
+			defaultWorkCopyEnabled,
+		},
+	}).find((candidate) => candidate.id === "feedbackMode");
+
 describe("workspace setup summary", () => {
 	it("marks every row done once members can get reviews, except the first review still to do", () => {
 		expect(statusOf(ready)).toStrictEqual({
@@ -117,27 +134,12 @@ describe("workspace setup summary", () => {
 	});
 
 	it("marks the step done once a default mode is chosen, and says whether copies post on the work", () => {
-		const row = (defaultWorkCopyEnabled: boolean) =>
-			workspaceSetupRows({
-				...ready,
-				feedbackMode: {
-					status: "known",
-					approveFirst: 0,
-					onRequest: 0,
-					automatic: 0,
-					automaticWorkCopyOff: 3,
-					off: 0,
-					defaultMode: "AUTOMATIC",
-					defaultModeChosen: true,
-					defaultWorkCopyEnabled,
-				},
-			}).find((candidate) => candidate.id === "feedbackMode");
-		expect(row(false)?.status).toBe("done");
-		expect(row(false)?.summary).toMatch(
+		expect(automaticAllOffRow(false)?.status).toBe("done");
+		expect(automaticAllOffRow(false)?.summary).toMatch(
 			/Copies on the work are off, so nothing is posted there\.$/u,
 		);
 		// A group or practice turned the copy off for every Automatic practice, under a workspace that has it on.
-		expect(row(true)?.summary).toMatch(
+		expect(automaticAllOffRow(true)?.summary).toMatch(
 			/Copies on the work are off, so nothing is posted there\.$/u,
 		);
 	});

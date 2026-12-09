@@ -40,6 +40,12 @@ export function WorkCopySwitch({
 	const alsoSetsId = useId();
 	const locked = lockedBecause !== null;
 	const showsAlsoSets = alsoSets !== null && !locked;
+	let describedBy: string | undefined;
+	if (locked) {
+		describedBy = noteId;
+	} else if (showsAlsoSets) {
+		describedBy = alsoSetsId;
+	}
 
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
@@ -50,7 +56,7 @@ export function WorkCopySwitch({
 					disabled={locked}
 					pending={pending}
 					aria-label={label}
-					aria-describedby={locked ? noteId : showsAlsoSets ? alsoSetsId : undefined}
+					aria-describedby={describedBy}
 					data-agent-confirm={showsAlsoSets ? `${confirm} ${alsoSets}` : confirm}
 					onCheckedChange={(next, details) => {
 						details.cancel();
