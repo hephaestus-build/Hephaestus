@@ -224,17 +224,25 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
         // The digest's own team filter, behind the basis trigger: a shown piece that also rests on the team result.
         teams.basisAcrossTheBoundary(restsOnTeam.id(), ofTeam.result(), 1);
 
-        WeeklyDigestDTO digest = render(new WeeklyDigestPayload(
-                week, List.of(shown.id(), ofTeam.id(), restsOnTeam.id()), List.of()));
+        WeeklyDigestDTO digest =
+                render(new WeeklyDigestPayload(week, List.of(shown.id(), ofTeam.id(), restsOnTeam.id()), List.of()));
 
-        assertThat(digest.feedback()).extracting(WeeklyDigestFeedbackDTO::feedbackId).containsExactly(shown.id());
+        assertThat(digest.feedback())
+                .extracting(WeeklyDigestFeedbackDTO::feedbackId)
+                .containsExactly(shown.id());
     }
 
     @Test
     void shouldCountPracticePageFeedbackPreparedInTheWeekAsWaitingWhenItIsUnread() {
-        save(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, week.start().plusSeconds(45));
+        save(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.READY,
+                week.start().plusSeconds(45));
         // Unread from an earlier week: it waits too, but the count is of this week's.
-        save(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, week.start().minus(Duration.ofDays(3)));
+        save(
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.READY,
+                week.start().minus(Duration.ofDays(3)));
 
         WeeklyDigestDTO digest = render(new WeeklyDigestPayload(week, List.of(), List.of()));
 

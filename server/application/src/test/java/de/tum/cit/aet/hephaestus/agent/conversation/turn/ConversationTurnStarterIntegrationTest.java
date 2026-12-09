@@ -170,8 +170,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private ConversationTurnStarter starter(MeterRegistry meters) {
-        return new ConversationTurnStarter(
-                turns, admission, turnAccess, writeFence, meters, connections);
+        return new ConversationTurnStarter(turns, admission, turnAccess, writeFence, meters, connections);
     }
 
     private ConversationTurn failedTurn() {

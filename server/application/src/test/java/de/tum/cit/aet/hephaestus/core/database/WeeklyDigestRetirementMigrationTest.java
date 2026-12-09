@@ -99,11 +99,7 @@ class WeeklyDigestRetirementMigrationTest {
                             "SELECT (ended_at IS NOT NULL AND leased_until IS NULL AND payload IS NULL"
                                     + " AND check_after IS NULL)::text FROM agent_action WHERE id IN ('"
                                     + String.join(
-                                            "','",
-                                            QUEUED_EMAIL,
-                                            QUEUED_NOTE,
-                                            WRITTEN_EMAIL,
-                                            PENDING_RESTORE_EMAIL)
+                                            "','", QUEUED_EMAIL, QUEUED_NOTE, WRITTEN_EMAIL, PENDING_RESTORE_EMAIL)
                                     + "')"))
                     .containsOnly("true");
             // Finished digest actions and every other action stay as they were.
@@ -174,15 +170,15 @@ class WeeklyDigestRetirementMigrationTest {
                       (gen_random_uuid(),%3$d,'WEEKLY_DIGEST',true,gen_random_uuid()::text,0),
                       (gen_random_uuid(),%4$d,'PRODUCT_FEEDBACK_UPDATES',true,gen_random_uuid()::text,0);
                 """.formatted(
-                WORKSPACE,
-                QUEUED_ACCOUNT,
-                LEASED_ACCOUNT,
-                FINISHED_ACCOUNT,
-                ASKING_ACCOUNT,
-                QUEUED_CONVERSATION,
-                LEASED_CONVERSATION,
-                FINISHED_CONVERSATION,
-                ASKING_CONVERSATION));
+                        WORKSPACE,
+                        QUEUED_ACCOUNT,
+                        LEASED_ACCOUNT,
+                        FINISHED_ACCOUNT,
+                        ASKING_ACCOUNT,
+                        QUEUED_CONVERSATION,
+                        LEASED_CONVERSATION,
+                        FINISHED_CONVERSATION,
+                        ASKING_CONVERSATION));
         // A turn, its run and its stimulus must exist together when the transaction commits.
         PracticeMigrationFixture.execute(database, """
                 BEGIN;
@@ -211,23 +207,23 @@ class WeeklyDigestRetirementMigrationTest {
                       (gen_random_uuid(),%5$d,'%12$s',%17$d,1,'USER','APP','Why?',NULL,'%16$s',now());
                 COMMIT;
                 """.formatted(
-                QUEUED_RUN,
-                LEASED_RUN,
-                FINISHED_RUN,
-                ASKING_RUN,
-                WORKSPACE,
-                QUEUED_ACCOUNT,
-                LEASED_ACCOUNT,
-                FINISHED_ACCOUNT,
-                QUEUED_CONVERSATION,
-                LEASED_CONVERSATION,
-                FINISHED_CONVERSATION,
-                ASKING_CONVERSATION,
-                QUEUED_TURN,
-                LEASED_TURN,
-                FINISHED_TURN,
-                ASKING_TURN,
-                ASKING_ACCOUNT));
+                        QUEUED_RUN,
+                        LEASED_RUN,
+                        FINISHED_RUN,
+                        ASKING_RUN,
+                        WORKSPACE,
+                        QUEUED_ACCOUNT,
+                        LEASED_ACCOUNT,
+                        FINISHED_ACCOUNT,
+                        QUEUED_CONVERSATION,
+                        LEASED_CONVERSATION,
+                        FINISHED_CONVERSATION,
+                        ASKING_CONVERSATION,
+                        QUEUED_TURN,
+                        LEASED_TURN,
+                        FINISHED_TURN,
+                        ASKING_TURN,
+                        ASKING_ACCOUNT));
         PracticeMigrationFixture.execute(database, """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
                     subject_account_id,attempts,max_attempts,next_attempt_at,created_at,updated_at,lease_epoch,
@@ -260,15 +256,15 @@ class WeeklyDigestRetirementMigrationTest {
                 VALUES('%5$s',NULL,'EMAIL','email:digest:sent','email:digest:sent','v0:email:digest:sent','DONE',NULL,
                     %8$d,1,3,now(),now(),now(),now(),'COMPLETED');
                 """.formatted(
-                QUEUED_EMAIL,
-                WRITTEN_EMAIL,
-                PENDING_RESTORE_EMAIL,
-                QUEUED_NOTE,
-                SENT_EMAIL,
-                OTHER_EMAIL,
-                WORKSPACE,
-                QUEUED_ACCOUNT,
-                LEASED_ACCOUNT,
-                OTHER_POST));
+                        QUEUED_EMAIL,
+                        WRITTEN_EMAIL,
+                        PENDING_RESTORE_EMAIL,
+                        QUEUED_NOTE,
+                        SENT_EMAIL,
+                        OTHER_EMAIL,
+                        WORKSPACE,
+                        QUEUED_ACCOUNT,
+                        LEASED_ACCOUNT,
+                        OTHER_POST));
     }
 }

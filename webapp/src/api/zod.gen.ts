@@ -2342,8 +2342,6 @@ export const zNotificationPreferences = z.object({
 	etag: z.string(),
 	productFeedback: z.boolean(),
 	productFeedbackUpdates: z.boolean(),
-	weeklyDigest: z.boolean(),
-	weeklyDigestAvailable: z.boolean(),
 	workspaceAlerts: z.boolean(),
 });
 
@@ -6861,7 +6859,6 @@ export const zUpdateLoginProviderRequest = z.object({
 export const zUpdateNotificationPreferences = z.object({
 	productFeedback: z.boolean(),
 	productFeedbackUpdates: z.boolean().optional(),
-	weeklyDigest: z.boolean().optional(),
 	workspaceAlerts: z.boolean(),
 });
 
