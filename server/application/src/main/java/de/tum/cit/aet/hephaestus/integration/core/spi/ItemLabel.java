@@ -16,4 +16,9 @@ public record ItemLabel(
         if (itemId <= 0 || label.isBlank() || title.isBlank() || noun.isBlank())
             throw new IllegalArgumentException("Invalid item label");
     }
+
+    /** This label with its neutral name in place of its title. */
+    public ItemLabel withoutTitle() {
+        return new ItemLabel(itemId, label, label, noun, number, container, url, integration);
+    }
 }

@@ -91,6 +91,7 @@ public class ScmItemService implements ItemSource {
     private final ScmWorkCapture workCapture;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmItemTransactions transactions;
+    private final ScmCaptureConsent consent;
     private final Clock clock;
 
     @Override
@@ -103,6 +104,23 @@ public class ScmItemService implements ItemSource {
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> refs) {
         items.requireAll(workspaceId, refs);
         return items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList());
+    }
+
+    /** A review is titled after its pull request, and that title is the words of the pull request's author. */
+    @Transactional(readOnly = true)
+    @Override
+    public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
+        var labels = new HashMap<>(labels(workspaceId, refs));
+        for (var ref : refs) {
+            var label = labels.get(ref.itemId());
+            Long source = ref.sourceId();
+            if (label == null || source == null || !ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) continue;
+            var pull = workLookup.review(source).getPullRequest();
+            var author = pull == null ? null : pull.getAuthor();
+            if (author == null || !consent.mayRead(ScmCaptureConsent.Contributor.of(author)))
+                labels.put(ref.itemId(), label.withoutTitle());
+        }
+        return Map.copyOf(labels);
     }
 
     /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */

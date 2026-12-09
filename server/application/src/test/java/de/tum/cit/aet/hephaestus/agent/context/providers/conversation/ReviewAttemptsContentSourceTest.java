@@ -115,7 +115,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, status);
         listed(job);
         attributed(job, List.of(about(5L)));
-        when(labels.labels(eq(1L), any()))
+        when(labels.modelLabels(eq(1L), any()))
                 .thenReturn(Map.of(
                         2L,
                         new ItemLabel(2, "Guide", "Onboarding guide", "document", 69, null, "https://docs/x", null)));
@@ -161,7 +161,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 });
         attributed(waiting, List.of(about(5L)));
         listed(waiting);
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
         var reviewed = new ReviewAssignmentQuery.ReviewedItem(RuntimeReviewTestData.REVIEW, ASSIGNMENT.itemId());
         when(assignments.recordedForDeveloper(1L, 5L, Set.of(reviewed)))
                 .thenReturn(Map.of(reviewed, new ReviewAssignmentQuery.Recorded(status, null, null)));
@@ -237,7 +237,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
             attributed(job, List.of(about(5L)));
         }
         listed(first, retry, unreadable);
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
         var reviewed = new ReviewAssignmentQuery.ReviewedItem(RuntimeReviewTestData.REVIEW, ASSIGNMENT.itemId());
         when(assignments.recordedForDeveloper(
                         1L,
@@ -281,7 +281,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         attributed(own, List.of(about(5L)));
         attributed(retired, List.of());
         attributed(partial, List.of(about(5L)));
-        when(labels.labels(eq(1L), any())).thenReturn(Map.of());
+        when(labels.modelLabels(eq(1L), any())).thenReturn(Map.of());
 
         var payload = attempts().overview(1, 5);
 

@@ -58,7 +58,7 @@ public class PracticeAssessments implements AssessmentPort {
                 .toList();
         var readable =
                 own.stream().filter(ResultHistoryEntry::copyAuthorityComplete).toList();
-        var work = labels.labels(
+        var work = labels.modelLabels(
                 workspaceId, readable.stream().map(ResultHistoryEntry::item).toList());
         return new ObservationHistory(
                 readable.stream()
@@ -146,7 +146,7 @@ public class PracticeAssessments implements AssessmentPort {
                 .map(value -> project(
                         workspaceId,
                         value,
-                        labels.labels(workspaceId, List.of(value.item())).get(value.itemId())));
+                        labels.modelLabels(workspaceId, List.of(value.item())).get(value.itemId())));
     }
 
     private static boolean ownObservation(ResultHistoryEntry entry, long workspaceId, long accountId) {

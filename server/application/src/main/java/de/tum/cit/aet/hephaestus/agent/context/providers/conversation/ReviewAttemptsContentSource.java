@@ -181,7 +181,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
                             + " this list may be missing runs about the developer.");
         Map<Long, ItemLabel> named = listed.isEmpty()
                 ? Map.of()
-                : labels.labels(workspaceId, listed.stream().map(Listed::item).toList());
+                : labels.modelLabels(
+                        workspaceId, listed.stream().map(Listed::item).toList());
         listed.forEach(entry -> ResultHistoryContentSource.putWork(
                 entry.row(), named.get(entry.item().itemId())));
         // Asked only for reviewed work the source still permits, once per review and item however many runs it had.

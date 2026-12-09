@@ -33,7 +33,17 @@ public class ProductReferenceQuery {
 
     @Transactional(readOnly = true)
     public Map<Long, ItemRefDTO> items(long workspaceId, Collection<Long> ids) {
-        return read(workspaceId, ids).entrySet().stream()
+        return references(read(workspaceId, ids, false));
+    }
+
+    /** {@link #items} for a model to read: a title keeps no words that a capture would leave out. */
+    @Transactional(readOnly = true)
+    public Map<Long, ItemRefDTO> modelItems(long workspaceId, Collection<Long> ids) {
+        return references(read(workspaceId, ids, true));
+    }
+
+    private static Map<Long, ItemRefDTO> references(Map<Long, ReferencedItem> items) {
+        return items.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey, entry -> entry.getValue().reference()));
     }
@@ -41,18 +51,19 @@ public class ProductReferenceQuery {
     /** {@link #items} with the stored identity that produced each reference, from the same read. */
     @Transactional(readOnly = true)
     public Map<Long, ReferencedItem> referenced(long workspaceId, Collection<Long> ids) {
-        return read(workspaceId, ids);
+        return read(workspaceId, ids, false);
     }
 
-    private Map<Long, ReferencedItem> read(long workspaceId, Collection<Long> ids) {
+    private Map<Long, ReferencedItem> read(long workspaceId, Collection<Long> ids, boolean forModel) {
         if (ids.isEmpty()) {
             return Map.of();
         }
         List<StoredItem> stored = rows.items(workspaceId, ids).stream()
                 .map(row -> new StoredItem(row.ref(workspaceId), row.getRemovedAt()))
                 .toList();
+        var refs = stored.stream().map(StoredItem::ref).toList();
         Map<Long, ItemLabel> named =
-                labels.labels(workspaceId, stored.stream().map(StoredItem::ref).toList());
+                forModel ? labels.modelLabels(workspaceId, refs) : labels.labels(workspaceId, refs);
         return stored.stream().collect(Collectors.toMap(item -> item.ref().itemId(), item -> {
             ItemRef ref = item.ref();
             ItemLabel label = named.get(ref.itemId());

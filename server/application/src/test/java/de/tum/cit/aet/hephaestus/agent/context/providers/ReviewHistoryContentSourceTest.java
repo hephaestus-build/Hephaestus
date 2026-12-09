@@ -117,7 +117,7 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
         var original = RuntimeReviewTestData.assignment(null, null);
         var item = new ItemRef(1, 2, original.item().kind(), null, 7L, "document/body");
         var assignment = withItem(original, item);
-        when(labels.labels(1, List.of(item)))
+        when(labels.modelLabels(1, List.of(item)))
                 .thenReturn(Map.of(
                         2L,
                         new ItemLabel(

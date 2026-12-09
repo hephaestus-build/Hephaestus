@@ -78,7 +78,7 @@ public class ReviewHistoryContentSource {
                 }
             }
         var item = assignments.getFirst().item();
-        var label = labels.labels(job.getWorkspaceId(), List.of(item)).get(item.itemId());
+        var label = labels.modelLabels(job.getWorkspaceId(), List.of(item)).get(item.itemId());
         var ref = new ItemRefDTO(
                 Long.toString(item.itemId()),
                 item.kind().value(),

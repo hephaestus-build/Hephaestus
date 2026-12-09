@@ -666,16 +666,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         // A partial erasure deletes the review items that name copied people before their results (#5223): a result it
         // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
         if (lookups.erasedHistory(result)) return false;
-        var developerId = result.developerId();
-        if (developerId != null) {
-            var developer = lookups.account(developerId);
-            if (developer.isEmpty()
-                    || lookups.accountSuppressed(developerId)
-                    || refusesAi(audience, developer.orElseThrow().aiChoice())
-                    || (developer.orElseThrow().status() != Account.Status.ACTIVE
-                            && developer.orElseThrow().status() != Account.Status.UNCLAIMED)) return false;
-        }
+        if (!developerPermits(result, audience, lookups)) return false;
         return visibleSource(result, purpose, audience, lookups)
+                && !readsWithheldPart(result, result.sourceKinds(), audience, lookups)
                 && custodyAuthorized(result, facts, purpose, audience, lookups);
     }
 
@@ -684,7 +677,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (!visibleSource(result, purpose, audience, lookups)) return false;
         // Null when a cited or consulted source is not named, which withholds the result.
         var own = result.sourceKinds();
-        if (own == null) return false;
+        if (own == null || readsWithheldPart(result, own, audience, lookups)) return false;
         try {
             for (var kind : own) if (!sources.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
             for (var problem : lookups.problems(result))
@@ -734,18 +727,46 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         return permitted;
     }
 
-    private boolean sourcePermits(
-            ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
-        if (lookups.sourceSuppressed(item)) return false;
-        if (item.parentId() != null) {
-            var parent = lookups.item(item.workspaceId(), item.parentId());
-            if (parent.isEmpty() || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
-        }
+    private Optional<ItemSourceAccess> owner(ItemRef item) {
         var owners = access.stream()
                 .filter(owner -> owner.kinds().contains(item.kind()))
                 .toList();
-        if (owners.size() != 1) return false;
-        var owner = owners.getFirst();
+        return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
+    }
+
+    /** Whether the result read a part of its work that some people keep from AI. */
+    private boolean readsWithheldPart(
+            ResultFacts result, @Nullable List<String> kinds, SourceReadAudience audience, Lookups lookups) {
+        var item = lookups.item(result.workspaceId(), result.itemId());
+        if (item.isEmpty()) return true;
+        Set<SourceKind> consulted = null;
+        Set<String> cited = new HashSet<>();
+        try {
+            if (kinds != null) consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toSet());
+            for (var problem : lookups.problems(result))
+                for (var citation : problem.getCitations()) {
+                    var kind = citation.path("sourceKind");
+                    if (consulted != null && kind.isString()) consulted.add(new SourceKind(kind.asString()));
+                    var path = citation.path("path");
+                    if (path.isString()) cited.add(path.asString());
+                }
+        } catch (IllegalArgumentException unavailable) {
+            return true;
+        }
+        var owner = owner(item.orElseThrow());
+        return owner.isEmpty() || owner.orElseThrow().withholds(item.orElseThrow(), consulted, cited, audience);
+    }
+
+    private boolean sourcePermits(
+            ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
+        if (lookups.sourceSuppressed(item)) return false;
+        var found = owner(item);
+        if (found.isEmpty()) return false;
+        var owner = found.orElseThrow();
+        if (!owner.checksParents() && item.parentId() != null) {
+            var parent = lookups.item(item.workspaceId(), item.parentId());
+            if (parent.isEmpty() || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
+        }
         var batched = lookups.ownerCheck(owner, item, purpose, audience);
         if (batched != null) return batched.getAsBoolean();
         // Processing keeps the one check every AI reader uses; only the human read asks the typed one.

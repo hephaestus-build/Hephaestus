@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.scm.ScmPersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRep
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -151,7 +154,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCarryTheHumanReadThroughAReviewToItsPullRequest() {
+    void shouldDecideASubmittedReviewByItsReviewerAndNotByThePullRequestAuthor() {
         var fixture = fixture();
         var pullRequestRef = new ItemRef(1, 10, ScmItemEvents.PULL_REQUEST, 11L, ROOT.itemId(), null);
         var reviewRef = new ItemRef(1, 12, ScmItemEvents.PULL_REQUEST_REVIEW, 13L, pullRequestRef.itemId(), null);
@@ -164,18 +167,61 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
         when(fixture.reviews().findById(13L)).thenReturn(Optional.of(review));
-        // Only the pull request's author chose No AI; the review itself has no other subject.
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
+        when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))
+                .thenReturn(List.of(new PersonIdentity(7, "reviewer", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "reviewer", null)))
+                .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         8, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, null, true)));
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.ACTIVE, "Reviewer", AiChoice.CLOUD, null, true)));
 
+        assertThat(fixture.service().permits(pullRequestRef, PURPOSE)).isFalse();
+        assertThat(fixture.service().permits(reviewRef, PURPOSE)).isTrue();
+
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(reviewRef, PURPOSE)).isFalse();
         assertThat(fixture.service().permits(reviewRef, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isTrue();
+    }
+
+    @Test
+    void shouldWithholdOnlyTheChangeWhenSomeoneWhoWroteItChoseNoAi() {
+        var fixture = fixture();
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        when(fixture.contributors().changeSubjects(1, "scm.pull_request", 6))
+                .thenReturn(List.of(new PersonIdentity(7, "coauthor", null)));
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
+                .thenReturn(Optional.of(9L));
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
+        var processing = SourceReadAudience.PROCESSING;
+
+        var diff = Set.of(PullRequestContentSource.DIFF);
+        var tree = Set.of(RepositoryTreeContentSource.KIND);
+        var record = Set.of(PullRequestContentSource.CORE, PullRequestContentSource.COMMENTS);
+        assertThat(fixture.service().withholds(ref, diff, List.of(), processing))
+                .isTrue();
+        assertThat(fixture.service().withholds(ref, tree, List.of(), processing))
+                .isTrue();
+        // A result that does not record what it read counts as having read every source.
+        assertThat(fixture.service().withholds(ref, null, List.of(), processing))
+                .isTrue();
+        assertThat(fixture.service().withholds(ref, record, List.of(PullRequestContentSource.COMMITS_FILE), processing))
+                .isTrue();
+        assertThat(fixture.service().withholds(ref, record, List.of(), processing))
+                .isFalse();
+        assertThat(fixture.service().withholds(ref, diff, List.of(), SourceReadAudience.HUMAN_RECORDED_STANDING))
+                .isFalse();
     }
 
     private ItemRef pullRequestWithNoAiCoAuthor(Fixture fixture) {

@@ -1472,7 +1472,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
 
-        // The same person's commit on the pull request makes its change their work, and the work is closed to AI.
+        // The same person's commit on the pull request keeps its change from AI, and nothing else.
         var commit = new Commit();
         commit.setSha("c".repeat(40));
         commit.setMessage("Part of the change");
@@ -1484,7 +1484,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commitId, pullId);
 
         for (var purpose : SourceUsePurpose.values())
-            assertThat(sourceAccess.permits(pullRef, purpose)).isFalse();
+            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+        var processing = SourceReadAudience.PROCESSING;
+        assertThat(sourceAccess.withholds(pullRef, Set.of(PullRequestContentSource.DIFF), List.of(), processing))
+                .isTrue();
+        assertThat(sourceAccess.withholds(pullRef, Set.of(PullRequestContentSource.CORE), List.of(), processing))
+                .isFalse();
     }
 
     private User memberWithNoAi(Fixture fixture) {

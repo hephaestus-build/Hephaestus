@@ -451,6 +451,37 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadTheHistoryOfABlockedDeveloperAndNotOfOneWhoRefusedOrIsBeingErased() {
+        var history = resultBuilder(result)
+                .evidenceVersion((short) 0)
+                .developerId(7L)
+                .reviewId(job)
+                .build();
+        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+        when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
+        when(source.permits(item, purpose)).thenReturn(true);
+        when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
+                .thenReturn(Optional.of(ReviewItem.builder()
+                        .resultId(history.getId())
+                        .jobId(job)
+                        .build()));
+        when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
+
+        // A blocked account is a sign-in state, not a refusal of processing.
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.BLOCKED, "Person", AiChoice.CLOUD, null, true)));
+        assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
+        for (var refusing : List.of(
+                new AccountDirectory.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true),
+                new AccountDirectory.AccountView(7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true))) {
+            when(accounts.find(7)).thenReturn(Optional.of(refusing));
+            assertThat(authorization.permitsHistory(1, history.getId(), purpose))
+                    .isFalse();
+        }
+    }
+
+    @Test
     void shouldRefuseConflictingRetainedCustodyInsteadOfTreatingItAsAbsent() {
         var history =
                 resultBuilder(result).evidenceVersion((short) 0).reviewId(job).build();

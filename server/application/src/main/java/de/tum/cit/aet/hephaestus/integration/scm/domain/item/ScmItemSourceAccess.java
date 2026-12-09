@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
@@ -16,6 +17,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.integration.scm.ScmPersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -42,8 +45,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Reads current access and consent only; historical content remains in retained custody. Only the subjects of the work
- * decide whether AI may read it. Capture leaves out the words of anyone else who refuses (ADR 0178 § Update —
- * 2026-12-09).
+ * decide whether AI may read it: its author, or the reviewer of a submitted review. The authors of a pull request's
+ * change decide only whether AI may read the change. Capture leaves out the words of anyone else who refuses (ADR 0178
+ * § Update — 2026-12-09).
  */
 @Component
 @ConditionalOnServerRole
@@ -64,6 +68,8 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
      * removal or a transfer can commit between two checks.
      */
     private final SnapshotMemo<Permit, Boolean> verdicts = new SnapshotMemo<>(Boolean.class);
+
+    private final SnapshotMemo<Permit, Boolean> changes = new SnapshotMemo<>(Boolean.class);
 
     private record Permit(ItemRef item, SourceReadAudience audience) {}
 
@@ -110,12 +116,63 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         return checks;
     }
 
-    private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
-        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts));
+    @Override
+    public boolean checksParents() {
+        return true;
     }
 
-    // The audience reaches every parent, and changes only whether a subject's AI choice applies.
-    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts) {
+    @Override
+    @Transactional(readOnly = true)
+    public boolean withholds(
+            ItemRef item,
+            @Nullable Set<SourceKind> consulted,
+            Collection<String> citedPaths,
+            SourceReadAudience audience) {
+        boolean readsChange = consulted == null
+                || consulted.contains(PullRequestContentSource.DIFF)
+                || consulted.contains(RepositoryTreeContentSource.KIND)
+                || citedPaths.stream().anyMatch(path -> path.startsWith(PullRequestContentSource.COMMITS_FILE));
+        Long source = item.sourceId();
+        if (!readsChange || source == null) return false;
+        return changes.get(new Permit(item, audience), () -> {
+            var facts = new Direct();
+            try {
+                return contributors
+                        .changeSubjects(item.workspaceId(), item.kind().value(), source)
+                        .stream()
+                        .anyMatch(identity -> refuses(identity, audience, facts));
+            } catch (ResponseStatusException conflict) {
+                if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return true;
+                throw conflict;
+            }
+        });
+    }
+
+    private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
+        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts, true));
+    }
+
+    private static boolean refuses(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
+        if (facts.personSuppressed(identity)) return true;
+        var accountId = facts.accountFor(identity);
+        if (accountId.isEmpty()) return false;
+        var account = facts.account(accountId.orElseThrow());
+        if (account.isEmpty()) return true;
+        var person = account.orElseThrow();
+        return facts.accountSuppressed(person.id())
+                || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
+                // BLOCKED is a sign-in state, not a refusal of processing.
+                || person.status() == Account.Status.DELETING
+                || person.status() == Account.Status.DELETED;
+    }
+
+    /**
+     * The audience reaches every parent, and changes only whether a subject's AI choice applies.
+     *
+     * @param withSubjects false for the pull request of a submitted review: it must be readable, but the words of its
+     *     author are not the work under review
+     */
+    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts, boolean withSubjects) {
         if (!kinds().contains(item.kind())) return false;
         try {
             facts.require(item);
@@ -131,19 +188,19 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
             }
             if (item.kind().equals(ScmItemEvents.FILE)) {
                 if (source != null || item.path() == null) return false;
-                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts);
+                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts, true);
             }
             if (source == null || item.path() != null) return false;
             if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 var parent = facts.parent(item, ScmItemEvents.PULL_REQUEST);
-                if (!permitsItem(parent, audience, facts)) return false;
+                if (!permitsItem(parent, audience, facts, false)) return false;
                 var review = reviews.findById(source);
                 if (!review.map(row -> row.getPullRequest() != null
                                 && Objects.equals(row.getPullRequest().getId(), parent.sourceId()))
                         .orElse(false)) return false;
             } else {
                 var parent = facts.parent(item, ScmItemEvents.REPOSITORY);
-                if (!permitsItem(parent, audience, facts)) return false;
+                if (!permitsItem(parent, audience, facts, true)) return false;
                 // A transfer can commit between checks of two items in the same read.
                 var work = items.work(item.kind(), source);
                 if (!work.map(row -> !row.getDeleted()
@@ -151,21 +208,9 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                                 && Objects.equals(row.getRepositoryId(), parent.sourceId()))
                         .orElse(false)) return false;
             }
-            for (var identity : facts.subjects(item.workspaceId(), item.kind(), source)) {
-                if (facts.personSuppressed(identity)) return false;
-                var accountId = facts.accountFor(identity);
-                if (accountId.isPresent()) {
-                    var account = facts.account(accountId.orElseThrow());
-                    if (account.isEmpty()) return false;
-                    var person = account.orElseThrow();
-                    if (facts.accountSuppressed(person.id())
-                            || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
-                            // BLOCKED is a sign-in state, not a refusal of processing.
-                            || person.status() == Account.Status.DELETING
-                            || person.status() == Account.Status.DELETED) return false;
-                }
-            }
-            return true;
+            return !withSubjects
+                    || facts.subjects(item.workspaceId(), item.kind(), source).stream()
+                            .noneMatch(identity -> refuses(identity, audience, facts));
         } catch (ItemCaptureException unavailable) {
             return false;
         } catch (ResponseStatusException conflict) {

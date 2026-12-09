@@ -19,7 +19,17 @@ public class RegisteredItemLabels {
         this.sources = sources;
     }
 
+    /** Labels for a person who reads the product. */
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
+        return read(workspaceId, items, ItemSource::labels);
+    }
+
+    /** Labels a model may read; see {@link ItemSource#modelLabels}. */
+    public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> items) {
+        return read(workspaceId, items, ItemSource::modelLabels);
+    }
+
+    private Map<Long, ItemLabel> read(long workspaceId, Collection<ItemRef> items, Reader reader) {
         Map<Long, ItemLabel> labels = new HashMap<>();
         for (ItemRef item : items)
             if (item.workspaceId() != workspaceId)
@@ -32,7 +42,7 @@ public class RegisteredItemLabels {
                         .ifPresent(source -> grouped.computeIfAbsent(source, ignored -> new ArrayList<>())
                                 .add(item)));
         grouped.forEach((source, refs) -> {
-            Map<Long, ItemLabel> batch = source.labels(workspaceId, refs);
+            Map<Long, ItemLabel> batch = reader.labels(source, workspaceId, refs);
             var requested = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             if (!requested.containsAll(batch.keySet()))
                 throw new IllegalStateException("Source returned an unrequested item label");
@@ -42,5 +52,9 @@ public class RegisteredItemLabels {
             labels.putAll(batch);
         });
         return Map.copyOf(labels);
+    }
+
+    private interface Reader {
+        Map<Long, ItemLabel> labels(ItemSource source, long workspaceId, Collection<ItemRef> items);
     }
 }

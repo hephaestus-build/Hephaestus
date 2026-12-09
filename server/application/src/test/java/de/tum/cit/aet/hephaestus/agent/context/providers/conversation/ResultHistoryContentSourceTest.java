@@ -113,8 +113,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                 "org/repo",
                 "https://example.com/pr/421",
                 IntegrationKind.GITHUB);
-        when(labels.labels(1, List.of(pullRequest, gone))).thenReturn(Map.of(41L, label));
-        when(labels.labels(1, List.of(pullRequest))).thenReturn(Map.of(41L, label));
+        when(labels.modelLabels(1, List.of(pullRequest, gone))).thenReturn(Map.of(41L, label));
+        when(labels.modelLabels(1, List.of(pullRequest))).thenReturn(Map.of(41L, label));
         var source = source(results, labels);
 
         var rows = source.buildPayload(1L, 2L).path("results");

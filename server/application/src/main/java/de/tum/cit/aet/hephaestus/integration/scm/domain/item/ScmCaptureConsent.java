@@ -25,7 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
  * Whether privacy lets a capture export a person's content. A person refuses it who chose No AI, whose identity or
  * account is suppressed, whose account is being or was deleted, or whose identity links conflict. A blocked account is a
  * sign-in state and refuses nothing. A refusing subject of the work refuses the capture; the refusal of anyone else
- * leaves out their own words only. A person who is only named has no words, and only their erasure refuses.
+ * leaves out their own words only. A person who is only named has no words, and only their erasure refuses. The copy
+ * receipt for a named person is there for erasure, not for consent.
  */
 @Component
 @ConditionalOnServerRole
@@ -76,13 +77,18 @@ public class ScmCaptureConsent {
 
     /**
      * For people the record only names, such as an assignee or a merger: their AI choice decides nothing, and their
-     * erasure refuses the capture.
+     * erasure refuses the capture. The record writes their login, so each gets a copy receipt for a later erasure.
      */
     public void requireNamed(Collection<Contributor> named) {
         for (Contributor person : distinct(named)) {
             if (decision(person) == Decision.ERASED) throw withheld();
-            admits(person);
+            copies.recordIdentity(person.copy());
         }
+    }
+
+    /** Whether AI may read this person's words outside a capture, such as in a label; it records no copy. */
+    boolean mayRead(Contributor contributor) {
+        return decision(contributor) == Decision.PERMITTED;
     }
 
     /** Whether a capture may export this person's content; it records a copy when it may. */

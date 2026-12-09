@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 /**
  * Applies AI choice to the people whose content the selected SCM sources can export (ADR 0178 § Update — 2026-12-09).
  * A refusing subject refuses the capture: the item's author, or the reviewer of a submitted review, and for a diff or a
- * tree the authors, committers and co-authors of the pull request's commits. Anyone else who refuses has their own words
+ * tree the pull request's author and the authors, committers and co-authors of its commits. Anyone else who refuses has their own words
  * left out. An assignee, a merger or a thread resolver is only named: their AI choice decides nothing, and their erasure
  * still refuses. No source checks past committers.
  */
@@ -69,11 +69,14 @@ public class ScmCaptureContributors {
         // The reviewed head holds these people's changes, so a tree of it exports their work as the diff does.
         if (work instanceof PullRequest
                 && (selected.contains(PullRequestContentSource.DIFF)
-                        || selected.contains(RepositoryTreeContentSource.KIND)))
+                        || selected.contains(RepositoryTreeContentSource.KIND))) {
+            // On a submitted review the pull request's author is a subject of the change only.
+            if (review != null && work.getAuthor() != null) subjects.add(work.getAuthor());
             users.findAllById(queries.diffContributors(work.getId()).stream()
                             .distinct()
                             .toList())
                     .forEach(subjects::add);
+        }
         var required = new ArrayList<ScmCaptureConsent.Contributor>();
         subjects.forEach(user -> required.add(ScmCaptureConsent.Contributor.of(user)));
         required.addAll(retained);

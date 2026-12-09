@@ -22,6 +22,13 @@ public interface ItemSource {
     Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items);
 
     /**
+     * The labels a model may read. A source leaves out of them the words that its capture of the item would leave out.
+     */
+    default Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> items) {
+        return labels(workspaceId, items);
+    }
+
+    /**
      * The version {@link #pin} would pin now, read from the stored work alone, without a snapshot, a capture or a
      * provider call. Empty where the source states no such version; unavailable work fails as {@link #pin} does.
      */
