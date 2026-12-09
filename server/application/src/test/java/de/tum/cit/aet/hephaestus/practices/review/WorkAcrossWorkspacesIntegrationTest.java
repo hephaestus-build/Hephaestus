@@ -22,8 +22,8 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -351,7 +351,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                     .expectBody(Void.class);
     }
 
-    // Query count: the memberships bound the work, so a workspace that does not know the work costs only its own lookup.
+    // Query count: the memberships bound the work, so a workspace that does not know the work costs only its own
+    // lookup.
     @Test
     void shouldReadOnlyTheCallersOwnMembershipsWhenCountingQueries() {
         var two = twoWorkspaces();
@@ -379,15 +380,68 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                         "WORK_ACROSS_SQL_REPEATED\t%d\t%s%n",
                         entry.getValue(),
                         entry.getKey().substring(0, Math.min(160, entry.getKey().length()))));
+        int old = oldRoutesCost(two.token(), two.first().workspace().getWorkspaceSlug(), two.url())
+                + oldRoutesCost(two.token(), two.second().workspace().getWorkspaceSlug(), two.url());
+        System.out.printf(Locale.ROOT, "WORK_ACROSS_SQL_OLD_ROUTES\tmatching=2\tstatements=%d%n", old);
         assertThat(matchingNone).isNotEmpty();
         assertThat(matchingTwo.size()).isGreaterThan(matchingNone.size());
+    }
+
+    /** The statements of the five requests the extension used to make for one matching workspace. */
+    int oldRoutesCost(String token, String slug, String url) {
+        var context = route(token, slug, "/practices/review-context", "url", url);
+        String itemId = context.get("item").get("id").asString();
+        String reviewId = route(token, slug, "/practices/items/" + itemId + "/reviews", "size", "1")
+                .get("content")
+                .get(0)
+                .get("review")
+                .get("id")
+                .asString();
+        int total = 0;
+        for (String[] request : List.of(
+                new String[] {"/practices/review-context", "url", url},
+                new String[] {"/practices/feedback/on-work", "url", url},
+                new String[] {
+                    "/practices/results",
+                    "itemId",
+                    itemId,
+                    "displayableOnly",
+                    "true",
+                    "sort",
+                    "ACTIONABILITY",
+                    "size",
+                    "25"
+                },
+                new String[] {"/practices/items/" + itemId + "/reviews", "size", "1"},
+                new String[] {"/practices/items/" + itemId + "/own-trace", "reviewId", reviewId})) {
+            total += trace.measure(
+                            http,
+                            client -> client.get()
+                                    .uri(b -> {
+                                        b.path("/workspaces/" + slug + request[0]);
+                                        for (int i = 1; i < request.length; i += 2)
+                                            b.queryParam(request[i], request[i + 1]);
+                                        return b.build();
+                                    })
+                                    .headers(h -> h.setBearerAuth(token))
+                                    .exchange()
+                                    .expectStatus()
+                                    .isOk()
+                                    .expectBody(Void.class)
+                                    .returnResult())
+                    .sql()
+                    .size();
+        }
+        return total;
     }
 
     List<String> resolveMeasured(String token, String url) {
         return trace.measure(
                         http,
                         client -> client.get()
-                                .uri(b -> b.path("/user/work").queryParam("url", url).build())
+                                .uri(b -> b.path("/user/work")
+                                        .queryParam("url", url)
+                                        .build())
                                 .headers(h -> h.setBearerAuth(token))
                                 .exchange()
                                 .expectStatus()
