@@ -370,7 +370,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
         String viaClient = webTestClient
                 .get()
-                .uri(builder -> builder.path("/user/work").queryParam("url", workUrl).build())
+                .uri(builder ->
+                        builder.path("/user/work").queryParam("url", workUrl).build())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
                 .exchange()
                 .expectStatus()
@@ -380,7 +381,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody();
         String viaCookie = webTestClient
                 .get()
-                .uri(builder -> builder.path("/user/work").queryParam("url", workUrl).build())
+                .uri(builder ->
+                        builder.path("/user/work").queryParam("url", workUrl).build())
                 .header(HttpHeaders.COOKIE, cookieName + "=" + webCookie)
                 .exchange()
                 .expectStatus()

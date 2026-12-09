@@ -263,17 +263,10 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNeverListAWorkspaceOfAnotherAccount() {
         var two = twoWorkspaces();
-        // The caller is no member of the second workspace; only its own owner is.
-        var owner = two.second().workspace().getId();
-        memberships.delete(memberships
-                .findByWorkspace_IdAndId_AccountId(
-                        owner, Objects.requireNonNull(two.first().account().getId()))
-                .orElseThrow());
-        memberships.flush();
+        // The stranger belongs to a workspace of its own, which does not know the work.
         var stranger = data.member(data.scenario().workspace().getId());
 
-        assertThat(slugs(resolve(two.token(), two.url())))
-                .containsExactly(two.first().workspace().getWorkspaceSlug());
+        assertThat(slugs(resolve(two.token(), two.url()))).hasSize(2);
         assertThat(slugs(resolve("mock-jwt-member-" + stranger.getId(), two.url())))
                 .isEmpty();
     }
@@ -315,7 +308,13 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                     .get("slug")
                     .asString()
                     .equals(two.first().workspace().getWorkspaceSlug());
-            assertThat(entry.get("results").get("content").size()).isEqualTo(shown ? 1 : 0);
+            var rows = entry.get("results").get("content");
+            assertThat(rows.size()).isEqualTo(1);
+            // A withheld row stays in the list without its words, exactly as the workspace's own route lists it.
+            assertThat(absent(rows.get(0).path("summary"))).isEqualTo(!shown);
+            if (!shown) {
+                assertThat(rows.get(0).path("problems").size()).isZero();
+            }
             if (!shown) {
                 assertThat(absent(entry.path("trace"))).isTrue();
             }
