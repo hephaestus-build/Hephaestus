@@ -23,7 +23,7 @@ public class FeedbackModeQueryService implements FeedbackModeQuery {
     public Map<Long, FeedbackPlaces> effectivePlaces(long workspaceId, Collection<Long> practiceIds) {
         if (practiceIds.isEmpty()) return Map.of();
         var workspace = defaults.rawDefaultFeedbackMode(workspaceId);
-        boolean workspaceWorkCopy = defaults.workCopyEnabled(workspaceId);
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         return practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         Practice::getId,

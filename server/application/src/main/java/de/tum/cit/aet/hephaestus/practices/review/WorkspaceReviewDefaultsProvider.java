@@ -22,12 +22,6 @@ public class WorkspaceReviewDefaultsProvider {
                 .orElse(WorkspaceReviewDefaults.UNSET);
     }
 
-    /** Whether the workspace's default lets a copy appear on the work; with no stored default it is off. */
-    @Transactional(readOnly = true)
-    public boolean workCopyEnabled(Long workspaceId) {
-        return forWorkspace(workspaceId).workCopyEnabled();
-    }
-
     /**
      * The autonomy this workspace actually stored, or {@code null} when it has never chosen one — distinct from
      * {@link #forWorkspace}, which answers what is in force rather than whether anybody decided it.
