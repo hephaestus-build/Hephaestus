@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
@@ -133,15 +134,21 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
 
     /** One readable document, captured with whatever else the attempt listed. */
     private CapturedEvidence captured(String text, boolean registered, SourceCapture... also) {
+        return captured(text, registered, List.of(), also);
+    }
+
+    /** The same document, partial in the ways that {@code limitations} name. */
+    private CapturedEvidence captured(
+            String text, boolean registered, List<String> limitations, SourceCapture... also) {
         String digest = ProvenanceDigest.sha256Hex(text.getBytes(StandardCharsets.UTF_8));
         var file = new CapturedSource(
                 "context/body.txt", "text/plain", digest, text.getBytes(StandardCharsets.UTF_8).length);
         var now = Instant.now();
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
-                SourceCompleteness.COMPLETE,
+                limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
                 new SourceCaptureFacts(now, null, null, "docs:one"),
-                List.of());
+                limitations);
         return CapturedEvidence.of(new JobFolderIndex(
                 new SourceContractVersion("3.1.0"),
                 "a".repeat(64),
@@ -525,6 +532,44 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal ->
                                 assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_REVISION_UNSUPPORTED));
+    }
+
+    @Test
+    void shouldRefuseAQuoteThatTouchesAMessageWhoseWordsWereLeftOut() {
+        String text = "Before\nExact quote\n" + LeftOutWords.MARKER + "\n";
+        var verifier = verifier(text);
+        var captured = captured(text, true, List.of(LeftOutWords.LIMITATION));
+
+        for (String quote : List.of(LeftOutWords.MARKER, "may not read", "Exact quote\n" + LeftOutWords.MARKER)) {
+            assertThatThrownBy(() ->
+                            verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, quoting(quote), captured))
+                    .isInstanceOfSatisfying(
+                            CandidateEvidenceVerifier.Unverified.class,
+                            refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED));
+        }
+        assertThat(verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, quoting("Exact quote"), captured)
+                        .citations())
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldAcceptTheMarkerWordsWhenNothingWasLeftOutOfTheSource() {
+        String text = "String MARKER = \"" + LeftOutWords.MARKER + "\";\n";
+        var verifier = verifier(text);
+
+        var verified = verifier.verifyCandidate(
+                job, assignment(), ReviewKind.ITEM, quoting(LeftOutWords.MARKER), captured(text, true));
+
+        assertThat(verified.citations()).hasSize(1);
+    }
+
+    private Candidate quoting(String quote) {
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"MET","summary":"The practice is met","explanation":"The captured body supports the criterion",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":1,"endLine":1,"quote":%s}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(MAPPER.writeValueAsString(quote))));
     }
 
     @Test

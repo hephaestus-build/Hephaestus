@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -105,11 +106,13 @@ final class CapturedEvidence {
      * What the capture of {@code kind} did not hold, in words, or null for a whole capture and for a source the capture
      * does not hold: the limitation codes it names, or that it is partial or of unknown completeness when it names none.
      * A truncated thread or a cut list of checks can be partial with no code, so a capture without codes still counts.
+     * Words that their authors refuse alone leave no gap ({@link SourceCaptureState.Available#readsAsComplete}).
      */
     @Nullable
     String gap(SourceKind kind) {
         for (var source : manifest.sources())
             if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available) {
+                if (available.readsAsComplete()) return null;
                 if (!available.limitations().isEmpty())
                     return kind.value() + " left out "
                             + String.join(
@@ -122,6 +125,14 @@ final class CapturedEvidence {
                 };
             }
         return null;
+    }
+
+    /** Whether {@code kind} holds {@code LeftOutWords.MARKER} in place of words that their authors refuse. */
+    boolean leftWordsOut(SourceKind kind) {
+        return manifest.sources().stream()
+                .anyMatch(source -> source.kind().equals(kind)
+                        && source.state() instanceof SourceCaptureState.Available available
+                        && available.limitations().contains(LeftOutWords.LIMITATION));
     }
 
     private SourceCaptureState.@Nullable Available whole(SourceKind kind) {
