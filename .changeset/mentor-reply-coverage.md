@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-Hephaestus answers each Slack question at most once, also after you restore the database from a backup. A question that Slack already shows an answer for gets no second answer. Its request ends as already answered, and `mentor_requests_already_answered_total` counts it. This release adds a database migration that only widens two checks.
+No change for operators or people yet. The mentor now records which Slack post answers each question. It writes no second answer to a question that another post already answers, and that question ends as already answered. The mentor does not answer in Slack yet. The step that rebuilds this record after a database restore comes in a later release. This release adds a database migration that only widens two checks.

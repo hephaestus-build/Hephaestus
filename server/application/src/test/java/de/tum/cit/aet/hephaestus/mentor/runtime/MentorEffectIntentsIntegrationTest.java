@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.DriverManager;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,6 +69,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -813,6 +815,67 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldSkipAnotherAccountsQuestionAndChangeNoneOfItsRows() {
+        String message = message();
+        UUID request = ask(message);
+        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        long stranger = linkedAccount();
+
+        assertThat(restore(stranger, new Covered(source(message), "slack:v1:" + "5".repeat(40), "1700000001.001100")))
+                .containsExactly(Map.entry(source(message), Restored.GONE));
+
+        assertThat(effect(answerKey(message))).containsEntry("outcome", null);
+        assertThat(coverage(message))
+                .containsEntry("delivery_key", answerKey(message))
+                .containsEntry("account_id", account)
+                .containsEntry("post_ts", null);
+        assertThat(requestRow(request)).containsEntry("state", "ANSWERED").containsEntry("end_reason", null);
+    }
+
+    @Test
+    void shouldLeaveAQuestionWithAHeldAttemptLiveAndEndItAtTheNextClaim() throws Exception {
+        String message = message();
+        UUID request = ask(message);
+        String found = "slack:v1:" + "6".repeat(40);
+
+        var administrator = PostgreSQLTestContainer.administrator();
+        try (var holder = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
+            holder.setAutoCommit(false);
+            var hold = new JdbcTemplate(new SingleConnectionDataSource(holder, true));
+            hold.execute("SET LOCAL search_path TO " + owner.queryForObject("SELECT current_schema()", String.class));
+            hold.queryForList(
+                    "SELECT id FROM mentor_attempt WHERE account_id = ? AND request_id = ? FOR UPDATE",
+                    account,
+                    request);
+
+            assertThat(restore(new Covered(source(message), found, "1700000001.001200")))
+                    .containsExactly(Map.entry(source(message), Restored.RESTORED));
+            holder.rollback();
+        }
+        assertThat(coverage(message)).containsEntry("delivery_key", found);
+        assertThat(requestRow(request)).containsEntry("state", "OPEN").containsEntry("end_reason", null);
+
+        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+
+        assertThat(leases).isEmpty();
+        assertThat(requestRow(request))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "ALREADY_ANSWERED");
+        assertThat(owner.queryForList(
+                        "SELECT state, end_reason, claims FROM mentor_attempt WHERE account_id = ? AND request_id = ?",
+                        account,
+                        request))
+                .singleElement()
+                .satisfies(attempt -> assertThat(attempt)
+                        .containsEntry("state", "ENDED")
+                        .containsEntry("end_reason", "ALREADY_ANSWERED")
+                        .containsEntry("claims", 0));
+        assertThat(effectCount(answerKey(message))).isZero();
+    }
+
+    @Test
     void shouldRecordTheFoundPostOnTheAnswersOwnRowWithoutEndingItAgain() {
         String message = message();
         UUID request = ask(message);
@@ -917,8 +980,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, Restored> restore(Covered... covered) {
+        return restore(account, covered);
+    }
+
+    private Map<String, Restored> restore(long asker, Covered... covered) {
         return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> restorer.restoreCoverage(workspace, account, List.of(covered))));
+                .execute(status -> restorer.restoreCoverage(workspace, asker, List.of(covered))));
     }
 
     private Route route(String message) {
