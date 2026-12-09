@@ -249,8 +249,8 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     @Test
     void turnsTheWorkCopyBackOnAndStoresTheDefaultModeThatAnUnsetDefaultAlreadyResolvedTo() {
         writesWorkspace();
-        workspace.getReviewSettings().setWorkCopyEnabled(false);
         assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
 
         var view = service.updatePracticeReview(
                 context,
@@ -267,6 +267,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     void turnsTheWorkCopyOffWithoutChangingTheDefaultMode() {
         writesWorkspace();
         workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
+        workspace.getReviewSettings().setWorkCopyEnabled(true);
 
         var view = service.updatePracticeReview(
                 context,
@@ -279,10 +280,16 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void resettingTheDefaultModeAlsoTurnsTheWorkCopyBackOn() {
+    void aFreshWorkspaceStoresNoDefaultModeAndTheSwitchOff() {
+        assertThat(new Workspace().getReviewSettings().getDefaultFeedbackMode()).isNull();
+        assertThat(new Workspace().getReviewSettings().isWorkCopyEnabled()).isFalse();
+    }
+
+    @Test
+    void resettingTheDefaultModeStoresAndShowsTheSwitchOff() {
         writesWorkspace();
         workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
-        workspace.getReviewSettings().setWorkCopyEnabled(false);
+        workspace.getReviewSettings().setWorkCopyEnabled(true);
 
         var view = service.updatePracticeReview(
                 context,
@@ -291,8 +298,30 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
                 tag(0));
 
         assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
-        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isTrue();
-        assertThat(view.workCopyEnabled()).isTrue();
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
+        assertThat(view.workCopyEnabled()).isFalse();
+    }
+
+    @Test
+    void choosingAModeAfterAResetKeepsTheSwitchOff() {
+        writesWorkspace();
+        workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
+        workspace.getReviewSettings().setWorkCopyEnabled(true);
+        var reset = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null, null),
+                tag(0));
+
+        var view = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, FeedbackMode.AUTOMATIC, null, null, null),
+                EntityTagPrecondition.parse(reset.etag()));
+
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("AUTOMATIC");
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
+        assertThat(view.workCopyEnabled()).isFalse();
     }
 
     @Test

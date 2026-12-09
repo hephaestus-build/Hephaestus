@@ -56,11 +56,12 @@ public class PracticeReviewSettings {
 
     /**
      * Whether a copy may appear on the work for a practice that follows this default. False keeps Results and the
-     * private destinations. A workspace that stored no default mode has it off whatever this column holds.
+     * private destinations. A workspace that stores no default mode stores false, so the column agrees with what the
+     * workspace shows. The database default only covers rows that predate the entity.
      */
     @ColumnDefault("true")
     @Column(name = "work_copy_enabled", nullable = false)
-    private boolean workCopyEnabled = true;
+    private boolean workCopyEnabled;
 
     public PracticeReviewPolicy snapshot() {
         return new PracticeReviewPolicy(
@@ -165,8 +166,9 @@ public class PracticeReviewSettings {
                 }
                 case DEFAULT_FEEDBACK_MODE -> {
                     this.defaultFeedbackMode = null;
-                    // The switch belongs to the default, so a reset leaves no stale "off" behind.
-                    this.workCopyEnabled = true;
+                    // A workspace with no default mode posts nothing on the work, so it stores the switch off.
+                    // Choosing a mode later does not turn it on.
+                    this.workCopyEnabled = false;
                     yield true;
                 }
             };
