@@ -71,11 +71,6 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
             @Param("ordinal") int ordinal);
 
     /**
-     * Delete all contributors for a commit.
-     */
-    void deleteByCommitId(Long commitId);
-
-    /**
      * Backfill {@code user_id} on the contributor rows of one repository whose email matches
      * {@code email} (case-insensitive) and that currently have no user attached.
      *

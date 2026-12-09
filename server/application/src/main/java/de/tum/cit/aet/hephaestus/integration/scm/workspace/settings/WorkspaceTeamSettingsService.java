@@ -154,12 +154,6 @@ public class WorkspaceTeamSettingsService {
 
     // Label Filter Settings
 
-    /** The repositories that team settings may name: only those the workspace monitors. */
-    @Transactional(readOnly = true)
-    public Set<Long> getMonitoredRepositoryIds(Long workspaceId) {
-        return repositoryRepository.findMonitoredRepositoryIds(workspaceId);
-    }
-
     @Transactional(readOnly = true)
     public Set<Label> getTeamLabelFilters(Long workspaceId, Long teamId) {
         Set<Long> monitored = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
@@ -248,12 +242,6 @@ public class WorkspaceTeamSettingsService {
         log.info("Removed label filter: labelId={}, teamId={}, workspaceId={}", labelId, teamId, workspace.getId());
 
         return true;
-    }
-
-    @Transactional
-    public void removeAllLabelFilters(Workspace workspace, Long teamId) {
-        labelFilterRepository.deleteAllByWorkspaceIdAndTeamId(workspace.getId(), teamId);
-        log.info("Removed all label filters: teamId={}, workspaceId={}", teamId, workspace.getId());
     }
 
     // Utility Methods

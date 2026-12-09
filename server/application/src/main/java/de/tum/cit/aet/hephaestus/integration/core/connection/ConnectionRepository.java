@@ -193,10 +193,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
-    @WorkspaceAgnostic("Provider uninstall guard checks whether another workspace still uses the same installation")
-    boolean existsByKindAndInstanceKeyAndStateNotAndIdNot(
-            IntegrationKind kind, String instanceKey, IntegrationState state, Long id);
-
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
