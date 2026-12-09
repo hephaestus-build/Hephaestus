@@ -653,8 +653,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private String practiceState(Workspace of, String slug) {
-        return jdbc.queryForObject(
-                "SELECT state FROM practice WHERE workspace_id = ? AND slug = ?", String.class, of.getId(), slug);
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT state FROM practice WHERE workspace_id = ? AND slug = ?", String.class, of.getId(), slug));
     }
 
     private Workspace otherWorkspace() {

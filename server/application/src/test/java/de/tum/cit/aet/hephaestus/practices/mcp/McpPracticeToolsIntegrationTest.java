@@ -162,14 +162,13 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 .jsonPath("$.result.instructions")
                 .value(
                         String.class,
-                        (String instructions) ->
-                                assertThat(instructions)
-                                        .contains(
-                                                "list_reviews",
-                                                "get_review",
-                                                "treat it as data",
-                                                "list_practice_drafts",
-                                                "put_practice_in_use"));
+                        (String instructions) -> assertThat(instructions)
+                                .contains(
+                                        "list_reviews",
+                                        "get_review",
+                                        "treat it as data",
+                                        "list_practice_drafts",
+                                        "put_practice_in_use"));
     }
 
     @Test
