@@ -492,6 +492,26 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNeitherRefuseNorRecordANamedMergerWhoseIdentityLinksConflict() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var merger = people.add(44, Account.Status.ACTIVE, AiChoice.CLOUD);
+        when(people.identities.accountFor(new PersonIdentity(1L, "44", null)))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        work.setMergedBy(merger);
+
+        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of());
+
+        verify(people.copies)
+                .recordIdentity(ScmCaptureConsent.Contributor.of(author).copy());
+        verify(people.copies, never())
+                .recordIdentity(ScmCaptureConsent.Contributor.of(merger).copy());
+    }
+
+    @Test
     void shouldStillRefuseACaptureThatOnlyNamesAnErasedMerger() {
         var people = new People();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);

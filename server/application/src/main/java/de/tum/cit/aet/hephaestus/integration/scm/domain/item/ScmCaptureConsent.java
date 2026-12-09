@@ -45,6 +45,8 @@ public class ScmCaptureConsent {
     private enum Decision {
         PERMITTED,
         REFUSED,
+        /** The identity's links name more than one account: it refuses, and no copy is recorded against it. */
+        CONFLICTED,
         ERASED
     }
 
@@ -77,12 +79,14 @@ public class ScmCaptureConsent {
 
     /**
      * For people the record only names, such as an assignee or a merger: their AI choice decides nothing, and their
-     * erasure refuses the capture. The record writes their login, so each gets a copy receipt for a later erasure.
+     * erasure refuses the capture. The record writes their login, so each gets a copy receipt for a later erasure. An
+     * identity whose links conflict resolves to no one owner: it gets no receipt, which the receipt check would refuse.
      */
     public void requireNamed(Collection<Contributor> named) {
         for (Contributor person : distinct(named)) {
-            if (decision(person) == Decision.ERASED) throw withheld();
-            copies.recordIdentity(person.copy());
+            var decision = decision(person);
+            if (decision == Decision.ERASED) throw withheld();
+            if (decision != Decision.CONFLICTED) copies.recordIdentity(person.copy());
         }
     }
 
@@ -120,7 +124,7 @@ public class ScmCaptureConsent {
         try {
             accountId = identities.accountFor(identity);
         } catch (ResponseStatusException conflict) {
-            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return Decision.REFUSED;
+            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return Decision.CONFLICTED;
             throw conflict;
         }
         if (accountId.isEmpty()) return Decision.PERMITTED;
