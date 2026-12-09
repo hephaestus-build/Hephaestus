@@ -306,42 +306,44 @@ describe("siteAccessEntries", () => {
 	});
 });
 
+function listed(
+	slug: string,
+	providerType: WorkspaceListItem["providerType"],
+	status: WorkspaceListItem["status"] = "ACTIVE",
+): WorkspaceListItem {
+	return {
+		accountLogin: slug,
+		createdAt: "2026-01-01T00:00:00Z",
+		displayName: `Workspace ${slug}`,
+		id: slug.length,
+		practicesEnabled: true,
+		providerType,
+		publishesPublicActivity: false,
+		linkHosts: [],
+		status,
+		workspaceSlug: slug,
+		workspaceAddress: `https://hephaestus.example.test/w/${slug}`,
+	};
+}
+
+function detail(slug: string, serverUrl: string | undefined): Workspace {
+	return {
+		...listed(slug, "GITLAB"),
+		gitlabWebhookRegistered: false,
+		hasPersonalAccessToken: false,
+		hasSlackToken: false,
+		publicActivityEnabled: false,
+		practiceReviewEventEnabled: true,
+		practiceReviewRequestEnabled: true,
+		teamMentorEnabled: false,
+		serverUrl,
+		updatedAt: "2026-01-01T00:00:00Z",
+	};
+}
+
+const SERVER_URLS = new Map([["self", "https://gitlab.example.test/group"]]);
+
 describe("workspaceSites", () => {
-	function listed(
-		slug: string,
-		providerType: WorkspaceListItem["providerType"],
-		status: WorkspaceListItem["status"] = "ACTIVE",
-	): WorkspaceListItem {
-		return {
-			accountLogin: slug,
-			createdAt: "2026-01-01T00:00:00Z",
-			displayName: `Workspace ${slug}`,
-			id: slug.length,
-			practicesEnabled: true,
-			providerType,
-			publishesPublicActivity: false,
-			linkHosts: [],
-			status,
-			workspaceSlug: slug,
-			workspaceAddress: `https://hephaestus.example.test/w/${slug}`,
-		};
-	}
-
-	function detail(slug: string, serverUrl: string | undefined): Workspace {
-		return {
-			...listed(slug, "GITLAB"),
-			gitlabWebhookRegistered: false,
-			hasPersonalAccessToken: false,
-			hasSlackToken: false,
-			publicActivityEnabled: false,
-			practiceReviewEventEnabled: true,
-			practiceReviewRequestEnabled: true,
-			teamMentorEnabled: false,
-			serverUrl,
-			updatedAt: "2026-01-01T00:00:00Z",
-		};
-	}
-
 	it("names the provider site of each active GitHub or GitLab workspace, and nothing else", async () => {
 		const sites = await workspaceSites({
 			workspaces: async () => [
@@ -350,8 +352,7 @@ describe("workspaceSites", () => {
 				listed("paused", "GITLAB", "SUSPENDED"),
 				listed("chat", "SLACK"),
 			],
-			workspace: async (slug) =>
-				detail(slug, slug === "self" ? "https://gitlab.example.test/group" : undefined),
+			workspace: async (slug) => detail(slug, SERVER_URLS.get(slug)),
 		});
 		expect(sites).toStrictEqual([
 			{
