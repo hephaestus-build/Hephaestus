@@ -45,6 +45,7 @@ import type {
 	CompareTeamReviewResponse,
 	CreateCheckInResponse,
 	CreateFeedbackDecisionResponse,
+	CreateHostPairingResponse,
 	CreatePracticeGroupResponse,
 	CreatePracticeResponse,
 	CreateResultMarkResponse,
@@ -68,6 +69,7 @@ import type {
 	GetConversationThreadResponse,
 	GetDataExportStatusResponse,
 	GetFirstAgreementResponse,
+	GetHostPairingResponse,
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
 	GetItemTraceResponse,
@@ -796,6 +798,18 @@ export const exchangeClientSignInResponseTransformer = async (
 	return data;
 };
 
+const hostPairingSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+export const createHostPairingResponseTransformer = async (
+	data: any,
+): Promise<CreateHostPairingResponse> => {
+	data = hostPairingSchemaResponseTransformer(data);
+	return data;
+};
+
 const feedbackReceiptSchemaResponseTransformer = (data: any) => {
 	if (data.filedAfter) {
 		data.filedAfter = new Date(data.filedAfter);
@@ -1088,6 +1102,19 @@ export const listHostGrantsResponseTransformer = async (
 	data: any,
 ): Promise<ListHostGrantsResponse> => {
 	data = data.map((item: any) => hostGrantSchemaResponseTransformer(item));
+	return data;
+};
+
+const hostPairingRequestSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+export const getHostPairingResponseTransformer = async (
+	data: any,
+): Promise<GetHostPairingResponse> => {
+	data = hostPairingRequestSchemaResponseTransformer(data);
 	return data;
 };
 
