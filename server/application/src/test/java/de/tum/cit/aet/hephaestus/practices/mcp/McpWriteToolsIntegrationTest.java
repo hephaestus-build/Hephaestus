@@ -322,6 +322,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "adopt_catalog_practice",
                 Map.of("slug", slug, "previewEtag", preview.path("previewEtag").asString())));
         assertThat(adopted.path("slug").asString()).isEqualTo(slug);
+        // An adopted practice sets no mode of its own: it follows its group or the workspace.
+        assertThat(adopted.path("feedbackMode").path("override").isNull()).isTrue();
+        assertThat(preview.path("inheritedFeedbackMode").asString())
+                .isEqualTo(adopted.path("feedbackMode").path("effective").asString());
+        assertThat(preview.path("inheritedWorkCopyEnabled").asBoolean())
+                .isEqualTo(adopted.path("feedbackMode").path("workCopyInEffect").asBoolean());
         JsonNode again = call(
                 writeToken,
                 "adopt_catalog_practice",
@@ -512,6 +518,29 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(undone.path("defaultFeedbackModeOverride").isNull()).isTrue();
         assertThat(undone.path("defaultFeedbackMode").asString())
                 .isEqualTo(settings.path("defaultFeedbackMode").asString());
+        assertThat(undone.path("workCopyEnabled").asBoolean()).isFalse();
+
+        // A mode alone leaves the work copy off. The switch turns it on, and a null mode turns it off again.
+        JsonNode copyOff = structured(call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of("etag", undone.path("etag").asString(), "defaultFeedbackMode", "AUTOMATIC")));
+        assertThat(copyOff.path("workCopyEnabled").asBoolean()).isFalse();
+        JsonNode copyOn = structured(call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of(
+                        "etag", copyOff.path("etag").asString(),
+                        "defaultFeedbackMode", "AUTOMATIC",
+                        "workCopyEnabled", true)));
+        assertThat(copyOn.path("workCopyEnabled").asBoolean()).isTrue();
+        Map<String, Object> noDefault = new HashMap<>();
+        noDefault.put("etag", copyOn.path("etag").asString());
+        noDefault.put("defaultFeedbackMode", null);
+        noDefault.put("workCopyEnabled", true);
+        JsonNode cleared = structured(call(writeToken, "set_default_feedback_mode", noDefault));
+        assertThat(cleared.path("defaultFeedbackModeOverride").isNull()).isTrue();
+        assertThat(cleared.path("workCopyEnabled").asBoolean()).isFalse();
 
         assertThat(jdbc.queryForList(
                         "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
@@ -526,7 +555,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "UPDATED reviewScope.accountIds,reviewScope.personMode,revision",
                         "UPDATED reviewScope.accountIds,reviewScope.personMode,revision",
                         "UPDATED defaultFeedbackMode,revision",
-                        "UPDATED defaultFeedbackMode,revision");
+                        "UPDATED defaultFeedbackMode,revision",
+                        "UPDATED defaultFeedbackMode,revision",
+                        "UPDATED revision,workCopyEnabled",
+                        "UPDATED defaultFeedbackMode,revision,workCopyEnabled");
     }
 
     private JsonNode call(String token, String tool, Map<String, Object> arguments) {

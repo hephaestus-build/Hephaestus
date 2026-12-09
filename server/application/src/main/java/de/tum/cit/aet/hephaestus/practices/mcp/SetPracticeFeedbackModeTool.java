@@ -38,7 +38,7 @@ class SetPracticeFeedbackModeTool implements McpTool {
                "feedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
                  "description": "null makes the practice inherit its group's or the workspace's mode"},
                "workCopyEnabled": {"type": ["boolean", "null"],
-                 "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is"}}}
+                 "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is. It applies only with a feedbackMode: a null feedbackMode resets the override and this switch, which reads true again"}}}
             """;
 
     private final PracticeService practices;
@@ -61,7 +61,10 @@ class SetPracticeFeedbackModeTool implements McpTool {
                         "Sets how a practice's feedback reaches people: OFF, ON_REQUEST (reviewed, but never sent on the"
                                 + " work or unasked) or AUTOMATIC, or null to inherit. Undo it with this tool and the"
                                 + " earlier feedbackMode.override from get_practice. workCopyEnabled turns the copy on the"
-                                + " work on or off for this practice and cannot turn on what a wider scope turned off."),
+                                + " work on or off for this practice and cannot turn on what a wider scope turned off."
+                                + " It needs a feedbackMode, so changing only the switch of a practice that inherits its"
+                                + " mode also sets the practice to that mode. A null feedbackMode resets the override and"
+                                + " the switch, and ignores workCopyEnabled."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.CHANGES);

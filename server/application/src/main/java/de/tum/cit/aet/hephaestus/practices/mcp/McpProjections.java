@@ -26,13 +26,19 @@ final class McpProjections {
 
     private McpProjections() {}
 
-    record FeedbackMode(@Nullable String override, String effective, String source, boolean workCopyEnabled) {
+    record FeedbackMode(
+            @Nullable String override,
+            String effective,
+            String source,
+            boolean workCopyEnabled,
+            boolean workCopyInEffect) {
         static FeedbackMode of(FeedbackModeAssignmentDTO mode) {
             return new FeedbackMode(
                     mode.override() == null ? null : mode.override().name(),
                     mode.effective().name(),
                     mode.source().name(),
-                    mode.workCopyEnabled());
+                    mode.workCopyEnabled(),
+                    mode.workCopyInEffect());
         }
     }
 
@@ -216,9 +222,10 @@ final class McpProjections {
 
     /** The JSON Schema fragments that the projections above produce. */
     static final String FEEDBACK_MODE_SCHEMA = """
-            {"type": "object", "required": ["override", "effective", "source", "workCopyEnabled"], "additionalProperties": false,
+            {"type": "object", "required": ["override", "effective", "source", "workCopyEnabled", "workCopyInEffect"], "additionalProperties": false,
              "properties": {"override": {"type": ["string", "null"]}, "effective": {"type": "string"}, "source": {"type": "string"},
-                            "workCopyEnabled": {"type": "boolean", "description": "Whether the override lets a copy appear on the work. False drops only that place"}}}
+                            "workCopyEnabled": {"type": "boolean", "description": "Whether the override lets a copy appear on the work. False drops only that place"},
+                            "workCopyInEffect": {"type": "boolean", "description": "Whether the workspace, the group and the practice all let a copy appear on the work. Only AUTOMATIC posts there"}}}
             """;
 
     static final String ITEM_REFERENCE_SCHEMA = """
