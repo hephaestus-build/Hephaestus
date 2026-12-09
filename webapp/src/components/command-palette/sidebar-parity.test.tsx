@@ -88,11 +88,29 @@ async function sidebarPages(
 
 const pathRouter = createRouter({ ...ROUTER_SEARCH, routeTree: createRootRoute() });
 
-/** Each page that the palette offers, as "name path". */
+type PageCommand = Extract<Command, { kind: "page" }>;
+
+const isPage = (command: Command): command is PageCommand => command.kind === "page";
+
+/** Whether a page command opens a form over its page, by its `detail` search, such as Create practice. */
+function opensAForm({ link }: PageCommand): boolean {
+	return typeof link.search === "object" && "detail" in link.search;
+}
+
+/** Each page that the palette offers, as "name path". A form over a page is no page of its own. */
 function palettePages(commands: Command[]): string[] {
 	return commands
-		.filter((command) => command.kind === "page")
+		.filter(isPage)
+		.filter((command) => !opensAForm(command))
 		.map((command) => `${command.label} ${pathRouter.buildLocation(command.link).pathname}`);
+}
+
+/** The path of each page that a palette form opens over. */
+function formPaths(commands: Command[]): string[] {
+	return commands
+		.filter(isPage)
+		.filter(opensAForm)
+		.map((command) => pathRouter.buildLocation(command.link).pathname);
 }
 
 /** The path of the page that a data page opens; its search names the record. */
@@ -142,15 +160,16 @@ describe("the palette and the sidebar", () => {
 					sidebar.add(page);
 				}
 			}
-			const palette = palettePages(
-				commandList({
-					...role,
-					workspaces: [workspace],
-					activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
-					returnTo: "/w/acme/teams",
-				}),
-			);
-			expect(palette.sort()).toStrictEqual([...sidebar].sort());
+			const commands = commandList({
+				...role,
+				workspaces: [workspace],
+				activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
+				returnTo: "/w/acme/teams",
+			});
+			expect(palettePages(commands).sort()).toStrictEqual([...sidebar].sort());
+			// A form, such as Create practice, opens over a page that the sidebar lists.
+			const sidebarPaths = [...sidebar].map((page) => page.slice(page.lastIndexOf(" ") + 1));
+			expect(sidebarPaths).toStrictEqual(expect.arrayContaining(formPaths(commands)));
 		},
 	);
 });
