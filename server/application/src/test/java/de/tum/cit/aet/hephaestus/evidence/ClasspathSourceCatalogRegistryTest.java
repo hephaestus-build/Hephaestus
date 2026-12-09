@@ -157,6 +157,55 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 .isFalse();
     }
 
+    @Test
+    void shouldPermitFromTheLaterOfRecordedAtAndDecidedAt() {
+        var shipped = new ClasspathSourceCatalogRegistry(mapper, clock)
+                .requireUseDecision("use-docs-document-core-automated-review");
+        var earlier = Instant.parse("2026-01-01T00:00:00Z");
+        var later = Instant.parse("2026-02-01T00:00:00Z");
+        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+
+        for (var decision : List.of(withDates(shipped, earlier, later), withDates(shipped, later, earlier))) {
+            assertThat(decision.permitsAt(later.minusNanos(1), purpose)).isFalse();
+            assertThat(decision.permitsAt(later, purpose)).isTrue();
+        }
+    }
+
+    @Test
+    void shouldKeepAPredecessorSourceIdenticalWhenTheNextContractLeavesOutExpiresAt() throws IOException {
+        var catalog = read("contracts/source-use/3.0.0/catalog.json");
+        var decisions = read("contracts/source-use/3.0.0/source-use-decisions.json");
+        var withoutExpiry = decisions.deepCopy();
+        withoutExpiry.path("decisions").forEach(decision -> ((ObjectNode) decision).remove("expiresAt"));
+        var kinds = new HashSet<SourceKind>();
+        catalog.path("sources")
+                .forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
+
+        assertThat(ClasspathSourceCatalogRegistry.identicalSources(catalog, withoutExpiry, catalog, decisions))
+                .containsExactlyInAnyOrderElementsOf(kinds);
+
+        var changed = withoutExpiry.deepCopy();
+        var first = (ObjectNode) changed.path("decisions").get(0);
+        first.put("reviewer", first.path("reviewer").asString() + " (changed)");
+        assertThat(ClasspathSourceCatalogRegistry.identicalSources(catalog, changed, catalog, decisions))
+                .hasSize(kinds.size() - 1);
+    }
+
+    private static SourceUseDecision withDates(SourceUseDecision decision, Instant recordedAt, Instant decidedAt) {
+        return new SourceUseDecision(
+                decision.id(),
+                decision.sourceKind(),
+                decision.purpose(),
+                decision.basis(),
+                decision.outcome(),
+                decision.modelProcessor(),
+                decision.retentionPolicy(),
+                decision.erasurePolicy(),
+                recordedAt,
+                decision.reviewer(),
+                decidedAt);
+    }
+
     /** A future change to an old source fails here: it then needs a new cut and an explicit upgrade. */
     @Test
     void shouldKeepEveryPredecessorSourceIdenticalSoItsPinsStillRun() throws IOException {

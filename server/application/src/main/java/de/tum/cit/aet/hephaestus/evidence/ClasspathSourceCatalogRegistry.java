@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public final class ClasspathSourceCatalogRegistry {
@@ -138,8 +139,12 @@ public final class ClasspathSourceCatalogRegistry {
 
     private static Map<String, JsonNode> decisionNodes(JsonNode document) {
         var nodes = new HashMap<String, JsonNode>();
-        document.path("decisions")
-                .forEach(decision -> nodes.put(decision.path("id").asString(), decision));
+        document.path("decisions").forEach(decision -> {
+            // expiresAt has no effect, so a later contract that leaves it out keeps the same decision.
+            var kept = decision.deepCopy();
+            if (kept instanceof ObjectNode object) object.remove("expiresAt");
+            nodes.put(decision.path("id").asString(), kept);
+        });
         return nodes;
     }
 
