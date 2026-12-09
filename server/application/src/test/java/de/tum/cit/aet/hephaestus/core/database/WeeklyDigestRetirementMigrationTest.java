@@ -85,7 +85,7 @@ class WeeklyDigestRetirementMigrationTest {
                             .contains("WORKSPACE_ALERTS", "PRODUCT_FEEDBACK_UPDATES", "PRODUCT_FEEDBACK"));
             assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
                             INSERT INTO notification_subscription(id,account_id,kind,enabled,unsubscribe_token,version)
-                            VALUES(gen_random_uuid(),%d,'WEEKLY_DIGEST',true,gen_random_uuid()::text,0)
+                            VALUES(gen_random_uuid(),%d,'WEEKLY_DIGEST',true,gen_random_uuid(),0)
                             """.formatted(ASKING_ACCOUNT)))
                     .hasMessageContaining("ck_notification_subscription_kind");
 
@@ -165,10 +165,10 @@ class WeeklyDigestRetirementMigrationTest {
 
                 -- Subscriptions: two digest rows, one of another kind for the same account, one for a finished digest.
                 INSERT INTO notification_subscription(id,account_id,kind,enabled,unsubscribe_token,version)
-                VALUES(gen_random_uuid(),%2$d,'WEEKLY_DIGEST',true,gen_random_uuid()::text,0),
-                      (gen_random_uuid(),%2$d,'WORKSPACE_ALERTS',true,gen_random_uuid()::text,0),
-                      (gen_random_uuid(),%3$d,'WEEKLY_DIGEST',true,gen_random_uuid()::text,0),
-                      (gen_random_uuid(),%4$d,'PRODUCT_FEEDBACK_UPDATES',true,gen_random_uuid()::text,0);
+                VALUES(gen_random_uuid(),%2$d,'WEEKLY_DIGEST',true,gen_random_uuid(),0),
+                      (gen_random_uuid(),%2$d,'WORKSPACE_ALERTS',true,gen_random_uuid(),0),
+                      (gen_random_uuid(),%3$d,'WEEKLY_DIGEST',true,gen_random_uuid(),0),
+                      (gen_random_uuid(),%4$d,'PRODUCT_FEEDBACK_UPDATES',true,gen_random_uuid(),0);
                 """.formatted(
                         WORKSPACE,
                         QUEUED_ACCOUNT,
