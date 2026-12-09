@@ -36,6 +36,8 @@ describe("openablePages", () => {
 		const ids = openablePages(everything(), "acme").map((page) => page.id);
 		expect(ids).toContain("activity");
 		expect(ids).toContain("members");
+		// An admin's assistant can open the empty form; only the person presses Create practice.
+		expect(ids).toContain("create-practice");
 		expect(ids).toContain("ai-choice");
 		expect(ids).toContain("user-settings");
 	});

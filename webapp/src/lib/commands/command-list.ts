@@ -204,6 +204,20 @@ export function commandList({
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
 				["practices"],
 			);
+			// The form that Practice setup's own button opens (its detail key, practice-search.ts), so
+			// Search and a browser assistant's open_page reach it too. Nothing is created until the
+			// person presses Create practice.
+			page(
+				"create-practice",
+				"Create practice",
+				"Administration",
+				linkOptions({
+					to: "/w/$workspaceSlug/admin/practices",
+					params,
+					search: { detail: ["practice-new:draft"] },
+				}),
+				["new practice", "add practice", "define a practice"],
+			);
 			page(
 				"review-settings",
 				"Review settings",
