@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.practices.feedback.OwnFeedbackFlags;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
@@ -51,6 +52,7 @@ public class ResultPresentation {
     private final ProductReferenceQuery references;
     private final ResultCommunicationRepository communication;
     private final FeedbackVisibilityService visibility;
+    private final OwnFeedbackFlags ownFlags;
     private final JsonMapper json;
 
     public String name(ResultView view) {
@@ -248,6 +250,7 @@ public class ResultPresentation {
                             .distinct()
                             .toList();
                     var withdrawn = visibility.withdrawnAt(workspaceId, feedbackIds);
+                    var flags = ownFlags.of(workspaceId, developer, feedbackIds);
                     var copies = communication.ownCopies(workspaceId, feedbackIds).stream()
                             .collect(Collectors.groupingBy(
                                     ResultCommunicationRepository.OwnCopy::getFeedbackId,
@@ -275,6 +278,7 @@ public class ResultPresentation {
                                                 row.getState(),
                                                 row.getDeliveredAt(),
                                                 response,
+                                                flags.get(row.getId()),
                                                 receiptOnly ? List.of() : copies.getOrDefault(row.getId(), List.of()),
                                                 takenBack ? Boolean.TRUE : null));
                             });

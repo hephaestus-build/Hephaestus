@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.practices.feedback.OwnFeedbackFlags;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageEvidenceDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
@@ -62,6 +64,7 @@ public class PracticePageFeedbackService {
     private final FeedbackRepository feedbackRepository;
     private final PracticePageFeedbackBasis basis;
     private final FeedbackResponseRepository responses;
+    private final OwnFeedbackFlags ownFlags;
     private final FeedbackVisibilityService visibility;
     private final ResultVisibilityPolicy resultVisibility;
     private final ProductReferenceQuery items;
@@ -98,6 +101,8 @@ public class PracticePageFeedbackService {
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
+        var flags = ownFlags.of(
+                workspaceId, developerId, page.stream().map(card -> card.feedback().getId()).toList());
         return page.stream()
                 .map(card -> {
                     Instant readAt = card.feedback().getDeliveredAt();
@@ -106,7 +111,7 @@ public class PracticePageFeedbackService {
                             && store.recordFirstRead(card.feedback(), developerId, now)) {
                         readAt = now;
                     }
-                    return toCard(card, references, readAt);
+                    return toCard(card, references, readAt, flags.get(card.feedback().getId()));
                 })
                 .toList();
     }
@@ -242,7 +247,11 @@ public class PracticePageFeedbackService {
                 .toList();
     }
 
-    private PracticePageFeedbackDTO toCard(Card card, Map<Long, ItemRefDTO> references, @Nullable Instant readAt) {
+    private PracticePageFeedbackDTO toCard(
+            Card card,
+            Map<Long, ItemRefDTO> references,
+            @Nullable Instant readAt,
+            @Nullable OwnFeedbackFlagDTO flag) {
         var feedback = card.feedback();
         var practice = card.practice();
         var group = practice.getGroup();
@@ -286,6 +295,7 @@ public class PracticePageFeedbackService {
                 card.withdrawn() ? null : card.closedAt(),
                 card.withdrawn() ? null : card.closedBy(),
                 card.withdrawn() ? null : card.response(),
+                flag,
                 card.withdrawn(),
                 Result.includesEarlierReviews(card.evidence()));
     }

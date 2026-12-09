@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackFlagReaderDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackFlagRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagStateDTO;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -19,8 +18,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAdministratorLocks;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +26,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +47,7 @@ class FeedbackFlagService {
     private final AccountDirectory accounts;
     private final Clock clock;
     private final PracticeTrustMeters trust;
+    private final OwnFeedbackFlags own;
 
     @Transactional(readOnly = true)
     public List<FeedbackFlagReaderDTO> readers(long workspaceId, UUID feedbackId) {
@@ -68,15 +65,6 @@ class FeedbackFlagService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public OwnFeedbackFlagStateDTO current(long workspaceId, UUID feedbackId) {
-        long developerId = developer.currentDeveloperIdElseThrow();
-        recipientAccess.requireShown(workspaceId, feedbackId, developerId, false);
-        return new OwnFeedbackFlagStateDTO(active(workspaceId, feedbackId)
-                .map(flag -> flag.view(developerId))
-                .orElse(null));
-    }
-
     public OwnFeedbackFlagDTO send(long workspaceId, UUID feedbackId, FeedbackFlagRequestDTO request) {
         long developerId = developer.currentDeveloperIdElseThrow();
         requireWritable(developerId);
@@ -92,7 +80,7 @@ class FeedbackFlagService {
         if (readers.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No workspace admins can read this flag.");
         }
-        var active = active(workspaceId, feedbackId);
+        var active = Optional.ofNullable(own.active(workspaceId, List.of(feedbackId)).get(feedbackId));
         String cleaned = DeveloperTextSanitizer.sanitize(request.note());
         var note = cleaned.isBlank() ? null : cleaned;
         if (active.isPresent()) {
@@ -110,7 +98,7 @@ class FeedbackFlagService {
         flags.insertReaders(
                 workspaceId, flagId, readers.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}")));
         TransactionCallbacks.afterCommit(trust::flagged);
-        var saved = new ActiveFlag(at, note, readers.size(), readerNames(readers));
+        var saved = new OwnFeedbackFlags.ActiveFlag(at, note, readers.size(), own.readers(readers));
         return saved.view(developerId);
     }
 
@@ -127,41 +115,6 @@ class FeedbackFlagService {
             flags.lastWithdrawal(workspaceId, feedbackId)
                     .ifPresent(
                             flag -> journal.confirmPending(kind, Map.of("workspaceId", workspaceId, "flagId", flag)));
-        }
-    }
-
-    private Optional<ActiveFlag> active(long workspaceId, UUID feedbackId) {
-        var rows = flags.findActiveReaders(workspaceId, feedbackId);
-        if (rows.isEmpty()) return Optional.empty();
-        var first = rows.getFirst();
-        var readerIds = rows.stream()
-                .map(FeedbackFlagRepository.ActiveFlagReader::accountId)
-                .filter(Objects::nonNull)
-                .toList();
-        return Optional.of(
-                new ActiveFlag(first.flaggedAt(), first.note(), first.readerCount(), readerNames(readerIds)));
-    }
-
-    private List<AccountView> readerNames(List<Long> readerIds) {
-        if (readerIds.isEmpty()) return List.of();
-        var people = accounts.findAll(readerIds);
-        return readerIds.stream()
-                .map(people::get)
-                .filter(Objects::nonNull)
-                .filter(reader -> !reader.erased())
-                .toList();
-    }
-
-    private record ActiveFlag(Instant flaggedAt, @Nullable String note, int readerCount, List<AccountView> readers) {
-        OwnFeedbackFlagDTO view(long developerId) {
-            List<String> names = new ArrayList<>();
-            readers.forEach(reader -> names.add(reader.id() == developerId ? "you" : reader.displayName()));
-            names.addAll(Collections.nCopies(readerCount - readers.size(), "a former admin"));
-            return new OwnFeedbackFlagDTO(note, flaggedAt, List.copyOf(names));
-        }
-
-        Set<Long> readerIds() {
-            return readers.stream().map(AccountView::id).collect(Collectors.toUnmodifiableSet());
         }
     }
 

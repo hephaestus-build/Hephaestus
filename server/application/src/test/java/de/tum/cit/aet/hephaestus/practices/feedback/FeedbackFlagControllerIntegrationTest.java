@@ -27,6 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class FeedbackFlagControllerIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
+    private OwnFeedbackFlags ownFlags;
+
+    @Autowired
     WebTestClient client;
 
     @Autowired
@@ -147,7 +150,7 @@ class FeedbackFlagControllerIntegrationTest extends AbstractFeedbackIntegrationT
                     assertThat(row.get("note")).isNull();
                     assertThat(row.get("withdrawn_at")).isNotNull();
                 });
-        current(id).expectStatus().isOk().expectBody().jsonPath("$.flag").doesNotExist();
+        assertThat(ownFlags.of(workspace.getId(), developerId, List.of(id))).isEmpty();
 
         UUID another = delivered();
         send(another, Map.of("readerIds", readers)).expectStatus().isOk().expectBody(Void.class);
@@ -226,12 +229,9 @@ class FeedbackFlagControllerIntegrationTest extends AbstractFeedbackIntegrationT
                 .isEqualTo(List.of(true));
         send(id, Map.of("readerIds", readerWireIds())).expectStatus().isOk().expectBody(Void.class);
         assertThat(storedReaders(id)).contains(developerId);
-        current(id)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.flag.readers[?(@ == 'you')]")
-                .exists();
+        assertThat(ownFlags.of(workspace.getId(), developerId, List.of(id)).get(id))
+                .isNotNull()
+                .satisfies(flag -> assertThat(flag.readers()).contains("you"));
     }
 
     private UUID delivered() {
@@ -306,13 +306,6 @@ class FeedbackFlagControllerIntegrationTest extends AbstractFeedbackIntegrationT
     private WebTestClient.ResponseSpec preview(UUID id) {
         return client.get()
                 .uri(route(id) + "/readers")
-                .headers(h -> h.setBearerAuth(token()))
-                .exchange();
-    }
-
-    private WebTestClient.ResponseSpec current(UUID id) {
-        return client.get()
-                .uri(route(id))
                 .headers(h -> h.setBearerAuth(token()))
                 .exchange();
     }

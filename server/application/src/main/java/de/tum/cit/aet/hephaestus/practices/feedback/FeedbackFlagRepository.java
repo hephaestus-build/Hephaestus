@@ -11,16 +11,18 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface FeedbackFlagRepository extends Repository<FeedbackFlag, UUID> {
+    /** The active flag on each of these feedback pieces, one row per named reader, in one read for a page. */
     @Query(value = """
-        SELECT fg.created_at, fg.note, fg.reader_count, fr.account_id
+        SELECT fg.feedback_id, fg.created_at, fg.note, fg.reader_count, fr.account_id
         FROM feedback_flag fg
         LEFT JOIN feedback_flag_reader fr ON fr.workspace_id=fg.workspace_id AND fr.flag_id=fg.id
-        WHERE fg.workspace_id=:workspaceId AND fg.feedback_id=:feedbackId AND fg.withdrawn_at IS NULL
-        ORDER BY fr.account_id
+        WHERE fg.workspace_id=:workspaceId AND fg.feedback_id IN (:feedbackIds) AND fg.withdrawn_at IS NULL
+        ORDER BY fg.feedback_id, fr.account_id
         """, nativeQuery = true)
-    List<ActiveFlagReader> findActiveReaders(long workspaceId, UUID feedbackId);
+    List<ActiveFlagReader> findActiveReaders(long workspaceId, Collection<UUID> feedbackIds);
 
     record ActiveFlagReader(
+            UUID feedbackId,
             Instant flaggedAt,
             @Nullable String note,
             int readerCount,

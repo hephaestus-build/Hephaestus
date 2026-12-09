@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackFlagReaderDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackFlagRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackFlagStateDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -52,20 +51,6 @@ public class FeedbackFlagController {
             content = @Content)
     public List<FeedbackFlagReaderDTO> readers(WorkspaceContext ws, @PathVariable UUID feedbackId) {
         return flags.readers(ws.id(), feedbackId);
-    }
-
-    @GetMapping
-    @Operation(operationId = "getOwnFeedbackFlag", summary = "Get the current flag on delivered feedback")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Current flag state returned",
-            content = @Content(schema = @Schema(implementation = OwnFeedbackFlagStateDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Delivered feedback not found for the current recipient",
-            content = @Content)
-    public OwnFeedbackFlagStateDTO current(WorkspaceContext ws, @PathVariable UUID feedbackId) {
-        return flags.current(ws.id(), feedbackId);
     }
 
     @PutMapping

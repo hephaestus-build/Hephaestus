@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
+import de.tum.cit.aet.hephaestus.practices.profile.OwnReviewFilter;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -188,6 +191,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ReviewResultQueryService resultReads;
+
+    @Autowired
+    PracticeProfileReviewService profileReviews;
 
     @Autowired
     ResultCommunicationRepository resultCommunication;
@@ -997,6 +1003,77 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var cleared =
                 responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), oldCard.id());
         assertRetainedClosure(oldCard.id(), answeredAt, cleared);
+    }
+
+    /**
+     * The developer's active flag travels with the feedback that each of their pages already reads, so a page sends no
+     * read per piece: the practice page card and the result's own feedback carry it, and a withdrawn flag is gone.
+     */
+    @Test
+    void shouldCarryTheDevelopersActiveFlagOnTheCardAndTheResultsOwnFeedback() {
+        long ws = workspace.getId();
+        var fixture = pageScenario();
+        var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                ws,
+                "card-flag",
+                fixture.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                2,
+                developerId));
+        practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(practice);
+        var scenario = new ReviewIntegrationData.Scenario(workspace, fixture.account(), practice, fixture.item());
+        var at = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var result = reviewData.result(scenario, ResultOutcome.NOT_MET, at, ReviewStatus.RUNNING);
+        configureCardReads(at, Set.of(result.getId()));
+        var card = draftFor(result, FeedbackPackageFixtures.pageCard(result.getId()));
+        store.prepareAll(ws, result.getReviewId(), List.of(card));
+        assertThat(ownCardIds()).contains(card.id());
+        UUID flag = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_flag(id, workspace_id, feedback_id, note, created_at, reader_count)"
+                        + " VALUES (?, ?, ?, 'Check the version.', now(), 1)",
+                flag,
+                ws,
+                card.id());
+        jdbc.update(
+                "INSERT INTO feedback_flag_reader(flag_id, workspace_id, account_id) VALUES (?, ?, ?)",
+                flag,
+                ws,
+                developerId);
+
+        assertThat(page.getOwnPracticePageFeedback(ws).stream().filter(shown -> shown.id().equals(card.id())))
+                .singleElement()
+                .satisfies(shown -> assertThat(shown.flag()).isNotNull().satisfies(sent -> {
+                    assertThat(sent.note()).isEqualTo("Check the version.");
+                    assertThat(sent.readers()).containsExactly("you");
+                }));
+        assertThat(ownFeedbackOn(result.getItemId(), card.id()))
+                .singleElement()
+                .satisfies(link -> assertThat(link.flag()).isNotNull().satisfies(sent -> assertThat(sent.readers())
+                        .containsExactly("you")));
+
+        jdbc.update("UPDATE feedback_flag SET withdrawn_at = now(), note = NULL WHERE id = ?", flag);
+        assertThat(page.getOwnPracticePageFeedback(ws).stream().filter(shown -> shown.id().equals(card.id())))
+                .singleElement()
+                .satisfies(shown -> assertThat(shown.flag()).isNull());
+        assertThat(ownFeedbackOn(result.getItemId(), card.id()))
+                .singleElement()
+                .satisfies(link -> assertThat(link.flag()).isNull());
+    }
+
+    /** The piece as the developer's own reviews of the item list it, the read behind their item feedback page. */
+    private List<OwnFeedbackRefDTO> ownFeedbackOn(long itemId, UUID feedbackId) {
+        return profileReviews
+                .list(
+                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
+                        new OwnReviewFilter(null, itemId, null, null, null, false),
+                        PageRequest.of(0, 20))
+                .stream()
+                .flatMap(review -> review.feedback().stream())
+                .filter(link -> link.id().equals(feedbackId))
+                .toList();
     }
 
     private void assertRetainedClosure(UUID cardId, Instant answeredAt, FeedbackResponseDTO currentResponse) {

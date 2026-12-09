@@ -17,6 +17,9 @@ public record OwnFeedbackRefDTO(
 
         @Nullable FeedbackResponseDTO response,
 
+        @Schema(description = "The developer's active flag on this feedback, if they sent one.") @Nullable
+        OwnFeedbackFlagDTO flag,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OwnFeedbackCopyRefDTO> copies,
 
         @Schema(description = "The feedback was withdrawn. The recipient can still take back their flag.") @Nullable
