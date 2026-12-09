@@ -242,9 +242,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         JsonNode used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-listed")));
         assertThat(used.path("state").asString()).isEqualTo("ACTIVE");
+        assertThat(used.path("feedbackMode").asString()).isEqualTo("OFF");
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
         assertThat(practiceState(other, "mcp-foreign")).isEqualTo("DRAFT");
         JsonNode practice = structured(call(writeToken, "get_practice", Map.of("slug", "mcp-listed")));
+        assertThat(practice.path("feedbackMode").path("override").asString()).isEqualTo("OFF");
         assertThat(practice.path("feedbackMode").path("effective").asString()).isEqualTo("OFF");
         assertThat(slugs(structured(call(writeToken, "list_practice_drafts", Map.of()))
                         .path("drafts")))
@@ -258,6 +260,48 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .hasSize(2)
                 .last()
                 .isEqualTo("UPDATED");
+    }
+
+    @Test
+    void shouldRefuseToPutAnotherWorkspacesDraftInUseAndLeaveItADraft() {
+        Workspace other = otherWorkspace();
+        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", draftFolder());
+
+        JsonNode refused = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-foreign"));
+
+        assertThat(refused.path("isError").asBoolean()).isTrue();
+        assertThat(text(refused)).doesNotContain("The tool failed");
+        assertThat(practiceState(other, "mcp-foreign")).isEqualTo("DRAFT");
+    }
+
+    /** The reverse that ADR 0110 and the tool's description state: feedback mode Off, then reviewed by nobody. */
+    @Test
+    void shouldTakeAPracticeOutOfUseWithItsStatedReverse() {
+        structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-reversed", "files", draftFolder())));
+        structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-reversed")));
+
+        JsonNode off = structured(
+                call(writeToken, "set_practice_feedback_mode", Map.of("slug", "mcp-reversed", "feedbackMode", "OFF")));
+        assertThat(off.path("feedbackMode").path("override").asString()).isEqualTo("OFF");
+
+        Map<String, Object> reviewedBy = JSON.convertValue(
+                off.path("definition").path("reviewedBy"), new TypeReference<Map<String, Object>>() {});
+        reviewedBy.put("by", "NOBODY");
+        reviewedBy.put("humanReason", null);
+        JsonNode retired = structured(call(
+                writeToken,
+                "update_practice",
+                Map.of(
+                        "slug", "mcp-reversed",
+                        "expectedVersionId", off.path("expectedVersionId").asString(),
+                        "definition", Map.of("reviewedBy", reviewedBy))));
+
+        assertThat(retired.path("definition").path("reviewedBy").path("by").asString())
+                .isEqualTo("NOBODY");
+        JsonNode practice = structured(call(writeToken, "get_practice", Map.of("slug", "mcp-reversed")));
+        assertThat(practice.path("definition").path("reviewedBy").path("by").asString())
+                .isEqualTo("NOBODY");
+        assertThat(practice.path("feedbackMode").path("effective").asString()).isEqualTo("OFF");
     }
 
     @Test
