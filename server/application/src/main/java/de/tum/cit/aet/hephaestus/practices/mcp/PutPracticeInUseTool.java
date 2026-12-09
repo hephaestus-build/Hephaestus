@@ -55,7 +55,7 @@ class PutPracticeInUseTool implements McpTool {
                                 + " draft practice is accepted: list_practice_drafts lists them."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
-                McpTools.Effect.CHANGES);
+                McpTools.Effect.ADDS);
     }
 
     @Override

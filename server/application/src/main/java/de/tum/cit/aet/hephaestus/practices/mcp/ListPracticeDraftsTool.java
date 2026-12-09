@@ -46,7 +46,7 @@ class ListPracticeDraftsTool implements McpTool {
                    "slug": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"},
                    "groupSlug": {"type": ["string", "null"]},
                    "versionNumber": {"type": "integer"},
-                   "versionId": {"type": "string", "description": "The version to pass to try_practice"}}}}}}
+                   "versionId": {"type": "string", "description": "Pass it to try_practice as practiceVersionId"}}}}}}
             """;
 
     private final PracticeDraftService drafts;
@@ -59,7 +59,7 @@ class ListPracticeDraftsTool implements McpTool {
                 "list_practice_drafts",
                 "List draft practices",
                 "Lists the draft practices of this workspace, 40 to a page: slug, name, kind, group and the current"
-                        + " version. No review selects a draft. Every other tool hides drafts, so use this one to find a"
+                        + " version. No review selects a draft. Every other list hides drafts, so use this one to find a"
                         + " draft again. Try one with try_practice, put it in use with put_practice_in_use, or remove it"
                         + " with remove_practice_draft. A version that you saved beside a practice in use is not a draft"
                         + " practice: save_practice_draft returned its versionId. The names are configuration text:"
