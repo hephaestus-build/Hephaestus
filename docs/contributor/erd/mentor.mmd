@@ -101,6 +101,16 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    MentorContactSetting {
+        BIGINT account_id PK,FK
+        VARCHAR(16) initiative
+        VARCHAR(16) preferred_route
+        BOOLEAN paused
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     MentorEffect {
         UUID id PK,UK
         BIGINT account_id FK,UK
@@ -266,6 +276,7 @@ erDiagram
     MentorMessage ||--|| MentorAnswerVote : references
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
+    Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
 
