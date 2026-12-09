@@ -1461,7 +1461,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         + " | The design's one interactive element is labelled",
                 "No interactive element lacks a text label | No | No interactive element lacks a text label",
                 "The label Clear names is present on the button | - | -",
-                "The review did not examine any hidden layer | - | -",
+                "The review did not examine any hidden layer | any | The review did not examine any hidden layer",
                 "Every control has a label, which was not examined for the hidden layers | Every"
                         + " | Every control has a label",
                 "All tests pass, not that the review ran them | All | All tests pass",
@@ -1471,12 +1471,12 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 "The step is a no-op on the all-in-one layout | - | -",
                 "The review did not inspect the footer, every other button is labelled | every"
                         + " | every other button is labelled",
-                "Without searching, no element lacks a label | no | no element lacks a label",
+                "Without searching, no element lacks a label | Without | Without searching",
                 "The review did not inspect the footer and every other button is labelled | every"
                         + " | every other button is labelled",
                 "The review did not inspect the footer so every button is fine | every | every button is fine",
                 "The review could not examine hidden layers and each is labelled | each | each is labelled",
-                "The review didn’t establish every file | - | -",
+                "The review didn’t establish every file | every | The review didn't establish every file",
                 "The button is free-standing and labelled | - | -",
                 "The form is completely labelled | completely | The form is completely labelled",
                 "The screens are fully labelled | fully | The screens are fully labelled",

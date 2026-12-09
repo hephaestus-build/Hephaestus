@@ -18,9 +18,9 @@ import org.jspecify.annotations.Nullable;
  * ("`all`") and a hyphen ("fully-labelled") do not hide it. Only the compounds "no-op" and "all-in-…", such as
  * "all-in-one", are not markers. A false refusal is the safe side: the correction can bound the claim.
  *
- * <p>A statement of what the review did not establish is a limit of the review, not a claim. It skips only a marker
- * that comes after it in its own segment, and a segment ends at a comma and before "and", "so", "but", "then", "yet" or
- * "while": "the review did not inspect the footer and every other button is labelled" still claims every other button.
+ * <p>Every word of a Met counts, a statement of what the review did not examine too: no list of disclaimers can tell
+ * where such a statement ends and a claim starts. A limit of the review belongs in the open question of Could not
+ * determine, and the correction can move it there.
  *
  * <p>The markers read the words, not the practice's criterion. A Met worded only about the elements it cites is not a
  * claim about the rest, so it stays admissible on a partial capture; the review prompt asks for that wording or for
@@ -46,18 +46,17 @@ final class WholeScopeClaims {
             + "single|any|one)");
 
     /**
-     * Where a clause ends, as for absences, and at every comma and joining word, so a disclaimer reaches no further than
-     * its own segment.
+     * Where a clause ends, as for absences, and at every comma and joining word, so a refusal quotes only the segment
+     * that holds its marker.
      */
     private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*|" + SPACE
             + "(?i:and|so|but|then|yet|while)(?=[ \\t\\r\\n\\u00A0])");
 
-    /** Typographic apostrophes, read as the plain one: "didn’t" disclaims as "didn't" does. */
+    /** Typographic apostrophes, read as the plain one: "it’s one" reads as "it's one" does. */
     private static final Pattern APOSTROPHES = Pattern.compile("[\\u2018\\u2019\\u02BC]");
 
     private static final Pattern UNIVERSALS = compile(UNIVERSAL);
     private static final Pattern ABSENCES = compile(ABSENCE);
-    private static final Pattern DISCLAIMS = compile(AbsenceClaims.DISCLAIMER);
 
     /** About how many characters of a clause a refusal quotes. */
     static final int QUOTED = 120;
@@ -88,18 +87,16 @@ final class WholeScopeClaims {
     static @Nullable Claim claim(String text) {
         for (var segment : SEGMENTS.splitAsStream(APOSTROPHES.matcher(text).replaceAll("'"))
                 .toList()) {
-            var disclaimer = DISCLAIMS.matcher(segment);
-            int limit = disclaimer.find() ? disclaimer.start() : segment.length();
-            var marker = earlier(first(UNIVERSALS, segment, limit), first(ABSENCES, segment, limit));
+            var marker = earlier(first(UNIVERSALS, segment), first(ABSENCES, segment));
             if (marker != null) return new Claim(marker.group(), quoted(segment, marker.start(), marker.end()));
         }
         return null;
     }
 
-    /** The first match of {@code marker} that starts before {@code limit}, or null. */
-    private static @Nullable MatchResult first(Pattern marker, String segment, int limit) {
+    /** The first match of {@code marker} in the segment, or null. */
+    private static @Nullable MatchResult first(Pattern marker, String segment) {
         var matcher = marker.matcher(segment);
-        return matcher.find() && matcher.start() < limit ? matcher.toMatchResult() : null;
+        return matcher.find() ? matcher.toMatchResult() : null;
     }
 
     private static @Nullable MatchResult earlier(@Nullable MatchResult one, @Nullable MatchResult other) {
