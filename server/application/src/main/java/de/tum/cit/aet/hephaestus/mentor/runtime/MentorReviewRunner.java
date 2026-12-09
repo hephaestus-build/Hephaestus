@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.List;
@@ -114,6 +115,12 @@ class MentorReviewRunner {
                 }
             });
         }
+    }
+
+    /** The attempt step reads 0 from start on the runtime that runs it, so its alert has a series before a failure. */
+    @PostConstruct
+    void registerFailures() {
+        var _ = meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run");
     }
 
     @PreDestroy

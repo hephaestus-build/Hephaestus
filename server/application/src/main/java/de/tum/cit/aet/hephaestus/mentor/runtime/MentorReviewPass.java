@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,14 @@ public class MentorReviewPass {
     private final MentorAttempts attempts;
     private final MentorTeamAttempts teamAttempts;
     private final MeterRegistry meters;
+
+    /** Each step that this pass counts reads 0 from start, so its alert has a series before the first failure. */
+    @PostConstruct
+    void registerFailures() {
+        for (String step : List.of("intake", "timeouts", "team")) {
+            var _ = meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", step);
+        }
+    }
 
     @Scheduled(fixedDelay = 15, initialDelay = 30, timeUnit = TimeUnit.SECONDS)
     public void run() {

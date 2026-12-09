@@ -63,6 +63,20 @@ class MentorReviewPassTest {
         assertThat(counter.count()).isEqualTo(2.0);
     }
 
+    @Test
+    void shouldRegisterEachStepItCountsAtZeroBeforeAnyFailure() {
+        pass.registerFailures();
+
+        for (String step : List.of("intake", "timeouts", "team")) {
+            assertThat(meters.find(MentorMetrics.REVIEW_PASS_FAILURES)
+                            .tag("step", step)
+                            .counter())
+                    .as(step)
+                    .isNotNull();
+            assertThat(failures(step)).as(step).isZero();
+        }
+    }
+
     private double failures(String step) {
         var counter = meters.find(MentorMetrics.REVIEW_PASS_FAILURES)
                 .tag("step", step)
