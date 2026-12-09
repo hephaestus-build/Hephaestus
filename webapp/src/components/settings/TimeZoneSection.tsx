@@ -52,8 +52,8 @@ export function TimeZoneSection({
 					</p>
 				</div>
 				<p className="text-sm text-muted-foreground">
-					Hephaestus uses your time zone for the dates in your conversation with Hephaestus, and for
-					the time in an email about a change to your role. Until you choose one, it uses UTC.
+					Hephaestus uses your time zone for the dates in your conversation with Hephaestus. It also
+					sets the time in an email about a change to your role. Until you choose one, it uses UTC.
 				</p>
 			</div>
 			{loading ? (
