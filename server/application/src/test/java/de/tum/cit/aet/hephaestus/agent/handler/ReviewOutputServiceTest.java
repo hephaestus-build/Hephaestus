@@ -1445,7 +1445,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     /**
      * The default holds for a practice with no special definition. The words decide: a universal ("every", "only", "the
      * one", "fully") or an absence ("no", "nobody", "free of") speaks for the whole capture; a claim about the cited
-     * element does not. A disclaimer skips only its own comma segment, and only a marker after it there. Emphasis, inline
+     * element does not. Every word counts, also in a statement of what the review did not examine. Emphasis, inline
      * code and a hyphen do not hide a marker; only "no-op" and "all-in-…" are no markers. A typographic apostrophe reads
      * as a plain one. The refusal names the marker and quotes its segment. {@code -} marks a Met that is admitted.
      */
