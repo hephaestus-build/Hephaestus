@@ -6,11 +6,30 @@ import {
 	getRestoreNoticeOptions,
 	getRestoreNoticeQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import type { RestoreNotice as RestoreNoticeWire } from "@/api/types.gen";
 import type { RestoreNoticeBannerState } from "@/components/layout/RestoreNoticeBanner";
-import { noteRestore } from "@/lib/restore-notice";
+import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
+import { noteRestore } from "@/lib/restore-notice";
 
 const FIVE_MINUTES_MS = 5 * 60_000;
+
+/** The client reads a 204 as an empty object: the instance was never restored, or the account is newer. */
+function noticeOf(data: unknown): RestoreNoticeWire | undefined {
+	if (
+		isRecord(data) &&
+		data.restoredAt instanceof Date &&
+		data.restorePoint instanceof Date &&
+		typeof data.dismissed === "boolean"
+	) {
+		return {
+			restoredAt: data.restoredAt,
+			restorePoint: data.restorePoint,
+			dismissed: data.dismissed,
+		};
+	}
+	return undefined;
+}
 
 export interface RestoreNotice {
 	banner: RestoreNoticeBannerState;
@@ -35,7 +54,8 @@ export function useRestoreNotice(): RestoreNotice {
 		onSuccess: (saved) => queryClient.setQueryData(getRestoreNoticeQueryKey(), saved),
 	});
 
-	const restoredAtMs = notice.data?.restoredAt.getTime();
+	const data = noticeOf(notice.data);
+	const restoredAtMs = data?.restoredAt.getTime();
 	useEffect(() => {
 		if (!notice.isSuccess) {
 			return;
@@ -48,7 +68,6 @@ export function useRestoreNotice(): RestoreNotice {
 		}
 	}, [notice.isSuccess, restoredAtMs, queryClient]);
 
-	const data = notice.data;
 	let banner: RestoreNoticeBannerState = { status: "loading" };
 	if (notice.isSuccess) {
 		banner =

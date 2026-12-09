@@ -19,7 +19,9 @@ const meta = preview.meta({
 export const Shown = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/Hephaestus was restored to \d+ \w+ \d{4}\./u)).toBeVisible();
-		await expect(canvas.getByText(/Settings, disagreements and mutes that you changed/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Settings, disagreements and mutes that you changed/u),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
 		await expect(args.onDismiss).toHaveBeenCalledOnce();
 	},
