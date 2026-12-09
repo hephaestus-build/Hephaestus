@@ -88,10 +88,6 @@ export default defineMain({
 		viteConfig.optimizeDeps ??= {};
 		viteConfig.optimizeDeps.include = [
 			...(viteConfig.optimizeDeps.include ?? []),
-			"@dnd-kit/core",
-			"@dnd-kit/modifiers",
-			"@dnd-kit/sortable",
-			"@dnd-kit/utilities",
 			"@tanstack/react-query-devtools",
 			"@tanstack/react-router-devtools",
 		];

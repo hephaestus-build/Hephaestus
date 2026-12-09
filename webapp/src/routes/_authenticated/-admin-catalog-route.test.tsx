@@ -202,7 +202,7 @@ describe("instance catalog routes", () => {
 		});
 	});
 
-	it("reorders groups", async () => {
+	it("reorders groups from the keyboard", async () => {
 		mockCatalog({ groups: [packaging, delivery] });
 		let body: unknown;
 		server.use(
@@ -219,16 +219,131 @@ describe("instance catalog routes", () => {
 		);
 		renderRouteAt("/admin/catalog");
 
-		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Packaging work" },
-				ROUTE_RENDER_WAIT,
-			),
+		const handle = await screen.findByRole(
+			"button",
+			{ name: "Reorder Packaging work" },
+			ROUTE_RENDER_WAIT,
 		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Move down" }));
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowDown]");
+		expect(precedes(screen.getByText("Delivery"), screen.getByText("Packaging work"))).toBe(true);
+		expect(body).toBeUndefined();
+
+		await waitFor(() => expect(document.activeElement).toBe(handle));
+		await user.keyboard("[Space]");
 
 		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+	});
+
+	it("keeps focus on a group's grip while its keyboard move saves", async () => {
+		const catalog = mockCatalog({ groups: [packaging, delivery] });
+		const reply = deferred();
+		let body: unknown;
+		server.use(
+			http.patch("*/admin/practice-catalog/groups/reorder", async ({ request }) => {
+				body = await request.json();
+				await reply.promise;
+				catalog.groups = [
+					{ ...delivery, position: 0 },
+					{ ...packaging, position: 1 },
+				];
+				return HttpResponse.json(catalog);
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const handle = await screen.findByRole(
+			"button",
+			{ name: "Reorder Packaging work" },
+			ROUTE_RENDER_WAIT,
+		);
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowDown][Space]");
+		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+
+		try {
+			await waitFor(() => expect(handle.getAttribute("aria-disabled")).toBe("true"));
+			expect(document.activeElement).toBe(handle);
+		} finally {
+			reply.resolve();
+		}
+
+		await waitFor(() => expect(handle.getAttribute("aria-disabled")).not.toBe("true"));
+		expect(document.activeElement).toBe(handle);
+	});
+
+	it("keeps focus on a practice's grip while its keyboard move saves", async () => {
+		const catalog = mockCatalog({
+			groups: [packaging, delivery],
+			practices: [savedPractice],
+		});
+		const reply = deferred();
+		let body: unknown;
+		server.use(
+			http.patch(`${PRACTICE_PATH}/group`, async ({ request }) => {
+				body = await request.json();
+				await reply.promise;
+				return HttpResponse.json({
+					...catalog,
+					practices: [{ ...savedPractice, groupSlug: "delivery" }],
+				});
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const handleName = { name: `Reorder ${definition.name}` };
+		const handle = await screen.findByRole("button", handleName, ROUTE_RENDER_WAIT);
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowRight][Space]");
+		await waitFor(() => expect(body).toStrictEqual({ groupSlug: "delivery", position: 0 }));
+
+		try {
+			await waitFor(() =>
+				expect(screen.getByRole("button", handleName).getAttribute("aria-disabled")).toBe("true"),
+			);
+			expect(document.activeElement).toBe(screen.getByRole("button", handleName));
+		} finally {
+			reply.resolve();
+		}
+
+		await waitFor(() =>
+			expect(screen.getByRole("button", handleName).getAttribute("aria-disabled")).not.toBe("true"),
+		);
+		expect(document.activeElement).toBe(screen.getByRole("button", handleName));
+	});
+
+	it("moves a group down from its menu and returns focus to the group's actions", async () => {
+		const catalog = mockCatalog({ groups: [packaging, delivery] });
+		let body: unknown;
+		server.use(
+			http.patch("*/admin/practice-catalog/groups/reorder", async ({ request }) => {
+				body = await request.json();
+				catalog.groups = [
+					{ ...delivery, position: 0 },
+					{ ...packaging, position: 1 },
+				];
+				return HttpResponse.json(catalog);
+			}),
+		);
+		renderRouteAt("/admin/catalog");
+
+		const actions = await screen.findByRole(
+			"button",
+			{ name: "More actions for Packaging work" },
+			ROUTE_RENDER_WAIT,
+		);
+		const user = userEvent.setup();
+		await user.click(actions);
+		await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+
+		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
+		await waitFor(() => {
+			expect(precedes(screen.getByText("Delivery"), screen.getByText("Packaging work"))).toBe(true);
+			expect(document.activeElement).toBe(actions);
+		});
 	});
 
 	it("restores the Hephaestus order", async () => {
