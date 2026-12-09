@@ -579,6 +579,7 @@ An occasion that reaches its pending deadline without a version expires as `EXPI
 If the initial publication runs again after the item leaves the workspace index, it can withhold the occasion with reason `ITEM_NOT_VISIBLE` before the deadline.
 
 An absent, oversized, expired or erased original records `OCCASION_EVIDENCE_UNAVAILABLE` and is withheld before admission.
+A retained original that exists, but whose evidence is larger than a review holds, ends the occasion withheld with `EVIDENCE_TOO_LARGE` on the first attempt, with no retry.
 Temporary source failures and corrupt retained records remain faults that can be retried.
 A manual request still captures the current work under its normal version checks.
 Other item kinds, Slack and Outline retain their existing source contracts.

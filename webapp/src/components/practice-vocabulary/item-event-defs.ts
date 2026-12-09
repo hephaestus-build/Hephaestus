@@ -83,6 +83,8 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	LEGACY_REVIEW_UNBOUND:
 		"An earlier version recorded this review without naming which review it was, so it cannot start.",
 	OCCASION_EVIDENCE_UNAVAILABLE: "The original work for this event is unavailable.",
+	EVIDENCE_TOO_LARGE:
+		"The work’s evidence for this event is larger than a review can hold, so no review started.",
 	QUIET_WINDOW:
 		"It waits briefly for more changes to the same work, so that they are decided together.",
 	REVIEW_IN_PROGRESS:
