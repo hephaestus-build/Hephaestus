@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
+import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCapture;
@@ -1326,7 +1327,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                                 new SourceCaptureFacts(Instant.EPOCH, null, null, null),
                                 limitations),
                         EvidenceSnapshotFixtures.citation(source),
-                        List.of())),
+                        List.of(new CapturedSource("source/content.json", "application/json", "b".repeat(64), 1)))),
                 List.of(),
                 List.of(),
                 List.of());
