@@ -78,7 +78,8 @@ public class ReviewMemberAiPolicy {
 
     /**
      * Whether the workspace has a ready review model, and the AI choice of a person of the job keeps every one from it.
-     * An empty {@link #binding(ReviewJob, List)} that this does not explain has no ready model behind it.
+     * An empty {@link #binding(ReviewJob, List)} that this does not explain has no ready model behind it, or a person
+     * under erasure. A team AI rule that refuses the work is no cause here: the claim checks that rule earlier.
      */
     public boolean choiceExcludesEveryReadyModel(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         return routing.choiceExcludesEveryReadyModel(

@@ -2449,6 +2449,68 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
     }
 
+    /** The workspace has a ready review model, but the AI choice of a person of the job keeps every one from it. */
+    @Test
+    void shouldCancelAQueuedJobWhoseAiChoiceKeepsEveryReadyModelFromItWithTheChoiceReason() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+        assertThat(cancelled.getErrorMessage())
+                .isEqualTo("The AI choice of a person of this review does not allow it.");
+    }
+
+    @Test
+    void shouldStillCancelAQueuedJobAsAModelOutageWhenNoChoiceExplainsTheEmptyBinding() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(false).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+    }
+
+    @Test
+    void shouldWithholdAComposingJobWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var started = claimLeased(job).orElseThrow();
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
+                "a".repeat(64),
+                job.getId());
+        assertThat(Objects.requireNonNull(
+                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence()))))
+                .as("the measured review hands on to its composition")
+                .isPresent();
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), teamClaims(false))
+                .orElseThrow();
+
+        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
+    }
+
+    @Test
+    void shouldWithholdAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        var claimed = claimLeased(job, teamClaims(true)).orElseThrow();
+
+        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
+    }
+
     @Test
     void shouldKeepTheJobQueuedWhenModelAdmissionFailsUnexpectedly() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
