@@ -86,7 +86,7 @@ void test("the preview status is green only when the build holds visual evidence
 			"pending change",
 			visualVerdict({ ...tested, CHROMATIC_CODE: "1", CHROMATIC_CHANGES: "2" }),
 			"error",
-			/Visual changes not yet accepted/u,
+			/Visual changes to review in Chromatic/u,
 		],
 		[
 			"skipped",
@@ -241,6 +241,19 @@ void test("only a build with errors fails the job", () => {
 	const inherited = { ...tested, CHROMATIC_CAPTURED: "0" };
 	const cases = [
 		["error by code", { ...tested, CHROMATIC_CODE: "2" }, "errors", true],
+		[
+			"error by code from a failed action",
+			{ ...tested, CHROMATIC_OUTCOME: "failure", CHROMATIC_CODE: "2" },
+			"errors",
+			true,
+		],
+		["story does not load", { ...tested, CHROMATIC_CODE: "23" }, "errors", true],
+		[
+			"changes with errors",
+			{ ...tested, CHROMATIC_CODE: "1", CHROMATIC_CHANGES: "3", CHROMATIC_ERRORS: "1" },
+			"errors",
+			true,
+		],
 		["error by count", { ...tested, CHROMATIC_ERRORS: "2" }, "errors", true],
 		["interaction failure", { ...tested, CHROMATIC_INTERACTIONS: "1" }, "errors", true],
 		[
@@ -257,6 +270,7 @@ void test("only a build with errors fails the job", () => {
 			false,
 		],
 		["service failure", { ...tested, CHROMATIC_CODE: "3" }, "unavailable", false],
+		["no stories", { ...tested, CHROMATIC_CODE: "4" }, "unavailable", false],
 		["unfinished build", tested, "unavailable", false, terminalReport("IN_PROGRESS")],
 		["tested build", tested, "tested-build", false, terminalReport()],
 		["inherited build", inherited, "inherited", false, terminalReport("ACCEPTED", "PASSED", true)],

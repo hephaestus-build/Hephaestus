@@ -2093,6 +2093,25 @@ function stepLabel(item: unknown): string {
 	return String(item.get("name") ?? item.get("uses"));
 }
 
+void test("the Stories verdict reads the Chromatic coverage step's fails-job output", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const steps = workflow.getIn(["jobs", "webapp-stories", "steps"]);
+	assert.ok(isSeq(steps));
+	const named = (name: string) => {
+		const item = steps.items.find((entry) => stepLabel(entry) === name);
+		assert.ok(isMap(item), name);
+		return item;
+	};
+	// A renamed step id or output leaves CHROMATIC_FAILS_JOB empty, which passes every build silently.
+	const coverage = named("Report Chromatic visual coverage");
+	assert.equal(coverage.get("id"), "coverage");
+	assert.equal(coverage.get("run"), "node scripts/report-chromatic.ts");
+	assert.equal(
+		named("Evaluate stories checks").getIn(["env", "CHROMATIC_FAILS_JOB"]),
+		`\${{ steps.coverage.outputs.fails-job }}`,
+	);
+});
+
 void test("a layer of a stack publishes its Storybook preview and skips only the interaction tests", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	const jobPath = ["jobs", "webapp-stories"];

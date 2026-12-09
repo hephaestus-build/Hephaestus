@@ -109,7 +109,7 @@ function result(state: string, pass: boolean, message: string) {
 type Verdict = ReturnType<typeof result>;
 
 /**
- * Only a build with errors fails the job. A change that nobody accepted yet, an account limit, a
+ * Only a build with errors fails the job. A visual change to review, an account limit, a
  * policy skip and an unfinished build stay notices: none of them says that the code is wrong.
  */
 export function failsJob(verdict: Verdict): boolean {
@@ -124,7 +124,7 @@ function changesPendingVerdict(): Verdict {
 	return result(
 		"changes-pending",
 		false,
-		"The Chromatic build has visual changes that nobody accepted. A reviewer must look at the changes in Chromatic. This is not visual approval.",
+		"The Chromatic build has visual changes that a reviewer must look at in Chromatic. This is not visual approval.",
 	);
 }
 
@@ -152,12 +152,22 @@ function runVerdict(env: NodeJS.ProcessEnv, code: number | undefined): Verdict |
 			"Coverage blocked by an account limit. Account owner: resolve the limit, then follow baseline recovery.",
 		);
 	}
-	// Chromatic CLI exit codes: 1 = the build has changes, 2 = the build has errors.
-	// 3 = Chromatic's own build failed, which says nothing about the code.
+	// Chromatic CLI exit codes: 2 = component errors, 23 = Storybook or a story does not load, 1 = visual
+	// changes. 3 (Chromatic's system error), 4 (no stories), 6 (cancelled) and 254 (invalid options) say
+	// nothing about the stories, so they stay notices below.
 	if (code === 2) {
 		return errorsVerdict("The Chromatic build has component or interaction errors. Fix them.");
 	}
+	if (code === 23) {
+		return errorsVerdict(
+			"Chromatic could not load the Storybook or one of its stories. Fix the story.",
+		);
+	}
 	if (code === 1) {
+		// A build with both changes and errors exits 1 only if its errors do not decide its status.
+		if ((count(env.CHROMATIC_ERRORS) ?? 0) > 0 || (count(env.CHROMATIC_INTERACTIONS) ?? 0) > 0) {
+			return errorsVerdict("The Chromatic build has component or interaction errors. Fix them.");
+		}
 		return changesPendingVerdict();
 	}
 	if (env.CHROMATIC_OUTCOME !== "success" || code !== 0) {
@@ -269,7 +279,7 @@ export function commitStatus(verdict: Verdict): {
 	const causes: Record<string, string> = {
 		"quota-skipped": "No visual snapshots: Chromatic account limit",
 		errors: "Visual or interaction errors in the Chromatic build",
-		"changes-pending": "Visual changes not yet accepted",
+		"changes-pending": "Visual changes to review in Chromatic",
 		"policy-skipped": "No visual snapshots: fork or dependency-bot policy",
 	};
 	// `unavailable` also covers an unfinished run or a missing report, where the build may hold snapshots.
