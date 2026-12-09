@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback;
 
-import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -50,10 +49,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         channel = new GitLabSummaryWriter(
-                gitLabProvider,
-                egressGuard,
-                ScmFeedbackFixtures.resolver(),
-                ScmFeedbackFixtures.formatter());
+                gitLabProvider, egressGuard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
     }
 
     @Test

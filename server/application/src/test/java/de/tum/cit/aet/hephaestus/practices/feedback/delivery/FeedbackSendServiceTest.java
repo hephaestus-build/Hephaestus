@@ -178,8 +178,7 @@ class FeedbackSendServiceTest {
         var result = sender.send(owner);
 
         assertThat(result).isEqualTo(new ActionResult.Done(null));
-        verify(transactions)
-                .withholdCopies(1L, id, owner, List.of(copyId), FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        verify(transactions).withholdCopies(1L, id, owner, List.of(copyId), FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         verify(transactions, never()).fence(anyLong(), any(), any(), anyList(), anyList());
         verify(transactions, never()).receipt(anyLong(), any(), any(), anyList());
         verify(transactions, never()).error(anyLong(), any(), any());

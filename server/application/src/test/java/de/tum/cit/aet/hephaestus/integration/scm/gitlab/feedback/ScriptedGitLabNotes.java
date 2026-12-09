@@ -196,8 +196,7 @@ public final class ScriptedGitLabNotes {
     ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
         provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(anyLong())).thenReturn(ScriptedGraphQlClient.of(this::answer));
-        channel = new GitLabSummaryWriter(
-                provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
+        channel = new GitLabSummaryWriter(provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
     }
 
     void rejectPositions(boolean reject) {

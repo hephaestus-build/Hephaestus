@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.feedback;
 
-import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValidator.Vendor.GITHUB;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -49,10 +48,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         channel = new GitHubSummaryWriter(
-                gitHubProvider,
-                egressGuard,
-                ScmFeedbackFixtures.resolver(),
-                ScmFeedbackFixtures.formatter());
+                gitHubProvider, egressGuard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
     }
 
     @Test

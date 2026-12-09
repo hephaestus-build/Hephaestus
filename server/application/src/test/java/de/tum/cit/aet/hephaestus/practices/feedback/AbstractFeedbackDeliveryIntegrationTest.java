@@ -448,7 +448,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             assertThat(copies.findById(id).orElseThrow().getWriteStartedAt()).isNotNull();
         }
 
-        private SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
+        private SummaryHandle postSummary(SummaryContent content) {
             during();
             committed(content.copyId());
             summaryCreates++;
@@ -490,7 +490,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             if (summary != null) {
                 if (!fence.beforeCreate(List.of(summary.copyId()), List.of())) return CopyWriteResult.of(List.of());
                 try {
-                    var handle = postSummary(target, summary);
+                    var handle = postSummary(summary);
                     receipts.add(new CopyReceipt(
                             summary.copyId(), CopyDisposition.POSTED, handle.externalRef(), handle.url(), true, null));
                 } catch (IllegalStateException unknown) {
