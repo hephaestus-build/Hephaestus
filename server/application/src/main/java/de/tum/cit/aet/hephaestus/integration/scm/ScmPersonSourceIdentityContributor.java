@@ -21,7 +21,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
-/** One source-role relation for exact scope selection and post-sync processing admission. */
+/**
+ * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} answers with every role, for person
+ * scope selection and source suppression. {@link #subjectsForSource} answers with the subjects only, for read
+ * admission: whose refusal keeps the work from AI (ADR 0178 § Update — 2026-12-09).
+ */
 @Component
 @RequiredArgsConstructor
 public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
@@ -35,6 +39,14 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         UNION ALL SELECT pull_request_id,author_id FROM pull_request_review
         UNION ALL SELECT pull_request_id,resolved_by_id FROM pull_request_review_thread
         UNION ALL SELECT pull_request_id,author_id FROM pull_request_review_comment
+        UNION ALL SELECT cp.pull_request_id,c.author_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
+        UNION ALL SELECT cp.pull_request_id,c.committer_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
+        UNION ALL SELECT cp.pull_request_id,c.user_id FROM commit_pull_request cp JOIN commit_contributor c ON c.commit_id=cp.commit_id
+        """;
+
+    /** The roles whose work the item is: its author, and the authors, committers and co-authors of its commits. */
+    private static final String SUBJECT_ROLES = """
+        SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT cp.pull_request_id,c.author_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
         UNION ALL SELECT cp.pull_request_id,c.committer_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
         UNION ALL SELECT cp.pull_request_id,c.user_id FROM commit_pull_request cp JOIN commit_contributor c ON c.commit_id=cp.commit_id
@@ -86,6 +98,43 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
     }
 
     /**
+     * The people whose own work the item is. Their refusal keeps it from AI reads; anyone else on it has only their own
+     * words left out. A submitted review is its reviewer's work, and its pull request is checked as its parent.
+     */
+    public List<PersonIdentity> subjectsForSource(long workspaceId, String itemKind, long sourceId) {
+        if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
+            return jdbc.query(
+                    """
+                    SELECT u.provider_id,u.native_id::text FROM item a
+                    JOIN pull_request_review review ON review.id=a.source_id
+                    JOIN "user" u ON u.id=review.author_id
+                    WHERE a.workspace_id=? AND a.kind=? AND a.source_id=?
+                    """,
+                    (rs, row) -> new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), null),
+                    workspaceId,
+                    itemKind,
+                    sourceId);
+        return Objects.requireNonNull(
+                subjectsForSources(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
+    }
+
+    /** {@link #subjectsForSource} of each of {@code sourceIds}, keyed by source id; every id has an entry. */
+    public Map<Long, List<PersonIdentity>> subjectsForSources(
+            long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        if (itemKind.equals(ScmItemEvents.ISSUE.value()) || itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
+            return rolesForSources(SUBJECT_ROLES, workspaceId, itemKind, sourceIds);
+        Map<Long, List<PersonIdentity>> subjects = new LinkedHashMap<>();
+        // A repository or a file attributes no one; see identitiesForSource.
+        for (long sourceId : sourceIds)
+            subjects.put(
+                    sourceId,
+                    itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value())
+                            ? subjectsForSource(workspaceId, itemKind, sourceId)
+                            : List.of());
+        return subjects;
+    }
+
+    /**
      * {@link #identitiesForSource} of many issues or pull requests: their repositories and each repository's workspace
      * connection are read once, and the people of every source in one query. A source's people count only while its
      * repository is connected to the workspace or the workspace holds an item of it. A review's attribution is its pull
@@ -97,6 +146,11 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
             return PersonSourceIdentityContributor.super.identitiesForSources(workspaceId, itemKind, sourceIds);
+        return rolesForSources(ROLES, workspaceId, itemKind, sourceIds);
+    }
+
+    private Map<Long, List<PersonIdentity>> rolesForSources(
+            String roles, long workspaceId, String itemKind, Collection<Long> sourceIds) {
         Map<Long, List<PersonIdentity>> identities = new LinkedHashMap<>();
         sourceIds.forEach(id -> identities.put(id, new ArrayList<>()));
         if (identities.isEmpty()) return identities;
@@ -125,7 +179,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                 .toArray();
         // Constrain the union key directly. The joined issue filter alone does not reach every commit role branch.
         jdbc.query(
-                "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + ROLES + """
+                "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + roles + """
                     ) roles JOIN issue i ON i.id=roles.source_id
                     JOIN repository r ON r.id=i.repository_id
                     JOIN identity_provider p ON p.id=r.provider_id

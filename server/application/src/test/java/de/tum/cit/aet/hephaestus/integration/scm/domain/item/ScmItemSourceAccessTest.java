@@ -66,49 +66,52 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecheckEveryCurrentContributorWithoutCreatingAccountsOrCopyReceipts() {
+    void shouldRecheckEveryCurrentSubjectWithoutCreatingAccountsOrCopyReceipts() {
         var fixture = fixture();
-        var ref = new ItemRef(1, 5, ScmItemEvents.ISSUE, 6L, ROOT.itemId(), null);
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
         when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        var issue = stored(ROOT.sourceId(), false);
-        when(fixture.items().work(ScmItemEvents.ISSUE, 6L)).thenReturn(Optional.of(issue));
-        when(fixture.contributors().identitiesForSource(1, "scm.issue", 6))
-                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "commenter", null)));
-        when(fixture.suppression().isSuppressed(7, "author", null)).thenReturn(false);
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(false);
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
+                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
-        when(fixture.identities().accountFor(new PersonIdentity(7L, "commenter", null)))
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
+        // A blocked account is a sign-in state, not a refusal of processing.
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.IN_HOUSE_ONLY, null, true)));
+                        9, Account.Status.BLOCKED, "Co-author", AiChoice.IN_HOUSE_ONLY, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
+        when(fixture.accounts().find(9L))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        9, Account.Status.DELETED, "Co-author", AiChoice.CLOUD, null, true)));
+        assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
         when(fixture.accounts().find(9L)).thenReturn(Optional.empty());
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.IN_HOUSE_ONLY, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.IN_HOUSE_ONLY, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(true);
+        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(false);
-        when(fixture.identities().accountFor(new PersonIdentity(7, "commenter", null)))
+        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(false);
+        when(fixture.identities().accountFor(new PersonIdentity(7, "coauthor", null)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
     }
 
     @Test
-    void shouldCountAHumanStandingOverANoAiContributorWhileEveryAiReadStaysRefused() {
+    void shouldCountAHumanStandingOverANoAiSubjectWhileEveryAiReadStaysRefused() {
         var fixture = fixture();
-        var ref = issueWithNoAiCommenter(fixture);
+        var ref = pullRequestWithNoAiCoAuthor(fixture);
         for (var purpose : SourceUsePurpose.values()) {
             assertThat(fixture.service().permits(ref, purpose)).isFalse();
             assertThat(fixture.service().permits(ref, purpose, SourceReadAudience.PROCESSING))
@@ -121,25 +124,25 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldKeepEveryOtherSourceControlWhenTheHumanStandingIsRead() {
         var fixture = fixture();
-        var ref = issueWithNoAiCommenter(fixture);
+        var ref = pullRequestWithNoAiCoAuthor(fixture);
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         when(fixture.suppression().isSuppressed(7, "author", null)).thenReturn(false);
         when(fixture.suppression().isAccountSuppressed(8L)).thenReturn(false);
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(true);
+        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.suppression().isSuppressed(7, "commenter", null)).thenReturn(false);
+        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(false);
         when(fixture.suppression().isAccountSuppressed(9L)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.suppression().isAccountSuppressed(9L)).thenReturn(false);
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.DELETING, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.accounts().find(9L)).thenReturn(Optional.empty());
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isTrue();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unmonitored"))
                 .when(fixture.access())
@@ -161,8 +164,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var review = new PullRequestReview();
         review.setPullRequest(pullRequest);
         when(fixture.reviews().findById(13L)).thenReturn(Optional.of(review));
-        // Only the pull request's author chose No AI; the review itself has no other contributor.
-        when(fixture.contributors().identitiesForSource(1, "scm.pull_request", 11))
+        // Only the pull request's author chose No AI; the review itself has no other subject.
+        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 11))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
@@ -175,23 +178,23 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .isTrue();
     }
 
-    private ItemRef issueWithNoAiCommenter(Fixture fixture) {
-        var ref = new ItemRef(1, 5, ScmItemEvents.ISSUE, 6L, ROOT.itemId(), null);
+    private ItemRef pullRequestWithNoAiCoAuthor(Fixture fixture) {
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
         when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        var issue = stored(ROOT.sourceId(), false);
-        when(fixture.items().work(ScmItemEvents.ISSUE, 6L)).thenReturn(Optional.of(issue));
-        when(fixture.contributors().identitiesForSource(1, "scm.issue", 6))
-                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "commenter", null)));
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
+                .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
-        when(fixture.identities().accountFor(new PersonIdentity(7L, "commenter", null)))
+        when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Commenter", AiChoice.NO_AI, null, true)));
+                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         return ref;
     }
 

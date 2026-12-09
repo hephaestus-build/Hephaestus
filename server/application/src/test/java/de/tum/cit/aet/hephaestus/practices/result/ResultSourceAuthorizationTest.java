@@ -473,6 +473,41 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
+    /**
+     * The developer is checked by name, not only as a copied identity or an item contributor: a current result whose
+     * capture copied nobody still closes to AI when its developer refuses.
+     */
+    @Test
+    void shouldRefuseACurrentResultOfADeveloperWhoChoseNoAiOrWasErased() {
+        var current = resultBuilder(result).developerId(7L).build();
+        var proof = receipt(List.of());
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isTrue();
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
+        // A blocked account is a sign-in state, not a refusal of processing.
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.BLOCKED, "Person", AiChoice.CLOUD, null, true)));
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isTrue();
+        for (var status : List.of(Account.Status.DELETING, Account.Status.DELETED)) {
+            when(accounts.find(7))
+                    .thenReturn(Optional.of(
+                            new AccountDirectory.AccountView(7, status, "Person", AiChoice.CLOUD, null, true)));
+            assertThat(authorization.authorized(current.facts(), proof, purpose))
+                    .isFalse();
+        }
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+        when(suppression.isAccountSuppressed(7)).thenReturn(true);
+        assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
+    }
+
     @Test
     void shouldCountAStandingOfAMemberWhoChoseNoAiWhileEveryProcessingCheckStillRefusesIt() {
         var standingPurpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;

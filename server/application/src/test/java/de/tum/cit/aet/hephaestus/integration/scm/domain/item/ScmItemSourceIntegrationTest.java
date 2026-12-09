@@ -1452,6 +1452,57 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /** The real SQL of the subjects relation: roles that are no subject leave the work readable. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepWorkReadableWhenOnlyANonSubjectChoseNoAi(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var pullRef = recordedPullRequest(fixture);
+        long pullId = Objects.requireNonNull(pullRef.sourceId());
+        var refusing = memberWithNoAi(fixture);
+        jdbc.update("UPDATE issue SET merged_by_id=? WHERE id=?", refusing.getId(), pullId);
+        jdbc.update("INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)", pullId, refusing.getId());
+
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+        assertThat(authorization.permitsItem(
+                        workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+
+        // The same person's commit on the pull request makes its change their work, and the work is closed to AI.
+        var commit = new Commit();
+        commit.setSha("c".repeat(40));
+        commit.setMessage("Part of the change");
+        commit.setAuthoredAt(Instant.now());
+        commit.setCommittedAt(Instant.now());
+        commit.setRepository(fixture.repository());
+        commit.setAuthor(refusing);
+        Long commitId = commits.saveAndFlush(commit).getId();
+        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commitId, pullId);
+
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(sourceAccess.permits(pullRef, purpose)).isFalse();
+    }
+
+    private User memberWithNoAi(Fixture fixture) {
+        var user = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "refuser-" + UUID.randomUUID(),
+                fixture.provider()));
+        var identity = new Identity();
+        identity.setAccount(resultData.member(fixture.workspace().getId()));
+        identity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        identity.setProviderUserKey(String.valueOf(user.getNativeId()));
+        identityRows.saveAndFlush(identity);
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
+                identity.getAccount().getId());
+        return user;
+    }
+
     private ReviewIntegrationData.Scenario parentScenario(Fixture fixture, ItemRef item) {
         var account = resultData.member(item.workspaceId());
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(

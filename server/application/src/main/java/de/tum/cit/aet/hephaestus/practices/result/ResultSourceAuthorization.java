@@ -93,6 +93,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (!facts.complete()) return false;
+        if (!developerPermits(result, audience, lookups)) return false;
         if (!sourceAuthorized(result, purpose, audience, lookups)) return false;
         return custodyAuthorized(result, facts, purpose, audience, lookups);
     }
@@ -621,6 +622,22 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             if (!source(repository, purpose, audience, lookups)) return false;
         }
         return true;
+    }
+
+    /**
+     * Whether the developer whom the result is about still permits it: they have not chosen <b>No AI</b>, for a read by
+     * or for AI, and their account is neither erased nor being erased. The work item's source asks only about the
+     * subjects of the work, and the developer need not be one of them (ADR 0178 § Update — 2026-12-09).
+     */
+    private static boolean developerPermits(ResultFacts result, SourceReadAudience audience, Lookups lookups) {
+        var developerId = result.developerId();
+        if (developerId == null) return true;
+        var found = lookups.account(developerId);
+        if (found.isEmpty() || lookups.accountSuppressed(developerId)) return false;
+        var developer = found.orElseThrow();
+        return developer.status() != Account.Status.DELETING
+                && developer.status() != Account.Status.DELETED
+                && !refusesAi(audience, developer.aiChoice());
     }
 
     /** Migrated words are readable history, never a certificate of complete copy custody. */

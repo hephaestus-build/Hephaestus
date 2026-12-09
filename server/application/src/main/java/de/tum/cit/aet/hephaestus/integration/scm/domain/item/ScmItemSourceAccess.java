@@ -40,7 +40,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Reads current access and consent only; historical content remains in retained custody. */
+/**
+ * Reads current access and consent only; historical content remains in retained custody. Only the subjects of the work
+ * decide whether AI may read it. Capture leaves out the words of anyone else who refuses (ADR 0178 § Update —
+ * 2026-12-09).
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -110,7 +114,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts));
     }
 
-    // The audience reaches every parent, and changes only whether a contributor's AI choice applies.
+    // The audience reaches every parent, and changes only whether a subject's AI choice applies.
     private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts) {
         if (!kinds().contains(item.kind())) return false;
         try {
@@ -147,7 +151,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                                 && Objects.equals(row.getRepositoryId(), parent.sourceId()))
                         .orElse(false)) return false;
             }
-            for (var identity : facts.contributors(item.workspaceId(), item.kind(), source)) {
+            for (var identity : facts.subjects(item.workspaceId(), item.kind(), source)) {
                 if (facts.personSuppressed(identity)) return false;
                 var accountId = facts.accountFor(identity);
                 if (accountId.isPresent()) {
@@ -156,8 +160,9 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                     var person = account.orElseThrow();
                     if (facts.accountSuppressed(person.id())
                             || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
-                            || (person.status() != Account.Status.ACTIVE
-                                    && person.status() != Account.Status.UNCLAIMED)) return false;
+                            // BLOCKED is a sign-in state, not a refusal of processing.
+                            || person.status() == Account.Status.DELETING
+                            || person.status() == Account.Status.DELETED) return false;
                 }
             }
             return true;
@@ -179,7 +184,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         abstract Optional<Repository> repository(long id);
 
-        abstract List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source);
+        abstract List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source);
 
         abstract boolean personSuppressed(PersonIdentity identity);
 
@@ -213,8 +218,8 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
-        public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
-            return contributors.identitiesForSource(workspaceId, kind.value(), source);
+        public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
+            return contributors.subjectsForSource(workspaceId, kind.value(), source);
         }
 
         @Override
@@ -239,7 +244,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
     }
 
     /**
-     * The same lookups for many items of one workspace. Items, their parents, source suppression and contributors
+     * The same lookups for many items of one workspace. Items, their parents, source suppression and subjects
      * are each read for all items of a kind at once; a repository, a person and an account are each read
      * once, however many items share them. A lookup that fails fails again for each item that asks, as it would alone.
      */
@@ -263,7 +268,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                 ids.forEach(id -> answers.put(id, suppressed.contains(id)));
                 return answers;
             });
-            people = new BySource<>((kind, ids) -> contributors.identitiesForSources(workspaceId, kind.value(), ids));
+            people = new BySource<>((kind, ids) -> contributors.subjectsForSources(workspaceId, kind.value(), ids));
             // An item, its parent and a review's pull request's repository: at most three levels.
             Set<Long> wanted = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             for (int level = 0; level < 3 && !wanted.isEmpty(); level++) {
@@ -318,7 +323,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
-        public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
+        public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
             checkWorkspace(workspaceId);
             return people.get(kind, source);
         }
