@@ -90,7 +90,7 @@
 					{ "pattern": "^Card$", "allow": ["layout", "effects", "outline-none"] },
 					// A box the caller fills: its padding and gap are the caller's.
 					{
-						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationContent|PopoverContent|SidebarGroup|Tabs|TabsList|ToggleGroup)$",
+						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationList|PopoverContent|SidebarGroup|Tabs|TabsList|ToggleGroup)$",
 						"allow": ["layout", "spacing"]
 					},
 					// A layout root — a grid, a flex column, a bare trigger — has nothing to restyle;

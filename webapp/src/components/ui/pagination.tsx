@@ -1,14 +1,37 @@
+import {
+	PaginationEllipsis as PaginationEllipsisPrimitive,
+	PaginationLink as PaginationLinkPrimitive,
+	PaginationList as PaginationListPrimitive,
+	PaginationNext as PaginationNextPrimitive,
+	PaginationPrevious as PaginationPreviousPrimitive,
+	Pagination as PaginationPrimitive,
+} from "@ui-sdk/react/pagination";
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
-import type * as React from "react";
+import type { ComponentProps } from "react";
 
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
-function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className" | "children"> & { className?: string };
+
+/**
+ * The current page takes the outline look of a `Button`, every other page and step the ghost look.
+ * `buttonVariants` styles the parts, and not a `Button` rendered into them, because a part owns its
+ * element, role and state attributes. A step at its end is `aria-disabled`, never `disabled`, so it
+ * stays focusable: the same dimming as `Button`'s `disabled:`, on the attribute UI SDK sets.
+ */
+const stepClass =
+	"aria-disabled:pointer-events-none aria-disabled:opacity-50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5";
+
+function Pagination({
+	className,
+	"aria-label": ariaLabel = "pagination",
+	...props
+}: Omit<ComponentProps<typeof PaginationPrimitive>, "className"> & { className?: string }) {
 	return (
-		<nav
-			role="navigation"
-			aria-label="pagination"
+		<PaginationPrimitive
+			aria-label={ariaLabel}
 			data-slot="pagination"
 			className={cn("mx-auto flex w-full justify-center", className)}
 			{...props}
@@ -16,83 +39,80 @@ function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
 	);
 }
 
-function PaginationContent({ className, ...props }: React.ComponentProps<"ul">) {
+function PaginationList({
+	className,
+	...props
+}: Omit<ComponentProps<typeof PaginationListPrimitive>, "className"> & { className?: string }) {
 	return (
-		<ul
-			data-slot="pagination-content"
-			className={cn("flex items-center gap-0.5", className)}
+		<PaginationListPrimitive
+			data-slot="pagination-list"
+			className={cn("flex flex-wrap items-center justify-center gap-x-0.5 gap-y-1", className)}
 			{...props}
 		/>
 	);
 }
 
-function PaginationItem({ ...props }: React.ComponentProps<"li">) {
-	return <li data-slot="pagination-item" {...props} />;
-}
-
-type PaginationLinkProps = {
-	isActive?: boolean;
-} & Pick<React.ComponentProps<typeof Button>, "size"> &
-	React.ComponentProps<"a">;
-
-function PaginationLink({ className, isActive, size = "icon", ...props }: PaginationLinkProps) {
+/** The page's number is the label, as `Go to page 3`, and the text of the link. */
+function PaginationLink({
+	className,
+	page,
+	...props
+}: Styled<ComponentProps<typeof PaginationLinkPrimitive>>) {
 	return (
-		<Button
-			variant={isActive === true ? "outline" : "ghost"}
-			size={size}
-			className={cn(className)}
-			render={
-				<a
-					aria-current={isActive === true ? "page" : undefined}
-					data-slot="pagination-link"
-					data-active={isActive}
-					{...props}
-				/>
+		<PaginationLinkPrimitive
+			page={page}
+			aria-label={`Go to page ${page}`}
+			className={(state) =>
+				cn(
+					buttonVariants({ variant: state.current ? "outline" : "ghost", size: "icon" }),
+					className,
+				)
 			}
+			{...props}
 		/>
 	);
 }
 
+/** The text of a step shows from `sm` up. Below, the chevron stays, and the label names it. */
 function PaginationPrevious({
 	className,
-	text = "Previous",
 	...props
-}: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+}: Styled<ComponentProps<typeof PaginationPreviousPrimitive>>) {
 	return (
-		<PaginationLink
+		<PaginationPreviousPrimitive
 			aria-label="Go to previous page"
-			size="default"
-			className={cn("pl-1.5!", className)}
+			className={cn(buttonVariants({ variant: "ghost" }), stepClass, className)}
 			{...props}
 		>
 			<ChevronLeftIcon data-icon="inline-start" />
-			<span className="hidden sm:block">{text}</span>
-		</PaginationLink>
+			<span className="hidden sm:block">Previous</span>
+		</PaginationPreviousPrimitive>
 	);
 }
 
 function PaginationNext({
 	className,
-	text = "Next",
 	...props
-}: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+}: Styled<ComponentProps<typeof PaginationNextPrimitive>>) {
 	return (
-		<PaginationLink
+		<PaginationNextPrimitive
 			aria-label="Go to next page"
-			size="default"
-			className={cn("pr-1.5!", className)}
+			className={cn(buttonVariants({ variant: "ghost" }), stepClass, className)}
 			{...props}
 		>
-			<span className="hidden sm:block">{text}</span>
+			<span className="hidden sm:block">Next</span>
 			<ChevronRightIcon data-icon="inline-end" />
-		</PaginationLink>
+		</PaginationNextPrimitive>
 	);
 }
 
-function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span">) {
+/** UI SDK gives the ellipsis no `data-slot`, and hides it from screen readers. */
+function PaginationEllipsis({
+	className,
+	...props
+}: Styled<ComponentProps<typeof PaginationEllipsisPrimitive>>) {
 	return (
-		<span
-			aria-hidden
+		<PaginationEllipsisPrimitive
 			data-slot="pagination-ellipsis"
 			className={cn(
 				"flex size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4",
@@ -101,17 +121,16 @@ function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span"
 			{...props}
 		>
 			<MoreHorizontalIcon />
-			<span className="sr-only">More pages</span>
-		</span>
+		</PaginationEllipsisPrimitive>
 	);
 }
 
+export { PaginationItem } from "@ui-sdk/react/pagination";
 export {
 	Pagination,
-	PaginationContent,
 	PaginationEllipsis,
-	PaginationItem,
 	PaginationLink,
+	PaginationList,
 	PaginationNext,
 	PaginationPrevious,
 };
