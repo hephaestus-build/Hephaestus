@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved;
@@ -1490,6 +1491,64 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(sourceAccess.withholds(pullRef, Set.of(PullRequestContentSource.CORE), List.of(), processing))
                 .isFalse();
+    }
+
+    /** From the stored comments to the staged files and on to the delivery check, with the real source and access. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCaptureAndDeliverAPullRequestWhoseCommenterChoseNoAi(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var pullRef = recordedPullRequest(fixture);
+        var refusing = memberWithNoAi(fixture);
+        comment(fixture, pullRef, fixture.author(), "The author explains the change", "2026-10-01T11:00:00Z");
+        comment(fixture, pullRef, refusing, "Words that no model may read", "2026-10-01T12:00:00Z");
+
+        var captured = sources.capture(
+                sources.pin(pullRef, null),
+                new CaptureRequest(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
+                        "3.1.0",
+                        3));
+
+        String comments = new String(
+                Objects.requireNonNull(captured.files().get("context/general_comments.json")), StandardCharsets.UTF_8);
+        assertThat(comments)
+                .contains("The author explains the change", LeftOutWords.MARKER)
+                .doesNotContain("Words that no model may read", refusing.getLogin());
+        assertThat(captured.captureLimitations())
+                .containsEntry(GeneralReviewCommentContentSource.KIND, List.of(LeftOutWords.LIMITATION));
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(sourceAccess.permits(pullRef, purpose)).isTrue();
+        assertThat(sourceAccess.withholds(
+                        pullRef,
+                        Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
+                        List.of("context/general_comments.json"),
+                        SourceReadAudience.PROCESSING))
+                .isFalse();
+        assertThat(authorization.permitsItem(
+                        workspaceId, pullRef.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+    }
+
+    private void comment(Fixture fixture, ItemRef pullRef, User author, String body, String createdAt) {
+        jdbc.update(
+                """
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
+                VALUES (?,?,?,?,?,'MEMBER',?,?)
+                """,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                fixture.provider().getId(),
+                pullRef.sourceId(),
+                body,
+                "https://example.test/comment/" + UUID.randomUUID(),
+                Timestamp.from(Instant.parse(createdAt)),
+                author.getId());
     }
 
     private User memberWithNoAi(Fixture fixture) {
