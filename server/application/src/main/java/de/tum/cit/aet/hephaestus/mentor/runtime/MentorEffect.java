@@ -81,7 +81,10 @@ public class MentorEffect {
 
     private @Nullable Integer requestVersion;
 
-    /** {@code request:<id>:receipt}, {@code request:<id>:terminal} or {@code notice:<account>:<binding>}. */
+    /**
+     * The delivery key ({@code slack:v1:…} or {@code notify:v1:…}, DELIVERY-KEY-INTERFACE § I-1), derived from the
+     * question's source key or the notice's cause. A retract keeps {@code retract:<original id>}.
+     */
     @Column(nullable = false, length = 128)
     private String effectKey;
 

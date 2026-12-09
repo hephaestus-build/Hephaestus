@@ -90,17 +90,32 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     int deleteEndedNotice(@Param("account") long account, @Param("key") String key);
 
-    /** The request's receipt. It carries the route, which the request does not store and its other effects repeat. */
+    /**
+     * The request's receipt, one per question. It carries the route, which the request does not store and its other
+     * effects repeat, and its key derives from that route.
+     */
     @Query(value = """
-            SELECT e.id AS id, e.workspace_id AS workspaceId, e.transport AS transport, e.route_team_id AS routeTeam,
+            SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.transport AS transport,
+                   e.route_team_id AS routeTeam,
                    e.route_channel_id AS routeChannel, e.route_outbound_parent AS routeOutboundParent,
                    e.route_source_ts AS routeSourceTs, e.route_connection_id AS routeConnection,
                    e.route_linked_account_id AS routeLinkedAccount, e.route_native_asker_id AS routeNativeAsker,
                    e.route_fingerprint AS routeFingerprint, e.action_id AS actionId, e.outcome AS outcome
               FROM mentor_effect e
-             WHERE e.account_id = :account AND e.owner_kind = 'PERSONAL' AND e.effect_key = :key
+             WHERE e.account_id = :account AND e.owner_kind = 'PERSONAL' AND e.request_id = :request
+               AND e.kind = 'RECEIPT'
             """, nativeQuery = true)
-    Optional<Receipt> receipt(@Param("account") long account, @Param("key") String key);
+    Optional<Receipt> receiptOf(@Param("account") long account, @Param("request") UUID request);
+
+    /** The person's answer with this key, whatever its outcome; the caller holds its request. */
+    @Query(value = """
+            SELECT e.id AS id, e.workspace_id AS workspaceId, e.effect_key AS effectKey, e.kind AS kind,
+                   e.outcome AS outcome, e.action_id AS actionId
+              FROM mentor_effect e
+             WHERE e.account_id = :account AND e.owner_kind = 'PERSONAL' AND e.effect_key = :key
+               AND e.kind = 'ANSWER'
+            """, nativeQuery = true)
+    Optional<Candidate> answerOf(@Param("account") long account, @Param("key") String key);
 
     /**
      * A person's Slack effects that a retract may remove, under the person's binding: posted, possibly posted, or not
@@ -169,18 +184,18 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_effect
-               SET outcome = 'REFUSED', outcome_reason = 'WITHDRAWN', settled_at = clock_timestamp()
+               SET outcome = 'REFUSED', outcome_reason = :reason, settled_at = clock_timestamp()
              WHERE id = :id AND owner_kind = :ownerKind AND outcome IS NULL
             """, nativeQuery = true)
-    int withdraw(@Param("id") UUID id, @Param("ownerKind") String ownerKind);
+    int withdraw(@Param("id") UUID id, @Param("ownerKind") String ownerKind, @Param("reason") String reason);
 
     /** Undoes a withdrawal in this transaction, before it commits: the original's action ran meanwhile. */
     @Modifying
     @Query(value = """
             UPDATE mentor_effect SET outcome = NULL, outcome_reason = NULL, settled_at = NULL
-             WHERE id = :id AND owner_kind = :ownerKind AND outcome = 'REFUSED' AND outcome_reason = 'WITHDRAWN'
+             WHERE id = :id AND owner_kind = :ownerKind AND outcome = 'REFUSED' AND outcome_reason = :reason
             """, nativeQuery = true)
-    int unwithdraw(@Param("id") UUID id, @Param("ownerKind") String ownerKind);
+    int unwithdraw(@Param("id") UUID id, @Param("ownerKind") String ownerKind, @Param("reason") String reason);
 
     /** The database's time, which a restore barrier is compared with. */
     @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
@@ -273,6 +288,8 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
         UUID getId();
 
         long getWorkspaceId();
+
+        String getEffectKey();
 
         String getTransport();
 

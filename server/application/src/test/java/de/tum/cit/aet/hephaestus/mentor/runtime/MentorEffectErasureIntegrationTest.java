@@ -327,14 +327,15 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepAnEndedNoticeThatAnErasureRetractNamesUntilTheErasureDeletesBoth() {
-        String key = "notice:" + member + ":7";
+        var binding = new Binding(workspace, 7, "T1");
+        String key = MentorEffectKeys.noticeKey(member, binding, "D1");
         UUID notice = effect("PERSONAL", null, null, "RETENTION_NOTICE", "SLACK", key);
         settle(notice, "UNCONFIRMED", null, null);
         retractOf(erasure.retractForErasure(member), notice);
 
         Boolean standing = new TransactionTemplate(transactions).execute(status -> {
             owners.ofJob(member);
-            return effects.holdNotice(member, new Binding(workspace, 7, "T1"));
+            return effects.holdNotice(member, binding, "D1");
         });
 
         assertThat(standing).isTrue();

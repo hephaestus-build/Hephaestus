@@ -1,0 +1,104 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Receipt;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
+import de.tum.cit.aet.hephaestus.mentor.spi.Route;
+import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * The delivery keys of the mentor's effects (MENTOR-B I-1). Each Slack key comes from the source key of the question,
+ * never from a request id, so a question that a recovery scan ingests again repeats no effect.
+ */
+final class MentorEffectKeys {
+    private MentorEffectKeys() {}
+
+    /** {@code slack:<team>:<channel>:<ts>}: the Slack question that an effect on {@code route} is about. */
+    static String sourceKey(Route route) {
+        return "slack:" + route.teamId() + ":" + route.channelId() + ":" + route.sourceTs();
+    }
+
+    /** The receipt's delivery key: Slack team, DM channel, {@code RECEIPT}, source key. */
+    static String receiptKey(Route route) {
+        return DeliveryKeys.key(
+                DeliveryKeys.Kind.SLACK,
+                route.workspaceId(),
+                route.teamId(),
+                route.channelId(),
+                "RECEIPT",
+                sourceKey(route));
+    }
+
+    /**
+     * The delivery key of a question's terminal effect. An answer keys on the sources that it covers, here the one
+     * source of its request; the continuation and the failure line cover nothing and name their kind.
+     */
+    static String terminalKey(EffectKind kind, Route route) {
+        String team = route.teamId();
+        String dm = route.channelId();
+        String source = sourceKey(route);
+        long workspace = route.workspaceId();
+        return switch (kind) {
+            case ANSWER -> DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspace, team, dm, source);
+            // The app pointer is one post, part 0.
+            case CONTINUATION ->
+                DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspace, team, dm, "CONTINUATION", source, "0");
+            case TERMINAL_FAILURE -> DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspace, team, dm, "FAILURE", source);
+            case RECEIPT, RETENTION_NOTICE, UNPROMPTED_NOTICE, RETRACT ->
+                throw new IllegalArgumentException(kind + " is not a terminal effect");
+        };
+    }
+
+    /**
+     * The retention notice's delivery key: its cause, the person on the binding, and the DM. A re-armed notice takes the
+     * same key, as it may stand for an earlier post.
+     */
+    static String noticeKey(long account, Binding binding, String dm) {
+        return DeliveryKeys.key(
+                DeliveryKeys.Kind.NOTIFY,
+                binding.workspaceId(),
+                "retention:" + account + ":" + binding.connectionId(),
+                dm);
+    }
+
+    /**
+     * An unprompted notice's delivery key: its cause, the caller's decision, and the person's DM by user, because the
+     * notice may open the DM.
+     */
+    static String unpromptedKey(MentorEffects.UnpromptedNotice notice) {
+        Binding binding = notice.binding();
+        return DeliveryKeys.key(
+                DeliveryKeys.Kind.NOTIFY,
+                binding.workspaceId(),
+                "unprompted:" + notice.account() + ":" + notice.key(),
+                "dm-user:" + binding.teamId() + ":" + notice.nativeUserId());
+    }
+
+    static String retractKey(UUID original) {
+        return "retract:" + original;
+    }
+
+    /** The answer's coverage source: the request's question, by its source key. */
+    static ReplyCoverage.Source source(MentorRequest request, Route route) {
+        return new ReplyCoverage.Source(
+                sourceKey(route), Objects.requireNonNull(request.getAccountId()), request.getId());
+    }
+
+    /** The route that a question's receipt keeps for its terminal effect. */
+    static Route route(Receipt receipt) {
+        return new Route(
+                Transport.valueOf(receipt.getTransport()),
+                receipt.getRouteTeam(),
+                receipt.getRouteChannel(),
+                receipt.getRouteOutboundParent(),
+                receipt.getRouteSourceTs(),
+                receipt.getWorkspaceId(),
+                receipt.getRouteConnection(),
+                receipt.getRouteLinkedAccount(),
+                receipt.getRouteNativeAsker());
+    }
+}
