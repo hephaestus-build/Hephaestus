@@ -190,6 +190,9 @@ export const RoleChangePending = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Role of Bob Smith" })).toBeDisabled();
 		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toBeEnabled();
+		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 	},
 });
 
@@ -283,10 +286,7 @@ export const RoleSetInHephaestus = meta.story({
 		await expect(row.getByText("Set in Hephaestus")).toBeVisible();
 		await expect(
 			row.getByRole("button", { name: "Use GitHub role for Alice Johnson" }),
-		).toHaveAttribute(
-			"data-agent-confirm",
-			"Sets the role of Alice Johnson to follow GitHub again.",
-		);
+		).toHaveAttribute("data-agent-hidden");
 		await userEvent.click(row.getByRole("button", { name: "Use GitHub role for Alice Johnson" }));
 		await expect(args.onFollowProvider).toHaveBeenCalledWith(
 			expect.objectContaining({ name: "Alice Johnson" }),
