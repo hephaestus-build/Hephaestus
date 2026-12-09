@@ -9,24 +9,31 @@ import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Candidate;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewEffect;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.NewRetract;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.Receipt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository.OpenedRequest;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.CannotAcquireLockException;
@@ -37,7 +44,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Writes a person's effect intents (MENTOR-RUNTIME-CONTRACT § Effects): intake's receipt and notice, the commit's one
- * terminal effect, and the notices that the mentor sends a person on its own. Each intent is one {@code mentor_effect}
+ * terminal effect, the notices that the mentor sends a person on its own, and the retracts with which a person's erasure
+ * removes the mentor's Slack posts (§ Retract → Erasure ports). Each intent is one {@code mentor_effect}
  * row and one {@link ActionKind#MENTOR_EFFECT} action, whose idempotency key is the effect key and whose payload is the
  * effect id. A replay finds the key taken and adds nothing. It runs in its caller's transaction, after the caller's
  * owner and request locks. It locks no live outbox action, because the wire proof takes the action first: only
@@ -54,6 +62,10 @@ class MentorEffects {
     static final Duration NOTICE_DEADLINE = Duration.ofDays(1);
 
     static final int MAX_ATTEMPTS = 3;
+
+    /** An erasure's retract has no age limit, and the erasure waits for it this long at most. */
+    static final Duration ERASURE_DEADLINE = Duration.ofDays(7);
+
     static final String MARKER_PURPOSE = "mentor-effect-marker";
 
     /** A notice whose outcome is not {@code DELIVERED}, as {@link MentorEffectRepository#lockNotice} names it. */
@@ -94,6 +106,10 @@ class MentorEffects {
         return "notice:" + account + ":" + binding;
     }
 
+    static String retractKey(UUID original) {
+        return "retract:" + original;
+    }
+
     static String unpromptedKey(long account, String key) {
         return "unprompted:" + account + ":" + key;
     }
@@ -112,9 +128,8 @@ class MentorEffects {
         String key = noticeKey(account, binding.connectionId());
         Optional<String> state = effects.lockNotice(account, key);
         if (state.isPresent() && !ENDED.equals(state.get())) return true;
-        if (state.isPresent()) {
-            var _ = effects.deleteEndedNotice(account, key);
-        }
+        // A notice that an erasure's retract still names stays until the erasure deletes both.
+        if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
         actions.forgetEnded(binding.workspaceId(), List.of(key));
         return false;
     }
@@ -182,7 +197,8 @@ class MentorEffects {
         @Nullable
         Receipt receipt = effects.receipt(account, receiptKey(request.getId())).orElse(null);
         if (kind == null || receipt == null) return;
-        if (receipt.getOutcome() == null && unsent(receipt, receiptKey(request.getId()))) {
+        if (receipt.getOutcome() == null
+                && unsent(receipt.getActionId(), receipt.getWorkspaceId(), receiptKey(request.getId()))) {
             var _ = effects.suppress(receipt.getId(), account);
         }
         switch (authorization.recheck(request.scopeStamp(), request.audience())) {
@@ -251,6 +267,76 @@ class MentorEffects {
                 : Optional.empty();
     }
 
+    /**
+     * Phase 1 of a person's erasure for their own effects, under the person's binding: a retract for each Slack effect
+     * that was or may have been posted, and a withdrawal for each one that never left. A notice is never withdrawn: it
+     * gets a retract whatever its outcome, since a re-armed notice may stand for an earlier post. Returns every erasure
+     * retract of the person's own effects, the earlier ones too.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<RetractRef> retractPersonal(long account) {
+        retract(effects.personalCandidates(account), OwnerKind.PERSONAL, account);
+        return pairs(account, OwnerKind.PERSONAL);
+    }
+
+    /** The same for the questions that the person asked one team, under that team's binding. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<RetractRef> retractTeam(long account, UUID team, long workspace) {
+        retract(effects.teamCandidates(account, team, workspace), OwnerKind.TEAM, account);
+        return pairs(account, OwnerKind.TEAM);
+    }
+
+    /** The teams whose questions the person asked, read under the person's binding. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<MentorEffectRepository.MemberTeam> memberTeams(long account) {
+        return effects.memberTeams(account);
+    }
+
+    /** How each original's erasure retract stands, read by ids only, whoever owns it. */
+    @Transactional(readOnly = true)
+    public List<MentorEffectRepository.RetractState> retractStates(Collection<EffectRef> originals) {
+        if (originals.isEmpty()) return List.of();
+        return effects.retractStates(
+                originals.stream().map(ref -> ref.effectId().toString()).collect(Collectors.joining(",")));
+    }
+
+    private void retract(List<Candidate> candidates, OwnerKind owner, long account) {
+        Instant deadline = Instant.now().plus(ERASURE_DEADLINE);
+        // A retract is dated when it is written, on the clock that a restore barrier is compared with. So one written
+        // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. A future
+        // check() of a RETRACT must invert FOUND: the post being absent means the retract is done.
+        Instant writtenAt = effects.databaseClock();
+        for (Candidate original : candidates) {
+            // A notice is never withdrawn: its key repeats, and a re-armed notice can stand for an earlier one that may
+            // be in Slack under the same marker. Its retract waits until the notice settles, then removes the post.
+            boolean notice = EffectKind.RETENTION_NOTICE.name().equals(original.getKind());
+            if (original.getOutcome() == null && !notice && unsent(original)) {
+                // The withdrawal waits for a wire proof that holds the original until its write began. An action that
+                // ran meanwhile may have posted, so the original is removed instead of withdrawn.
+                if (effects.withdraw(original.getId(), owner.name()) == 1 && unsent(original)) continue;
+                var _ = effects.unwithdraw(original.getId(), owner.name());
+            }
+            UUID id = UUID.randomUUID();
+            String key = retractKey(original.getId());
+            var retract = new NewRetract(
+                    id, original.getId(), owner.name(), key, marker(key), deadline, RetractReason.ERASURE.name());
+            if (effects.insertRetract(retract) == 1) {
+                // Its own lane: the proof holds a retract while its original is unsettled.
+                enqueue(id, owner, account, original.getWorkspaceId(), key, deadline, key, Duration.ZERO, writtenAt);
+            }
+        }
+    }
+
+    private boolean unsent(Candidate effect) {
+        return unsent(effect.getActionId(), effect.getWorkspaceId(), effect.getEffectKey());
+    }
+
+    private List<RetractRef> pairs(long account, OwnerKind owner) {
+        return effects.erasureRetracts(account, owner.name()).stream()
+                .map(pair -> new RetractRef(new EffectRef(pair.getOriginal()), new EffectRef(pair.getRetract())))
+                .toList();
+    }
+
     /** A Slack message timestamp: seconds, a dot and six digits of microseconds. */
     static String slackTs(Instant at) {
         return at.getEpochSecond() + "."
@@ -263,37 +349,53 @@ class MentorEffects {
     }
 
     /** An action that is still waiting and has never run may be withdrawn; one that ran may have written. */
-    private boolean unsent(Receipt receipt, String key) {
-        if (receipt.getActionId() == null) return true;
-        @Nullable
-        LaneAction lane = actions.byKeys(receipt.getWorkspaceId(), List.of(key)).get(key);
+    private boolean unsent(@Nullable UUID action, long workspace, String key) {
+        if (action == null) return true;
+        @Nullable LaneAction lane = actions.byKeys(workspace, List.of(key)).get(key);
         return lane != null && lane.state() == ActionState.ADMITTED && lane.attempts() == 0 && !lane.rereading();
     }
 
     /** Writes the row and its outbox action, or nothing when the key is taken. Whether it wrote the row. */
     private boolean write(NewEffect effect, String lane, Duration delay, Instant sourceTime) {
         if (effects.insert(effect) != 1) return false;
+        enqueue(
+                effect.id(),
+                OwnerKind.PERSONAL,
+                effect.account(),
+                effect.workspace(),
+                effect.key(),
+                effect.deadline(),
+                lane,
+                delay,
+                sourceTime);
+        return true;
+    }
+
+    /** One {@link ActionKind#MENTOR_EFFECT} action for the effect, keyed by its key, and its id on the effect. */
+    private void enqueue(
+            UUID effect,
+            OwnerKind owner,
+            long account,
+            long workspace,
+            String key,
+            Instant deadline,
+            String lane,
+            Duration delay,
+            Instant sourceTime) {
         var request = ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
-                effect.workspace(),
+                workspace,
                 lane,
-                effect.key(),
-                JsonNodeFactory.instance
-                        .objectNode()
-                        .put("effectId", effect.id().toString()),
+                key,
+                JsonNodeFactory.instance.objectNode().put("effectId", effect.toString()),
                 new ActionRequest.Options(
-                        effect.account(),
-                        MAX_ATTEMPTS,
-                        effect.deadline(),
-                        null,
-                        new RestoreScope.SourceTime(sourceTime)));
+                        account, MAX_ATTEMPTS, deadline, null, new RestoreScope.SourceTime(sourceTime)));
         // Only a notice's key repeats, and holdNotice forgot its ended action. A live one fails the caller for a retry.
         UUID action = actions.enqueueNew(request, delay)
-                .orElseThrow(() -> new IllegalStateException("The effect key " + effect.key() + " has a live action"));
-        if (effects.attachAction(effect.id(), effect.account(), action) != 1) {
-            throw new IllegalStateException("The effect " + effect.id() + " did not take its action");
+                .orElseThrow(() -> new IllegalStateException("The effect key " + key + " has a live action"));
+        if (effects.attach(effect, owner.name(), action) != 1) {
+            throw new IllegalStateException("The effect " + effect + " did not take its action");
         }
-        return true;
     }
 
     /**

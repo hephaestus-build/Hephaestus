@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectRetractions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -37,7 +38,8 @@ import tools.jackson.databind.ObjectMapper;
  * account's sources, requests, events, effects and messages, each by id, in the order of every mentor eraser
  * (transactions.mdx § 6). An attempt's basis edges go
  * before its basis and the basis before the attempt. Effects, events and attempts go before their requests, and
- * requests before their sources.
+ * requests before their sources. Before the steps, the effects store writes a retract for each of the person's Slack
+ * posts; its step deletes each post's effect together with its retract, in one statement.
  */
 @Component
 @ConditionalOnServerRole
@@ -73,6 +75,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final MentorEffectRetractions retractions;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -89,7 +92,8 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,scope_authority,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
                                 + "scope_binding_generation,scope_native_actor_id,basis_id,deadline,action_id,"
-                                + "delivery_generation,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at",
+                                + "delivery_generation,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at,"
+                                + "retracts_effect_id,retract_reason",
                         "id",
                         389),
                 new MentorStore(
@@ -179,6 +183,18 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                 records.add(record);
             }
             return records;
+        }
+
+        /**
+         * Before any store step, the mentor asks Slack to remove the person's posts: phase 1 writes a retract for each
+         * one, in its own transactions. The effects store then erases each original together with its retract.
+         */
+        @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            if (account != null && store().equals("mentor_effect")) {
+                var _ = retractions.retractForErasure(account);
+            }
         }
 
         /** The function locks the account's sources and requests first, so the person's own delete comes second. */
