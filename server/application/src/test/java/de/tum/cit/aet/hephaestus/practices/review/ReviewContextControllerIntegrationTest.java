@@ -97,12 +97,14 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLabelTheReasonARequestIsNotAllowedAndOnlyThen() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
-        var answer = json.readTree(new String(Objects.requireNonNull(context(url(item))
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .returnResult()
-                .getResponseBody()), StandardCharsets.UTF_8));
+        var answer = json.readTree(new String(
+                Objects.requireNonNull(context(url(item))
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .returnResult()
+                        .getResponseBody()),
+                StandardCharsets.UTF_8));
 
         boolean allowed = answer.get("requestAllowed").asBoolean();
         assertThat(answer.path("reasonLabel").isMissingNode()
