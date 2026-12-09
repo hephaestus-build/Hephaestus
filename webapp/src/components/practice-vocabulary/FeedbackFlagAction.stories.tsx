@@ -67,6 +67,15 @@ export const ReadersError = meta.story({
 	},
 });
 
+export const SendError = meta.story({
+	args: { ...openFlag, error: "Your flag was not sent. Try again." },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Your flag was not sent. Try again.");
+		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await expect(args.onSend).toHaveBeenCalledOnce();
+	},
+});
+
 export const NoReaders = meta.story({
 	args: noFlagReaders,
 	play: async ({ canvas }) => {

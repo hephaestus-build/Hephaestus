@@ -464,6 +464,7 @@ const teamReviewObservation = {
 	capturedAt: CREATED,
 	currentness: "CURRENT",
 	feedback: teamReview.feedback,
+	flaggedAt: null,
 	id: "0b000000-0000-4000-8000-000000000001",
 	item: teamReview.item,
 	markedIncorrectAt: null,
