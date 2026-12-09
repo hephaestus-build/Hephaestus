@@ -229,25 +229,17 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         long classmate = classmate();
         var held = hold(() -> memberships.leave(workspace, classmate));
 
-        var joining = CompletableFuture.runAsync(() -> client.put()
-                .uri(
-                        "/workspaces/{slug}/admin/team-projects/{team}/members/{account}",
-                        course.getWorkspaceSlug(),
-                        team,
-                        classmate)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + owner))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class));
+        var joining = CompletableFuture.runAsync(() -> teamProjects.addMember(workspace, team, classmate));
         held.commitAfter(
                 joining,
                 () -> assertThat(held.blockedStatements())
                         .anySatisfy(statement -> assertThat(statement)
                                 .containsIgnoringCase("from workspace")
                                 .containsIgnoringCase("for share")));
-        joining.get(20, TimeUnit.SECONDS);
 
+        assertThatThrownBy(() -> joining.get(20, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOf(EntityNotFoundException.class);
         assertThat(rows.members(team)).containsExactly(student);
     }
 
