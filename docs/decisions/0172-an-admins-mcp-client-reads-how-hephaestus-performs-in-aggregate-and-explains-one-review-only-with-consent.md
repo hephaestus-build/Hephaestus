@@ -148,6 +148,7 @@ For each task, it runs the shortest tool path, checks that the answer is in the 
 With `--model`, a model also runs each task three times, and the script reports success, tool calls and tokens.
 It runs by hand or on a schedule, against a local workspace or the dogfood workspace. No CI job runs it, and no pull request waits on it.
 Each tool pull request reports its before and after numbers in its body.
+Tool-description changes are gated by a separate seeded eval: [ADR 0110 § Update — 2026-12-09](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use).
 
 ### Surfaces
 
