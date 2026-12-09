@@ -141,8 +141,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
     /**
      * One request: the system and input text, the one tool, a forced choice of it where the model supports one, and
      * the model's reasoning effort where it has one. The effort goes on the OpenAI protocols only, as a composition's
-     * does: the Messages API's thinking takes a token budget instead, and refuses a forced tool choice. The proxy sets
-     * the upstream model and caps the output at the route's limit.
+     * does. The proxy sets the upstream model and caps the output at the route's limit.
      */
     ObjectNode body(
             LlmApiProtocol protocol,
