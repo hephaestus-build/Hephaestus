@@ -71,8 +71,8 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     /**
      * Whether the workspace has a ready model for {@code purpose}, and the AI choice of a person (none made, No AI,
      * or a tier ceiling that no ready model is within) keeps every one of them from the review. It is false when the
-     * workspace has no ready model at all, which no person can change, and for a person under erasure, whom review
-     * admission names by its own reason.
+     * workspace has no ready model at all, which no person can change, and when a person is under erasure: that
+     * person's choice is not the cause, and the claim cancels the job with the erasure reason.
      */
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
