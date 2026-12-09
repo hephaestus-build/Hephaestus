@@ -361,6 +361,37 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         assertThat(Objects.requireNonNull(federated).toString()).endsWith("/auth/error?code=client_not_registered");
     }
 
+    // Case: a client session (extension) and a cookie session read the same account-scoped answer.
+    @Test
+    void shouldAnswerTheWorkReadAlikeForAClientSessionAndABrowserSession() {
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-work");
+        String webCookie = webLogin("ext-work");
+        String workUrl = "https://github.com/octo/app/pull/1";
+
+        String viaClient = webTestClient
+                .get()
+                .uri(builder -> builder.path("/user/work").queryParam("url", workUrl).build())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        String viaCookie = webTestClient
+                .get()
+                .uri(builder -> builder.path("/user/work").queryParam("url", workUrl).build())
+                .header(HttpHeaders.COOKIE, cookieName + "=" + webCookie)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(viaClient).isEqualTo("{\"workspaces\":[]}").isEqualTo(viaCookie);
+    }
+
     @Test
     void shouldRefuseTheClientEndpointsWhenTheRequestCarriesTheBrowserSessionCookie() {
         ClientSignInFlow.Tokens tokens = flow.signIn("ext-cookie");
