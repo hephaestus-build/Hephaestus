@@ -191,6 +191,8 @@ describe("connected editors on the settings page", () => {
 		await waitFor(() => expect(birch.getAttribute("aria-disabled")).toBe("true"));
 		expect(maple.getAttribute("aria-disabled")).toBe("true");
 		deletion.resolve();
+		// Both revokes end while the page is mounted: a toast raised after the test has no region.
+		await waitFor(() => expect(screen.getAllByText("Editor disconnected")).toHaveLength(2));
 	});
 
 	it("shows the error with a retry when the list does not load", async () => {

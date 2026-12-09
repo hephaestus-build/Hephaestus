@@ -359,8 +359,10 @@ export const MouseDismissLetsOtherMessagesExpire = meta.story({
 			await browserUser.click(close);
 			await page.getByRole("button", { name: "Show messages" }).hover();
 		} else {
-			await userEvent.click(close);
-			await userEvent.hover(show);
+			// user-event never leaves the region once the button under its pointer is gone, since
+			// the region takes no pointer events, so its hover would hold the timers. Without the
+			// test browser there is no real pointer to model: press the button directly.
+			close.click();
 		}
 
 		await expect(region.contains(document.activeElement)).toBe(false);
