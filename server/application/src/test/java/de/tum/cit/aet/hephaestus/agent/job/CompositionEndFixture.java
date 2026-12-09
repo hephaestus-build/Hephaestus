@@ -109,7 +109,7 @@ public final class CompositionEndFixture {
                     job.setOutput(call.getArgument(4, JsonNode.class));
                     return 1;
                 });
-        when(runs.continueAfter(eq(fence.run()), eq(fence.epoch()), eq(AgentRuns.Charge.SPEND), any(), any()))
+        when(runs.continueAfter(eq(fence.run()), eq(fence.epoch()), eq(AgentRuns.Charge.SPEND), any(), any(), any()))
                 .thenReturn(successor);
         when(jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), successor.id()))
                 .thenAnswer(call -> {
