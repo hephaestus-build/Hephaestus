@@ -171,7 +171,7 @@ The trust commitments hold the design. Each one names the boundary where harm is
 | Trust commitment | Boundary |
 | --- | --- |
 | Learning travels with the person, and evidence stays where it was made | Another workspace |
-| Never a performance instrument | Staff access |
+| Never a performance instrument | Admin access |
 | Private never shows in public | Another person who reads the work or a channel |
 | Authority is never inherited | Another person, and stale permissions |
 | Feedback earns trust or it is not sent | A claim about someone's work |
@@ -283,7 +283,7 @@ These principles come from the research above. The design keeps each one with a 
 | Scaffold, then fade. | A help mode for each practice. Help fades after independent pieces of work. |
 | Grow the person's own judgment. | "Give me a hint first" is one choice away. |
 | Hold on evidence, yield on evidence. | Repetition and seniority never move a correct point. A fact moves it at once. |
-| A private, safe space, never a monitoring tool. | Concrete readers on every record. No staff view of one person. |
+| A private, safe space, never a monitoring tool. | Concrete readers on every record. No admin view of one person. |
 | One node in a network of people. | Hephaestus points to people and never seeks exclusive use. |
 | Clearly an AI. Never manipulate. | An "AI" label. No emotion inference. No simulated feelings. |
 | Remember and come back. | Memory, goal follow-up, check-ins and the periodic review |
@@ -462,7 +462,7 @@ Each one is the mechanism of one trust commitment.
 
 | Rule | What it prevents | How | Trust commitment | Decided in |
 | --- | --- | --- | --- | --- |
-| Staff get no path to one person. | A manager reads one person's results | No person-level view, export or impersonation for staff | Never a performance instrument | ADR 0125 |
+| Admins get no path to one person. | A manager reads one person's results | No person-level view, export or impersonation for admins | Never a performance instrument | ADR 0125 |
 | Every record has concrete readers. | The wrong person reads a record | Each record and route resolves to its readers. Unknown readers refuse. A guessed ID returns 404. | Private never shows in public | ADR 0127 |
 | A shared place reads no private data. | A personal record appears on the work | The composer reads only the data of its place. Isolation tests prove it. | Private never shows in public | ADR 0121 |
 | Only the person's act bridges private and public. | Hephaestus discloses a private reason in public | A [typed command](./practice-review-glossary.mdx#mentoring-terms-planned) crosses only after the person confirms a preview | Private never shows in public | ADR 0121 |
@@ -525,8 +525,8 @@ The feedback mode is Automatic, and the producer is the mentor runtime.
 The composer's guardrails check each tool call and the commit. They apply the destination rules and check that each cited problem is in the eligible set.
 The copy holds every Critical and Major problem first, and its Markdown is sanitized.
 
-In 1.0, only the author of an item gets a copy on the work. On a graded workspace, a fixed renderer writes every copy, with no model.
-ADR 0121 owns the guardrails. ADR 0149 decides how graded work and a delivery experiment exclude each other.
+In 1.0, only the author of an item gets a copy on the work. With **Fixed wording**, a fixed renderer writes every copy, with no model.
+ADR 0121 owns the guardrails. ADR 0149 decides how Fixed wording and a delivery experiment exclude each other.
 
 The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld, in both feedback modes.
 An Automatic copy that is ready but whose first write has not started is withheld too. A staged Approve first copy expires after main's one day.
@@ -561,9 +561,9 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 | Readers of the work | The copy on the work, which names the work and its author | Exists |
 | The instance operator | Whatever its servers, database, backups and model endpoints hold | A fact that no application can change |
 
-Hephaestus has no per-person staff analytics.
-The monthly practice outcome is the only staff number that the design adds, and it counts a workspace, not a person.
-Every figure that staff, the steward or a research recipient sees follows one disclosure rule, with at least 5 people in each cell.
+Hephaestus has no per-person analytics for admins.
+The monthly practice outcome is the only admin number that the design adds, and it counts a workspace, not a person.
+Every figure that an admin, the steward or a research recipient sees follows one disclosure rule, with at least 5 people in each cell.
 The server applies it before any figure or dataset leaves. ADR 0125 owns the rule.
 
 Settings show **Who runs this server**, with the operator's name and a link to its statement.

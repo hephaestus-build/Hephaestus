@@ -167,6 +167,36 @@ Use these names only on a page that says that they are gone.
 [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision.
 Use Position when Workspace activity sorts a count.
 
+### Words for one setting
+
+A product term holds in every setting that Hephaestus serves:
+
+- A university course
+- A company engineering team
+- An open-source project
+- A bootcamp or an apprenticeship
+- A research group
+- One person in a personal space
+
+Test each new term against all six before it ships. A word that fits only one setting appears only as an example, such as “a workspace for a course or a project team”.
+Accepted decision records and released records keep their words. This table maps them.
+
+| Instead of | Write |
+| --- | --- |
+| course end | **project end** on a team project, and **default project end** on the workspace |
+| course rule (for team AI) | **team AI rule** |
+| course owner | **workspace owner** |
+| staff (as a role) | **workspace owners and admins**, and **instance admins** where they apply too |
+| tutor, instructor or teacher (as a role) | a **member** of the team, or the person who sets something up |
+| student | **member**, or **the person** |
+| course workspace | **workspace** |
+| graded work | **Fixed wording** |
+
+**Project end** and **default project end** ship with the rename of the team work end.
+Until then, its released API, configuration and column say course end.
+
+### Review terms
+
 The [review glossary](./practice-review-glossary.mdx) defines these review terms.
 This table records only their retired names.
 
@@ -372,7 +402,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
-| **Team project join link** | A link that staff make for one team project. A current member of the workspace who has it joins that team by their own act. It is not the workspace join link that gives a workspace membership. | team invite, team code |
+| **Team project join link** | A link that a workspace admin makes for one team project. A current member of the workspace who has it joins that team by their own act. It is not the workspace join link that gives a workspace membership. | team invite, team code |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
 | **Team model** | An Apollon class diagram that a team project submits. Hephaestus stores it as a submitted version. | team.model |
@@ -413,6 +443,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Product feedback** | An idea, bug report or feedback about Hephaestus itself. The member action is **Send feedback**, and their history is **Your reports**. Instance administrators configure its destinations. It is never practice feedback. | Feedback (alone), user feedback |
 | **Instance admin** | A person with the admin role for the instance. The place where an instance admin works is **Instance administration**. | Instance admin (for the place) |
 | **Workspace admin** | A person with the admin role in one workspace. |  |
+| **Workspace owner** | A person with the owner role in one workspace. |  |
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). A GitHub App installation follows it too. | creation mode |
 | **Adopt** | What an instance admin does to a GitHub App installation that waits under `ADMIN_ONLY`: Hephaestus creates its workspace, with the admin as the owner. The other decision is **Decline**, which an admin can follow with Adopt later. | approve (in controls), accept, claim |

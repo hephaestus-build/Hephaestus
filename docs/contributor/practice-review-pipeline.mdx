@@ -407,7 +407,7 @@ No caller classifies a review itself.
 - It reads the review with its practices, and at most the review's own item, whatever the number of assignments. A scan's practice declares the kind of every item that it lists.
 - A failed read throws. It is not an answer, and no stage records the team reason for it.
 
-The rule is the course rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
+The rule is the team AI rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
 The port permits the team work of a workspace that has the team mentor on (`team_mentor_enabled`).
 It reads the column at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
 No member choice applies to team work.
@@ -983,7 +983,7 @@ A seal of team work takes `TEAM` only when all of these are true. The first that
 4. The workspace has the team mentor on, which is its rule for team AI (`TeamAiPermission`). Else `TEAM_AI_NOT_PERMITTED`, the reason the claim of a review job gives for the same condition.
 5. The audience team is the team of the work, and the team has a current member. Else `NO_CURRENT_TEAM`.
 
-Team AI is a course rule of the workspace, not of its members: [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) § Update — 2026-11-27, open points.
+The team AI rule belongs to the workspace, not to its members: [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) § Update — 2026-11-27, open points.
 The seal reads no member's AI choice, and a member with No AI or with no choice does not stop it.
 A person's own AI choice governs only their personal and private turns.
 A pinned review keeps its pin, and a later seal checks nothing again.

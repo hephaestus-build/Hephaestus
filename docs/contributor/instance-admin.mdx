@@ -46,7 +46,7 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `PATCH /admin/users/{id}` (`adminUpdateUser`) | Change an account's app role (last-admin guard. Cannot self-demote) |
 | `PATCH /admin/users/{id}/status` (`adminUpdateUserStatus`) | **Block** (`BLOCKED`) or **unblock** (`ACTIVE`) an account. Blocking revokes every session and makes sign-in, token renewal and installed clients refuse the account. Cannot block yourself or the last active instance admin. Audited as `ACCOUNT_STATUS_CHANGED`. |
 | `DELETE /admin/users/{id}/sessions` (`adminRevokeUserSessions`) | **Force sign out**: revoke all of an account's active sessions. Audited as `JWT_REVOKED`. |
-| `GET /admin/workspaces` (`adminListWorkspaces`) | **Metadata-only** overview of every workspace (slug, status, provider, owner login, member count, created-at). Cross-tenant through `@WorkspaceAgnostic`. This endpoint returns **no tenant content**, and no staff route returns a person's private content ([support shares](#support-shares)). |
+| `GET /admin/workspaces` (`adminListWorkspaces`) | **Metadata-only** overview of every workspace (slug, status, provider, owner login, member count, created-at). Cross-tenant through `@WorkspaceAgnostic`. This endpoint returns **no tenant content**, and no admin route returns a person's private content ([support shares](#support-shares)). |
 | `GET /admin/audit` (`adminListAuthEvents`) | Read-only viewer over the append-only `auth_event` log (logins, earlier user views, role changes, deletions). Paged, newest-first, filterable by event type. [Earlier user views](#earlier-user-views) says what a `USER_VIEW` row carries. |
 | `GET /admin/config-audit` (`adminListConfigAuditEvents`) | Read-only viewer over `config_audit_event` — who changed which workspace setting, when, and from what to what. Rows are immutable inside the retention window (DB trigger). `ConfigAuditRetentionJob` is the only way one leaves. A row keeps its `entity_type`: model assignments write `MODEL_ASSIGNMENT`, and older rows keep `AGENT_BINDING`, `AGENT_CONFIG` or `AI_CONFIG_BINDING` (`ConfigAuditEntityType`). |
 | `/admin/llm/connections*` (`adminListLlmConnections`, `adminCreateLlmConnection`, `adminUpdateLlmConnection`, `adminDeleteLlmConnection`, `adminProbeLlmConnection`, `adminProbeLlmConnectionDraft`) | The instance LLM connection catalog. Routing identity (base URL, wire API, auth mode) is immutable after create. Probe tests a saved or draft connection before anything is enabled. |
@@ -138,12 +138,12 @@ A queued privileged write is exactly what an attacker would want confirmation to
 
 ## Support shares
 
-No staff route returns a person's private content ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+No admin route returns a person's private content ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
 `StaffRoutesReturnNoPrivateContentTest` enforces this rule.
 It collects the response types of the person's own routes, such as `/conversation`, `/practice-profile` and `/user/support-shares`, and each `@PrivateContent` type.
 Then it walks the response of every instance-admin and workspace-admin handler, and fails when one of them reaches such a type.
 Its one exception is `SupportShareAdminController`.
-The test also fails when a class named for a removed staff view of one person, or for impersonation, exists.
+The test also fails when a class named for a removed admin view of one person, or for impersonation, exists.
 
 A person shares one of their own turns with one active instance admin:
 
