@@ -293,10 +293,10 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 
 1. **The weekly digest is removed in one release.** No notices come first, and step 5 of decision 6 does not wait for them.
    - The release removes the digest schedule, the digest run, its Slack and email transport, its setting and its UI.
-   - The release note tells people who had the digest on that it ended. It names the weekly reflection under **Our work**.
+   - The release note tells people who had the digest on that it ended. Their feedback stays on each item and on their practice page. Hephaestus will offer agreed weekly check-ins ([ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md)) when they ship. It does not point to a weekly reflection, which does not exist yet.
    - Digests that were already written stay in the person's conversation as history. Erasure, export and retention still cover them.
    - A press on the turn-off button of an old Slack digest note answers that the digest has ended. It is never a silent no-op.
-   - No digest subscription becomes a weekly reflection without the person's choice.
+   - No digest subscription becomes a check-in without the person's choice.
 2. **The hand-off to the mentor stands.** The other items of the amendment of 2026-12-08 do not change.
 
 **Confirmation of this amendment:**

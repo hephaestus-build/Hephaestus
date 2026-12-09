@@ -57,7 +57,7 @@ public class SlackInteractivityHandler {
 
     /** The answer to a press on that button: the digest has ended, so there is nothing to turn off. */
     static final String WEEKLY_DIGEST_ENDED = "The weekly digest has ended, so there is nothing to turn off."
-            + " To get a weekly message from Hephaestus, turn on the weekly reflection under Our work.";
+            + " Your feedback stays on each item and on your practice page.";
 
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 

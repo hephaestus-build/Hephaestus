@@ -4,7 +4,7 @@
 
 The weekly digest has ended.
 If you had it on, you no longer get the Monday digest, its Slack note or its email, and the weekly digest section is gone from user settings.
-To get a weekly message from Hephaestus, turn on the weekly reflection under **Our work**: add a check-in on a day and at a time that you choose.
+Your feedback stays on each item and on your practice page. Hephaestus will offer weekly check-ins that you agree to when they ship.
 Digests that you already got stay in your conversation as history, and erasure, export and retention still cover them.
 A **Turn off weekly digest** button on an old Slack note now tells you that the digest has ended.
 The notification preferences of the API no longer carry the `weeklyDigest` and `weeklyDigestAvailable` fields, and the update call no longer accepts `weeklyDigest`.
