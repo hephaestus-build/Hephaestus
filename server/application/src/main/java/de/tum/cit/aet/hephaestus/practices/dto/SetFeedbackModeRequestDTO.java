@@ -13,10 +13,9 @@ public record SetFeedbackModeRequestDTO(
         FeedbackMode feedbackMode,
 
         @Schema(
-                description =
-                        "Whether this override lets a copy appear on the work. Null leaves it as it is. A null"
-                                + " feedbackMode resets the override, and this switch with it. An override only narrows:"
-                                + " it cannot turn on what the workspace turned off.")
+                description = "Whether this override lets a copy appear on the work. Null leaves it as it is. A null"
+                        + " feedbackMode resets the override, and this switch with it. An override only narrows:"
+                        + " it cannot turn on what the workspace turned off.")
         @Nullable
         Boolean workCopyEnabled)
         implements ClosedPracticeInput {}
