@@ -73,7 +73,7 @@ class TryPracticeTool implements McpTool {
                                 + " submitted version of a team's board, as a review does, and returns the trial. Save the version first with save_practice_draft."
                                 + " The trial counts against the workspace's AI budget, and a workspace runs only a"
                                 + " few trials at once. It needs no undo: it changes no configuration, and its trial output"
-                                + " expire. If the trial is still running after waitSeconds, read it later with"
+                                + " expires. If the trial is still running after waitSeconds, read it later with"
                                 + " get_practice_trial." + McpTrial.DESCRIPTION),
                 INPUT_SCHEMA,
                 McpTrial.SCHEMA,
