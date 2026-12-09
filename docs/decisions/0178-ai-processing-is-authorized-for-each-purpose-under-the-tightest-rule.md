@@ -245,20 +245,36 @@ It does not govern the repository files that a review reads as context for someo
 The repository belongs to the team, and an admin connects it.
 
 - **Who is checked.** Capture asks the AI choice of the subjects.
-  They are the item's author and the people that an event review retained.
-  For a diff, tree or commit record, they include the authors, committers and co-authors of the commits.
-  For a submitted review, the author of the item is the review's author.
+  The subject of an item is its author.
+  The subject of a submitted review is its reviewer, not the author of the pull request.
+  An event review also retains the author or reviewer, and that person is a subject.
+- **The change.** The diff, tree and commit records have more subjects.
+  They are the pull request's author and the commit authors, committers and co-authors.
+  When one of them refuses, only these sources and the results that rest on them are withheld.
+  A result that consulted commit records and quotes none of them is still delivered.
+- **What a refusal is.** A person refuses with **No AI**, erasure, account deletion or a conflicting identity link.
+  A blocked account is not a refusal.
 - **Shared items.** The coordinator decided this on 2026-12-09.
   A person who is not a subject cannot refuse a shared item.
-  Capture puts a fixed marker in place of their words and keeps the rest.
-  The source is then partial, so only a practice that needs it complete is withheld.
+  Capture puts this marker in place of their words: `A message that Hephaestus may not read.`
   The marker names no person, AI choice or account state.
-- **What a refusal is.** A person refuses with **No AI**, an erasure or a conflicting identity link.
-  A blocked account is not a refusal.
+  A review decision keeps its state.
+- **Completeness.** The coordinator decided this on 2026-12-10.
+  Left-out words make a source partial with the limitation `WORDS_LEFT_OUT`.
+  A source with no other limitation still counts as complete for a practice.
+  Truncation and capture gaps keep their effect.
+- **Claims.** The review prompt says that a marked message is not evidence.
+  Admission refuses a citation that quotes the marker.
+  Only the prompt stops a claim that guesses the words, or that says something is absent.
+- **Limit: quotes.** Hephaestus reads a refusing person's words when another person quotes them in a comment or reply.
+- **Conversation context.** Comments on a shared item are team context when a teammate asks Hephaestus about it.
 - **Names are not words.** Capture keeps the logins of assignees, the merger and thread resolvers.
   Only erasure withholds a source for these people.
+  Capture records a copy receipt for each named person.
+  The receipt exists for erasure, not for consent.
 - **Documents.** Hephaestus cannot attribute the words in an Outline document, so it reads the document whole.
-  Only erasure and the connection close it.
+  A creator who refuses is not reviewed.
+  Only erasure, account deletion and the connection close the document.
 - **Rejected: a refusal for the whole item.** One member with **No AI** would withhold every team review of shared work.
 - **Not subjects.** Someone who only committed earlier is no subject of a review of another person's change.
 - **Erased past authors.** The coordinator decided this on 2026-12-09.

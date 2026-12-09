@@ -531,17 +531,19 @@ With nothing staged, settlement gives the open practices the same reasons.
 
 A consent refusal is not a preparation failure.
 Capture reads one source at a time, and it asks the AI choice of the source's subjects.
-A subject is a person whose own work the review reads.
-When a subject does not allow it, preparation withholds each practice that reads that source with `CONSENT_WITHHELD`.
+[ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work) defines the subjects, what a refusal is, and what a refusal leaves out.
+When a subject refuses, preparation withholds each practice that reads that source with `CONSENT_WITHHELD`.
 A practice that reads several sources is withheld whole when any one is refused.
 Preparation captures the other practices again without the refused source, and they run.
 
 A person who is not a subject cannot refuse a shared item.
-Capture puts one marker in place of their words: `A message that Hephaestus may not read.`
-The marker names no person, AI choice or account state.
+Capture puts `LeftOutWords.MARKER` in place of their words.
 The source is then `AVAILABLE` and `PARTIAL`, with the limitation `WORDS_LEFT_OUT`.
-A practice that needs that source `COMPLETE` is withheld alone.
-Admission also refuses a result that names such a source as consulted.
+
+`SourceCaptureState.Available.readsAsComplete` treats a source with no other limitation as complete.
+Readiness, applicability and absence claims use it.
+The problem lineage probe does not.
+Admission refuses a citation that quotes the marker.
 
 When the refusal covers the item itself, such as a Slack channel that has not allowed it, preparation withholds every open practice.
 The reason names no person and says nothing about the work or its evidence.
@@ -550,17 +552,12 @@ A review whose practices all end withheld for consent is not ready (`READINESS_R
 
 Each adapter applies these rules where it captures:
 
-- GitHub and GitLab:
-  - The subjects are the item's author and the people that an event review retained.
-  - The people of the pull request's commits are also subjects of its diff, tree and commit records.
-  - The subject of a submitted review is the review's author.
-  - Comments, reviews and linked issues get the marker when their author does not allow it.
-  - The review of a submitted review also marks the pull request's title and description of a refusing author.
-  - Assignees, the merger and thread resolvers are only named, so only their erasure refuses.
+- GitHub and GitLab refuse each source alone.
+  They mark comments, reviews and linked issues.
 - Slack marks each turn that it may not read.
   It refuses the thread when it can read no turn, or when the channel does not allow it.
 - Outline reads a document whole.
-  Only erasure and the connection refuse it.
+  Only erasure, account deletion and the connection refuse it.
 
 An optional read must name a supported source.
 Its data can still be unavailable.
