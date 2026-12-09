@@ -125,6 +125,10 @@ export const ExportFailed = meta.story({
 /** Deletion waits for the exact confirmation phrase. */
 export const ConfirmDeletion = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: "Delete account" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Deletes your account and erases your personal data after you confirm.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const confirm = dialog.getByRole("button", { name: "Delete account" });

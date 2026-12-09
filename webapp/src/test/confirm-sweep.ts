@@ -393,6 +393,45 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 	}
 }
 
+/**
+ * The controls whose press writes: a submit button and a button of a destructive variant. Page tools
+ * never press (decision 1), so only the mark tells the person, or a browser assistant, what a press
+ * does (decision 3).
+ */
+const CONSEQUENTIAL_CONTROLS = 'button[type="submit"], button[data-variant^="destructive"]';
+
+/** A search box submits a query, not a change. Page tools cannot reach `data-agent-hidden`. */
+const NOT_CONSEQUENTIAL_HERE = '[role="search"], [data-agent-hidden]';
+
+function accessibleNameOf(control: HTMLElement): string {
+	return (control.getAttribute("aria-label") ?? control.textContent).trim() || "(no name)";
+}
+
+/**
+ * Renders a signed-in route and names each submit button and each destructive button that page tools
+ * can reach and that carries no `data-agent-confirm`, on itself or on an ancestor (ADR 0170
+ * decision 3). The sweep over a change never finds these, since a press is refused before it reaches
+ * the control.
+ */
+export async function unmarkedControlsOn({ url: path, heading }: SweptRoute): Promise<string[]> {
+	const { queryClient, router } = renderRouteAtWithRouter(path);
+	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	try {
+		await settle(queryClient, router);
+		return [...document.querySelectorAll<HTMLElement>(CONSEQUENTIAL_CONTROLS)]
+			.filter(
+				(control) =>
+					control.closest("[data-agent-confirm]") === null &&
+					control.closest(NOT_CONSEQUENTIAL_HERE) === null,
+			)
+			.map((control) => `${path}: "${accessibleNameOf(control)}"`);
+	} finally {
+		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+	}
+}
+
 /** What the page tools read on a route, and how much of it `query` reached. */
 export interface RouteRead extends Omit<SweepReport, "writes"> {
 	/** The serialized result of `snapshot()` and of `query({ closed: true })`, every field included. */

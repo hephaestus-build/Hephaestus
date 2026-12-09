@@ -78,6 +78,7 @@ export function LeaveWorkspaceSection({
 							size="sm"
 							className="shrink-0"
 							aria-label={`Leave ${workspace.name}`}
+							data-agent-confirm={`Removes you from ${workspace.name} after you confirm.`}
 							disabled={leavingSlug === workspace.slug}
 							onClick={() => setConfirming(workspace)}
 						>

@@ -112,6 +112,7 @@ function AiChoiceForm({
 					type="submit"
 					disabled={!changed || busy}
 					aria-describedby={hintId}
+					data-agent-hidden
 				>
 					{pending ? "Saving…" : "Save AI choice"}
 				</Button>

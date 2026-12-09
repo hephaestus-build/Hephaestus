@@ -23,6 +23,11 @@ const meta = preview.meta({
 /** The member confirms, and the section asks to leave exactly that workspace. */
 export const Leave = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		// The press only opens the confirmation, so a browser assistant says what follows it.
+		await expect(canvas.getByRole("button", { name: "Leave Intro Course" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Removes you from Intro Course after you confirm.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Leave Intro Course" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText("Leave Intro Course?");

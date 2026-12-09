@@ -221,7 +221,12 @@ function DeleteAccountRow({
 			>
 				<AlertDialogTrigger
 					render={
-						<Button variant="destructive" pending={deleting} className="mt-1 shrink-0">
+						<Button
+							variant="destructive"
+							pending={deleting}
+							className="mt-1 shrink-0"
+							data-agent-confirm="Deletes your account and erases your personal data after you confirm."
+						>
 							{deleting ? "Deleting…" : "Delete account"}
 						</Button>
 					}

@@ -99,7 +99,11 @@ function ResourcesForm({
 					Neither this workspace nor the instance has support resources yet.
 				</p>
 			)}
-			<Button type="submit" pending={pending}>
+			<Button
+				type="submit"
+				pending={pending}
+				data-agent-confirm="Saves the support resources of this workspace."
+			>
 				Save
 			</Button>
 		</form>

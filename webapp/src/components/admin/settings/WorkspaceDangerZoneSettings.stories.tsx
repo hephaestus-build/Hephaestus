@@ -33,6 +33,10 @@ const meta = preview.meta({
 /** The owner can delete the workspace after typing its slug in the confirmation. */
 export const Owner = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: /^delete workspace$/iu })).toHaveAttribute(
+			"data-agent-confirm",
+			"Deletes this workspace after you confirm.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: /^delete workspace$/iu }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ase");

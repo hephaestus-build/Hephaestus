@@ -78,6 +78,7 @@ export function WorkspaceDangerZoneSettings({
 							<Button
 								variant="destructive"
 								className="w-full shrink-0 sm:mt-1 sm:w-auto"
+								data-agent-confirm="Deletes this workspace after you confirm."
 								onClick={() => setDialogOpen(true)}
 							>
 								Delete workspace
