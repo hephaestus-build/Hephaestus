@@ -467,7 +467,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         assertThat(leftOut).containsExactly(22L);
         verify(people.copies, never())
                 .recordIdentity(ScmCaptureConsent.Contributor.of(refusing).copy());
-        verify(people.copies, never())
+        // A merger who chose No AI is only named: the capture runs, and the receipt lets an erasure find the name.
+        verify(people.copies)
                 .recordIdentity(ScmCaptureConsent.Contributor.of(merger).copy());
         verify(people.copies)
                 .recordIdentity(ScmCaptureConsent.Contributor.of(blocked).copy());

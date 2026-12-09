@@ -182,7 +182,8 @@ public class PullRequestContentSource {
                 if (metadata.base() != null && metadata.head() != null)
                     identities.put(CORE, metadata.base() + ":" + metadata.head());
                 ObjectNode staged = PullRequestChecksRecord.core(observed);
-                boolean wordsLeftOut = capture.leftOut(pullRequest.getAuthor());
+                boolean wordsLeftOut =
+                        capture.leftOut(pullRequest.getAuthor()) || (occasion != null && occasion.authorLeftOut());
                 if (wordsLeftOut) leaveOutAuthorWords(staged);
                 storeMetadata(files, staged);
                 // The words of the verified pinned version, read at capture. A body known to be absent

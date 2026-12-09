@@ -289,6 +289,33 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         assertThat(checks.path("basis").path("observed_at").asString()).isEqualTo(at.toString());
     }
 
+    @Test
+    void shouldLeaveOutTheRetainedWordsOfARefusingAuthorWhoeverTheStoredWorkNamesNow() {
+        var original = pullRequest();
+        original.setHeadRefOid(HEAD);
+        var context = request(sampleMetadata());
+        var record = PullRequestContentSource.occasionRecord(
+                original, context.work(), Instant.parse("2026-10-26T12:00:00Z"));
+        var today = pullRequest();
+        today.setHeadRefOid(HEAD);
+        mirroredPullRequest = today;
+        var retained = new ScmCaptureContext(
+                context.pinned(),
+                context.request(),
+                context.work(),
+                context.preparation(),
+                context.capturedAt(),
+                new ScmCapturedOccasion(record, null, null, true).withAuthorLeftOut());
+
+        var captured = provider.capture(retained, Set.of(CORE));
+
+        var metadata = objectMapper.readTree(captured.files().get("context/metadata.json"));
+        assertThat(metadata.path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(metadata.has("author")).isFalse();
+        assertThat(metadata.has("author_id")).isFalse();
+        assertThat(captured.limitations().get(CORE)).contains(LeftOutWords.LIMITATION);
+    }
+
     @Nested
     class SourceKinds {
 

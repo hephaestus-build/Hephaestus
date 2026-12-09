@@ -100,6 +100,15 @@ public class ScmWorkCapture {
                 (occasion.subject(participant) ? retained : retainedOthers).add(participant.contributor());
         var leftOut = contributors.require(work, review, request.sources(), retained);
         contributors.requireNamed(retainedOthers);
+        var captured = occasion == null ? null : occasion.captured();
+        // The retained author can differ from the author the stored work names now, so decide by the identity kept.
+        if (occasion != null
+                && captured != null
+                && occasion.participants().stream()
+                        .anyMatch(participant -> !occasion.subject(participant)
+                                && occasion.authored(participant)
+                                && !contributors.admits(participant.contributor())))
+            captured = captured.withAuthorLeftOut();
         var permittedRequest = request;
         if (request.sources().contains(PullRequestContentSource.CORE)
                 && !request.sources().contains(PullRequestContentSource.DIFF)
@@ -116,7 +125,7 @@ public class ScmWorkCapture {
                 occasion != null ? occasion.work() : ScmCapturedWork.of(work, review),
                 preparation,
                 clock.instant(),
-                occasion != null ? occasion.captured() : null,
+                captured,
                 leftOut);
         return compose(context);
     }

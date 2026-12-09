@@ -99,12 +99,12 @@ public record ScmOccasionEvidence(
 
     /** Whether this occasion is about {@code participant}'s own work: the reviewer of a review, else the author. */
     boolean subject(Participant participant) {
-        return decision == null
-                ? participant
-                        .identity()
-                        .subject()
-                        .equals(record.path("author_id").asString())
-                : Objects.equals(work.reviewerUserId(), participant.userId());
+        return decision == null ? authored(participant) : Objects.equals(work.reviewerUserId(), participant.userId());
+    }
+
+    /** Whether {@code participant} wrote the title and description that {@code record} retains. */
+    boolean authored(Participant participant) {
+        return participant.identity().subject().equals(record.path("author_id").asString());
     }
 
     /** Whether this record is of {@code item} at all; a record of other work is corrupt, not a version mismatch. */

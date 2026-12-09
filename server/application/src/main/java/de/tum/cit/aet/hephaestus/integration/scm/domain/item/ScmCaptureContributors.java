@@ -112,4 +112,9 @@ public class ScmCaptureContributors {
     void requireNamed(Collection<ScmCaptureConsent.Contributor> retained) {
         consent.requireNamed(retained);
     }
+
+    /** Whether the words of this retained person may be captured, decided by the identity the occasion kept. */
+    boolean admits(ScmCaptureConsent.Contributor retained) {
+        return consent.admits(retained);
+    }
 }
