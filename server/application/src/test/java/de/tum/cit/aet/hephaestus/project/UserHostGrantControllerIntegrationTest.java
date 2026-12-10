@@ -135,8 +135,8 @@ class UserHostGrantControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody()
-                .jsonPath("$.reason")
-                .isEqualTo("GRANT_INVALID");
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.GRANT_INVALID.uri().toString());
     }
 
     @Test

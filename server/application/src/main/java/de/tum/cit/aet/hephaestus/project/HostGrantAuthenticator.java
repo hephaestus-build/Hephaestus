@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
@@ -73,10 +74,8 @@ public class HostGrantAuthenticator {
 
     /** Every 401 of the host API, one body, so it does not tell a missing, unknown, ended or inactive grant apart. */
     public static ProblemDetail invalidGrant() {
-        var problem =
-                ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Connect this editor to Hephaestus again.");
-        problem.setProperty("reason", "GRANT_INVALID");
-        return problem;
+        return ProblemType.GRANT_INVALID.problem(
+                HttpStatus.UNAUTHORIZED, "Grant not valid", "Connect this editor to Hephaestus again.");
     }
 
     /** A grant whose account is no longer a member answers like a team that does not exist (rule 5). */
@@ -86,10 +85,10 @@ public class HostGrantAuthenticator {
 
     /** A host request that carries the account session cookie (rule 7): refused before any credential is read. */
     public static ProblemDetail sessionRefused() {
-        var problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST, "An editor host sends its team grant only, without a Hephaestus session.");
-        problem.setProperty("reason", "SESSION_REFUSED");
-        return problem;
+        return ProblemType.SESSION_REFUSED.problem(
+                HttpStatus.BAD_REQUEST,
+                "Session refused",
+                "An editor host sends its team grant only, without a Hephaestus session.");
     }
 
     /** The stored form of a grant or a user code: the lowercase hex SHA-256 of its UTF-8 bytes. Only hashes are kept. */

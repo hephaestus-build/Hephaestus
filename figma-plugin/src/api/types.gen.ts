@@ -5,6 +5,35 @@ export type ClientOptions = {
 };
 
 /**
+ * An editor host's request to pair with a member's team project
+ */
+export type CreateHostPairingRequest = {
+	/**
+	 * The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)
+	 */
+	codeChallenge: string;
+	/**
+	 * Only S256
+	 */
+	codeChallengeMethod: "S256";
+	hostKind: HostKind;
+};
+
+export type HostKind = "FIGJAM" | "FIGMA_DESIGN" | "APOLLON";
+
+/**
+ * A new pairing request. The host shows the code; a member types it in Hephaestus
+ */
+export type HostPairing = {
+	expiresAt: string;
+	pairingId: string;
+	/**
+	 * 8 characters; the host may show it as two groups of four
+	 */
+	userCode: string;
+};
+
+/**
  * Text that a client can render from a message catalog
  */
 export type Label = {
@@ -139,3 +168,41 @@ export type DisconnectHostGrantResponses = {
 
 export type DisconnectHostGrantResponse =
 	DisconnectHostGrantResponses[keyof DisconnectHostGrantResponses];
+
+export type CreateHostPairingData = {
+	body: CreateHostPairingRequest;
+	path?: never;
+	query?: never;
+	url: "/host/pairings";
+};
+
+export type CreateHostPairingErrors = {
+	/**
+	 * The host kind, the code challenge or its method is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Too many pairing requests from this address; Retry-After says when to try again
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateHostPairingError = CreateHostPairingErrors[keyof CreateHostPairingErrors];
+
+export type CreateHostPairingResponses = {
+	/**
+	 * Created
+	 */
+	201: HostPairing;
+};
+
+export type CreateHostPairingResponse =
+	CreateHostPairingResponses[keyof CreateHostPairingResponses];

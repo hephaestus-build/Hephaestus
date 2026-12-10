@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -90,7 +91,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     void shouldRefuseAHostRouteWithoutAGrant() {
         var problem = refused(http.delete().uri(DISCONNECT), HttpStatus.UNAUTHORIZED);
 
-        assertThat(problem).containsEntry("reason", "GRANT_INVALID");
+        assertThat(problem)
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A2, A1: one body for every 401
@@ -108,7 +110,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
         String token = grant(student, "now() + interval '60 minutes'");
         jdbc.update("UPDATE host_grant SET revoked_at = now() WHERE account_id = ?", student);
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A4
@@ -116,7 +119,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     void shouldRefuseAnExpiredGrant() {
         String token = grant(student, "now() - interval '1 second'");
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A5: the status is set with SQL, so no revocation hook ends the grant first and only the request check refuses it
@@ -125,7 +129,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
         String token = grant(student, "now() + interval '60 minutes'");
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(openGrants(student)).isOne();
     }
 
@@ -264,7 +269,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
 
         var problem = refused(bearer(token).cookie(auth.cookieName(), sessionToken(student)), HttpStatus.BAD_REQUEST);
 
-        assertThat(problem).containsEntry("reason", "SESSION_REFUSED");
+        assertThat(problem)
+                .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
         assertThat(openGrants(student)).isOne();
     }
 
@@ -279,7 +285,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
                         .cookie(auth.cookieName(), sessionToken(student)),
                 HttpStatus.BAD_REQUEST);
 
-        assertThat(problem).containsEntry("reason", "SESSION_REFUSED");
+        assertThat(problem)
+                .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
     }
 
     // A10
@@ -288,7 +295,7 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
         grant(student, "now() + interval '60 minutes'");
 
         assertThat(refused(bearer(sessionToken(student)), HttpStatus.UNAUTHORIZED))
-                .containsEntry("reason", "GRANT_INVALID");
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(openGrants(student)).isOne();
     }
 
@@ -349,7 +356,7 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRefuseAPlainOptionsRequestWithoutAGrant() {
         assertThat(refused(http.options().uri(DISCONNECT), HttpStatus.UNAUTHORIZED))
-                .containsEntry("reason", "GRANT_INVALID");
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A12, reverse: the app's own CORS rule still admits no origin it does not list
@@ -374,7 +381,8 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(openGrants(student)).isZero();
         assertThat(openGrants(classmate)).isOne();
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         bearer(classmatesToken).exchange().expectStatus().isNoContent();
     }
 
@@ -393,12 +401,14 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
 
     /** The grant no longer passes, and no open grant of the account is left. */
     private void assertEnded(String token, long account) {
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(openGrants(account)).isZero();
     }
 
     private void assertGrantDeleted(String token) {
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(jdbc.queryForList(
                         "SELECT id FROM host_grant WHERE token_hash = ?",
                         UUID.class,
@@ -445,7 +455,6 @@ class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
         return Map.of(
                 "status", problem.get("status"),
                 "detail", problem.get("detail"),
-                "reason", problem.get("reason"),
                 "type", String.valueOf(problem.get("type")),
                 "title", String.valueOf(problem.get("title")));
     }

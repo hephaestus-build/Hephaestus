@@ -3108,6 +3108,28 @@ export const CreateFeedbackDecisionRequestSchema = {
 	required: ["action"],
 } as const;
 
+export const CreateHostPairingRequestSchema = {
+	type: "object",
+	description: "An editor host's request to pair with a member's team project",
+	properties: {
+		codeChallenge: {
+			type: "string",
+			description: "The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)",
+			pattern: "[A-Za-z0-9_-]{43}",
+		},
+		codeChallengeMethod: {
+			type: "string",
+			description: "Only S256",
+			enum: ["S256"],
+			pattern: "S256",
+		},
+		hostKind: {
+			$ref: "#/components/schemas/HostKind",
+		},
+	},
+	required: ["codeChallenge", "codeChallengeMethod", "hostKind"],
+} as const;
+
 export const CreateLlmConnectionRequestSchema = {
 	type: "object",
 	description: "Create an instance LLM provider connection",
@@ -5697,6 +5719,102 @@ export const HostGrantWorkspaceSchema = {
 export const HostKindSchema = {
 	type: "string",
 	enum: ["FIGJAM", "FIGMA_DESIGN", "APOLLON"],
+} as const;
+
+export const HostPairingSchema = {
+	type: "object",
+	description: "A new pairing request. The host shows the code; a member types it in Hephaestus",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		pairingId: {
+			type: "string",
+			format: "uuid",
+		},
+		userCode: {
+			type: "string",
+			description: "8 characters; the host may show it as two groups of four",
+		},
+	},
+	required: ["expiresAt", "pairingId", "userCode"],
+} as const;
+
+export const HostPairingApprovalRequestSchema = {
+	type: "object",
+	description: "The code that the member picked, and the one team project the editor may act for",
+	properties: {
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+		userCode: {
+			type: "string",
+			description: "One of the request's three codes",
+			maxLength: 32,
+			minLength: 0,
+		},
+	},
+	required: ["teamId", "userCode"],
+} as const;
+
+export const HostPairingRequestSchema = {
+	type: "object",
+	description: "A pending pairing request, as the approval page shows it",
+	properties: {
+		codeChoices: {
+			type: "array",
+			description:
+				"Three codes in display order: the one that the editor shows and two others. The member picks the one that their editor shows.",
+			items: {
+				type: "string",
+			},
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		hostKind: {
+			$ref: "#/components/schemas/HostKind",
+		},
+		pairingId: {
+			type: "string",
+			format: "uuid",
+		},
+		teams: {
+			type: "array",
+			description: "The member's current team projects, in active workspaces",
+			items: {
+				$ref: "#/components/schemas/HostPairingTeam",
+			},
+		},
+	},
+	required: ["codeChoices", "createdAt", "expiresAt", "hostKind", "pairingId", "teams"],
+} as const;
+
+export const HostPairingTeamSchema = {
+	type: "object",
+	properties: {
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+		teamName: {
+			type: "string",
+		},
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["teamId", "teamName", "workspaceName", "workspaceSlug"],
 } as const;
 
 export const IdentitySchema = {
@@ -10937,11 +11055,14 @@ export const ProblemTypeSchema = {
 	examples: [
 		"about:blank",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted",
+		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
+		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
 		"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld",
+		"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
 		"https://docs.hephaestus.build/contributor/api-error-handling#grant-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-in-use",
@@ -10962,9 +11083,11 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
+		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",

@@ -183,6 +183,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "FeedbackCopyRepository.recordConversationOutcome",
                     "FeedbackRepository.recordFirstRead",
                     "ItemEventRepository.insertIfAbsent",
+                    // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
+                    "HostPairingRepository.insertIfAbsent",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
                     "ResultRepository.findReuseCandidate");
 

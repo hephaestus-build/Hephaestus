@@ -81,6 +81,19 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
         """)
     List<UUID> findStandingTeamIdsOfMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    record AccountTeam(long workspaceId, UUID teamId, String teamName) {}
+
+    /** The account's teams that are not removed, in every workspace; the caller checks each workspace membership. */
+    @WorkspaceAgnostic("A member pairing an editor host picks one of their own teams, in any workspace (ADR 0166)")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository$AccountTeam(
+            m.workspaceId, t.id, t.name)
+        FROM ProjectTeamMember m JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId
+        WHERE m.accountId = :accountId AND t.removedAt IS NULL
+        ORDER BY t.name, t.id
+        """)
+    List<AccountTeam> findStandingTeamsOfAccount(@Param("accountId") long accountId);
+
     @Query("""
         SELECT m.accountId FROM ProjectTeamMember m
         JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId

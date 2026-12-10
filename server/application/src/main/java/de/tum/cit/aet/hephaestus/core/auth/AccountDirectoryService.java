@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.core.auth;
 
+import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
@@ -19,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -32,11 +36,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
-public class AccountDirectoryService implements AccountDirectory, CommittedConsentQuery, FirstAgreementAnswers {
+public class AccountDirectoryService
+        implements AccountDirectory, AccountIssuanceHolds, CommittedConsentQuery, FirstAgreementAnswers {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 
     private final AccountRepository accounts;
+    private final IssuedJwtRepository tokens;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -83,6 +89,21 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
                     default -> false;
                 })
                 .orElse(false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public IssuanceHold tryHoldForIssuance(long accountId, UUID sessionTokenId) {
+        var status = accounts.tryLockStatusForShare(accountId);
+        if (status.isEmpty())
+            return accounts.existsById(accountId) ? IssuanceHold.BUSY : IssuanceHold.ACCOUNT_NOT_ACTIVE;
+        if (!Account.Status.ACTIVE.name().equals(status.get())) return IssuanceHold.ACCOUNT_NOT_ACTIVE;
+        return tokens.findActive(
+                                sessionTokenId,
+                                ControlledClock.operationalClock(clock).instant())
+                        .isPresent()
+                ? IssuanceHold.HELD
+                : IssuanceHold.SESSION_ENDED;
     }
 
     @Override

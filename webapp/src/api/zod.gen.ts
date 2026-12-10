@@ -1582,6 +1582,15 @@ export const zHostGrantWorkspace = z.object({
 
 export const zHostKind = z.enum(["FIGJAM", "FIGMA_DESIGN", "APOLLON"]);
 
+/**
+ * An editor host's request to pair with a member's team project
+ */
+export const zCreateHostPairingRequest = z.object({
+	codeChallenge: z.string().regex(/[A-Za-z0-9_-]{43}/),
+	codeChallengeMethod: z.enum(["S256"]),
+	hostKind: zHostKind,
+});
+
 export const zHostGrant = z.object({
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	grantId: z.uuid(),
@@ -1589,6 +1598,42 @@ export const zHostGrant = z.object({
 	issuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	team: zHostGrantTeam,
 	workspace: zHostGrantWorkspace,
+});
+
+/**
+ * A new pairing request. The host shows the code; a member types it in Hephaestus
+ */
+export const zHostPairing = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	pairingId: z.uuid(),
+	userCode: z.string(),
+});
+
+/**
+ * The code that the member picked, and the one team project the editor may act for
+ */
+export const zHostPairingApprovalRequest = z.object({
+	teamId: z.uuid(),
+	userCode: z.string().min(0).max(32),
+});
+
+export const zHostPairingTeam = z.object({
+	teamId: z.uuid(),
+	teamName: z.string(),
+	workspaceName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * A pending pairing request, as the approval page shows it
+ */
+export const zHostPairingRequest = z.object({
+	codeChoices: z.array(z.string()),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	hostKind: zHostKind,
+	pairingId: z.uuid(),
+	teams: z.array(zHostPairingTeam),
 });
 
 export const zIdentity = z.object({

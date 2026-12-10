@@ -214,6 +214,7 @@ export { adoptPracticeMutation } from "./react-query/adoptPractice.gen.js";
 export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProductFeedbackPublic.gen.js";
 export { answerFirstAgreementMutation } from "./react-query/answerFirstAgreement.gen.js";
 export { answerPublicActivityOnboardingMutation } from "./react-query/answerPublicActivityOnboarding.gen.js";
+export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
 export { assignMemberRoleMutation } from "./react-query/assignMemberRole.gen.js";
 export { assignModelMutation } from "./react-query/assignModel.gen.js";
@@ -255,6 +256,7 @@ export { createCatalogGroupMutation } from "./react-query/createCatalogGroup.gen
 export { createCatalogPracticeMutation } from "./react-query/createCatalogPractice.gen.js";
 export { createCheckInMutation } from "./react-query/createCheckIn.gen.js";
 export { createFeedbackDecisionMutation } from "./react-query/createFeedbackDecision.gen.js";
+export { createHostPairingMutation } from "./react-query/createHostPairing.gen.js";
 export { createPasskeyRecoveryCodesMutation } from "./react-query/createPasskeyRecoveryCodes.gen.js";
 export { createPracticeMutation } from "./react-query/createPractice.gen.js";
 export { createPracticeGroupMutation } from "./react-query/createPracticeGroup.gen.js";
@@ -380,6 +382,7 @@ export {
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,
 } from "./react-query/getGitLabRepositorySelection.gen.js";
+export { getHostPairingOptions, getHostPairingQueryKey } from "./react-query/getHostPairing.gen.js";
 export {
 	getInstanceCatalogOptions,
 	getInstanceCatalogQueryKey,
@@ -974,6 +977,7 @@ export { recordResearchRemovalsMutation } from "./react-query/recordResearchRemo
 export { recoverPasskeysMutation } from "./react-query/recoverPasskeys.gen.js";
 export { refreshMutation } from "./react-query/refresh.gen.js";
 export { refreshClientSessionMutation } from "./react-query/refreshClientSession.gen.js";
+export { refuseHostPairingMutation } from "./react-query/refuseHostPairing.gen.js";
 export { refuseMcpConsentRequestMutation } from "./react-query/refuseMcpConsentRequest.gen.js";
 export { registerOutlineCollectionMutation } from "./react-query/registerOutlineCollection.gen.js";
 export { registerPasskeyMutation } from "./react-query/registerPasskey.gen.js";

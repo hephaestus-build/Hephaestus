@@ -55,8 +55,14 @@ class HostGrantStoreIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountService accountService;
 
+    /** Three codes in the shape that the database requires. */
+    private static final String CHOICES = "BCDFGHJK,LMNPQRST,VWXZBCDF";
+
     @Autowired
     private HostGrantRepository grantRepository;
+
+    @Autowired
+    private HostPairingSweeper sweeper;
 
     private Workspace course;
     private Workspace otherCourse;
@@ -239,20 +245,105 @@ class HostGrantStoreIntegrationTest extends BaseIntegrationTest {
                 .as("a team of another workspace")
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO host_pairing(id, code_hash, code_challenge, host_kind, status,"
-                                + " created_at, expires_at) VALUES (?, ?, 'challenge', 'FIGJAM', 'APPROVED', now(),"
-                                + " now() + interval '5 minutes')",
-                        UUID.randomUUID(),
-                        hash()))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO host_pairing(id, code_hash, code_challenge, host_kind, status, approved_account_id,"
-                                + " created_at, expires_at) VALUES (?, ?, 'challenge', 'FIGJAM', 'PENDING', ?, now(),"
+                        "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                                + " created_at, expires_at) VALUES (?, ?, ?, 'challenge', 'FIGJAM', 'APPROVED', now(),"
                                 + " now() + interval '5 minutes')",
                         UUID.randomUUID(),
                         hash(),
+                        CHOICES))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                                + " approved_account_id, created_at, expires_at) VALUES (?, ?, ?, 'challenge',"
+                                + " 'FIGJAM', 'PENDING', ?, now(), now() + interval '5 minutes')",
+                        UUID.randomUUID(),
+                        hash(),
+                        CHOICES,
                         student))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                                + " approved_account_id, created_at, expires_at) VALUES (?, ?, ?, 'challenge',"
+                                + " 'FIGJAM', 'APPROVED', ?, now(), now() + interval '5 minutes')",
+                        UUID.randomUUID(),
+                        hash(),
+                        CHOICES,
+                        student))
+                .as("an approved request without its team")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                                + " workspace_id, team_id, created_at, expires_at) VALUES (?, ?, ?, 'challenge',"
+                                + " 'FIGJAM', 'PENDING', ?, ?, now(), now() + interval '5 minutes')",
+                        UUID.randomUUID(),
+                        hash(),
+                        CHOICES,
+                        id(course),
+                        team))
+                .as("a pending request with a team")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                                + " approved_account_id, workspace_id, team_id, created_at, expires_at) VALUES (?, ?,"
+                                + " ?, 'challenge', 'FIGJAM', 'APPROVED', ?, ?, ?, now(),"
+                                + " now() + interval '5 minutes')",
+                        UUID.randomUUID(),
+                        hash(),
+                        CHOICES,
+                        student,
+                        id(otherCourse),
+                        team))
+                .as("a team of another workspace")
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // G1: a request past its end goes, a live one stays
+    @Test
+    void shouldSweepPairingRequestsPastTheirEnd() {
+        UUID expired = pendingPairing();
+        UUID approvedExpired = approvedPairing(student);
+        jdbc.update(
+                "UPDATE host_pairing SET expires_at = now() - interval '1 second' WHERE id IN (?, ?)",
+                expired,
+                approvedExpired);
+        UUID live = pendingPairing();
+
+        sweeper.sweepNow();
+
+        assertThat(pairingExists(expired)).isFalse();
+        assertThat(pairingExists(approvedExpired)).isFalse();
+        assertThat(pairingExists(live)).isTrue();
+    }
+
+    // G2: a grant that expired or was revoked more than a day ago goes; a recently ended or open one stays
+    @Test
+    void shouldSweepGrantsThatEndedMoreThanADayAgo() {
+        UUID expiredLongAgo = grant(course, team, student);
+        UUID revokedLongAgo = grant(course, team, student);
+        UUID expiredRecently = grant(course, team, student);
+        UUID revokedRecently = grant(course, team, student);
+        UUID open = grant(course, team, classmate);
+        jdbc.update("UPDATE host_grant SET expires_at = now() - interval '25 hours' WHERE id = ?", expiredLongAgo);
+        jdbc.update("UPDATE host_grant SET revoked_at = now() - interval '25 hours' WHERE id = ?", revokedLongAgo);
+        jdbc.update("UPDATE host_grant SET expires_at = now() - interval '1 hour' WHERE id = ?", expiredRecently);
+        jdbc.update("UPDATE host_grant SET revoked_at = now() - interval '1 hour' WHERE id = ?", revokedRecently);
+
+        sweeper.sweepNow();
+
+        assertThat(grants("id IN (?, ?)", expiredLongAgo, revokedLongAgo)).isZero();
+        assertThat(grants("id IN (?, ?, ?)", expiredRecently, revokedRecently, open))
+                .isEqualTo(3);
+    }
+
+    // The team has no members, so only the foreign key deletes the request, not the member trigger.
+    @Test
+    void shouldDeleteAnApprovedPairingWithItsTeam() {
+        UUID emptyTeam = team(course);
+        UUID approved = approvedPairing(student, emptyTeam);
+
+        jdbc.update("DELETE FROM project_team WHERE id = ?", emptyTeam);
+
+        assertThat(pairingExists(approved)).isFalse();
     }
 
     private boolean isStanding(Workspace workspace, UUID grant) {
@@ -305,24 +396,33 @@ class HostGrantStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID approvedPairing(long account) {
+        return approvedPairing(account, team);
+    }
+
+    private UUID approvedPairing(long account, UUID teamId) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO host_pairing(id, code_hash, code_challenge, host_kind, status, approved_account_id,"
-                        + " created_at, expires_at) VALUES (?, ?, 'challenge', 'FIGMA_DESIGN', 'APPROVED', ?, now(),"
-                        + " now() + interval '5 minutes')",
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                        + " approved_account_id, workspace_id, team_id, created_at, expires_at) VALUES (?, ?, ?,"
+                        + " 'challenge', 'FIGMA_DESIGN', 'APPROVED', ?, ?, ?, now(), now() + interval '5 minutes')",
                 id,
                 hash(),
-                account);
+                CHOICES,
+                account,
+                id(course),
+                teamId);
         return id;
     }
 
     private UUID pendingPairing() {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO host_pairing(id, code_hash, code_challenge, host_kind, status, created_at, expires_at)"
-                        + " VALUES (?, ?, 'challenge', 'APOLLON', 'PENDING', now(), now() + interval '5 minutes')",
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status, created_at,"
+                        + " expires_at) VALUES (?, ?, ?, 'challenge', 'APOLLON', 'PENDING', now(),"
+                        + " now() + interval '5 minutes')",
                 id,
-                hash());
+                hash(),
+                CHOICES);
         return id;
     }
 
@@ -338,8 +438,8 @@ class HostGrantStoreIntegrationTest extends BaseIntegrationTest {
         return count("SELECT count(*) FROM host_grant WHERE id = ? AND revoked_at IS NULL", grant) == 1;
     }
 
-    private long grants(String where, Object argument) {
-        return count("SELECT count(*) FROM host_grant WHERE " + where, argument);
+    private long grants(String where, Object... arguments) {
+        return count("SELECT count(*) FROM host_grant WHERE " + where, arguments);
     }
 
     private long approvedPairings(long account) {
@@ -350,7 +450,7 @@ class HostGrantStoreIntegrationTest extends BaseIntegrationTest {
         return count("SELECT count(*) FROM host_pairing WHERE id = ?", pairing) == 1;
     }
 
-    private long count(String sql, Object argument) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, argument));
+    private long count(String sql, Object... arguments) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
     }
 }

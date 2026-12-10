@@ -34,6 +34,7 @@ final class AnonymousEndpointAllowlist {
             "OAuthCallbackController.callbackPost",
             "WebhookController.ingest",
             "IdentityProviderDiscoveryController.list",
+            "HostPairingController.create",
             "GitLabConnectionWebhookController.ingest");
 
     private AnonymousEndpointAllowlist() {}

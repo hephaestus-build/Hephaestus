@@ -211,6 +211,9 @@ import type {
 	AnswerPublicActivityOnboardingData,
 	AnswerPublicActivityOnboardingErrors,
 	AnswerPublicActivityOnboardingResponses,
+	ApproveHostPairingData,
+	ApproveHostPairingErrors,
+	ApproveHostPairingResponses,
 	ApproveMcpConsentRequestData,
 	ApproveMcpConsentRequestErrors,
 	ApproveMcpConsentRequestResponses,
@@ -289,6 +292,9 @@ import type {
 	CreateFeedbackDecisionData,
 	CreateFeedbackDecisionErrors,
 	CreateFeedbackDecisionResponses,
+	CreateHostPairingData,
+	CreateHostPairingErrors,
+	CreateHostPairingResponses,
 	CreatePasskeyRecoveryCodesData,
 	CreatePasskeyRecoveryCodesErrors,
 	CreatePasskeyRecoveryCodesResponses,
@@ -448,6 +454,9 @@ import type {
 	GetGitLabRepositorySelectionData,
 	GetGitLabRepositorySelectionErrors,
 	GetGitLabRepositorySelectionResponses,
+	GetHostPairingData,
+	GetHostPairingErrors,
+	GetHostPairingResponses,
 	GetInstanceCatalogData,
 	GetInstanceCatalogErrors,
 	GetInstanceCatalogResponses,
@@ -970,6 +979,9 @@ import type {
 	RefreshData,
 	RefreshErrors,
 	RefreshResponses,
+	RefuseHostPairingData,
+	RefuseHostPairingErrors,
+	RefuseHostPairingResponses,
 	RefuseMcpConsentRequestData,
 	RefuseMcpConsentRequestErrors,
 	RefuseMcpConsentRequestResponses,
@@ -4027,6 +4039,27 @@ export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Ask a member to pair this host
+ *
+ * Answers a code that lives 5 minutes. The host shows it and opens the pairing page of Hephaestus without it. The member types the code there.
+ */
+export const createHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<CreateHostPairingData, ThrowOnError>,
+): RequestResult<CreateHostPairingResponses, CreateHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateHostPairingResponses,
+		CreateHostPairingErrors,
+		ThrowOnError
+	>({
+		url: "/host/pairings",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * List available identity providers
  */
 export const listIdentityProviders = <ThrowOnError extends boolean = false>(
@@ -4905,6 +4938,50 @@ export const revokeHostGrant = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/host-grants/{grantId}",
+		...options,
+	});
+
+/**
+ * Read an editor's pending pairing request
+ *
+ * Answers the host kind, when the request was made, the three codes to pick from, and the caller's current team projects. A read spends no attempt.
+ */
+export const getHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostPairingData, ThrowOnError>,
+): RequestResult<GetHostPairingResponses, GetHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostPairingResponses, GetHostPairingErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-pairings/{pairingId}",
+		...options,
+	});
+
+/**
+ * Refuse an editor's pairing request
+ *
+ * Deletes the pending request, so the editor gets no grant. It needs no code and spends no attempt.
+ */
+export const refuseHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<RefuseHostPairingData, ThrowOnError>,
+): RequestResult<RefuseHostPairingResponses, RefuseHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RefuseHostPairingResponses,
+		RefuseHostPairingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-pairings/{pairingId}/refusal",
 		...options,
 	});
 
@@ -6954,6 +7031,34 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/features",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Approve an editor's pairing request for one team project
+ *
+ * The editor can then redeem the request once for a team grant. A wrong pick ends the request and counts against the caller's attempt limit.
+ */
+export const approveHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<ApproveHostPairingData, ThrowOnError>,
+): RequestResult<ApproveHostPairingResponses, ApproveHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ApproveHostPairingResponses,
+		ApproveHostPairingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
