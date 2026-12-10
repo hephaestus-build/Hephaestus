@@ -62,6 +62,7 @@ FeedbackRepository#findLastConfirmedSummary ALL_ROWS NEVER_SERVED the composer's
 FeedbackRepository#findNewestEdit ONE_REVIEW FeedbackCardService follows the repair edits of the card's on-work feedback (the row of the review whose practice-page feedback findShown returned, or a row that findSuperseding returned under TeamAudience.FEEDBACK)
 FeedbackRepository#findNewestOnWork ONE_REVIEW FeedbackCardService reads the on-work feedback of the review whose practice-page feedback findShown returned under TeamAudience.FEEDBACK
 FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
+FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admission ask whether the edit target's oldest revision is past the retention cutoff; a boolean
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
 FeedbackRepository#lockCitingResults ALL_ROWS NEVER_SERVED erasure locks the pieces that cite erased results
