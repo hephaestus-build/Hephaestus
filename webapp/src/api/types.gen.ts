@@ -4854,6 +4854,22 @@ export type PersonDataScope = {
 export type PersonDataWaitingFor = "SLACK_REPLY_DELETION";
 
 /**
+ * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.
+ */
+export type PersonalAiReadiness = {
+	readiness: PersonalAiState;
+};
+
+export type PersonalAiScopeRequest = {
+	/**
+	 * the AI choice that the screen showed beside the confirmation
+	 */
+	aiChoice: AiChoice;
+};
+
+export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SET_UP" | "READY";
+
+/**
  * The goal in the signed-in account's own words, with the revision of the goal slot.
  */
 export type PersonalGoal = {
@@ -16319,6 +16335,115 @@ export type DownloadPersonDataDeliveryResponses = {
 
 export type DownloadPersonDataDeliveryResponse =
 	DownloadPersonDataDeliveryResponses[keyof DownloadPersonDataDeliveryResponses];
+
+export type GetPersonalAiReadinessData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/personal-ai";
+};
+
+export type GetPersonalAiReadinessErrors = {
+	/**
+	 * Your account is not active, or a processing restriction stops its data
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPersonalAiReadinessError =
+	GetPersonalAiReadinessErrors[keyof GetPersonalAiReadinessErrors];
+
+export type GetPersonalAiReadinessResponses = {
+	/**
+	 * Your readiness
+	 */
+	200: PersonalAiReadiness;
+};
+
+export type GetPersonalAiReadinessResponse =
+	GetPersonalAiReadinessResponses[keyof GetPersonalAiReadinessResponses];
+
+export type WithdrawPersonalAiScopeData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/personal-ai/scope";
+};
+
+export type WithdrawPersonalAiScopeErrors = {
+	/**
+	 * Your account is not active, or a processing restriction stops its data. The withdrawal still holds.
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawPersonalAiScopeError =
+	WithdrawPersonalAiScopeErrors[keyof WithdrawPersonalAiScopeErrors];
+
+export type WithdrawPersonalAiScopeResponses = {
+	/**
+	 * Your readiness after the withdrawal
+	 */
+	200: PersonalAiReadiness;
+};
+
+export type WithdrawPersonalAiScopeResponse =
+	WithdrawPersonalAiScopeResponses[keyof WithdrawPersonalAiScopeResponses];
+
+export type ConfirmPersonalAiScopeData = {
+	body: PersonalAiScopeRequest;
+	path?: never;
+	query?: never;
+	url: "/user/personal-ai/scope";
+};
+
+export type ConfirmPersonalAiScopeErrors = {
+	/**
+	 * Your account is not active, or a processing restriction stops its data. Nothing was recorded.
+	 */
+	403: ProblemDetail;
+	/**
+	 * Your AI choice changed since you saw it (changed-since-shown). Nothing was recorded.
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ConfirmPersonalAiScopeError =
+	ConfirmPersonalAiScopeErrors[keyof ConfirmPersonalAiScopeErrors];
+
+export type ConfirmPersonalAiScopeResponses = {
+	/**
+	 * Your readiness after the confirmation
+	 */
+	200: PersonalAiReadiness;
+};
+
+export type ConfirmPersonalAiScopeResponse =
+	ConfirmPersonalAiScopeResponses[keyof ConfirmPersonalAiScopeResponses];
 
 export type ForgetPersonalGoalData = {
 	body?: never;

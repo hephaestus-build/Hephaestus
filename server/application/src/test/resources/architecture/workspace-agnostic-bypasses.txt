@@ -37,6 +37,7 @@ de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllEnabl
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
+de.tum.cit.aet.hephaestus.agent.config.PersonalAiController
 de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignmentRepository
 de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
 de.tum.cit.aet.hephaestus.agent.context.JobEvidenceMaintenanceConfiguration

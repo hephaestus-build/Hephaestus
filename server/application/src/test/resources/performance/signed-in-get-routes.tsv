@@ -72,6 +72,7 @@ getOwnPracticeStandings	/workspaces/{workspaceSlug}/practices/standings
 getOwnResult	/workspaces/{workspaceSlug}/practices/results/{resultId}
 getOwnReview	/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}
 getPasskeyStatus	/user/passkeys
+getPersonalAiReadiness	/user/personal-ai
 getPractice	/workspaces/{workspaceSlug}/practices/{practiceSlug}
 getPracticeDefinitionOptions	/workspaces/{workspaceSlug}/practices/definition-options
 getPracticeGroup	/workspaces/{workspaceSlug}/practice-groups/{groupSlug}

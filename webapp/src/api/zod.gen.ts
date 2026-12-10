@@ -2750,6 +2750,25 @@ export const zPersonDataRequest = z.object({
 	waitingFor: zPersonDataWaitingFor.optional(),
 });
 
+export const zPersonalAiScopeRequest = z.object({
+	aiChoice: zAiChoice,
+});
+
+export const zPersonalAiState = z.enum([
+	"CHOOSE_AI",
+	"AI_OFF",
+	"CONFIRM_SCOPE",
+	"NOT_SET_UP",
+	"READY",
+]);
+
+/**
+ * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.
+ */
+export const zPersonalAiReadiness = z.object({
+	readiness: zPersonalAiState,
+});
+
 /**
  * The goal in the signed-in account's own words, with the revision of the goal slot.
  */
