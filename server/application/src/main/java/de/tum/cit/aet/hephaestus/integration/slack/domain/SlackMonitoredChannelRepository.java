@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -131,6 +132,23 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             @Param("workspaceId") long workspaceId,
             @Param("slackChannelId") String slackChannelId,
             @Param("gapTs") String gapTs);
+
+    /**
+     * Replaces the pending gap of an activation with what its first completed window left unread. A resume moves the
+     * watermark, so its own gap stays.
+     */
+    @Modifying
+    @Transactional
+    @Query(
+            value = "UPDATE slack_monitored_channel SET history_gap_ts = CAST(:gapTs AS varchar) "
+                    + "WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId "
+                    + "AND last_history_synced_ts = :watermark",
+            nativeQuery = true)
+    int closeFirstHistoryWindow(
+            @Param("workspaceId") long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("watermark") String watermark,
+            @Param("gapTs") @Nullable String gapTs);
 
     /** Put a channel whose history sync failed behind the others; its watermark stays, so its next turn retries. */
     @Modifying

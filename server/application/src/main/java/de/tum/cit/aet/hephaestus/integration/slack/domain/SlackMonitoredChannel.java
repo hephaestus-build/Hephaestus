@@ -93,8 +93,9 @@ public class SlackMonitoredChannel {
     private @Nullable String lastHistorySyncedTs;
 
     /**
-     * A backfill needed more than one run's request budget, so the stored history up to this Slack ts may be
-     * incomplete. A thread that started at or before it is captured as partial, never as a whole conversation.
+     * The stored history up to this Slack ts may be incomplete: the first read after activation has not completed, a
+     * backfill needed more than one run's request budget, or monitoring was paused. A thread that started at or before
+     * it is captured as partial, never as a whole conversation.
      */
     @Column(name = "history_gap_ts", length = 32)
     private @Nullable String historyGapTs;

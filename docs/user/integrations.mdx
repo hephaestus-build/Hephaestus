@@ -68,7 +68,9 @@ Hephaestus posts a visible announcement in the channel.
 While Slack confirms the announcement, the channel shows **Activating**, and Hephaestus reads no messages.
 When Slack confirms it, the channel shows **Monitoring**.
 Hephaestus then reads the channel's messages, including earlier ones within the [message retention period](../admin/data-retention.mdx).
-It reads earlier messages in the background, within Slack's request limits, and can miss the oldest ones in a very busy channel.
+
+It reads earlier messages in the background, within Slack's request limits.
+In a busy channel, it can miss the oldest messages and replies in older threads.
 Practice reviews then treat the affected threads as incomplete.
 
 If Slack cannot confirm the announcement, the channel shows **Activation failed**.

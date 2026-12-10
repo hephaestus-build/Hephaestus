@@ -48,7 +48,7 @@ import org.springframework.stereotype.Component;
  *       insert is idempotent ({@code ON CONFLICT DO NOTHING}), so overlap with delivered events is free.</li>
  *   <li>Channel consent is re-read before every API request, so a channel revoked mid-sync stops consuming budget
  *       immediately.</li>
- *   <li>Paused gaps are never backfilled: resuming a channel stamps the watermark to the resume instant
+ *   <li>A resume never reads the pause: resuming a channel stamps the watermark to the resume instant
  *       (see {@code SlackChannelConsentService}), and PAUSED/PENDING/REVOKED channels are not in the sync set.</li>
  *   <li>A message that Slack no longer holds is removed only through {@link SlackHistoryReconciler}, which owns what
  *       proves an absence. Paused and revoked channels are not read, so only the {@code message_deleted} event covers
@@ -239,6 +239,11 @@ public class SlackChannelHistorySyncService {
         boolean wholeHistoryBudget = historyBudget.used() == 0;
         boolean wholeRepliesBudget = repliesBudget.used() == 0;
         boolean readToTheEnd = true;
+        // The window that activation opened ends after the announcement. Until one run completes it, its whole range
+        // counts as a history gap.
+        boolean firstWindow =
+                SlackTs.compare(channel.getLastHistorySyncedTs(), SlackTs.ofInstant(announcedAt)) < 0;
+        String gap = null;
         String cursor = null;
         do {
             // Re-check consent before every request: a channel revoked mid-sync must stop consuming budget, and its
@@ -255,10 +260,8 @@ public class SlackChannelHistorySyncService {
                 }
                 readToTheEnd = false;
                 // Pages come newest first, so everything older than the oldest message read here stays unread.
-                monitoredChannelRepository.recordHistoryGap(
-                        workspaceId,
-                        channelId,
-                        returned.keySet().stream().min(SlackTs::compare).orElse(latest));
+                gap = SlackTs.max(
+                        gap, returned.keySet().stream().min(SlackTs::compare).orElse(latest));
                 break;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
@@ -274,7 +277,7 @@ public class SlackChannelHistorySyncService {
                         if (!wholeRepliesBudget || repliesBudget.available() || cancelled.getAsBoolean()) {
                             return null;
                         }
-                        monitoredChannelRepository.recordHistoryGap(workspaceId, channelId, message.getTs());
+                        gap = SlackTs.max(gap, message.getTs());
                     }
                 }
             }
@@ -291,9 +294,16 @@ public class SlackChannelHistorySyncService {
                     workspaceId,
                     channelId);
         }
-        return monitoredChannelRepository.advanceHistoryWatermark(workspaceId, channelId, latest, clock.instant()) == 1
-                ? ingested
-                : null;
+        if (!firstWindow && gap != null) {
+            monitoredChannelRepository.recordHistoryGap(workspaceId, channelId, gap);
+        }
+        if (monitoredChannelRepository.advanceHistoryWatermark(workspaceId, channelId, latest, clock.instant()) != 1) {
+            return null;
+        }
+        if (firstWindow) {
+            monitoredChannelRepository.closeFirstHistoryWindow(workspaceId, channelId, latest, gap);
+        }
+        return ingested;
     }
 
     /**
@@ -348,7 +358,8 @@ public class SlackChannelHistorySyncService {
         if (latestReply != null && !latestReply.isBlank() && SlackTs.compare(latestReply, thread.getLastTs()) > 0) {
             return true;
         }
-        return replyCount != null && replyCount > thread.getMessageCount();
+        // The stored count includes the root and Slack's reply count does not, so an equal count is one reply short.
+        return replyCount != null && replyCount > 0 && replyCount >= thread.getMessageCount();
     }
 
     /** Fetch a gapped thread's replies (bounded by the replies budget) through the same ingest stack. */

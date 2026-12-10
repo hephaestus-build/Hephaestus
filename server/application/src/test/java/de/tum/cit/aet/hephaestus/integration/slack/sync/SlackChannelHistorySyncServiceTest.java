@@ -352,7 +352,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         assertThat(summary.synced()).isEqualTo(1);
         assertThat(summary.budgetExhausted()).isTrue();
         verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
-        verify(monitoredChannelRepository).recordHistoryGap(WS, CHANNEL, "1783000001.000100");
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq("1783000001.000100"));
         verify(ingestService, never()).tombstoneMessage(any(), any(), any());
     }
 
@@ -486,7 +487,31 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         assertThat(summary.synced()).isEqualTo(1);
         verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
-        verify(monitoredChannelRepository).recordHistoryGap(WS, CHANNEL, parent.getTs());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(parent.getTs()));
+    }
+
+    @Test
+    void shouldReadTheRepliesWhenALiveReplyArrivedBeforeTheReadReachedItsThread() {
+        stubChannels(channel(ANNOUNCED, null));
+        Message parent = plain("1783000010.000000", "U1", "root");
+        parent.setReplyCount(2);
+        parent.setLatestReply("1783000012.000000");
+        SlackThread thread = new SlackThread();
+        thread.setLastTs("1783000012.000000");
+        thread.setMessageCount(2); // the root and the live reply
+        when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, parent.getTs()))
+                .thenReturn(Optional.of(thread));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+        when(slackMessageService.fetchRepliesPage(
+                        eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
+
+        service.syncWorkspace(WS);
+
+        verify(slackMessageService)
+                .fetchRepliesPage(eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt());
     }
 
     @Test

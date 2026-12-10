@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
@@ -329,12 +330,15 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
         // Opt back in (ingestion_opted_out → false), then a fresh message from the same author is now stored.
         participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
-        ingestService.ingestChannelMessage(TEAM, CHANNEL, "300.1", null, OPTED_OUT_USER, "after opting back in");
+        String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
+        ingestService.ingestChannelMessage(TEAM, CHANNEL, later, null, OPTED_OUT_USER, "after opting back in");
+        // A later history read offers the message from before the choice again.
+        ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, OPTED_OUT_USER, "while opted out");
 
-        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "300.1"))
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, later))
                 .as("after opting back in, the author's ingest is allowed again")
                 .isTrue();
-        // The message sent while opted out stays absent (no retroactive ingest).
+        // The message sent while opted out stays absent, also after a history read.
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();
     }
@@ -354,7 +358,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         Long.class,
                         workspaceId,
                         ALLOWED_USER))
-                .isZero();
+                .isEqualTo(1);
     }
 
     @Test

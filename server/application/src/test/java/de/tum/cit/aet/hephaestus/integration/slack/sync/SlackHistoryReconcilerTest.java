@@ -50,9 +50,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final Instant ANNOUNCED = NOW.minus(Duration.ofDays(20));
     private static final String WATERMARK = SlackTs.ofInstant(NOW.minus(Duration.ofDays(4)));
-    /** The default retention window: older stored rows are compared from there, not from the announcement. */
-    private static final String OLDER_FROM = SlackTs.ofInstant(NOW.minus(Duration.ofDays(30)));
-
+    private static final String OLDER_FROM = SlackTs.ofInstant(ANNOUNCED);
     private static final String DAY_ONE = SlackTs.ofInstant(NOW.minus(Duration.ofDays(10)));
     private static final String DAY_ONE_LATER =
             SlackTs.ofInstant(NOW.minus(Duration.ofDays(10)).plusSeconds(60));

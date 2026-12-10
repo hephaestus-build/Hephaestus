@@ -71,8 +71,8 @@ public class SlackChannelActivation {
             Instant ingestAfter = postedAt.minus(retention.retentionWindow(workspaceId));
             channel.setIngestAfter(ingestAfter);
             channel.setLastHistorySyncedTs(SlackTs.ofInstant(ingestAfter));
-            // This activation reads the history again, so an earlier activation's gap says nothing about it.
-            channel.setHistoryGapTs(null);
+            // Nothing of the history is read yet: until a sync completes the first window, no thread counts as whole.
+            channel.setHistoryGapTs(SlackTs.ofInstant(Instant.now()));
         }
         channel.setConsentState(next);
         channels.save(channel);

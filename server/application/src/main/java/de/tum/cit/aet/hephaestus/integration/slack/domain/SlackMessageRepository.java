@@ -260,6 +260,12 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("oldest") String oldest,
             @Param("latest") String latest);
 
+    /** The {@code ts} of the oldest message that the channel still holds. */
+    @Query(
+            "SELECT MIN(m.slackTs) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND m.deletedAt IS NULL")
+    @Nullable
+    String findOldestLiveTs(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
+
     /**
      * Slack {@code message_changed}: replace the rendered {@code text} with the edited body and stamp
      * {@code edited_at}. Scoped JPQL UPDATE carrying the {@code workspace_id} predicate. Never resurrects a
