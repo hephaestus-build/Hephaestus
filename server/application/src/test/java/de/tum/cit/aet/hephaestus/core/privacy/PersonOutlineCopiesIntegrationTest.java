@@ -399,10 +399,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(request).request().getState())
                 .isEqualTo(resume ? PersonDataRequest.State.COMPLETE : PersonDataRequest.State.FAILED);
         var document = documents.findById(fixture.first().document().getId()).orElseThrow();
-        // The erasure takes the person off the document and keeps the team's words.
+        // The erasure takes the person off the document and keeps the team's words. The person is its collaborator.
         assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS);
-        if (resume) assertThat(document.getCreatedBySubject()).isNull();
-        else assertThat(document.getCreatedBySubject()).isNotNull();
+        if (resume) assertThat(document.getCollaboratorSubjects()).isNullOrEmpty();
+        else assertThat(document.getCollaboratorSubjects()).containsExactly(fixture.subject());
     }
 
     @Test
