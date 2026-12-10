@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
@@ -35,7 +40,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -84,6 +93,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SqlRequestTrace requests;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @MockitoSpyBean
+    private PersonProcessingSuppression suppression;
 
     private Scenario scm;
     private TeamReviewRows rows;
@@ -215,6 +230,125 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(teamJob.get("errorMessage").isNull()).isTrue();
         assertThat(teamJob.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(twinJob.get("errorMessage").asString()).isEqualTo("quoted from the work");
+    }
+
+    @Test
+    void shouldWithholdJobErrorTextUntilTheSubmittersRestrictionLifts() {
+        long submitter = Objects.requireNonNull(data.member(ws).getId());
+        var work = teamWork(submitter);
+        var result = submitted(work, version(work, 1, submitter));
+        var path = "/practices/reviews/" + result.getReviewId();
+        String error = "Quoted board text: Return the cobalt cup";
+        jdbc.sql("UPDATE review_job SET error_message = :error WHERE id = :id")
+                .param("id", data.job(result))
+                .param("error", error)
+                .update();
+        long provider = jdbc.sql("INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', :url) RETURNING id")
+                .param("url", "https://review-source.example.test")
+                .query(Long.class)
+                .single();
+        String subject = "submitter-" + submitter;
+        jdbc.sql("INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
+                        + " VALUES (:account, :provider, :subject, 'MANUAL')")
+                .param("account", submitter)
+                .param("provider", provider)
+                .param("subject", subject)
+                .update();
+
+        assertHidden(body(path));
+        rows.join(ws, work.team(), developer);
+        assertThat(body(path)
+                        .path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .path("errorMessage")
+                        .asString())
+                .isEqualTo(error);
+
+        UUID restriction = databaseTestUtils.erase(provider, subject, "");
+        var withheld = body(path);
+        assertUnavailable(withheld);
+        assertUnavailable(row(body("/practices/reviews?size=100"), result.getReviewId()));
+        var job = withheld.path("runtime").path("jobs").path(0);
+        assertThat(job.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(job.get("errorMessage").isNull()).isTrue();
+        assertThat(withheld.toString()).doesNotContain(error);
+
+        jdbc.sql("DELETE FROM project_team_member WHERE team_id = :team AND account_id = :account")
+                .param("team", work.team())
+                .param("account", developer)
+                .update();
+        assertHidden(body(path));
+        assertHidden(row(body("/practices/reviews?size=100"), result.getReviewId()));
+        rows.join(ws, work.team(), developer);
+
+        jdbc.sql("DELETE FROM identity_restriction WHERE id = :id")
+                .param("id", restriction)
+                .update();
+
+        var restored = body(path);
+        assertShown(restored);
+        assertThat(restored.path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .path("errorMessage")
+                        .asString())
+                .isEqualTo(error);
+    }
+
+    @Test
+    void shouldWithholdJobErrorTextWhenTheVersionEndsDuringTheAttributionCheck() {
+        long submitter = Objects.requireNonNull(data.member(ws).getId());
+        var work = teamWork(submitter);
+        rows.join(ws, work.team(), developer);
+        var version = version(work, 1, submitter);
+        var result = submitted(work, version);
+        var path = "/practices/reviews/" + result.getReviewId();
+        String error = "Quoted board text: Fly the amber kite";
+        jdbc.sql("UPDATE review_job SET error_message = :error WHERE id = :id")
+                .param("id", data.job(result))
+                .param("error", error)
+                .update();
+        String scriptError = "Script read: the amber kite flies at noon";
+        jdbc.sql("""
+            INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
+                script_kind,stop_reason,error,finished_at)
+            VALUES(:job,1,:practice,:ws,:version,'FAILED','BUILTIN','ERROR',:error,now())
+            """)
+                .param("job", data.job(result))
+                .param("practice", result.getPracticeId())
+                .param("ws", result.getWorkspaceId())
+                .param("version", result.getPracticeVersionId())
+                .param("error", scriptError)
+                .update();
+        var visible = body(path);
+        assertThat(visible.path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .path("errorMessage")
+                        .asString())
+                .isEqualTo(error);
+        assertThat(visible.toString()).contains(scriptError);
+        // The version ends in its own committed transaction after the detail read it as available.
+        var separate = new TransactionTemplate(transactions);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        doAnswer(call -> {
+                    separate.executeWithoutResult(status -> end(version));
+                    return call.callRealMethod();
+                })
+                .when(suppression)
+                .suppressedSources(eq(ws), anyString(), anyCollection());
+
+        var withheld = body(path);
+
+        assertUnavailable(withheld);
+        assertThat(withheld.path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .get("errorMessage")
+                        .isNull())
+                .isTrue();
+        assertThat(withheld.toString()).doesNotContain(error, scriptError);
     }
 
     @Test
@@ -755,7 +889,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private static boolean submittedVersionQuery(String sql) {
-        return sql.toLowerCase(Locale.ROOT).contains("from team_item_version");
+        return sql.toLowerCase(Locale.ROOT).contains("from team_item_version where");
     }
 
     private UUID withheld(Result result) {
@@ -870,7 +1004,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /** A team project with one item that the developer's team submits, and the item row its reviews key on. */
     private TeamWork teamWork() {
-        UUID board = rows.team(ws, developer);
+        return teamWork(developer);
+    }
+
+    private TeamWork teamWork(long member) {
+        UUID board = rows.team(ws, member);
         long teamItem = jdbc.sql("INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (:ws, :team, 'team.board', now()) RETURNING id")
                 .param("ws", ws)
@@ -887,6 +1025,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID version(TeamWork work, int number) {
+        return version(work, number, developer);
+    }
+
+    private UUID version(TeamWork work, int number, long submitter) {
         UUID version = UUID.randomUUID();
         jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
                         + " request_key, state, expires_at) VALUES (:id, :ws, :item, :number, :account,"
@@ -895,7 +1037,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("ws", ws)
                 .param("item", work.teamItem())
                 .param("number", number)
-                .param("account", developer)
+                .param("account", submitter)
                 .update();
         return version;
     }

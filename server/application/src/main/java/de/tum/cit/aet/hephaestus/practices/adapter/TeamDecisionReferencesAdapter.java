@@ -76,8 +76,9 @@ class TeamDecisionReferencesAdapter implements TeamDecisionReferences {
     }
 
     /**
-     * The candidates, in their order, whose result is admissible as proof and not frozen by an erasure, whose version is
-     * available, and whose observation and producing review the account may read.
+     * The candidates, in their order, whose result is admissible as proof and not frozen by an erasure, whose team item
+     * names no restricted submitter, whose version is available, and whose observation and producing review the account
+     * may read.
      */
     private List<Cited> citable(long workspaceId, List<Candidate> candidates, long accountId) {
         // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223), so
@@ -98,14 +99,25 @@ class TeamDecisionReferencesAdapter implements TeamDecisionReferences {
                         .distinct()
                         .toList());
         List<Cited> placed = new ArrayList<>();
+        Map<String, Set<Long>> sources = new HashMap<>();
         for (var candidate : admissible) {
             var item = itemRows.get(candidate.result().getItemId());
-            var version = item == null || !item.kind().isTeamWork()
-                    ? null
-                    : SubmittedVersions.Ref.of(
-                            item.sourceId(), candidate.result().getItemVersion());
-            if (version != null) placed.add(new Cited(candidate, version));
+            if (item == null || !item.kind().isTeamWork()) continue;
+            var version =
+                    SubmittedVersions.Ref.of(item.sourceId(), candidate.result().getItemVersion());
+            if (version == null) continue;
+            placed.add(new Cited(candidate, version, item.kind().value()));
+            sources.computeIfAbsent(item.kind().value(), kind -> new HashSet<>())
+                    .add(version.teamItemId());
         }
+        if (placed.isEmpty()) return List.of();
+        // A problem's summary enters a model's context. The source of a team item is the item: a restricted submitter
+        // of any version withholds it, and so does a kind that no owner attributes. One read for each kind.
+        Map<String, Set<Long>> suppressed = new HashMap<>();
+        sources.forEach((kind, ids) -> suppressed.put(kind, suppression.suppressedSources(workspaceId, kind, ids)));
+        placed.removeIf(cited -> suppressed
+                .getOrDefault(cited.kind(), Set.of())
+                .contains(cited.version().teamItemId()));
         if (placed.isEmpty()) return List.of();
         var states =
                 versions.states(workspaceId, placed.stream().map(Cited::version).toList());
@@ -123,5 +135,5 @@ class TeamDecisionReferencesAdapter implements TeamDecisionReferences {
                 .toList();
     }
 
-    private record Cited(Candidate candidate, SubmittedVersions.Ref version) {}
+    private record Cited(Candidate candidate, SubmittedVersions.Ref version, String kind) {}
 }

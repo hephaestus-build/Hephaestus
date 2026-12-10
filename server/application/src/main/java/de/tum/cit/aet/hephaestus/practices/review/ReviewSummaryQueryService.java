@@ -173,7 +173,7 @@ public class ReviewSummaryQueryService {
     /**
      * Each team review's summary on its team's member routes (ADR 0167 decision 3), for a reader whom the content
      * audience guard admitted to every review of {@code page}. A review shows the version it read and that version's
-     * title until the version ends; then it reads {@code UNAVAILABLE}.
+     * title while the version is available and the source is not suppressed.
      */
     public Map<UUID, ReviewSummaryDTO> memberSummaries(long ws, List<Review> page) {
         return summaries(ws, page, true);
@@ -428,7 +428,7 @@ public class ReviewSummaryQueryService {
     }
 
     public ReviewDetailDTO detail(long ws, UUID id) {
-        return detail(ws, id, summary(require(ws, id)));
+        return detail(ws, require(ws, id), false);
     }
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
@@ -439,15 +439,19 @@ public class ReviewSummaryQueryService {
 
     /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */
     public ReviewDetailDTO memberDetail(long ws, Review review) {
-        return detail(
-                ws,
-                review.getId(),
-                Objects.requireNonNull(memberSummaries(ws, List.of(review)).get(review.getId())));
+        return detail(ws, review, true);
     }
 
-    private ReviewDetailDTO detail(long ws, UUID id, ReviewSummaryDTO s) {
+    private ReviewDetailDTO detail(long ws, Review review, boolean member) {
+        var id = review.getId();
+        // A job's error text can quote the reviewed work. Load it before the summary checks attribution.
         var snapshot = runtime.runtime(ws, id).orElse(null);
-        // A job's error text can quote the reviewed work.
+        var s = Objects.requireNonNull(summaries(ws, List.of(review), member).get(id));
+        // The version can end after the summary read it, while a restriction lifts before the attribution check. An
+        // ended version stays ended, so the summary read again projects every field, the snapshot's error text too, as
+        // unavailable.
+        if (s.contentState() == ReviewContentState.SHOWN && !pageReferences.available(ws, review))
+            s = Objects.requireNonNull(summaries(ws, List.of(review), member).get(id));
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
         boolean hidden = s.contentState() == ReviewContentState.HIDDEN;
         var runtimeDTO = snapshot == null

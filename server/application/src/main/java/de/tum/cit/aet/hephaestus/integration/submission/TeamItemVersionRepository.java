@@ -37,6 +37,17 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     Optional<String> findStandingItemKind(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
+    /** The kinds of the workspace's standing items among the given ids. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository$ItemKindRow(i.id, i.kind)
+        FROM TeamItem i
+        WHERE i.workspaceId = :workspaceId AND i.id IN :itemIds AND i.removedAt IS NULL
+        """)
+    List<ItemKindRow> findStandingItemKinds(
+            @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
+    record ItemKindRow(Long itemId, String kind) {}
+
     /**
      * The version if it is available now, by the database clock, and belongs to the workspace's standing item of this
      * kind. A team's removal removes its items in the same transaction, so a standing item has a standing team.
@@ -216,6 +227,28 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         UUID getVersionId();
 
         long getItemId();
+    }
+
+    /**
+     * The accounts that submitted a version, in any state, of each of the workspace's items of {@code kind} among
+     * {@code itemIds}. A version whose submitter was erased names no one.
+     */
+    @Query(
+            value = "SELECT DISTINCT v.item_id AS \"itemId\", v.submitted_by AS \"accountId\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND i.kind = :kind AND v.item_id IN (:itemIds)"
+                    + " AND v.submitted_by IS NOT NULL",
+            nativeQuery = true)
+    List<Submitter> findSubmitters(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("itemIds") Collection<Long> itemIds);
+
+    interface Submitter {
+        long getItemId();
+
+        long getAccountId();
     }
 
     /**

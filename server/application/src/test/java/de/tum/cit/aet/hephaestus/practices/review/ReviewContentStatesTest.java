@@ -10,12 +10,15 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
@@ -44,7 +47,10 @@ class ReviewContentStatesTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final ContentAudienceGuard audience = mock(ContentAudienceGuard.class);
-    private final ReviewContentStates states = new ReviewContentStates(items, versions, new TeamReaders(audience));
+    private final TeamItems teamItems = mock(TeamItems.class);
+    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final ReviewContentStates states = new ReviewContentStates(
+            items, versions, new TeamReaders(audience), new TeamItemAttribution(teamItems, suppression));
 
     @BeforeEach
     void signIn() {
@@ -79,8 +85,10 @@ class ReviewContentStatesTest extends BaseUnitTest {
         verify(audience).readableTeams(WORKSPACE, READER);
         verify(items, never()).findAll(anyLong(), anyCollection());
         verify(versions, never()).states(anyLong(), anyCollection());
+        verify(teamItems, never()).kindsOf(anyLong(), anyCollection());
 
         when(audience.readableTeams(WORKSPACE, READER)).thenReturn(Set.of(TEAM));
+        when(teamItems.kindsOf(WORKSPACE, List.of(100L))).thenReturn(Map.of(100L, "team.board"));
         var read = states.forReader(WORKSPACE, page);
         assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.SHOWN);
         assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.SHOWN);
@@ -91,6 +99,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
         ArgumentCaptor<Collection<SubmittedVersions.Ref>> asked = ArgumentCaptor.forClass(Collection.class);
         verify(versions, times(1)).states(eq(WORKSPACE), asked.capture());
         assertThat(asked.getValue()).hasSize(2);
+        verify(teamItems).kindsOf(WORKSPACE, List.of(100L));
     }
 
     @Test

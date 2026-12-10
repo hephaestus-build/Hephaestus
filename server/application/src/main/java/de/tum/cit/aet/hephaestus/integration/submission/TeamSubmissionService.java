@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
@@ -84,6 +85,7 @@ class TeamSubmissionService implements TeamSubmissions {
     private final ItemIndexService itemIndex;
     private final ObjectMapper mapper;
     private final TeamWorkRetentionService retention;
+    private final TeamItemAttribution attribution;
 
     private record NewElement(
             String elementId,
@@ -104,7 +106,23 @@ class TeamSubmissionService implements TeamSubmissions {
     @Transactional(readOnly = true)
     public List<Item> items(Sender sender) {
         requireCurrentMember(sender);
-        return store.findItems(sender.workspaceId(), sender.teamId()).stream()
+        var rows = store.findItems(sender.workspaceId(), sender.teamId());
+        var attributionRead = attribution.check(
+                sender.workspaceId(),
+                rows.stream().map(TeamSubmissionRepository.ItemRow::itemId).toList());
+        var readable = rows.stream()
+                .filter(row -> attributionRead.allows(sender.workspaceId(), row.itemId()))
+                .toList();
+        if (readable.isEmpty()) return List.of();
+        // A selected version can end before attribution finishes, including while a restriction still holds.
+        var available = Set.copyOf(store.findAvailableVersionIds(
+                sender.workspaceId(),
+                sender.teamId(),
+                readable.stream()
+                        .map(TeamSubmissionRepository.ItemRow::versionId)
+                        .toList()));
+        return readable.stream()
+                .filter(row -> available.contains(row.versionId()))
                 .map(row -> new Item(
                         row.itemId(),
                         new ItemKind(row.kind()),

@@ -85,6 +85,8 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -1102,10 +1104,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(job.getWorkspaceId(), 1L))
                 .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.IN_HOUSE_ONLY));
-        var suppression = mock(PersonProcessingSuppression.class);
+        var suppression = mock(SourceSuppressionCause.class);
         var sourceReads = new AtomicInteger();
-        when(suppression.isSourceSuppressed(anyLong(), any(), anyLong()))
-                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding);
+        when(suppression.sourceSuppression(anyLong(), any(), anyLong()))
+                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding
+                        ? SourceSuppression.PERSON_RESTRICTED
+                        : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
                 routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
         var budgets = mock(LlmBudgetService.class);
@@ -2697,6 +2701,56 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(leasedUntil(claimed))
                 .as("the claim leases the attempt for one lease from now")
                 .isAfter(Instant.now().plus(runs().leaseTtl()).minusSeconds(60));
+    }
+
+    /** Nothing was erased: a source of a kind that no owner attributes cancels the claim with its own reason. */
+    @Test
+    void shouldCancelAClaimAsAttributionUnknownWhenNoOwnerAttributesASourceKind() {
+        var cancelled = claimWithSourceSuppression(SourceSuppression.ATTRIBUTION_UNKNOWN);
+
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
+    }
+
+    @Test
+    void shouldCancelAClaimAsAnErasureWhenASourceNamesARestrictedPerson() {
+        var cancelled = claimWithSourceSuppression(SourceSuppression.PERSON_RESTRICTED);
+
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+    }
+
+    /** Claims a job whose one source the suppression answers with {@code cause}; returns the job's row, which stays. */
+    private ReviewJob claimWithSourceSuppression(SourceSuppression cause) {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var suppression = mock(SourceSuppressionCause.class);
+        when(suppression.sourceSuppression(anyLong(), any(), anyLong())).thenReturn(cause);
+        var realPolicy = new ReviewMemberAiPolicy(
+                mock(MemberAiRoutingAdapter.class),
+                mapper,
+                mock(MemberAiPreferences.class),
+                suppression,
+                assignments,
+                (workspaceId, reviewId) -> true);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                realPolicy,
+                methods,
+                assignments,
+                mapper,
+                context.getBean(ReviewStart.class),
+                mock(LlmBudgetService.class),
+                admission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, idleCalls()),
+                agentRuns,
+                reviewRuns);
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+
+        return jobs.findById(job.getId()).orElseThrow();
     }
 
     @ParameterizedTest

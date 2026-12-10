@@ -4,13 +4,14 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProviderInstanceRegistered;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonResultSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.core.security.ProviderNamespace;
 import java.util.Collection;
 import java.util.HashMap;
@@ -21,8 +22,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -37,11 +41,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @WorkspaceAgnostic("An instance-wide exact provider identity processing fence")
 public class IdentityRestrictionService
-        implements PersonProcessingSuppression, PersonFeedbackSuppression, PersonResultSuppression {
+        implements SourceSuppressionCause, PersonFeedbackSuppression, PersonResultSuppression {
+    private static final Logger log = LoggerFactory.getLogger(IdentityRestrictionService.class);
+
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
     private final List<PersonSourceIdentityContributor> sourceOwners;
     private final PrivacyJournal journal;
+    /** The kinds whose missing owner this process logged already, so a read of many sources logs it once. */
+    private final Set<String> ownerlessKindsLogged = ConcurrentHashMap.newKeySet();
 
     public IdentityRestrictionService(
             JdbcTemplate jdbc,
@@ -277,21 +285,66 @@ public class IdentityRestrictionService
 
     @Override
     public boolean isSourceSuppressed(long workspaceId, String itemKind, long sourceId) {
-        return suppressedSources(workspaceId, itemKind, List.of(sourceId)).contains(sourceId);
+        return sourceSuppression(workspaceId, itemKind, sourceId).suppressed();
     }
 
-    /** A source is suppressed when any person its attribution names is: each person is checked once for all sources. */
+    @Override
+    public SourceSuppression sourceSuppression(long workspaceId, String itemKind, long sourceId) {
+        var owner = owner(itemKind);
+        if (owner == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
+        return restricted(owner, workspaceId, itemKind, List.of(sourceId)).isEmpty()
+                ? SourceSuppression.NONE
+                : SourceSuppression.PERSON_RESTRICTED;
+    }
+
+    /**
+     * A source is suppressed when any person its attribution names is: each person is checked once for all sources. A
+     * kind that no owner attributes fails closed: no one can tell whom its sources name, so every one is suppressed.
+     * A caller must therefore only withhold a suppressed source, never delete it or record a restriction from it.
+     */
     @Override
     public Set<Long> suppressedSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return Set.of();
+        var owner = owner(itemKind);
+        return owner == null ? Set.copyOf(sourceIds) : restricted(owner, workspaceId, itemKind, sourceIds);
+    }
+
+    /** The one owner of the kind, or null when none attributes it, logged once for each kind in this process. */
+    private @Nullable PersonSourceIdentityContributor owner(String itemKind) {
         var owners = sourceOwners.stream()
                 .filter(owner -> owner.itemKinds().contains(itemKind))
                 .toList();
         if (owners.size() > 1) throw new IllegalStateException("Duplicate person source attribution owner");
-        if (owners.isEmpty()) throw new IllegalStateException("No person source attribution owner is available");
-        Map<PersonIdentity, Boolean> people = new HashMap<>();
+        if (owners.isEmpty()) {
+            if (!ownerlessKindsLogged.add(itemKind)) return null;
+            // The kind alone: a source id, a person or an account must not reach the log.
+            log.atError()
+                    .addKeyValue("event.name", "person_data.source_owner_missing")
+                    .addKeyValue("item.kind", itemKind)
+                    .log("No person source attribution owner for an item kind; its sources are suppressed");
+            return null;
+        }
+        return owners.getFirst();
+    }
+
+    /**
+     * The sources among {@code sourceIds} whose attribution names a restricted person: an account that a restriction
+     * holds, checked for all sources in one read, or a restricted native identity.
+     */
+    private Set<Long> restricted(
+            PersonSourceIdentityContributor owner, long workspaceId, String itemKind, Collection<Long> sourceIds) {
         Set<Long> suppressed = new HashSet<>();
-        owners.getFirst().identitiesForSources(workspaceId, itemKind, sourceIds).forEach((sourceId, identities) -> {
+        var accounts = owner.accountsForSources(workspaceId, itemKind, sourceIds);
+        var restrictedAccounts = suppressedAccountIds(
+                accounts.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+        accounts.forEach((sourceId, named) -> {
+            if (named.stream().anyMatch(restrictedAccounts::contains)) suppressed.add(sourceId);
+        });
+        var unsettled =
+                sourceIds.stream().filter(id -> !suppressed.contains(id)).toList();
+        if (unsettled.isEmpty()) return Set.copyOf(suppressed);
+        Map<PersonIdentity, Boolean> people = new HashMap<>();
+        owner.identitiesForSources(workspaceId, itemKind, unsettled).forEach((sourceId, identities) -> {
             if (identities.stream()
                     .anyMatch(identity -> people.computeIfAbsent(
                             identity, key -> isSuppressed(key.providerId(), key.subject(), key.teamId()))))
