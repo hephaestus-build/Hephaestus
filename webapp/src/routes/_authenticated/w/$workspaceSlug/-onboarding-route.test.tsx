@@ -503,7 +503,9 @@ describe("workspace member onboarding route", () => {
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
-		const alert = await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const alert = await within(
+			await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
+		).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		expect(alert.textContent).toContain("We could not save your AI choice");
 		expect(
 			queryClient.getQueryData<WorkspaceOnboarding>(

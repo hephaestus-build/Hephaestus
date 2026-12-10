@@ -430,7 +430,7 @@ describe("workspace AI models route", () => {
 		await within(inHouse).findByText("This model is declared as Cloud. Assign it under Cloud.");
 		expect(pickerOf(inHouse).getAttribute("aria-invalid")).toBe("true");
 		expect(within(row("Practice reviews")).queryByRole("alert")).toBeNull();
-		expect(screen.queryByRole("status")).toBeNull();
+		expect(within(screen.getByRole("main")).queryByRole("status")).toBeNull();
 	});
 
 	it("keeps an unsaved assignment through a failed refresh and its retry, and saves it", async () => {

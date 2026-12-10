@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 416088,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6106",
+			"reason": "Toasts move from Sonner to UI SDK Toast. The toast host is in the entry, so the entry now carries UI SDK Toast and its region in place of Sonner: Activity Undo stays visible while the server restores visibility, offers Retry on rejection, and announces a failure even after the toast was closed. The entry grew by 2,577 gzip bytes, from 413,511 to 416,088."
+		}
+	]
+}

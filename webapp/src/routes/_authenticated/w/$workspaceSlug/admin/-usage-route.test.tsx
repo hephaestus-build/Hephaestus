@@ -76,7 +76,8 @@ describe("workspace AI usage route", () => {
 		await within(rejectionDialog).findByText(REJECTION);
 		expect(computeAccessibleDescription(capField())).toContain(REJECTION);
 		expect(capField().getAttribute("aria-invalid")).toBe("true");
-		await screen.findByText(REJECTION, { selector: "[aria-live=polite]" });
+		// UI SDK speaks the field's error in its shared polite region, which text queries skip by default.
+		await screen.findByText(REJECTION, { selector: "[aria-live=polite]", ignore: "script, style" });
 
 		fireEvent.click(within(rejectionDialog).getByRole("button", { name: "Cancel" }));
 		await waitFor(() =>

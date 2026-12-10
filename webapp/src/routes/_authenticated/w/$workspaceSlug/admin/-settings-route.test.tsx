@@ -304,7 +304,9 @@ describe("a suspended workspace", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Resume workspace" }, ROUTE_RENDER_WAIT),
 		);
-		const alert = await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const alert = await within(
+			await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
+		).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		within(alert).getByText("This workspace is being deleted.");
 		screen.getByText("Acme is suspended", { exact: false });
 	});

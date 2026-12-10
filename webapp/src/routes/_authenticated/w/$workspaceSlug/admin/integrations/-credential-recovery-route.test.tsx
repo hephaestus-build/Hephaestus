@@ -2276,7 +2276,7 @@ describe("canceled sync recovery on the integration overview", () => {
 			entry.credentialsUnreadableSince = undefined;
 			const requests: unknown[] = [];
 			const response = deferred();
-			const announced = vi.spyOn(toast, "message");
+			const announced = vi.spyOn(toast, "info");
 			server.use(
 				http.get("*/workspaces/acme/connections/7/sync", () =>
 					HttpResponse.json({

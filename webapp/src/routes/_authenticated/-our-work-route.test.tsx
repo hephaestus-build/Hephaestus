@@ -62,7 +62,7 @@ it("reloads the goal and says so when an edit names a stale revision", async () 
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Today.");
 	await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-	const alert = await screen.findByRole("alert");
+	const alert = await within(screen.getByRole("main")).findByRole("alert");
 	expect(alert.textContent).toContain("Your goal changed elsewhere");
 	expect(writes).toStrictEqual([{ revision: 1, words: `${WORDS} Today.` }]);
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
@@ -81,7 +81,7 @@ it("says so when the goal changed elsewhere while the person types, and shows th
 	current = { revision: 2, words: elsewhere };
 	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
 
-	const alert = await screen.findByRole("alert");
+	const alert = await within(screen.getByRole("main")).findByRole("alert");
 	expect(alert.textContent).toContain("Your goal changed elsewhere");
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
 });
@@ -98,7 +98,7 @@ it("shows a goal that changed elsewhere without a notice when nothing was being 
 	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
 
 	await screen.findByDisplayValue(elsewhere);
-	expect(screen.queryByRole("alert")).toBeNull();
+	expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 });
 
 it("says that the person forgot the goal when they edited the field before Forget", async () => {

@@ -1,0 +1,76 @@
+.region {
+	--toast-gap: 0.5rem;
+
+	width: min(24rem, calc(100% - 2rem));
+	height: calc(
+		var(--toast-stack-height, 0px) + max(0, var(--toast-count, 0) - 1) * var(--toast-gap)
+	);
+	margin-block-end: 1rem;
+	margin-inline-end: 1rem;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.region:has(.toast[data-ending-style]) {
+	/* Keep the departing toast clear of the toasts closing up around it. */
+	--stack-delay: 120ms;
+}
+
+.toast {
+	--stack-position: calc(
+		-1 * (var(--toast-offset, 0px) + var(--toast-index, 0) * var(--toast-gap))
+	);
+
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	z-index: calc(10 - var(--toast-index, 0));
+	pointer-events: auto;
+	translate: var(--toast-swipe-x, 0px) calc(var(--stack-position) + var(--toast-swipe-y, 0px));
+	transition:
+		translate 180ms var(--ease-enter) var(--stack-delay, 0ms),
+		opacity 180ms var(--ease-enter);
+}
+
+.toast[data-starting-style] {
+	opacity: 0;
+	transition: none;
+}
+
+.toast[data-starting-style][data-front] {
+	translate: 0 calc(var(--stack-position) + 100% + var(--toast-gap));
+}
+
+.toast[data-ending-style] {
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		translate 120ms var(--ease-exit),
+		opacity 120ms var(--ease-exit);
+}
+
+.toast[data-ending-style][data-front] {
+	translate: var(--toast-swipe-x, 0px) calc(var(--stack-position) + 100% + var(--toast-gap));
+}
+
+.toast[data-ending-style]:not([data-front]) {
+	z-index: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toast {
+		transition-property: opacity;
+	}
+
+	.toast[data-front]:is([data-starting-style], [data-ending-style]) {
+		translate: var(--toast-swipe-x, 0px) calc(var(--stack-position) + var(--toast-swipe-y, 0px));
+	}
+
+	.toast[data-ending-style] {
+		transition-property: opacity;
+	}
+}
+
+.toast:is([data-swiping], [data-instant], :focus-within:not([data-ending-style])) {
+	transition: none;
+}

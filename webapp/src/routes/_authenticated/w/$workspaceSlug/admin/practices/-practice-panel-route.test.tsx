@@ -358,7 +358,11 @@ describe("editing a workspace practice", () => {
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-		const conflict = await screen.findByRole("alert", {}, ROUTE_RENDER_WAIT);
+		const conflict = await within(screen.getByRole("dialog")).findByRole(
+			"alert",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
 		expect(conflict.textContent).toContain("Someone saved a newer version");
 		screen.getByDisplayValue("My name");
 		expect(moved).not.toHaveBeenCalled();
@@ -367,7 +371,7 @@ describe("editing a workspace practice", () => {
 			await within(conflict).findByRole("button", { name: "Load version 2" }, ROUTE_RENDER_WAIT),
 		);
 		await screen.findByDisplayValue("Their name");
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
 	});
 });
 
@@ -445,7 +449,9 @@ describe("a practice edited in the practice repository", () => {
 
 		// The refusal says why, and the draft stays on screen to copy from, with saving off.
 		await screen.findByText("This practice is now edited in acme/practices", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("alert").textContent).toContain("Nothing was saved");
+		expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain(
+			"Nothing was saved",
+		);
 		screen.getByDisplayValue("My name");
 		expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
 
@@ -472,7 +478,9 @@ describe("a practice edited in the practice repository", () => {
 		fireEvent.click(await screen.findByRole("link", { name: "My name" }, ROUTE_RENDER_WAIT));
 		fireEvent.click(await screen.findByRole("link", { name: "Edit practice" }, ROUTE_RENDER_WAIT));
 		await screen.findByDisplayValue("My name", {}, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(
+			within(screen.getByRole("dialog", { name: "Edit practice" })).queryByRole("alert"),
+		).toBeNull();
 	});
 
 	it("keeps an open draft to copy when a refresh shows the practice moved there, before any save", async () => {
@@ -486,7 +494,9 @@ describe("a practice edited in the practice repository", () => {
 		await queryClient.invalidateQueries();
 
 		await screen.findByText("This practice is now edited in acme/practices", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("alert").textContent).not.toContain("Nothing was saved");
+		expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).not.toContain(
+			"Nothing was saved",
+		);
 		screen.getByDisplayValue("My name");
 		expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
 	});

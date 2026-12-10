@@ -159,7 +159,7 @@ export function useConnectionSync({
 			if (onJobReceived) {
 				onJobReceived(job, target);
 			} else {
-				toast.message(returnedJobMessage(job));
+				toast.info(returnedJobMessage(job));
 			}
 			await invalidateSyncActivity(target);
 		},

@@ -8,7 +8,7 @@ import { noticeCannotOpenWorkspace } from "./cannot-open-workspace";
 
 /**
  * The notice after a link named a workspace the reader cannot open. The workspace gate raises it on
- * arrival; here a button stands in for the arrival. The preview mounts the `Toaster`, as the app does.
+ * arrival; here a button stands in for the arrival.
  */
 const meta = preview.meta({
 	parameters: { layout: "centered" },
@@ -27,12 +27,13 @@ export const OpenedAnotherWorkspace = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Arrive" }));
-		const message = await screen.findByText(MESSAGE);
-		await expect(screen.getByText("This is Acme.")).toBeVisible();
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		const message = messages.getByText(MESSAGE);
+		await expect(messages.getByText("This is Acme.")).toBeVisible();
 		await expect(message).toBeVisible();
 
-		await userEvent.click(screen.getByRole("button", { name: "Close message" }));
-		await waitFor(async () => expect(screen.queryByText(MESSAGE)).toBeNull());
+		await userEvent.click(messages.getByRole("button", { name: "Close message" }));
+		await waitFor(async () => expect(messages.queryByText(MESSAGE)).toBeNull());
 	},
 });
 
@@ -45,12 +46,9 @@ export const NoWorkspaceToOpen = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Arrive" }));
-		const message = await screen.findByText(MESSAGE);
-		const notice = message.closest<HTMLElement>("[data-sonner-toast]");
-		await expect(notice).not.toBeNull();
-		await waitFor(async () =>
-			expect(within(notice ?? message).queryByText(/^This is /u)).toBeNull(),
-		);
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		const notice = messages.getByRole("listitem", { name: MESSAGE });
+		await expect(within(notice).queryByText(/^This is /u)).toBeNull();
 	},
 });
 
@@ -63,7 +61,8 @@ export const AddressIsNoSlug = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Arrive" }));
-		await screen.findByText("You cannot open this workspace.");
-		await expect(screen.queryByText(/evil\.example/u)).toBeNull();
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		messages.getByText("You cannot open this workspace.");
+		await expect(messages.queryByText(/evil\.example/u)).toBeNull();
 	},
 });

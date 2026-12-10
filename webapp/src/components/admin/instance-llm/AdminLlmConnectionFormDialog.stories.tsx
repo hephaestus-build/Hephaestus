@@ -75,13 +75,14 @@ export const SavedProbeRefused = meta.story({
 		),
 	},
 	play: async () => {
-		await userEvent.click(await screen.findByRole("button", { name: "Test saved connection" }));
-		// The failure arrives in the polite region that was there before it, and interrupts nothing.
-		const message = await screen.findByText(/^We could not fetch the model list\./u);
-		const failure = message.closest('[role="status"]');
-		await expect(failure).not.toBeNull();
-		await expect(screen.queryByRole("alert")).toBeNull();
+		const dialog = within(await screen.findByRole("dialog"));
+		const failure = dialog.getByRole("status");
+		await expect(failure).toBeEmptyDOMElement();
+
+		await userEvent.click(dialog.getByRole("button", { name: "Test saved connection" }));
+		const message = await within(failure).findByText(/^We could not fetch the model list\./u);
 		await expectSettledVisible(message);
+		await expect(dialog.queryByRole("alert")).toBeNull();
 		await expect(failure).toHaveTextContent(
 			"We could not fetch the model list. The provider answered with HTTP 401. You can still save the connection and enter a model ID.",
 		);

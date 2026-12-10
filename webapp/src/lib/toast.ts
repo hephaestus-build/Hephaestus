@@ -1,19 +1,25 @@
-import { toast as sonner } from "sonner";
+import { createToaster, type ToastOptions } from "@ui-sdk/react/toast";
+import type { ReactNode } from "react";
 
-const UNTIL_CLOSED = { duration: Number.POSITIVE_INFINITY };
+export const toastQueue = createToaster({ duration: 4000 });
 
-/**
- * Sonner's `toast`, except that a failure stays until the reader closes it (WCAG 2.2.1). After a
- * confirm, a toast is the only report of a failed write (ADR 0027), so a timer would take it away
- * unread. A call that passes its own `duration` keeps it.
- */
-export const toast = Object.assign(
-	(...args: Parameters<typeof sonner>) => sonner(...args),
-	sonner,
-	{
-		error: ((message, data) =>
-			sonner.error(message, { ...UNTIL_CLOSED, ...data })) satisfies typeof sonner.error,
-		warning: ((message, data) =>
-			sonner.warning(message, { ...UNTIL_CLOSED, ...data })) satisfies typeof sonner.warning,
-	},
-);
+// A toast after a failed write stays available until the reader closes it (ADR 0027).
+const untilClosed = { duration: Number.POSITIVE_INFINITY };
+type Options = Omit<ToastOptions<ReactNode>, "type" | "priority" | "title">;
+
+export const toast = {
+	success: toastQueue.success,
+	info: toastQueue.info,
+	warning: (message: string, options?: Options) =>
+		toastQueue.warning(message, { ...untilClosed, ...options }),
+	error: (message: string, options?: Options) =>
+		toastQueue.error(message, { ...untilClosed, ...options }),
+	update: (id: string, options: ToastOptions<ReactNode>) =>
+		toastQueue.update(
+			id,
+			(options.type === "error" || options.type === "warning") && options.duration === undefined
+				? { ...options, ...untilClosed }
+				: options,
+		),
+	dismiss: (id?: string) => toastQueue.dismiss(id),
+};

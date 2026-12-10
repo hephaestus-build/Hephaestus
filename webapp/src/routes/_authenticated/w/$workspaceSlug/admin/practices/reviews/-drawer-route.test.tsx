@@ -1349,7 +1349,7 @@ describe("the way to a review an accepted ask created", () => {
 
 		const note = screen.getByRole("note");
 		within(note).getByRole("link", { name: "View requested review" });
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 		await screen.findByText("Review request declined", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText(
 			"A review was requested recently, so another request waits.",

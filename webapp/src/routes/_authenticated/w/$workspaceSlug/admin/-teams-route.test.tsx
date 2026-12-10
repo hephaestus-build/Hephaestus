@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -641,7 +641,7 @@ it("renders verified nonmember target teams and withdraws them when its workspac
 			queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
 		});
 	});
-	await screen.findByRole("alert");
+	await within(screen.getByRole("main")).findByRole("alert");
 	expect(screen.queryByRole("heading", { name: "Tutors Team" })).toBeNull();
 });
 

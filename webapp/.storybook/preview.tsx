@@ -20,7 +20,7 @@ import { flushSync } from "react-dom";
 import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
@@ -128,16 +128,10 @@ function storyHistoryEntries(router: unknown): string[] {
 		: [initialUrl];
 }
 
-/**
- * `__root.tsx` mounts one of these for the whole app, so a story without it has no error channel at
- * all: `toast.error` resolves, renders nowhere, and a play function asserting the failure path has
- * nothing to find. Mounted here rather than per story, because the surfaces that raise a toast are
- * spread across the app and the ones that forget to mount it are exactly the ones that need it.
- */
-const withToaster: Decorator = (Story) => (
+const withToastHost: Decorator = (Story) => (
 	<>
 		<Story />
-		<Toaster />
+		<ToastHost />
 	</>
 );
 
@@ -396,7 +390,7 @@ export default definePreview({
 	decorators: [
 		withQueryClient,
 		withRouter,
-		withToaster,
+		withToastHost,
 		withThemeByClassName({
 			themes: {
 				light: "light",

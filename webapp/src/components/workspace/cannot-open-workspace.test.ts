@@ -1,12 +1,12 @@
 import { assert, expect, it } from "vitest";
 
-import { toast } from "@/lib/toast";
+import { toast, toastQueue } from "@/lib/toast";
 
 import { noticeCannotOpenWorkspace } from "./cannot-open-workspace";
 
 function currentNotice() {
-	const notice = toast.getToasts().find(({ id }) => id === "cannot-open-workspace");
-	assert(notice && "description" in notice);
+	const notice = toastQueue.toasts().find(({ id }) => id === "cannot-open-workspace");
+	assert(notice !== undefined);
 	return notice;
 }
 

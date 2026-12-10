@@ -445,7 +445,10 @@ export const FilterByWork = meta.story({
 		await expect(within(history).queryByText(newestSummary)).not.toBeInTheDocument();
 		// The tab's name carries the count; a screen reader hears it in a status of its own.
 		await expect(screen.getByRole("tab", { name: "Observations 1" })).toBeVisible();
-		await expect(screen.getByRole("status")).toHaveTextContent("1 observation shown.");
+		const observationsPanel = screen.getByRole("tabpanel", { name: /^Observations/u });
+		await expect(within(observationsPanel).getByRole("status")).toHaveTextContent(
+			"1 observation shown.",
+		);
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
 		// Every observation the search found wears the accent's bar; none claims to be the current one,
 		// which only a link's observation is.
