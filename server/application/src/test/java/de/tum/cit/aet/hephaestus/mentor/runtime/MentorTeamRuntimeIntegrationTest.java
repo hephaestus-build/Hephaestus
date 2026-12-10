@@ -95,6 +95,9 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
+    private MentorTeamOwnerRepository teamOwners;
+
+    @Autowired
     private MentorCallSources callSources;
 
     /** The table owner, which row-level security does not limit. */
@@ -625,7 +628,10 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         owner.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())", id, in);
-        owner.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", in, id);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofTeamJob(in, id);
+            var _ = teamOwners.upsert(in, id);
+        });
         return new ReviewScope.Team(in, id);
     }
 

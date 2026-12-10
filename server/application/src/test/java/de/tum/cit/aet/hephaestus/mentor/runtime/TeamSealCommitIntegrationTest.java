@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
@@ -52,6 +53,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -69,6 +72,12 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorTeamAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorReviewSealedIntake intake;
+
+    @Autowired
+    private MentorReviewIntakePass intakePass;
 
     @Autowired
     private MentorCallSourceRepository callSourceRows;
@@ -151,7 +160,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     private long item;
     private UUID review;
     private UUID result;
-    private UUID request;
     private MentorTeamAttempts attempts;
 
     @BeforeEach
@@ -169,7 +177,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
                 teamId,
                 workspace);
-        owner.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", workspace, teamId);
         owner.update(
                 "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
@@ -206,7 +213,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 result,
                 teamId,
                 workspace);
-        request = openRequest(student);
+        admitSealedReview();
         FrozenRoute route = FrozenRoute.workspace(workspace, 11L, 12L);
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
@@ -235,6 +242,83 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 reviewRows);
     }
 
+    /**
+     * A sealed team review reaches a claim through the seal's intake and the intake pass alone: one open request, one
+     * queued background attempt and the team's ordering row, which the claim locks. A second pass writes nothing.
+     */
+    @Test
+    void shouldOpenOneRequestAndAttemptThatAClaimTakesForASealedTeamReview() {
+        assertThat(teamOwners()).isZero();
+        assertThat(attempts.teams(null, 10)).containsExactly(team);
+
+        takeUp();
+        assertThat(intakePass.admit(team, 10)).isZero();
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("owner_kind", "TEAM")
+                .containsEntry("team_id", team.teamId())
+                .containsEntry("account_id", null)
+                .containsEntry("review_id", review)
+                .containsEntry("kind", "REVIEW")
+                .containsEntry("state", "OPEN");
+        assertThat(attemptsOfTheTeam()).containsExactly("QUEUED:BACKGROUND");
+        assertThat(teamOwners()).isOne();
+        assertThat(event()).containsExactly("OPENED:null");
+        assertThat(new TransactionTemplate(transactions)
+                        .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)))
+                .singleElement()
+                .extracting(TeamAttemptLease::requestId)
+                .isEqualTo(request());
+        assertThat(attemptsOfTheTeam()).containsExactly("LEASED:BACKGROUND");
+    }
+
+    /**
+     * A team that may not have the review, or that reaches the pass too late, gets no request: the event says why, and
+     * nothing records the review as done or says anything about the work.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "UPDATE workspace SET team_mentor_enabled = false WHERE id = ?, TEAM_NOT_ADMITTED",
+        "UPDATE mentor_event SET occurred_at = now() - make_interval(hours => 3) WHERE workspace_id = ?, EXPIRED",
+        "UPDATE project_team SET removed_at = now() WHERE workspace_id = ?, TEAM_GONE"
+    })
+    void shouldRecordWhyAndOpenNothingForAReviewThatTheTeamMayNotHave(String change, String reason) {
+        owner.update(change, workspace);
+
+        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
+
+        assertThat(event()).containsExactly("RECORDED:" + reason);
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_request WHERE team_id = ?", Integer.class, team.teamId()))
+                .isZero();
+        assertThat(attemptsOfTheTeam()).isEmpty();
+        assertThat(feedback()).isEmpty();
+        assertThat(messages()).isEmpty();
+        assertThat(attempts.teams(null, 10)).isEmpty();
+    }
+
+    private int teamOwners() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM mentor_team_owner WHERE workspace_id = ? AND team_id = ?",
+                Integer.class,
+                workspace,
+                team.teamId()));
+    }
+
+    private List<@Nullable String> attemptsOfTheTeam() {
+        return owner.queryForList(
+                "SELECT state || ':' || work_class FROM mentor_attempt WHERE owner_kind = 'TEAM' AND team_id = ?",
+                String.class,
+                team.teamId());
+    }
+
+    private List<@Nullable String> event() {
+        return owner.queryForList(
+                "SELECT disposition || ':' || coalesce(reason, 'null') FROM mentor_event WHERE team_id = ?",
+                String.class,
+                team.teamId());
+    }
+
     /** V24, V45: the post answered, so the team feedback is delivered with its codes and no fixed line is written. */
     @Test
     void shouldDeliverTheSealPostWithItsCodesAndNoFixedLine() {
@@ -243,7 +327,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(commit(lease, sealPost()))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
 
-        assertThat(row("mentor_request", request))
+        assertThat(row("mentor_request", request()))
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
                 .containsEntry("post_outcome", "WRITTEN");
@@ -379,7 +463,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(commit(lease, post))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
 
-        assertThat(row("mentor_request", request))
+        assertThat(row("mentor_request", request()))
                 .containsEntry("end_reason", "BASIS_CHANGED")
                 .containsEntry("post_outcome", "NOT_RUN");
         assertThat(feedback()).containsExactly("WITHHELD:BASIS_CHANGED");
@@ -474,12 +558,13 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                         .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
                         .toList()));
         var reply = new TeamSealReply.Accepted("The route still has no fallback.", List.of(result));
-        var post = TeamSealPost.of(team, review, request, packet, reply);
+        var post = TeamSealPost.of(team, review, request(), packet, reply);
         return new Outcome.TeamReviewed(
                 new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post);
     }
 
     private TeamAttemptLease prepared() {
+        takeUp();
         var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)));
         assertThat(leases).hasSize(1);
@@ -555,29 +640,26 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    /** The team's review request and its queued attempt, opened from the review's sealed event. */
-    private UUID openRequest(long student) {
+    /** The seal's intake of the team review, under the seal's copy fence and member locks. */
+    private void admitSealedReview() {
         UUID job = new MentorReviewFixture(owner, student, workspace).job(review, MentorReviewFixture.DIGEST);
-        UUID event = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
-                    admission_digest, occurred_at, received_at, owner_kind, team_id)
-                VALUES (?, NULL, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), 'TEAM', ?)
-                """, event, workspace, review, job, MentorReviewFixture.DIGEST, team.teamId());
-        UUID id = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind, team_id)
-                VALUES (?, NULL, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', 'TEAM', ?)
-                """, id, event, review, workspace, team.teamId());
-        owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", id, event);
-        owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
-                VALUES (?, NULL, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now() - interval '1 minute',
-                    now() + interval '1 hour', now(), 'TEAM', ?, ?)
-                """, UUID.randomUUID(), id, team.teamId(), workspace);
-        return id;
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            copies.holdForCapture();
+            assertThat(intake.lockMembers(workspace, team.teamId())).containsExactly(student);
+            assertThat(intake.admitTeam(new TeamReviewIntake.SealedTeamReview(
+                            workspace, review, job, team.teamId(), MentorReviewFixture.DIGEST, Instant.now())))
+                    .isInstanceOf(TeamReviewIntake.TeamAdmission.Admitted.class);
+        });
+    }
+
+    /** The intake pass takes up the team's event and opens its request. */
+    private void takeUp() {
+        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
+    }
+
+    private UUID request() {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM mentor_request WHERE team_id = ?", UUID.class, team.teamId()));
     }
 
     private Map<String, @Nullable Object> row(String table, UUID id) {

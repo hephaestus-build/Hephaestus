@@ -108,6 +108,9 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
+    @Autowired
+    private MentorTeamOwnerRepository teamOwners;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -129,7 +132,10 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())",
                 id,
                 seeds.workspace());
-        owner.update("INSERT INTO mentor_team_owner(workspace_id, team_id) VALUES (?, ?)", seeds.workspace(), id);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofTeamJob(seeds.workspace(), id);
+            var _ = teamOwners.upsert(seeds.workspace(), id);
+        });
         owner.update(
                 "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (?, ?, ?, ?, now())",

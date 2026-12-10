@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
- * account with review work, the intake of its sealed reviews, then the control pass over its review requests; then the
- * control pass of each project team with mentor work, then the intake and control pass of each work place with a
- * sealed review (ADR 0160). All are database only and skip a row that another transaction
+ * account and then each project team with review work, the intake of its sealed reviews, then the control pass over its
+ * review requests; then the intake and control pass of each work place with a sealed review (ADR 0160). All are
+ * database only and skip a row that another transaction
  * holds, so every replica can run them at once. The review attempts, which call a model, run on their own schedule
  * ({@link MentorReviewRunner}), so a slow call never delays this pass. A step that fails for an owner is counted
  * ({@link MentorMetrics#REVIEW_PASS_FAILURES}) and passed over until the next run, and the account's other step still
@@ -129,6 +129,13 @@ public class MentorReviewPass {
         do {
             page = teamAttempts.teams(after, OWNERS_PER_PAGE);
             for (var team : page) {
+                try {
+                    var _ = intake.admit(team, EVENTS_PER_ACCOUNT);
+                } catch (RuntimeException failed) {
+                    failed("intake");
+                    log.warn("The mentor's review intake failed for one team; the next run tries it again", failed);
+                }
+                // A failed intake must not keep the team's overdue work from ending.
                 try {
                     var _ = teamAttempts.control(team, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
                 } catch (TeamReviewEndings.Busy _) {

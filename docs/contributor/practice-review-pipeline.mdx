@@ -1339,6 +1339,10 @@ A change of the switch waits for the seal.
 
 For `TEAM`, the seal writes one `REVIEW_SEALED` mailbox event that the team owns, with IDs only and no account.
 A member's erasure keeps it. A deletion of the review deletes it.
+While `hephaestus.mentor.review.enabled` is set, the mentor's review pass takes this event up, as it takes up a person's.
+It opens one request and one attempt for the team.
+If the team may not have the review, or the event is past its lifetime, the event records the reason and nothing opens.
+
 For `OBSERVATIONS` with a team audience, the pinning seal writes one `team_feedback` row `WITHHELD` with the reason.
 A seal of an ended version writes no such row.
 
