@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.workspace.spi;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import java.util.List;
 
 public interface MembershipPageQuery {
-    Page<Long> viewableAccountIds(long workspaceId, Pageable pageable);
+    /**
+     * Every current member whose account is not deleted, including those whose erasure runs or failed, unpaged. Only
+     * redaction reads it, and it checks every current member's name, however large the workspace.
+     */
+    List<Long> accountIdsToRedact(long workspaceId);
 
     boolean isCurrentMember(long workspaceId, long accountId);
 }
