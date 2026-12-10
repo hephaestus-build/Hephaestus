@@ -8,8 +8,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -32,6 +36,15 @@ public class ScmWorkLookup {
     /** The stored provider review with {@code sourceId}; refuses as {@link ScmItemService#gone} without one. */
     PullRequestReview review(long sourceId) {
         return reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
+    }
+
+    /** The stored reviews with {@code sourceIds}, each with its pull request's author; refuses like {@link #review}. */
+    Map<Long, PullRequestReview> reviewsWithPullRequestAuthor(Set<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return Map.of();
+        var found = reviews.findAllByIdWithPullRequestAuthor(sourceIds).stream()
+                .collect(Collectors.toMap(review -> Objects.requireNonNull(review.getId()), Function.identity()));
+        if (!found.keySet().containsAll(sourceIds)) throw ScmItemService.gone();
+        return found;
     }
 
     record Work(Issue work, @Nullable PullRequestReview review) {}

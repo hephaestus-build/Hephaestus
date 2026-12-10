@@ -111,14 +111,20 @@ public class ScmItemService implements ItemSource {
     @Override
     public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
         var labels = new HashMap<>(labels(workspaceId, refs));
-        for (var ref : refs) {
-            var label = labels.get(ref.itemId());
-            Long source = ref.sourceId();
-            if (label == null || source == null || !ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) continue;
-            var pull = workLookup.review(source).getPullRequest();
+        var titledReviews = refs.stream()
+                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                        && ref.sourceId() != null
+                        && labels.containsKey(ref.itemId()))
+                .toList();
+        var reviews = workLookup.reviewsWithPullRequestAuthor(titledReviews.stream()
+                .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                .collect(Collectors.toSet()));
+        for (var ref : titledReviews) {
+            var pull = Objects.requireNonNull(reviews.get(Objects.requireNonNull(ref.sourceId())))
+                    .getPullRequest();
             var author = pull == null ? null : pull.getAuthor();
             if (author == null || !consent.mayRead(ScmCaptureConsent.Contributor.of(author)))
-                labels.put(ref.itemId(), label.withoutTitle());
+                labels.computeIfPresent(ref.itemId(), (id, label) -> label.withoutTitle());
         }
         return Map.copyOf(labels);
     }

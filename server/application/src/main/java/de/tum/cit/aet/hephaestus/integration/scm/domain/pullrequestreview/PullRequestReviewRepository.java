@@ -30,6 +30,13 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
 
     Optional<PullRequestReview> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    @Query("""
+        SELECT prr FROM PullRequestReview prr
+        LEFT JOIN FETCH prr.pullRequest p LEFT JOIN FETCH p.author a LEFT JOIN FETCH a.provider
+        WHERE prr.id IN :ids
+        """)
+    List<PullRequestReview> findAllByIdWithPullRequestAuthor(@Param("ids") Collection<Long> ids);
+
     /**
      * Per-repository review count for the sync-observability breakdown, batched over every repository of
      * a connection in one grouped join. Reviews arrive nested inside the pull-request backfill's GraphQL
