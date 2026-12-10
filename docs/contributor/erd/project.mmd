@@ -93,6 +93,14 @@ erDiagram
         TIMESTAMPTZ decided_at "NOT NULL"
     }
 
+    TeamJoinBlock {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id "NOT NULL"
+        UUID team_id FK
+        TIMESTAMPTZ blocked_at "NOT NULL"
+    }
+
     Account["Account · Core"]
     LoginProvider["LoginProvider · Core"]
     Membership["Membership · Workspace (Tenancy)"]
@@ -118,6 +126,8 @@ erDiagram
     ProjectTeam ||--o{ ProjectTeamRepository : has
     Account ||--o{ TeamDecision : references
     ProjectTeam ||--o{ TeamDecision : has
+    ProjectTeam ||--o{ TeamJoinBlock : has
+    Workspace ||--o{ TeamJoinBlock : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

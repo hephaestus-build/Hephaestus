@@ -7,4 +7,7 @@ import org.jspecify.annotations.NonNull;
 
 @Schema(description = "The team project that a join link leads to, and what joining it means. Reading it joins nothing")
 public record TeamProjectJoinPreviewDTO(
-        @NonNull UUID teamId, @NonNull String name, @NonNull List<TeamProjectDisclosure> disclosures) {}
+        @NonNull UUID teamId,
+        @NonNull String name,
+        @NonNull TeamProjectJoinWorkspaceDTO workspace,
+        @NonNull List<TeamProjectDisclosure> disclosures) {}

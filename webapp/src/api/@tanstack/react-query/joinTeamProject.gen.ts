@@ -13,7 +13,7 @@ import type {
 /**
  * Join a team project through its join link
  *
- * The caller becomes a member of the team now. Joining again changes nothing and answers the same membership.
+ * The caller becomes a member of the team now, and a member of its workspace when they are not one yet. Joining again changes nothing and answers the same team membership.
  */
 export const joinTeamProjectMutation = (
 	options?: Partial<Options<JoinTeamProjectData>>,

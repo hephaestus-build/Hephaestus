@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796729896000-1" author="hephaestus">
+        <comment>An admin's removal of a person from a workspace (no team) or from one team. A join through a team project join link that existed at the removal is refused; only a newer link lets the person back. The database clock sets the time, as it sets the time of a join link.</comment>
+        <createTable tableName="team_join_block">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_join_blockPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="account_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID"/>
+            <column name="blocked_at" type="TIMESTAMP(6) WITH TIME ZONE" defaultValueComputed="clock_timestamp()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="team_join_block" indexName="idx_team_join_block_account">
+            <column name="account_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex tableName="team_join_block" indexName="idx_team_join_block_workspace">
+            <column name="workspace_id"/>
+            <column name="account_id"/>
+        </createIndex>
+        <createIndex tableName="team_join_block" indexName="idx_team_join_block_team">
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="team_join_block"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796729896000-2" author="hephaestus">
+        <comment>A block goes with its workspace and with its team.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addForeignKeyConstraint baseTableName="team_join_block" baseColumnNames="workspace_id" constraintName="sfk_team_join_block_workspace" onDelete="CASCADE" referencedTableName="workspace" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="team_join_block" baseColumnNames="team_id,workspace_id" constraintName="sfk_team_join_block_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="team_join_block" constraintName="sfk_team_join_block_team"/>
+            <dropForeignKeyConstraint baseTableName="team_join_block" constraintName="sfk_team_join_block_workspace"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

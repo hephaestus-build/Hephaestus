@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.project.HostGrantController;
 import de.tum.cit.aet.hephaestus.project.HostPairingController;
+import de.tum.cit.aet.hephaestus.project.TeamProjectJoinController;
 import de.tum.cit.aet.hephaestus.project.UserHostGrantController;
 import de.tum.cit.aet.hephaestus.project.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRegistryController;
@@ -358,6 +359,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // workspace-scoped (HostPairingIntegrationTest).
             HostPairingController.class,
             UserHostPairingController.class,
+            // A team project's join link: the token names its team and workspace, and the service finds it only in
+            // the team workspace that the path's slug names, under that workspace's row lock. Every other slug, token
+            // or workspace answers the same 404 and writes nothing (TeamProjectJoinIntegrationTest).
+            TeamProjectJoinController.class,
             // The attempt credential: a review attempt's token, or a sandbox token whose run resolves as above, names
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
