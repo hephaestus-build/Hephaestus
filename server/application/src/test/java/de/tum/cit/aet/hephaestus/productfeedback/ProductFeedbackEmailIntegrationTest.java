@@ -249,6 +249,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(author.getId()),
                 null,
                 false);
+        assertThat(receipt.state()).isEqualTo(FilingDTOs.ReportState.SAVED_FOR_ADMINS);
         return feedback.findById(receipt.id()).orElseThrow();
     }
 
