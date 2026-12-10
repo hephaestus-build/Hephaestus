@@ -34,7 +34,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Replays {@code conversations.history} (and, gap-driven, {@code conversations.replies}) for every ACTIVE monitored
+ * Replays {@code conversations.history} and {@code conversations.replies} (every thread's in the first window after
+ * activation, then only where the stored thread is short) for every ACTIVE monitored
  * channel through the SAME consent-gated ingest stack the event path uses — Slack's Events API drops an event after
  * three failed retries within ~6 minutes, so an outage longer than that would otherwise lose messages permanently.
  *
@@ -271,6 +272,10 @@ public class SlackChannelHistorySyncService {
                 ingested += routeThroughIngest(channel, message) ? 1 : 0;
                 // In the first window the stored thread proves nothing: a live reply that arrives after Slack answered
                 // this page can make the counts match while an older reply is still unread.
+                if (firstWindow && !properties.repliesEnabled() && hasReplies(message)) {
+                    // Nothing sent these replies live and no run reads them: the thread is not whole.
+                    gap = SlackTs.max(gap, message.getTs());
+                }
                 if (properties.repliesEnabled()
                         && hasReplies(message)
                         && (firstWindow || hasReplyGap(workspaceId, channelId, message))) {

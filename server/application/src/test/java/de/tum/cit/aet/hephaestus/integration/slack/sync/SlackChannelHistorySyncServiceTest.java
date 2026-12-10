@@ -529,6 +529,21 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRecordAGapWhenTheFirstWindowDoesNotReadReplies() {
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, false, 0, true, 0));
+        stubChannels(channel(ANNOUNCED, null));
+        Message parent = plain("1783000010.000000", "U1", "root");
+        parent.setReplyCount(1);
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+
+        service.syncWorkspace(WS);
+
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(parent.getTs()));
+    }
+
+    @Test
     void threadWithNoNewReplies_doesNotSpendARepliesRequest() {
         stubChannels(channel(ANNOUNCED, SlackTs.ofInstant(ANNOUNCED)));
         Message parent = plain("1783000010.000000", "U1", "root");
