@@ -95,8 +95,9 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @Test
     void shouldNameTheChoiceWhenAMemberWithoutOneFacesOnlyAnInHouseModel() {
         choseNothing();
+        var model = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
-                .thenReturn(List.of(reviewBinding(DataHandlingTier.IN_HOUSE, 8L)));
+                .thenReturn(List.of(model));
 
         assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .isEmpty();
@@ -107,8 +108,9 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @Test
     void shouldNameTheChoiceWhenATierCeilingKeepsEveryReadyModelFromTheMember() {
         chose(AiChoice.IN_HOUSE_ONLY);
+        var model = reviewBinding(DataHandlingTier.CLOUD, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
-                .thenReturn(List.of(reviewBinding(DataHandlingTier.CLOUD, 8L)));
+                .thenReturn(List.of(model));
 
         assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .isTrue();
@@ -158,8 +160,9 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         lenient()
                 .when(preferences.forDeveloper(1L, 21L))
                 .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.IN_HOUSE_ONLY));
+        var model = reviewBinding(DataHandlingTier.CLOUD, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
-                .thenReturn(List.of(reviewBinding(DataHandlingTier.CLOUD, 8L)));
+                .thenReturn(List.of(model));
 
         assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .isPresent();
@@ -170,8 +173,9 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @Test
     void shouldNameTheChoiceWhenAPersonExcludesTheReadyModelAndTheOtherSlotNamesNobody() {
         choseNothing();
+        var model = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
-                .thenReturn(List.of(reviewBinding(DataHandlingTier.IN_HOUSE, 8L)));
+                .thenReturn(List.of(model));
 
         assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, Arrays.asList(20L, null)))
                 .isTrue();
