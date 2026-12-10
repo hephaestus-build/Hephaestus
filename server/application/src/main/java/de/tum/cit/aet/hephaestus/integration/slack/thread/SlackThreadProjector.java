@@ -184,7 +184,9 @@ public class SlackThreadProjector implements ThreadProjection {
             int stored = appendAudienceMessages(workspaceId, key, messages, audienceAccountId);
             conv.put("messageCount", stored);
             // The newest messages are kept. The opening message of the thread stays first when it is among them.
-            conv.put("truncated", stored > messages.size());
+            conv.put(
+                    "truncated",
+                    stored > messages.size() || startedBeforeHistoryGap(workspaceId, key.channelId(), key.threadTs()));
         }
         // Newest threads first: the oldest threads go until the file fits, whole threads only.
         int left = 0;
@@ -279,8 +281,12 @@ public class SlackThreadProjector implements ThreadProjection {
         ArrayNode messages = root.putArray("messages");
         boolean truncated = appendThreadMessages(workspaceId, new ThreadKey(channelId, null, threadTs, 0), messages);
         root.put("messageCount", messages.size());
-        root.put("truncated", truncated);
+        root.put("truncated", truncated || startedBeforeHistoryGap(workspaceId, channelId, threadTs));
         return root;
+    }
+
+    private boolean startedBeforeHistoryGap(long workspaceId, String channelId, String threadTs) {
+        return threadRepository.isAtOrBeforeHistoryGap(workspaceId, channelId, threadTs);
     }
 
     /**

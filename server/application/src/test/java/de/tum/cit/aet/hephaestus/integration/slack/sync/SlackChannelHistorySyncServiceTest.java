@@ -352,6 +352,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         assertThat(summary.synced()).isEqualTo(1);
         assertThat(summary.budgetExhausted()).isTrue();
         verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+        verify(monitoredChannelRepository).recordHistoryGap(WS, CHANNEL, "1783000001.000100");
         verify(ingestService, never()).tombstoneMessage(any(), any(), any());
     }
 
@@ -485,6 +486,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         assertThat(summary.synced()).isEqualTo(1);
         verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+        verify(monitoredChannelRepository).recordHistoryGap(WS, CHANNEL, parent.getTs());
     }
 
     @Test

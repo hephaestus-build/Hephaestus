@@ -254,6 +254,11 @@ public class SlackChannelHistorySyncService {
                     return null; // no watermark advance, re-fetched next night
                 }
                 readToTheEnd = false;
+                // Pages come newest first, so everything older than the oldest message read here stays unread.
+                monitoredChannelRepository.recordHistoryGap(
+                        workspaceId,
+                        channelId,
+                        returned.keySet().stream().min(SlackTs::compare).orElse(latest));
                 break;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
@@ -265,9 +270,11 @@ public class SlackChannelHistorySyncService {
                     ReplySync replySync = syncReplies(
                             workspaceId, channel, message, floor, repliesBudget, repliesBudgetExhausted, cancelled);
                     ingested += replySync.ingested();
-                    if (!replySync.complete()
-                            && (!wholeRepliesBudget || repliesBudget.available() || cancelled.getAsBoolean())) {
-                        return null;
+                    if (!replySync.complete()) {
+                        if (!wholeRepliesBudget || repliesBudget.available() || cancelled.getAsBoolean()) {
+                            return null;
+                        }
+                        monitoredChannelRepository.recordHistoryGap(workspaceId, channelId, message.getTs());
                     }
                 }
             }

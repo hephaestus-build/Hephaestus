@@ -120,6 +120,18 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             @Param("slackChannelId") String slackChannelId,
             @Param("deferredAt") Instant deferredAt);
 
+    /** Widen the part of this channel's history that may be incomplete; it never narrows. */
+    @Modifying
+    @Transactional
+    @Query(
+            value = "UPDATE slack_monitored_channel SET history_gap_ts = GREATEST(history_gap_ts, :gapTs) "
+                    + "WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId",
+            nativeQuery = true)
+    int recordHistoryGap(
+            @Param("workspaceId") long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("gapTs") String gapTs);
+
     /** Put a channel whose history sync failed behind the others; its watermark stays, so its next turn retries. */
     @Modifying
     @Transactional
