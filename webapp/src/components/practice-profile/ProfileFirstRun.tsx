@@ -158,30 +158,6 @@ function firstReviewSentences(review: ProfileReviewRef): string {
 const NO_REVIEW_TITLE = "No review of your work yet";
 
 /**
- * What {@link ProfileFirstRun} says, as one sentence for a place that needs the words alone: the same
- * order of states and the same titles, so the two cannot disagree.
- */
-export function firstRunWords({
-	workspaceName,
-	readiness,
-	activeReview,
-	reviewed,
-}: Pick<ProfileFirstRunProps, "workspaceName" | "readiness" | "activeReview" | "reviewed">):
-	| string
-	| undefined {
-	const { blocker } = readiness;
-	if (activeReview !== undefined && !reviewed) {
-		const progress = reviewProgressWords(activeReview.progress);
-		const title = `${FIRST_REVIEW_TITLE[firstReviewState(activeReview)]}.`;
-		return progress === undefined ? title : `${title} ${progress}.`;
-	}
-	if (blocker !== null && blocker !== "PERSON_ERASED") {
-		return `${BLOCKERS[blocker].title}. ${BLOCKERS[blocker].description(workspaceName)}`;
-	}
-	return !reviewed && blocker === null ? `${NO_REVIEW_TITLE}.` : undefined;
-}
-
-/**
  * What the first-run state says, apart from where it shows: on the Practice profile's empty feedback
  * list and in the review row of Get started. `stage` says whether a review
  * is under way, cannot start, or waits for the reader's work; `blocker` names the reason a review

@@ -1,7 +1,6 @@
 import { cn } from "cn";
 import styles from "./HephaestusMark.module.css";
 
-import type { BrandIcon } from "@/components/icons/brand";
 import { hasText } from "@/lib/text";
 
 /** Hephaestus's name as the mark carries it, where the mark stands for Hephaestus rather than beside the word. */
@@ -64,13 +63,3 @@ export function HephaestusMark({
 		</svg>
 	);
 }
-
-/**
- * Hephaestus's mark at rest, in the slot of a Lucide or brand icon: a badge, a facet option or a registry
- * entry. The module owns its size, so it is set here rather than by the slot's `size-*` utility.
- */
-function MarkAtRest({ className }: Parameters<BrandIcon>[0]) {
-	return <HephaestusMark size={14} pad={1} className={className} />;
-}
-
-export const HephaestusMarkIcon: BrandIcon = MarkAtRest;
