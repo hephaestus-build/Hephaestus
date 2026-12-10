@@ -1526,6 +1526,126 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(expiresAt(restoredVersion)).isEqualTo(liveEnd);
     }
 
+    @Test
+    void shouldApplyTheLoggedKeepUntilWithoutChangingTheRecoveredDefaultProjectEndOrJournal() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end-logged");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", teamWorkspaceId);
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(teamWorkspaceId, student);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        Instant loggedKeepUntil = today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant();
+        LocalDate recorded = today.plusDays(20);
+        UUID entryId = UUID.randomUUID();
+        recoverDefaultProjectEnds("""
+                 {"kind":"TEAM_WORK_END_CHANGED","entryId":"%s","recordedAt":"%s",
+                  "refs":{"workspaceId":%d,"endScope":"WORKSPACE","cleared":false,"endsOnDay":%d,"keepUntilDay":%d}}
+                """.formatted(
+                        entryId,
+                        Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS),
+                        teamWorkspaceId,
+                        recorded.toEpochDay(),
+                        today.plusDays(25).toEpochDay()));
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isEqualTo(recorded);
+        assertThat(expiresAt(version)).isAfter(loggedKeepUntil);
+
+        // The erasure recovery guide uses the logged keep-until with these statements.
+        Timestamp cutoff = Timestamp.from(loggedKeepUntil);
+        new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            List<UUID> locked =
+                    jdbc.query("""
+                    SELECT id, expires_at,
+                           expires_at > statement_timestamp() AND ? <= statement_timestamp() AS ends_now
+                      FROM team_item_version
+                     WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?
+                     ORDER BY id FOR NO KEY UPDATE
+                    """, (row, index) -> row.getObject("id", UUID.class), cutoff, teamWorkspaceId, cutoff);
+            assertThat(locked).containsExactly(version);
+            int shortened = jdbc.update("""
+                    UPDATE team_item_version SET expires_at = ?
+                     WHERE workspace_id = ? AND state = 'AVAILABLE' AND expires_at > ?
+                    """, cutoff, teamWorkspaceId, cutoff);
+            assertThat(shortened).isEqualTo(locked.size());
+        });
+
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isEqualTo(recorded);
+        assertThat(expiresAt(version)).isEqualTo(loggedKeepUntil);
+        assertThat(jdbc.queryForList(
+                        "SELECT entry_id FROM privacy_journal WHERE refs ->> 'workspaceId' = ?",
+                        UUID.class,
+                        Long.toString(teamWorkspaceId)))
+                .containsExactly(entryId);
+    }
+
+    @Test
+    void shouldRecoverTheDefaultProjectEndAndKeepUntilFromLogEventsWithoutABucket() throws Exception {
+        Workspace teamWorkspace = workspace("recovery-project-end-no-bucket");
+        long teamWorkspaceId = Objects.requireNonNull(teamWorkspace.getId());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", teamWorkspaceId);
+        long student = account("Student");
+        beans.getBean(MembershipService.class).createMembership(teamWorkspace, student, WorkspaceRole.MEMBER);
+        UUID version = teamVersion(teamWorkspaceId, student);
+        Instant backupExpiry = expiresAt(version);
+        LocalDate date = LocalDate.now(ZoneOffset.UTC).minusMonths(6).plusDays(5);
+        assertThat(beans.getBean(PrivacyJournalShipping.class).enabled()).isFalse();
+        var retentionLogger = (Logger) LoggerFactory.getLogger(TeamWorkRetentionService.class);
+        var journalLogger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        retentionLogger.addAppender(appender);
+        journalLogger.addAppender(appender);
+        try {
+            beans.getBean(TeamWorkRetentionService.class).set(teamWorkspaceId, date, true);
+        } finally {
+            retentionLogger.detachAppender(appender);
+            journalLogger.detachAppender(appender);
+            appender.stop();
+        }
+        Instant liveExpiry = expiresAt(version);
+        assertThat(liveExpiry).isBefore(backupExpiry);
+
+        var change = logAttributes(appender.list, "team_work.retention.changed", "workspace.id", teamWorkspaceId);
+        var entryId = Objects.requireNonNull(change.get("privacy.journal.entry.id"));
+        var journal = logAttributes(appender.list, "privacy.journal.recorded", "privacy.journal.entry.id", entryId);
+        var recordedAt = Objects.requireNonNull(journal.get("privacy.journal.recorded.at"));
+        String fact = mapper.writeValueAsString(Map.of(
+                "kind", journal.get("privacy.journal.kind"),
+                "entryId", entryId,
+                "recordedAt", recordedAt.toString(),
+                "refs",
+                        Map.of(
+                                "workspaceId", change.get("workspace.id"),
+                                "endScope", change.get("team_work.end_scope"),
+                                "cleared", change.get("team_work.cleared"),
+                                "endsOnDay", change.get("team_work.ends_on_day"),
+                                "keepUntilDay", change.get("team_work.keep_until_day"))));
+
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE entry_id = ?", entryId);
+        jdbc.update("DELETE FROM team_work_retention WHERE workspace_id = ?", teamWorkspaceId);
+        // A stored end never moves later, so a new version stands for the one with the backup's end.
+        UUID restoredVersion = teamVersion(teamWorkspaceId, student);
+        assertThat(expiresAt(restoredVersion)).isAfter(liveExpiry);
+        recoverDefaultProjectEnds(fact);
+
+        assertThat(defaultProjectEnd(teamWorkspaceId)).isEqualTo(date);
+        assertThat(expiresAt(restoredVersion)).isEqualTo(liveExpiry);
+    }
+
+    private static Map<String, Object> logAttributes(
+            List<ILoggingEvent> events, String eventName, String key, Object value) {
+        for (var event : events) {
+            var pairs = event.getKeyValuePairs();
+            if (pairs == null) continue;
+            var attributes = new HashMap<String, Object>();
+            for (var pair : pairs) {
+                if (pair.value != null) attributes.put(pair.key, pair.value);
+            }
+            if (eventName.equals(attributes.get("event.name")) && value.equals(attributes.get(key))) return attributes;
+        }
+        throw new AssertionError("Missing log event " + eventName);
+    }
+
     /**
      * A workspace that the restore does not hold, or that is purged, gets no default project end: the fact has no
      * target.
