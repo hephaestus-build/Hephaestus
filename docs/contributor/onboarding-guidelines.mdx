@@ -61,6 +61,8 @@ Three facts shape onboarding in Hephaestus.
    Do not disclose such an item, and do not imply that nothing was found.
    State the fact about the workspace instead, such as "a workspace admin approves feedback before it is posted".
    `FeedbackState.VISIBLE_TO_DEVELOPER` owns what a developer may learn about an item.
+   Its one exception is `FeedbackStopReason.PERSON_ACTIONABLE`.
+   The person's own command repairs such a withholding, so the card of a copy on the work shows it.
 9. **Keep crucial facts out of temporary places.** An empty state disappears when data arrives, and a toast disappears on a timer.
    Also put a fact that the person must keep in a place that stays.
    Such places are an (i) beside the part, User settings, and the user docs.

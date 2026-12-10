@@ -55,7 +55,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               CASE WHEN restore_outcome = 'PENDING' THEN 'EXECUTING' ELSE state END AS "state",
               attempts AS "attempts",
               state = 'EXECUTING' AND next_attempt_at > updated_at AS "rereading", next_attempt_at AS "nextAttemptAt",
-              stop_reason AS "stopReason", created_at AS "createdAt", updated_at AS "updatedAt"
+              stop_reason AS "stopReason", expires_at AS "expiresAt", created_at AS "createdAt",
+              updated_at AS "updatedAt"
             """;
 
     String ENDED = """
@@ -226,6 +227,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
         @Nullable
         String getStopReason();
+
+        @Nullable
+        Instant getExpiresAt();
 
         Instant getCreatedAt();
 

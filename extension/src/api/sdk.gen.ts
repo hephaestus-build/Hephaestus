@@ -445,6 +445,9 @@ import type {
 	GetEmailStatusData,
 	GetEmailStatusErrors,
 	GetEmailStatusResponses,
+	GetFeedbackCardData,
+	GetFeedbackCardErrors,
+	GetFeedbackCardResponses,
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
@@ -8827,6 +8830,26 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page",
+		...options,
+	});
+
+/**
+ * Read the copy on the work of your practice feedback
+ *
+ * Reads the state of the copy from stored rows. Reading it does not mark the feedback read.
+ */
+export const getFeedbackCard = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackCardData, ThrowOnError>,
+): RequestResult<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		...options,
 	});
 

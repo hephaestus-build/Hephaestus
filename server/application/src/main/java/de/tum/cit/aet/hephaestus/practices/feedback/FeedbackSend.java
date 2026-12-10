@@ -25,6 +25,10 @@ public class FeedbackSend {
     @Nullable
     String lastError;
 
+    /** When a send that has not started stops being worth sending: the copy deadline of a send that a seal queued. */
+    @Nullable
+    Instant expiresAt;
+
     Instant createdAt;
     Instant updatedAt;
 
@@ -39,6 +43,7 @@ public class FeedbackSend {
                 action.rereading() || action.state() == ActionState.UNCERTAIN
                         ? "Provider visibility is unknown."
                         : action.state() == ActionState.FAILED ? String.valueOf(action.stopReason()) : null,
+                action.expiresAt(),
                 action.createdAt(),
                 action.updatedAt());
     }

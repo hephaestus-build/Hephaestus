@@ -17,7 +17,9 @@ public enum FeedbackState {
     /**
      * The states of feedback that the developer it is about may learn of, on their own pages and through Hephaestus. A
      * proposal awaiting approval, a rejection, a withholding and a replacement stay with the workspace admins: their
-     * state alone would disclose a proposal or a decision that the developer was not shown.
+     * state alone would disclose a proposal or a decision that the developer was not shown. The one exception is a
+     * withholding of a copy on the work for a reason in {@link FeedbackStopReason#PERSON_ACTIONABLE}, which the person's
+     * card of the copy shows.
      */
     public static final Set<FeedbackState> VISIBLE_TO_DEVELOPER =
             Collections.unmodifiableSet(EnumSet.of(READY, DELIVERED, UNCONFIRMED, FAILED));

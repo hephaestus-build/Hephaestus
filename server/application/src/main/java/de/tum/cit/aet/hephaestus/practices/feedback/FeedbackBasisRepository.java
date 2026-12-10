@@ -43,6 +43,18 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         """)
     List<UUID> findProblemIds(long workspaceId, UUID feedbackId);
 
+    /** The problems that a feedback states, in the order of their results: the rows of {@link #findProblemIds}. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository$StatedProblem(p.id, p.summary)
+        FROM Problem p WHERE p.workspaceId = :workspaceId AND EXISTS (
+            SELECT 1 FROM FeedbackBasis b WHERE b.workspaceId = p.workspaceId AND b.feedbackId = :feedbackId
+                AND b.resultId = p.resultId AND (b.problemId IS NULL OR b.problemId = p.id))
+        ORDER BY p.resultId, p.position, p.id
+        """)
+    List<StatedProblem> findStatedProblems(long workspaceId, UUID feedbackId);
+
+    record StatedProblem(UUID id, String summary) {}
+
     List<FeedbackBasis> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
 
     List<FeedbackBasis> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);

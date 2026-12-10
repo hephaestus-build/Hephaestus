@@ -48,6 +48,8 @@ tags:
   name: Contributors
 - description: The developer's conversation with Hephaestus
   name: Conversation
+- description: The copy on the work of your own practice feedback
+  name: Feedback Card
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
 - description: "An editor host's calls for one team project, with its team grant (ADR\
@@ -13677,6 +13679,56 @@ paths:
       summary: Read your practice feedback
       tags:
       - practice-page-feedback
+  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card:
+    get:
+      description: Reads the state of the copy from stored rows. Reading it does not
+        mark the feedback read.
+      operationId: getFeedbackCard
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: feedbackId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackCard"
+          description: The card
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No practice feedback of yours with a copy on the work has this
+            ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the copy on the work of your practice feedback
+      tags:
+      - Feedback Card
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
     delete:
       operationId: clearOwnFeedbackResponse
@@ -20554,6 +20606,21 @@ components:
           type: string
         merged:
           type: boolean
+    ApprovalRequiredCard:
+      type: object
+      description: |-
+        A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
+         admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
+      properties:
+        copyState:
+          type: string
+          enum:
+          - APPROVAL_REQUIRED
+        item:
+          $ref: "#/components/schemas/ItemRef"
+      required:
+      - copyState
+      - item
     AssignRoleRequest:
       type: object
       properties:
@@ -20874,6 +20941,19 @@ components:
           - CANCELLED
       required:
       - status
+    CardProblem:
+      type: object
+      description: A problem that the copy states. <code>label</code> is the problem's
+        own summary.
+      properties:
+        label:
+          type: string
+        problemId:
+          type: string
+          format: uuid
+      required:
+      - label
+      - problemId
     Catalog:
       type: object
       properties:
@@ -22534,6 +22614,29 @@ components:
           $ref: "#/components/schemas/ConversationEntryVote"
       required:
       - vote
+    CopyNote:
+      discriminator:
+        mapping:
+          FILE_NOTE: "#/components/schemas/FileNote"
+          LINE_NOTE: "#/components/schemas/LineNote"
+        propertyName: kind
+      oneOf:
+      - $ref: "#/components/schemas/LineNote"
+      - $ref: "#/components/schemas/FileNote"
+    CopyWords:
+      type: object
+      description: |-
+        The exact words of one copy on the work: its summary and the notes anchored in the work. A copy whose notes say
+         everything has no summary.
+      properties:
+        notes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyNote"
+        summary:
+          type: string
+      required:
+      - notes
     CoverageOmission:
       type: object
       properties:
@@ -23276,6 +23379,23 @@ components:
       - IN_HOUSE
       - CLOUD
       - UNDECLARED
+    DeadlinePassedCard:
+      type: object
+      description: A composed copy whose first write did not start by its deadline;
+        its words are kept.
+      properties:
+        copyState:
+          type: string
+          enum:
+          - DEADLINE_PASSED
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        words:
+          $ref: "#/components/schemas/CopyWords"
+      required:
+      - copyState
+      - item
+      - words
     DeliveredFeedbackPractice:
       type: object
       properties:
@@ -23622,6 +23742,28 @@ components:
       - problemId
       - result
       - resultId
+    FeedbackCard:
+      discriminator:
+        mapping:
+          APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard"
+          DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard"
+          NONE: "#/components/schemas/NoCopyCard"
+          POSTED: "#/components/schemas/PostedCard"
+          POSTING: "#/components/schemas/WriteStartedCard"
+          READBACK_FAILED: "#/components/schemas/WriteStartedCard"
+          STAGED: "#/components/schemas/StagedCard"
+          WITHDRAWN: "#/components/schemas/WithdrawnCard"
+          WITHHELD: "#/components/schemas/WithheldCard"
+        propertyName: copyState
+      oneOf:
+      - $ref: "#/components/schemas/NoCopyCard"
+      - $ref: "#/components/schemas/StagedCard"
+      - $ref: "#/components/schemas/ApprovalRequiredCard"
+      - $ref: "#/components/schemas/WriteStartedCard"
+      - $ref: "#/components/schemas/PostedCard"
+      - $ref: "#/components/schemas/WithdrawnCard"
+      - $ref: "#/components/schemas/DeadlinePassedCard"
+      - $ref: "#/components/schemas/WithheldCard"
     FeedbackCheck:
       type: object
       properties:
@@ -24291,6 +24433,21 @@ components:
       - displayName
       - id
       - slug
+    FileNote:
+      type: object
+      properties:
+        body:
+          type: string
+        kind:
+          type: string
+          enum:
+          - FILE_NOTE
+        path:
+          type: string
+      required:
+      - body
+      - kind
+      - path
     FilingReportRoute:
       type: string
       enum:
@@ -25458,6 +25615,33 @@ components:
       - notesUrl
       - publishedAt
       - version
+    LineNote:
+      type: object
+      description: <code>side</code> names the side of a diff; a note on the file
+        as it stands has none.
+      properties:
+        body:
+          type: string
+        endLine:
+          type: integer
+          format: int32
+        kind:
+          type: string
+          enum:
+          - LINE_NOTE
+        path:
+          type: string
+        side:
+          $ref: "#/components/schemas/CitationSide"
+        startLine:
+          type: integer
+          format: int32
+      required:
+      - body
+      - endLine
+      - kind
+      - path
+      - startLine
     LineageKind:
       type: string
       enum:
@@ -26480,6 +26664,19 @@ components:
       - route
       - state
       - waitingForModel
+    NoCopyCard:
+      type: object
+      description: The review put no copy on the work.
+      properties:
+        copyState:
+          type: string
+          enum:
+          - NONE
+        item:
+          $ref: "#/components/schemas/ItemRef"
+      required:
+      - copyState
+      - item
     NotReviewedScanReportItem:
       allOf:
       - type: object
@@ -27558,6 +27755,33 @@ components:
           type: string
       required:
       - revision
+    PostedCard:
+      type: object
+      description: The copy is on the work.
+      properties:
+        copies:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnFeedbackCopyRef"
+        copyState:
+          type: string
+          enum:
+          - POSTED
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        postedAt:
+          type: string
+          format: date-time
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardProblem"
+      required:
+      - copies
+      - copyState
+      - item
+      - postedAt
+      - problems
     Practice:
       type: object
       properties:
@@ -34757,6 +34981,31 @@ components:
       - slackTeamId
       - workspaceName
       - workspaceSlug
+    StagedCard:
+      type: object
+      description: The copy is ready and posts on its own; <code>deadlineAt</code>
+        only while its send has a deadline.
+      properties:
+        copyState:
+          type: string
+          enum:
+          - STAGED
+        deadlineAt:
+          type: string
+          format: date-time
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardProblem"
+        words:
+          $ref: "#/components/schemas/CopyWords"
+      required:
+      - copyState
+      - item
+      - problems
+      - words
     Standing:
       type: string
       enum:
@@ -37134,6 +37383,51 @@ components:
           description: true withdraws every figure of the period
       required:
       - period
+    WithdrawnCard:
+      type: object
+      description: "The person took the copy off the work, or withdrew it before it\
+        \ posted."
+      properties:
+        copyState:
+          type: string
+          enum:
+          - WITHDRAWN
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        withdrawnAt:
+          type: string
+          format: date-time
+        withdrawnBy:
+          type: string
+          description: An open code
+          enum:
+          - PERSON
+        words:
+          $ref: "#/components/schemas/CopyWords"
+      required:
+      - copyState
+      - item
+      - withdrawnAt
+      - withdrawnBy
+      - words
+    WithheldCard:
+      type: object
+      description: The copy was not posted on the work.
+      properties:
+        copyState:
+          type: string
+          enum:
+          - WITHHELD
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        reason:
+          type: string
+          description: "An open code: a stop reason that the person can act on, or\
+            \ DELIVERY_FAILED"
+      required:
+      - copyState
+      - item
+      - reason
     WithheldScanReportItem:
       allOf:
       - type: object
@@ -38159,6 +38453,25 @@ components:
           head:
             type: integer
             format: int32
+    WriteStartedCard:
+      type: object
+      description: "A write started: it is still posting, or its send ended without\
+        \ proof that the copy is on the work."
+      properties:
+        copyState:
+          type: string
+          enum:
+          - POSTING
+          - READBACK_FAILED
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        startedAt:
+          type: string
+          format: date-time
+      required:
+      - copyState
+      - item
+      - startedAt
   securitySchemes:
     bearerAuth:
       bearerFormat: JWT

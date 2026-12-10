@@ -22,6 +22,7 @@ FeedbackBasisRepository#findLaterOpportunities ALL_ROWS NEVER_SERVED practice-pa
 FeedbackBasisRepository#findPrivateDecisions ALL_ROWS NEVER_SERVED the preparation store reads private decisions for the composer of the addressee's own pieces
 FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
 FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamAudience.feedbackShown), the weekly digest's pieces, and the readback of a piece the pipeline holds
+FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the on-work feedback of the review whose practice-page feedback findShown returned under TeamAudience.FEEDBACK
 FeedbackBasisRepository#findSuppressedProblems ALL_ROWS NEVER_SERVED the composer's response suppression filter returns a stop reason per problem; no text
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamAudience.feedbackShown, the gate and readback the pieces they write; ids only
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
@@ -37,7 +38,7 @@ FeedbackCopyRepository#hasWriteFence ALL_ROWS NEVER_SERVED the gate, decisions a
 FeedbackCopyRepository#incorrectCopyIdsOf CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamAudience.feedbackShown, readback the pieces it writes; ids only
 FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a piece's copies before they change them
 FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate asks which pieces have a copy being written; ids only
-FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown) and only drop withdrawn ones; decisions, never text
+FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback of a review whose practice-page feedback findShown returned) and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
 FeedbackExportRepository#findResponses ALL_ROWS OWN_EXPORT_E2 the person's own export: the account's own responses (decision E2)
@@ -56,6 +57,8 @@ FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, Feedba
 FeedbackRepository#findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc ONE_REVIEW the pieces of one review that its route or writer already holds: preparation, repair, and the feedback checks route, which answers 404 for a TEAM review the reader may not read
 FeedbackRepository#findExpiredConversation ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper expires pieces; it serves no row
 FeedbackRepository#findLastConfirmedSummary ALL_ROWS NEVER_SERVED the composer's repeated-summary check compares with the addressee's own last confirmed summary; it serves no row
+FeedbackRepository#findNewestEdit ONE_REVIEW FeedbackCardService follows the repair edits of the on-work feedback of the review whose practice-page feedback findShown returned under TeamAudience.FEEDBACK
+FeedbackRepository#findNewestOnWork ONE_REVIEW FeedbackCardService reads the on-work feedback of the review whose practice-page feedback findShown returned under TeamAudience.FEEDBACK
 FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it

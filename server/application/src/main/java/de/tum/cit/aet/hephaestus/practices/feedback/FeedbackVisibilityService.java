@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -32,6 +33,13 @@ public class FeedbackVisibilityService {
     public boolean withdrawn(long workspaceId, UUID feedbackId) {
         return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
                 .anyMatch(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW);
+    }
+
+    /** The decision that withdrew this feedback, if the feedback is withdrawn now. */
+    public Optional<FeedbackDecisionRepository.Visibility> withdrawal(long workspaceId, UUID feedbackId) {
+        return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
+                .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
+                .findFirst();
     }
 
     public Map<UUID, Instant> withdrawnAt(long workspaceId, Collection<UUID> feedbackIds) {

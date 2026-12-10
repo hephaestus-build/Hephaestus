@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum FeedbackStopReason {
     VOLUME_CAPPED,
     COMPOSER_WITHHELD,
@@ -57,4 +61,12 @@ public enum FeedbackStopReason {
     DEADLINE_PASSED,
     /** A restore check held the copy past its deadline. */
     RESTORE_HELD;
+
+    /**
+     * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is
+     * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: system outcomes that the person's own command repairs, not a
+     * decision of an admin or a policy. The person's card of the copy shows them; every other reason stays hidden.
+     */
+    public static final Set<FeedbackStopReason> PERSON_ACTIONABLE = Collections.unmodifiableSet(EnumSet.of(
+            DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 }

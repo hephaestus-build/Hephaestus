@@ -288,6 +288,7 @@ class ActionStore {
                 row.getRereading(),
                 row.getNextAttemptAt(),
                 reason == null ? null : ActionStopReason.valueOf(reason),
+                row.getExpiresAt(),
                 row.getCreatedAt(),
                 row.getUpdatedAt());
     }

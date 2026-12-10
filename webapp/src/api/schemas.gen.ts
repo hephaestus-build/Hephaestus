@@ -807,6 +807,22 @@ export const AppliesWhenClauseSchema = {
 	},
 } as const;
 
+export const ApprovalRequiredCardSchema = {
+	type: "object",
+	description:
+		"A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an\n admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["APPROVAL_REQUIRED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+	},
+	required: ["copyState", "item"],
+} as const;
+
 export const AssignRoleRequestSchema = {
 	type: "object",
 	properties: {
@@ -1196,6 +1212,21 @@ export const CancelScanRequestSchema = {
 		},
 	},
 	required: ["status"],
+} as const;
+
+export const CardProblemSchema = {
+	type: "object",
+	description: "A problem that the copy states. <code>label</code> is the problem's own summary.",
+	properties: {
+		label: {
+			type: "string",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["label", "problemId"],
 } as const;
 
 export const CatalogSchema = {
@@ -3036,6 +3067,42 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyNoteSchema = {
+	discriminator: {
+		mapping: {
+			FILE_NOTE: "#/components/schemas/FileNote",
+			LINE_NOTE: "#/components/schemas/LineNote",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/LineNote",
+		},
+		{
+			$ref: "#/components/schemas/FileNote",
+		},
+	],
+} as const;
+
+export const CopyWordsSchema = {
+	type: "object",
+	description:
+		"The exact words of one copy on the work: its summary and the notes anchored in the work. A copy whose notes say\n everything has no summary.",
+	properties: {
+		notes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyNote",
+			},
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: ["notes"],
+} as const;
+
 export const CoverageOmissionSchema = {
 	type: "object",
 	properties: {
@@ -3911,6 +3978,25 @@ export const DataHandlingTierSchema = {
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 } as const;
 
+export const DeadlinePassedCardSchema = {
+	type: "object",
+	description:
+		"A composed copy whose first write did not start by its deadline; its words are kept.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["DEADLINE_PASSED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		words: {
+			$ref: "#/components/schemas/CopyWords",
+		},
+	},
+	required: ["copyState", "item", "words"],
+} as const;
+
 export const DeliveredFeedbackPracticeSchema = {
 	type: "object",
 	properties: {
@@ -4347,6 +4433,49 @@ export const FeedbackBasisSchema = {
 		},
 	},
 	required: ["ordinal", "problemId", "result", "resultId"],
+} as const;
+
+export const FeedbackCardSchema = {
+	discriminator: {
+		mapping: {
+			APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard",
+			DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard",
+			NONE: "#/components/schemas/NoCopyCard",
+			POSTED: "#/components/schemas/PostedCard",
+			POSTING: "#/components/schemas/WriteStartedCard",
+			READBACK_FAILED: "#/components/schemas/WriteStartedCard",
+			STAGED: "#/components/schemas/StagedCard",
+			WITHDRAWN: "#/components/schemas/WithdrawnCard",
+			WITHHELD: "#/components/schemas/WithheldCard",
+		},
+		propertyName: "copyState",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/NoCopyCard",
+		},
+		{
+			$ref: "#/components/schemas/StagedCard",
+		},
+		{
+			$ref: "#/components/schemas/ApprovalRequiredCard",
+		},
+		{
+			$ref: "#/components/schemas/WriteStartedCard",
+		},
+		{
+			$ref: "#/components/schemas/PostedCard",
+		},
+		{
+			$ref: "#/components/schemas/WithdrawnCard",
+		},
+		{
+			$ref: "#/components/schemas/DeadlinePassedCard",
+		},
+		{
+			$ref: "#/components/schemas/WithheldCard",
+		},
+	],
 } as const;
 
 export const FeedbackCheckSchema = {
@@ -5133,6 +5262,23 @@ export const FeedbackWorkspaceRefSchema = {
 		},
 	},
 	required: ["displayName", "id", "slug"],
+} as const;
+
+export const FileNoteSchema = {
+	type: "object",
+	properties: {
+		body: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["FILE_NOTE"],
+		},
+		path: {
+			type: "string",
+		},
+	},
+	required: ["body", "kind", "path"],
 } as const;
 
 export const FilingReportRouteSchema = {
@@ -6461,6 +6607,36 @@ export const LatestReleaseSchema = {
 	required: ["notesUrl", "publishedAt", "version"],
 } as const;
 
+export const LineNoteSchema = {
+	type: "object",
+	description:
+		"<code>side</code> names the side of a diff; a note on the file as it stands has none.",
+	properties: {
+		body: {
+			type: "string",
+		},
+		endLine: {
+			type: "integer",
+			format: "int32",
+		},
+		kind: {
+			type: "string",
+			enum: ["LINE_NOTE"],
+		},
+		path: {
+			type: "string",
+		},
+		side: {
+			$ref: "#/components/schemas/CitationSide",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["body", "endLine", "kind", "path", "startLine"],
+} as const;
+
 export const LineageKindSchema = {
 	type: "string",
 	enum: ["ITEM", "REVIEW", "RESULT", "PROBLEM", "FEEDBACK"],
@@ -7683,6 +7859,21 @@ export const MyProductFeedbackSchema = {
 		"state",
 		"waitingForModel",
 	],
+} as const;
+
+export const NoCopyCardSchema = {
+	type: "object",
+	description: "The review put no copy on the work.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["NONE"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+	},
+	required: ["copyState", "item"],
 } as const;
 
 export const NotReviewedScanReportItemSchema = {
@@ -8956,6 +9147,37 @@ export const PersonalGoalSchema = {
 		},
 	},
 	required: ["revision"],
+} as const;
+
+export const PostedCardSchema = {
+	type: "object",
+	description: "The copy is on the work.",
+	properties: {
+		copies: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OwnFeedbackCopyRef",
+			},
+		},
+		copyState: {
+			type: "string",
+			enum: ["POSTED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		postedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardProblem",
+			},
+		},
+	},
+	required: ["copies", "copyState", "item", "postedAt", "problems"],
 } as const;
 
 export const PracticeSchema = {
@@ -17903,6 +18125,35 @@ export const SlackUserWorkspacePreferencesSchema = {
 	required: ["paused", "personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
 } as const;
 
+export const StagedCardSchema = {
+	type: "object",
+	description:
+		"The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["STAGED"],
+		},
+		deadlineAt: {
+			type: "string",
+			format: "date-time",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardProblem",
+			},
+		},
+		words: {
+			$ref: "#/components/schemas/CopyWords",
+		},
+	},
+	required: ["copyState", "item", "problems", "words"],
+} as const;
+
 export const StandingSchema = {
 	type: "string",
 	enum: ["DEVELOPING", "STRENGTH", "MIXED", "NOT_OBSERVED", "NO_OPPORTUNITY"],
@@ -20696,6 +20947,52 @@ export const WithdrawPublicUsageSchema = {
 	required: ["period"],
 } as const;
 
+export const WithdrawnCardSchema = {
+	type: "object",
+	description: "The person took the copy off the work, or withdrew it before it posted.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["WITHDRAWN"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		withdrawnAt: {
+			type: "string",
+			format: "date-time",
+		},
+		withdrawnBy: {
+			type: "string",
+			description: "An open code",
+			enum: ["PERSON"],
+		},
+		words: {
+			$ref: "#/components/schemas/CopyWords",
+		},
+	},
+	required: ["copyState", "item", "withdrawnAt", "withdrawnBy", "words"],
+} as const;
+
+export const WithheldCardSchema = {
+	type: "object",
+	description: "The copy was not posted on the work.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["WITHHELD"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		reason: {
+			type: "string",
+			description: "An open code: a stop reason that the person can act on, or DELIVERY_FAILED",
+		},
+	},
+	required: ["copyState", "item", "reason"],
+} as const;
+
 export const WithheldScanReportItemSchema = {
 	allOf: [
 		{
@@ -21916,4 +22213,24 @@ export const WorsenedBasisSchema = {
 			},
 		},
 	],
+} as const;
+
+export const WriteStartedCardSchema = {
+	type: "object",
+	description:
+		"A write started: it is still posting, or its send ended without proof that the copy is on the work.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["POSTING", "READBACK_FAILED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["copyState", "item", "startedAt"],
 } as const;

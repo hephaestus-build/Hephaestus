@@ -136,6 +136,44 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<Feedback> lockAllByIdInAndWorkspaceId(
             @Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
 
+    /** The work that a review reviewed; a practice-page feedback names none. */
+    @Query(
+            value = "SELECT r.item_id FROM review r WHERE r.workspace_id = :workspaceId AND r.id = :reviewId",
+            nativeQuery = true)
+    Optional<Long> findReviewItemId(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** The newest on-work feedback of a review and person, such as one that composition withheld under its own ID. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.review_id = :reviewId
+          AND f.person_account_id = :developerId AND f.destination = 'ON_WORK'
+        ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Feedback> findNewestOnWork(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("developerId") long developerId);
+
+    /** The newest on-work feedback of the same work and person after {@code createdAt}, as today's routes show it. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.item_id = :itemId
+          AND f.person_account_id = :developerId AND f.destination = 'ON_WORK' AND f.created_at > :createdAt
+          AND\s""" + TeamAudience.FEEDBACK + """
+        ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Feedback> findNewerOnWork(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("developerId") long developerId,
+            @Param("createdAt") Instant createdAt);
+
+    /** The newest edit of an on-work feedback: the feedback that replaces it on the same provider objects. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.replaces_id = :id
+          AND f.destination = 'ON_WORK' AND f.composition->>'editOf' = f.replaces_id::text
+        ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Feedback> findNewestEdit(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
     /** Serializes an edit's receipt handoff with withdrawal and other revision writes in one UUID order. */
     @Query(value = """
         WITH RECURSIVE family AS (
