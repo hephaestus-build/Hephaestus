@@ -474,6 +474,7 @@ The diff source is `PARTIAL`, with the limitation `CHANGED_FILE_NOT_CAPTURED`. W
 
 - A practice that declares the diff `COMPLETE` does not run, and records a readiness refusal.
 - A citation into the left out file cannot verify, so a result that rests on one is refused.
+- A Met that speaks for every changed file, or says that something is absent from the change, is refused as `met_on_incomplete_capture`.
 - Does not apply cannot name the diff as consulted.
 - `appliesWhen` on the changed paths or the diff text stays undecided.
 
@@ -731,6 +732,57 @@ Otherwise admission withholds it as `consulted_source_unread`.
 The search must also name what the result says is absent, or admission withholds it as `absence_not_searched`.
 When a search that names the claim found matches, the result must say what they are, or the reason is `absence_hits_unexplained`.
 [Workspace ABI § Claims that the repository lacks something](./agent/agent-workspace-abi.mdx#claims-that-the-repository-lacks-something) has the rules.
+
+A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
+Such a Met speaks for the whole of what it judges.
+When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
+Examples of such limitations are `HIDDEN`, `IMAGE` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
+
+A partial capture or one of unknown completeness counts even when it names no code.
+A truncated Slack thread and a cut list of checks are partial without a code, and linked work items are always partial.
+The refusal message names the marker word, quotes its segment, and names the codes, or says that the capture is partial.
+It gives no count, because the capture keeps each code once.
+
+The rule applies to every practice.
+The words of the Met decide, not the practice's criteria. `WholeScopeClaims` holds the markers.
+
+Every word of the Met counts, also in a statement of what the review did not examine.
+A limit of the review belongs in the open question of Could not determine, and the correction can move it there.
+The refusal quotes the segment that holds the marker.
+A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while".
+Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
+
+A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
+A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
+
+Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
+That check runs the same admission and stores nothing.
+It returns each refusal that a correction can answer, including one from the candidate parser.
+These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained` and `met_on_incomplete_capture`.
+A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
+
+When a check gets no answer, the runner sends it once more.
+A check that fails leaves the result to staging, and it is no server error of the attempt.
+If the server granted the correction but neither answer arrived, the grant is spent.
+Staging then admits or withholds the original result, as it would without the check.
+
+The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
+After a completeness refusal, the session can submit a Met that claims only what the cited elements show.
+That Met leaves out the words that speak for the whole.
+Or the session can submit Could not determine, with an open question that names the left-out kinds as a limit of this review.
+
+The checked result stays the session's result until the session sends another.
+So a session that sends nothing more is staged with the checked result.
+The correction spends none of the runner's refusal allowance, and the same result sent again reaches staging.
+The runner does not check the corrected result again.
+Staging admits it, or withholds it with its first refusal.
+
+Only a review gets the correction. A conversation answer does not use the check.
+
+The server grants one correction for each practice in an attempt.
+It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
+A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
+The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.

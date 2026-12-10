@@ -33,18 +33,22 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -53,6 +57,15 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 public class ReviewOutputService {
+    /** The refusals that a correction can answer: what a session can fix by citing, searching or claiming again. */
+    static final Set<CandidateRefusal> CORRECTABLE = Set.of(
+            CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+            CandidateRefusal.QUOTE_UNVERIFIED,
+            CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
+            CandidateRefusal.ABSENCE_NOT_SEARCHED,
+            CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
+            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
+
     private final ReviewJobAssignments assignments;
     private final CandidateEvidenceVerifier verifier;
     private final ResultStore results;
@@ -80,31 +93,7 @@ public class ReviewOutputService {
 
     public PreparedResults prepareStage(
             ReviewJob job, AdmissionRequestDTO submission, BiConsumer<ReviewJob, List<ResultCandidate>> record) {
-        if (!job.getReviewId().equals(submission.reviewId())
-                || !job.getId().equals(submission.jobId())
-                || job.getAttempt() != submission.attempt()) throw new ResultAdmissionService.StaleAttemptException();
-        Map<String, ReviewAssignmentSnapshot> pinned = assignments.admissible(job).stream()
-                .collect(Collectors.toUnmodifiableMap(ReviewAssignmentSnapshot::practiceSlug, Function.identity()));
-        var seen = new HashSet<String>();
-        for (var entry : submission.results()) {
-            if (!seen.add(entry.practiceSlug()))
-                throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
-            var assignment = pinned.get(entry.practiceSlug());
-            if (assignment == null)
-                throw new ResultsRefusedException("practice_not_admitted", "The practice is not assigned to this job");
-            if (!Long.toString(assignment.item().itemId()).equals(entry.itemId())
-                    || !assignment.version().value().equals(entry.itemVersion())) {
-                throw new ResultsRefusedException(
-                        "wrong_attribution", "The submitted item or version differs from the frozen assignment");
-            }
-        }
-        for (var nonResult : submission.nonResults()) {
-            if (!seen.add(nonResult.practiceSlug()))
-                throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
-            if (!pinned.containsKey(nonResult.practiceSlug()))
-                throw new ResultsRefusedException("practice_not_admitted", "The practice is not assigned to this job");
-        }
-
+        var pinned = pinned(job, submission);
         var review = assignments.review(job);
         JsonNode originalCapture = Objects.requireNonNull(job.getCapture());
         var manifest = mapper.treeToValue(originalCapture.path("manifest"), JobFolderIndex.class);
@@ -145,27 +134,12 @@ public class ReviewOutputService {
                         Objects.requireNonNull(refusal.getMessage())));
                 continue;
             }
-            var captured = CapturedEvidence.of(resolvedManifest);
-            var level = assignment.practice().level();
-            if (level == PracticeLevel.MEMBER
-                    && candidate.outcome().isMet()
-                    && !hasCompleteAssignedRead(assignment, candidate, resolvedManifest, captured)) {
-                refusals.add(new WithheldAssignment(
-                        assignment,
-                        CandidateRefusal.COVERAGE_INCONSISTENT,
-                        "A scan MET needs complete host coverage and a complete read of its assigned pinned file"));
-                continue;
-            }
-            try {
-                var verified = verifier.verifyCandidate(job, assignment, review.kind(), candidate, captured);
-                // After the verifier, so every cited source is one the catalog knows.
-                requireDeclaredSources(assignment, verified);
-                // A file's search covers its assigned file, whose complete read the check above requires.
-                if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
-                admitted.add(result(assignment, verified));
-            } catch (CandidateEvidenceVerifier.Unverified refusal) {
-                refusals.add(new WithheldAssignment(
-                        assignment, refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
+            var assessed = assess(job, assignment, review.kind(), candidate, resolvedManifest, searchedAsCaptured);
+            var verified = assessed.admitted();
+            if (verified != null) admitted.add(result(assignment, verified));
+            else {
+                var first = assessed.refusals().getFirst();
+                refusals.add(new WithheldAssignment(assignment, first.reason(), first.message()));
             }
         }
         int attempt = job.getAttempt();
@@ -206,6 +180,151 @@ public class ReviewOutputService {
             owned.setCapture(retained);
             record.accept(owned, List.copyOf(admitted));
         };
+    }
+
+    /**
+     * The refusals that staging would make of the one submitted result and that one correction can answer
+     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a basis that points past
+     * its citations, an absence that no search names or whose matches the result does not explain, and a Met that
+     * claims more than an incomplete capture shows. It reads as staging reads and writes nothing. A refusal that no
+     * correction answers is left for staging to record.
+     */
+    public List<Refused> check(ReviewJob job, AdmissionRequestDTO submission) {
+        var pinned = pinned(job, submission);
+        if (submission.results().size() != 1) return List.of();
+        var entry = submission.results().getFirst();
+        var assignment = Objects.requireNonNull(pinned.get(entry.practiceSlug()));
+        Candidate candidate;
+        try {
+            candidate = CandidateParser.parse(entry.candidate());
+        } catch (CandidateRefusedException refused) {
+            return CORRECTABLE.contains(refused.refusal())
+                    ? List.of(new Refused(refused.refusal(), Objects.requireNonNull(refused.getMessage())))
+                    : List.of();
+        }
+        if (candidate.coverage() instanceof HostCoverage host
+                && !host.receipts().equals(entry.readReceipts())) return List.of();
+        var capture = Objects.requireNonNull(job.getCapture());
+        JobFolderIndex manifest;
+        try {
+            manifest = files.registerReadReceipts(
+                    job,
+                    mapper.treeToValue(capture.path("manifest"), JobFolderIndex.class),
+                    entry.readReceipts(),
+                    catalogs);
+        } catch (IllegalArgumentException | IllegalStateException refusal) {
+            return List.of();
+        }
+        Predicate<ReadReceipt> searchedAsCaptured = search -> files.capturedCheckoutDigest(job, search)
+                .filter(digest -> digest.equals(search.contentDigest()))
+                .isPresent();
+        return assess(job, assignment, assignments.review(job).kind(), candidate, manifest, searchedAsCaptured)
+                .refusals()
+                .stream()
+                .filter(refused -> CORRECTABLE.contains(refused.reason()))
+                .toList();
+    }
+
+    /** One reason that admission refuses a result, with what a reader or a correction needs to know. */
+    public record Refused(CandidateRefusal reason, String message) {}
+
+    /** What admission makes of one parsed result: the verified result, or its refusals with the first decisive. */
+    private record Assessed(@Nullable Candidate admitted, List<Refused> refusals) {}
+
+    private Map<String, ReviewAssignmentSnapshot> pinned(ReviewJob job, AdmissionRequestDTO submission) {
+        if (!job.getReviewId().equals(submission.reviewId())
+                || !job.getId().equals(submission.jobId())
+                || job.getAttempt() != submission.attempt()) throw new ResultAdmissionService.StaleAttemptException();
+        Map<String, ReviewAssignmentSnapshot> pinned = assignments.admissible(job).stream()
+                .collect(Collectors.toUnmodifiableMap(ReviewAssignmentSnapshot::practiceSlug, Function.identity()));
+        var seen = new HashSet<String>();
+        for (var entry : submission.results()) {
+            if (!seen.add(entry.practiceSlug()))
+                throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
+            var assignment = pinned.get(entry.practiceSlug());
+            if (assignment == null)
+                throw new ResultsRefusedException("practice_not_admitted", "The practice is not assigned to this job");
+            if (!Long.toString(assignment.item().itemId()).equals(entry.itemId())
+                    || !assignment.version().value().equals(entry.itemVersion())) {
+                throw new ResultsRefusedException(
+                        "wrong_attribution", "The submitted item or version differs from the frozen assignment");
+            }
+        }
+        for (var nonResult : submission.nonResults()) {
+            if (!seen.add(nonResult.practiceSlug()))
+                throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
+            if (!pinned.containsKey(nonResult.practiceSlug()))
+                throw new ResultsRefusedException("practice_not_admitted", "The practice is not assigned to this job");
+        }
+        return pinned;
+    }
+
+    /**
+     * Admission of one parsed result whose host coverage and read receipts already hold. The first refusal is the one
+     * staging records: the verifier's and the absence search's refusals come first, as they did before the completeness
+     * check, and the completeness check follows them, so a correction learns of every refusal it can answer.
+     */
+    private Assessed assess(
+            ReviewJob job,
+            ReviewAssignmentSnapshot assignment,
+            ReviewKind kind,
+            Candidate candidate,
+            JobFolderIndex manifest,
+            Predicate<ReadReceipt> searchedAsCaptured) {
+        var captured = CapturedEvidence.of(manifest);
+        var level = assignment.practice().level();
+        if (level == PracticeLevel.MEMBER
+                && candidate.outcome().isMet()
+                && !hasCompleteAssignedRead(assignment, candidate, manifest, captured)) {
+            return new Assessed(
+                    null,
+                    List.of(new Refused(
+                            CandidateRefusal.COVERAGE_INCONSISTENT,
+                            "A scan MET needs complete host coverage and a complete read of its assigned"
+                                    + " pinned file")));
+        }
+        var refusals = new ArrayList<Refused>();
+        Candidate verified = null;
+        try {
+            verified = verifier.verifyCandidate(job, assignment, kind, candidate, captured);
+            // After the verifier, so every cited source is one the catalog knows.
+            requireDeclaredSources(assignment, verified);
+            // A file's search covers its assigned file, whose complete read the check above requires.
+            if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
+        } catch (CandidateEvidenceVerifier.Unverified refusal) {
+            refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
+        }
+        var incomplete = incompleteCapture(candidate, captured);
+        if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
+        return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals));
+    }
+
+    /**
+     * Why a Met claims more than its capture shows, or null. A Met whose words claim every, each, all or only of what it
+     * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
+     * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
+     * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
+     * left out, or that the capture is partial, never how many, since the capture does not count them. A Not met, a Met
+     * bounded to what its citations show, and any result on a whole capture are unaffected.
+     */
+    static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
+        if (!candidate.outcome().isMet()) return null;
+        var claim = WholeScopeClaims.claim(candidate);
+        if (claim == null) return null;
+        var sources = new LinkedHashSet<SourceKind>();
+        candidate.allCitations().forEach(citation -> sources.add(citation.sourceKind()));
+        var search = candidate.search();
+        if (search != null) sources.addAll(search.consulted());
+        var gaps = new ArrayList<String>();
+        for (var source : sources) {
+            var gap = captured.gap(source);
+            if (gap != null) gaps.add(gap);
+        }
+        if (gaps.isEmpty()) return null;
+        return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
+                + "\", which speaks for all of what it judges or says something is absent, but its capture is"
+                + " incomplete: " + String.join("; ", gaps)
+                + ". Claim only what the cited elements show, or answer Could not determine";
     }
 
     public AdmissionReceipt seal(ReviewJob job, List<ResultCandidate> staged) {

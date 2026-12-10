@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test } from "node:test";
 
+import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import {
 	capturedLines,
 	toldTheModel,
@@ -488,3 +497,442 @@ void test("an explicit commit still selects an older captured version of the fil
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(Array.isArray(result.results) && result.results.length === 1, result.stderr);
 });
+
+// The snapshots of the live 12-07 preflight pair (synthetic boards): every line is one element, and the Button
+// frame and its text "Borrow" are two elements on lines 8 and 9.
+const TEAM = "team.work.elements";
+const DESIGN_SNAPSHOT = [
+	"Borrow journey",
+	"Borrow screen",
+	"Borrow a lunch box",
+	"Return by Friday",
+	"Lunch box photo",
+	"Artwork",
+	"Lunch box outline",
+	"Button",
+	"Borrow",
+	"Return badge",
+].join("\n");
+
+async function runTeam(
+	snapshot: string,
+	candidate: Record<string, unknown>,
+	read = false,
+	session: Record<string, string> = {},
+) {
+	const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-team-citation-")));
+	stagePractices(cwd, [{ slug: "test-practice", readsSources: [TEAM], itemKind: "team.board" }]);
+	mkdirSync(nodePath.join(cwd, "evidence/snapshot"), { recursive: true });
+	writeFileSync(nodePath.join(cwd, "evidence/snapshot/main.txt"), `${snapshot}\n`);
+	writeFileSync(
+		nodePath.join(cwd, "evidence/manifest.json"),
+		JSON.stringify({
+			files: [{ kind: TEAM, file: { path: "evidence/snapshot/main.txt" } }],
+			sources: [
+				{
+					kind: TEAM,
+					state: { availability: "AVAILABLE", completeness: "COMPLETE" },
+					citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+				},
+			],
+			citableTexts: [
+				{
+					source: TEAM,
+					path: "context/snapshot/main.txt",
+					side: "NEW",
+					commit: null,
+					stagedPath: "evidence/snapshot/main.txt",
+					sha256: createHash("sha256").update(`${snapshot}\n`).digest("hex"),
+				},
+			],
+		}),
+	);
+	try {
+		const exit = await runRunner(
+			cwd,
+			{},
+			{
+				PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
+				// A MET result needs the session to have read the snapshot to its last line.
+				...(read ? { PI_HOST_BASH_COMMAND: "cat evidence/snapshot/main.txt" } : {}),
+				...session,
+			},
+		);
+		const results = existsSync(nodePath.join(cwd, "out/result.json"))
+			? field(readJsonFile(cwd, "out/result.json"), "results")
+			: [];
+		const debug = existsSync(nodePath.join(cwd, "out/runner-debug.json"))
+			? readJsonFile(cwd, "out/runner-debug.json")
+			: {};
+		return {
+			...exit,
+			results,
+			said: toldTheModel(cwd),
+			checks: capturedLines(cwd, "checked"),
+			corrections: field(debug, "corrections"),
+		};
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+}
+
+function teamCitation(startLine: number, endLine: number, quote: string) {
+	return {
+		sourceKind: TEAM,
+		sourcePath: "evidence/snapshot/main.txt",
+		path: "context/snapshot/main.txt",
+		startLine,
+		endLine,
+		quote,
+	};
+}
+
+function labelled(citations: Record<string, unknown>[]) {
+	return {
+		outcome: "MET",
+		summary: "The Borrow button carries the visible text label Borrow",
+		explanation: "The one interactive element, the Button, is labelled Borrow.",
+		citations,
+		evidence: {},
+	};
+}
+
+void test("a team citation across elements is kept for admission to judge", async () => {
+	// Admission decides where an element ends; the runner does not refuse a range before it asks.
+	const kept = await runTeam(
+		DESIGN_SNAPSHOT,
+		labelled([teamCitation(8, 9, "Button\nBorrow")]),
+		true,
+	);
+
+	assert.equal(kept.status, 0, kept.said);
+	assert.doesNotMatch(kept.said, /spans several lines/u);
+	assert.equal(kept.checks.length, 1);
+	assert.partialDeepStrictEqual(kept.results, [
+		{
+			practiceSlug: "test-practice",
+			candidate: { citations: [{ startLine: 8, endLine: 9 }] },
+		},
+	]);
+});
+
+// The b517a490e7 snapshot that the live Design reviews of drill-design-labels read (12-06 and 12-08).
+const LIVE_DESIGN_SNAPSHOT = [
+	"Borrow journey",
+	"Borrow screen",
+	"Borrow a lunch box",
+	"Return by Friday",
+	"Lunch box photo",
+	"Artwork",
+	"Lunch box outline",
+	"Button",
+	"Borrow",
+	"Return badge",
+	"Badges",
+	"Tone: Green",
+	"Reusable",
+	"Leaf",
+	"Icon / Leaf",
+	"Badges",
+	"Tone=Green",
+	"Marks a reusable item.",
+	"Use on the borrow screen.",
+].join("\n");
+const LIVE_LINES = LIVE_DESIGN_SNAPSHOT.split("\n");
+
+const live = z
+	.object({
+		candidates: z.record(z.string(), z.looseObject({ citations: z.array(z.looseObject({})) })),
+	})
+	.parse(
+		JSON.parse(
+			readFileSync(new URL("live-met-on-incomplete-capture.json", import.meta.url), "utf8"),
+		),
+	);
+
+/** A citation as the session cites it in this workspace: the live range, or only its first line. */
+function staged(citation: Record<string, unknown>, firstLine = false) {
+	const startLine = Number(citation.startLine);
+	const endLine = firstLine ? startLine : Number(citation.endLine);
+	return teamCitation(startLine, endLine, LIVE_LINES.slice(startLine - 1, endLine).join("\n"));
+}
+
+function liveCandidate(reviewId: string, firstLine = false): Record<string, unknown> {
+	const candidate = live.candidates[reviewId];
+	assert.ok(candidate !== undefined, reviewId);
+	const { coverage: _measured, example, ...submitted } = candidate;
+	return {
+		...submitted,
+		citations: candidate.citations.map((citation) => staged(citation, firstLine)),
+		...(isRecord(example)
+			? {
+					example: {
+						...example,
+						citation: staged(z.looseObject({}).parse(example.citation), firstLine),
+					},
+				}
+			: {}),
+	};
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const UNDETERMINED = {
+	outcome: "COULD_NOT_DETERMINE",
+	summary: "The capture does not show whether every interactive element has a text label",
+	explanation:
+		"The Button carries the visible label Borrow, but the capture left hidden layers, images and prototypes out.",
+	citations: [teamCitation(8, 8, "Button")],
+	evidence: {
+		openQuestions: [
+			{
+				openQuestion:
+					"Does a hidden layer, image or prototype hold a control without a text label?",
+				wouldSettleIt: "A capture of the design that leaves nothing out",
+			},
+		],
+	},
+};
+
+const INCOMPLETE_CAPTURE = JSON.stringify([
+	{
+		reason: "met_on_incomplete_capture",
+		message:
+			'The Met says "every" in "The design labels every interactive element with visible text", which speaks for all of what it judges or says something is absent, but its capture is incomplete: team.work.elements left out HIDDEN, IMAGE, PROTOTYPE. Claim only what the cited elements show, or answer Could not determine',
+	},
+]);
+
+/** A Met that the correction bounds to the elements it cites. */
+const BOUNDED = {
+	outcome: "MET",
+	summary: "The Borrow button carries the visible text label Borrow",
+	explanation: "The Button on line 8 holds the text Borrow on line 9.",
+	citations: [teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")],
+	evidence: {},
+};
+
+for (const reviewId of Object.keys(live.candidates)) {
+	void test(`the live Met ${reviewId.slice(0, 8)} on an incomplete capture ends Could not determine after its one correction`, async () => {
+		const ended = await runTeam(LIVE_DESIGN_SNAPSHOT, liveCandidate(reviewId), true, {
+			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(UNDETERMINED),
+		});
+
+		assert.equal(ended.status, 0, ended.said);
+		assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
+		assert.match(ended.said, /left out HIDDEN, IMAGE, PROTOTYPE\./u);
+		assert.match(ended.said, /Either keep the MET, remove the words that speak for the whole/u);
+		assert.match(
+			ended.said,
+			/COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review/u,
+		);
+		assert.equal(ended.checks.length, 1, "admission checks the practice once");
+		assert.partialDeepStrictEqual(ended.checks, [
+			{ body: { results: [{ practiceSlug: "test-practice", candidate: { outcome: "MET" } }] } },
+		]);
+		assert.deepEqual(ended.corrections, { "test-practice": ["met_on_incomplete_capture"] });
+		assert.partialDeepStrictEqual(ended.results, [
+			{ practiceSlug: "test-practice", candidate: { outcome: "COULD_NOT_DETERMINE" } },
+		]);
+	});
+}
+
+void test("a corrected result is not checked again, so a second refusal is left to staging", async () => {
+	const stillUniversal = {
+		...liveCandidate("74c6214f-2abd-4931-86d2-8fe9dbf95708", true),
+		summary: "Each interactive element of the design carries a visible text label",
+	};
+	const ended = await runTeam(
+		LIVE_DESIGN_SNAPSHOT,
+		liveCandidate("74c6214f-2abd-4931-86d2-8fe9dbf95708", true),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(stillUniversal),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 1, "a practice has one correction");
+	assert.match(
+		ended.said,
+		/refused — admission would withhold this result[^]*test-practice: revised\./u,
+	);
+	// Staging admits or withholds what the session kept; the server withholds this Met as met_on_incomplete_capture.
+	assert.partialDeepStrictEqual(ended.results, [
+		{
+			practiceSlug: "test-practice",
+			candidate: { outcome: "MET", summary: stillUniversal.summary },
+		},
+	]);
+});
+
+void test("a citation that admission cannot anchor on one element is corrected once and kept", async () => {
+	const ended = await runTeam(
+		DESIGN_SNAPSHOT,
+		labelled([teamCitation(7, 7, "Lunch box outline")]),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: JSON.stringify([
+				{
+					reason: "citation_element_unresolved",
+					message:
+						"The cited lines context/snapshot/main.txt:7-7 are not within exactly one element",
+				},
+			]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(
+				labelled([teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")]),
+			),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.match(
+		ended.said,
+		/`citation_element_unresolved`: The cited lines context\/snapshot\/main\.txt:7-7/u,
+	);
+	assert.match(ended.said, /Cite within one element/u);
+	assert.equal(ended.checks.length, 1);
+	assert.deepEqual(ended.corrections, { "test-practice": ["citation_element_unresolved"] });
+	assert.partialDeepStrictEqual(ended.results, [
+		{
+			practiceSlug: "test-practice",
+			candidate: {
+				outcome: "MET",
+				citations: [
+					{ startLine: 8, endLine: 8 },
+					{ startLine: 9, endLine: 9 },
+				],
+			},
+		},
+	]);
+});
+
+void test("a result that admission would admit is kept at once", async () => {
+	const ended = await runTeam(
+		DESIGN_SNAPSHOT,
+		labelled([teamCitation(8, 8, "Button"), teamCitation(9, 9, "Borrow")]),
+		true,
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 1);
+	assert.doesNotMatch(ended.said, /admission would withhold/u);
+	assert.equal(ended.corrections, undefined);
+	assert.ok(Array.isArray(ended.results) && ended.results.length === 1, ended.said);
+});
+
+void test("a Met that the correction bounds to its cited elements is kept", async () => {
+	const ended = await runTeam(
+		LIVE_DESIGN_SNAPSHOT,
+		liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6"),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(BOUNDED),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.deepEqual(ended.corrections, { "test-practice": ["met_on_incomplete_capture"] });
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET", summary: BOUNDED.summary } },
+	]);
+});
+
+void test("a session that sends nothing after its correction is staged with the checked result", async () => {
+	const met = liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
+	const ended = await runTeam(LIVE_DESIGN_SNAPSHOT, met, true, {
+		PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 1);
+	// Staging records admission's refusal of this Met; the practice is no runtime non-result.
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET", summary: met.summary } },
+	]);
+});
+
+void test("the same result sent again after its correction reaches staging", async () => {
+	const met = liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
+	const ended = await runTeam(LIVE_DESIGN_SNAPSHOT, met, true, {
+		PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+		PI_HOST_SESSION_CORRECTION: JSON.stringify(met),
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.doesNotMatch(ended.said, /identical to a result this turn already refused/u);
+	assert.doesNotMatch(ended.said, /were refused; no more are accepted/u);
+	assert.equal(ended.checks.length, 1);
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET", summary: met.summary } },
+	]);
+});
+
+void test("a check whose answer is lost is sent once more and keeps its correction", async () => {
+	const ended = await runTeam(
+		LIVE_DESIGN_SNAPSHOT,
+		liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6"),
+		true,
+		{
+			PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+			PI_HOST_CHECK_FAILURES: "1",
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(UNDETERMINED),
+		},
+	);
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 2, "the runner sends the same check once more");
+	assert.deepEqual(ended.checks[0], ended.checks[1]);
+	assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
+	assert.deepEqual(ended.corrections, { "test-practice": ["met_on_incomplete_capture"] });
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "COULD_NOT_DETERMINE" } },
+	]);
+});
+
+void test("a check that gets no answer twice leaves the result to staging", async () => {
+	const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+		PI_HOST_CHECK_REFUSALS: INCOMPLETE_CAPTURE,
+		PI_HOST_CHECK_FAILURES: "2",
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.equal(ended.checks.length, 2);
+	assert.doesNotMatch(ended.said, /admission would withhold/u);
+	assert.equal(ended.corrections, undefined);
+	assert.partialDeepStrictEqual(ended.results, [
+		{ practiceSlug: "test-practice", candidate: { outcome: "MET" } },
+	]);
+});
+
+for (const [reason, ask] of [
+	[
+		"absence_not_searched",
+		/Run a search over the whole checkout for what the result says is absent/u,
+	],
+	["absence_hits_unexplained", /Say in the result what the matches of the search are/u],
+] as const) {
+	void test(`an absence refused as ${reason} gets its own correction`, async () => {
+		const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+			PI_HOST_CHECK_REFUSALS: JSON.stringify([
+				{ reason, message: "The result says the checkout lacks a handler" },
+			]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify({
+				...BOUNDED,
+				explanation: "The Button reads Borrow.",
+			}),
+		});
+
+		assert.equal(ended.status, 0, ended.said);
+		assert.match(
+			ended.said,
+			new RegExp(`\`${reason}\`: The result says the checkout lacks a handler`, "u"),
+		);
+		assert.match(ended.said, ask);
+		assert.deepEqual(ended.corrections, { "test-practice": [reason] });
+	});
+}

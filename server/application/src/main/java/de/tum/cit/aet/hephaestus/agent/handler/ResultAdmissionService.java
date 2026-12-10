@@ -206,14 +206,14 @@ public class ResultAdmissionService {
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
      * holds for its team.
      */
-    private record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
+    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
 
     /**
      * The first step of every transaction that stores results: the copy fence, then a seal's team, then the submitted
      * version, then the attempt. The version is held first, so no read or write of the attempt happens before it is
      * known to stand. A team's members are held before the version, as a removal and a leave lock them.
      */
-    private Opened open(AdmissionIdentity identity, boolean seals) {
+    Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
         var team = seals
@@ -631,7 +631,7 @@ public class ResultAdmissionService {
         return job;
     }
 
-    private static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
+    static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
         if (!job.getReviewId().equals(reviewId) || !job.getId().equals(jobId) || job.getAttempt() != attempt)
             throw new StaleAttemptException();
     }
