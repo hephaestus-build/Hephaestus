@@ -242,8 +242,7 @@ public class SlackChannelHistorySyncService {
         boolean readToTheEnd = true;
         // The window that activation opened ends after the announcement. Until one run completes it, its whole range
         // counts as a history gap.
-        boolean firstWindow =
-                SlackTs.compare(channel.getLastHistorySyncedTs(), SlackTs.ofInstant(announcedAt)) < 0;
+        boolean firstWindow = SlackTs.compare(channel.getLastHistorySyncedTs(), SlackTs.ofInstant(announcedAt)) < 0;
         String gap = null;
         String cursor = null;
         do {
