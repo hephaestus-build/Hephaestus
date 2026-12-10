@@ -16,12 +16,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
@@ -54,12 +56,31 @@ public class TeamSealHandler implements TeamReviewWork {
 
     static final String TOOL_PARAMETERS = resource("mentor/team-seal-post.tool.json");
 
+    /** What can become of a post that its commit settles: the read's silences, and the call's two ends. */
+    private static final List<ReviewOutcome> POSTS = List.of(
+            ReviewOutcome.WRITTEN,
+            ReviewOutcome.ANSWER_INVALID,
+            ReviewOutcome.NOTHING_TO_SAY,
+            ReviewOutcome.NOT_ENABLED,
+            ReviewOutcome.TOO_LARGE);
+
     private final MentorTeamAttempts attempts;
     private final TeamSealRead reads;
     private final ReviewModelCalls calls;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final MeterRegistry meters;
+
+    /** Each value of both counters reads 0 from start, so a rate over it sees the first post and the first refusal. */
+    @PostConstruct
+    void registerCounters() {
+        for (var outcome : POSTS) {
+            var _ = meters.counter(MentorMetrics.TEAM_POST, "outcome", outcome.name());
+        }
+        for (var reason : TeamSealReply.Reason.values()) {
+            var _ = meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", reason.name());
+        }
+    }
 
     @Override
     public CommitResult run(TeamAttemptLease lease) {

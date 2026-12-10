@@ -39,7 +39,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -138,6 +140,35 @@ class TeamSealHandlerTest {
                         lease,
                         new Outcome.Reviewed(
                                 new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.NOTHING_TO_SAY)));
+    }
+
+    /** Each value of both counters reads 0 from start, so a rate over it sees the first post and the first refusal. */
+    @Test
+    void shouldRegisterEveryCounterAtZeroWhenItStarts() {
+        handler.registerCounters();
+
+        var outcomes = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.TEAM_POST).counters()) {
+            assertThat(counter.count()).isZero();
+            outcomes.add(Objects.requireNonNull(counter.getId().getTag("outcome")));
+        }
+        assertThat(outcomes)
+                .containsExactlyInAnyOrder("WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE");
+        var reasons = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.REVISIT_REFUSED).counters()) {
+            assertThat(counter.count()).isZero();
+            reasons.add(Objects.requireNonNull(counter.getId().getTag("reason")));
+        }
+        assertThat(reasons)
+                .containsExactlyInAnyOrder(
+                        "MALFORMED",
+                        "NO_CITATION",
+                        "UNKNOWN_CITATION",
+                        "MEMBER_NAME",
+                        "GRADE_WORD",
+                        "MISSING",
+                        "LEFT_OUT",
+                        "UNEARNED_CONCLUSION");
     }
 
     @Test
