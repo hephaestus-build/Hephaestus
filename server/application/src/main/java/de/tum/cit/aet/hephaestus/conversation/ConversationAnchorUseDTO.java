@@ -11,8 +11,8 @@ public record ConversationAnchorUseDTO(
         ConversationAnchors.@NonNull Kind kind,
 
         @Schema(
-                description = "The version's title or the observation's practice; absent when it is not available, or"
-                        + " for a version without a title")
+                description = "The version's title, the element's label or the observation's practice; absent when it"
+                        + " is not available, or for a version without a title")
         @Nullable
         String label,
 

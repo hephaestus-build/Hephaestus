@@ -698,7 +698,7 @@ export const zConversationThreadSummary = z.object({
  * Team evidence that the developer attaches to a question, by reference
  */
 export const zConversationTurnAnchor = z.object({
-	id: z.string().min(0).max(64),
+	id: z.string().min(0).max(128),
 	kind: zConversationAnchorKind,
 	revision: z.string().min(0).max(64),
 	teamId: z.uuid().optional(),
@@ -723,7 +723,7 @@ export const zConversationTurnPhase = z.string();
  * A question to Hephaestus from the app
  */
 export const zConversationTurnRequest = z.object({
-	anchors: z.array(zConversationTurnAnchor).max(4).optional(),
+	anchors: z.array(zConversationTurnAnchor).max(12).optional(),
 	pageContext: z.string().min(0).max(500).optional(),
 	parentEntryId: z.uuid().optional(),
 	requestId: z.uuid(),

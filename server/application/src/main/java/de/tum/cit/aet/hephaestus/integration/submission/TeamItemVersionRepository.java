@@ -116,6 +116,38 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("kind") String kind,
             @Param("versionId") UUID versionId);
 
+    /**
+     * The elements of the version's main snapshot among {@code elementIds}, with their text, while the version is
+     * available as {@link #findAvailableElements} reads it. An id that the snapshot does not hold has no row.
+     */
+    @Query(
+            value = "SELECT e.element_id AS \"elementId\", e.kind AS \"kind\", e.label AS \"label\","
+                    + " e.text AS \"text\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+                    + " AND s.role = 'MAIN'"
+                    + " JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.removed_at IS NULL AND e.element_id IN (:elementIds)"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()",
+            nativeQuery = true)
+    List<ElementText> findAvailableMainElements(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("versionId") UUID versionId,
+            @Param("elementIds") Collection<String> elementIds);
+
+    interface ElementText {
+        String getElementId();
+
+        String getKind();
+
+        String getLabel();
+
+        String getText();
+    }
+
     interface ElementLines {
         String getSnapshotKey();
 
