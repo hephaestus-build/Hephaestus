@@ -70,6 +70,35 @@ The server refuses to start without either key, in every profile.
 
 **Check:** The server Pod becomes ready, and you can sign in.
 
+## PostgreSQL does not become ready after an image upgrade
+
+**Cause:** The image [rebuilds the indexes](./upgrade#index-rebuild) before PostgreSQL opens its port.
+The rebuild is still running, or it failed.
+The PostgreSQL Pod is not ready in both cases.
+With database metrics turned on, `HephaestusPostgresDown` fires after 5 minutes.
+
+**Fix:**
+
+1. Read the log lines of the rebuild.
+   Add `--previous` for a container that restarted:
+
+   ```bash
+   kubectl --namespace <release namespace> logs statefulset/<release>-postgresql -c postgresql | grep -e '^collation:' -e ERROR
+   ```
+
+2. If the last line is `collation: reindexing database <name>`, wait.
+   The rebuild is running.
+3. If a line says `REINDEX failed`, read the `ERROR` line above it.
+   It names the index.
+   If the volume is full, [expand it](./upgrade#change-a-volume-size), and PostgreSQL tries again.
+4. For another error, keep the server stopped.
+   Do not edit the files of the data directory.
+5. Apply the chart of the previous release with the server stopped.
+6. Restore the backup that you took before the upgrade ([Restore](./backup-restore#restore)).
+7. Report the error and the index name to the maintainers.
+
+**Check:** The PostgreSQL Pod is ready, and [each database shows two equal collation versions](./upgrade#check-that-the-indexes-are-current).
+
 ## A server stays unready
 
 **Cause:** The server has not finished its startup.

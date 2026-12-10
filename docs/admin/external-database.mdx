@@ -147,8 +147,8 @@ Optional: do these steps to protect recorded database traffic against a future q
 [Post-quantum key exchange](./threat-model#post-quantum-key-exchange) states which connections use a hybrid key exchange.
 
 1. Check that your PostgreSQL server uses OpenSSL 3.5 or later.
-   An earlier OpenSSL does not know the hybrid group, and PostgreSQL refuses the setting.
    For a managed service, ask the provider.
+   An earlier OpenSSL does not know the hybrid group, and PostgreSQL then does not start again after a restart.
 2. Set `ssl_groups` on your PostgreSQL server:
 
    ```ini title="postgresql.conf"
@@ -171,7 +171,7 @@ Optional: do these steps to protect recorded database traffic against a future q
 
    A hybrid server prints `Negotiated TLS1.3 group: X25519MLKEM768`.
 
-The server of the release offers the hybrid group without a chart setting.
+The Hephaestus server offers the hybrid group without a chart setting.
 
 ## Check that it worked
 

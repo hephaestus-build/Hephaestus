@@ -724,6 +724,58 @@ Before you start, rehearse this procedure on an isolated staging installation.
    After the rename succeeds, return to step 3 of [Restore the final logical archive](#restore-the-final-logical-archive).
    The catalog check in that step requires the selected name to be free before it creates the database.
 
+## Index rebuild after a PostgreSQL image change [#index-rebuild]
+
+glibc sorts text.
+An index that another glibc version built can miss rows or admit a duplicate.
+The bundled PostgreSQL image corrects this when it starts.
+Before it opens its port, it rebuilds the indexes of each database whose recorded collation version differs.
+It records the version of a database only after the rebuild of that database succeeds.
+An external PostgreSQL is not changed.
+
+The migration entry of such a release starts with **Stop every role**, so use a [stopped upgrade](#stopped-schema-upgrades).
+Run it outside the busy hours.
+The rebuild runs in phase 2, when PostgreSQL restarts with the target image.
+Until it ends, PostgreSQL is not ready, and the migration Job waits.
+A restore of a backup that the earlier image wrote gets the same rebuild at its first start.
+
+The time grows with the size of the database.
+In a test with 2 CPUs and 2 GiB of memory, a database of 6 GB with 3 GB of indexes took 81 seconds.
+A slower disk takes longer.
+The startup probe of the chart allows 1 hour.
+For a database that needs more than 30 minutes, set a longer `--timeout` for phase 2.
+The volume needs free space for a second copy of the largest index and for the write-ahead log of the rebuild.
+
+Set `release` to the Helm release name.
+Set `namespace` to the release namespace.
+Each step of the rebuild writes a log line that starts with `collation:`:
+
+```bash
+kubectl --namespace "$namespace" logs "statefulset/$release-postgresql" -c postgresql | grep '^collation:'
+```
+
+The last line is `collation: reindexed 3 databases in <seconds> s`, with the number of databases that differed.
+If PostgreSQL does not become ready, follow [PostgreSQL does not become ready after an image upgrade](./troubleshooting#postgresql-does-not-become-ready-after-an-image-upgrade).
+
+### Check that the indexes are current
+
+Read the recorded and the actual collation version of each database:
+
+```bash
+kubectl --namespace "$namespace" exec "statefulset/$release-postgresql" -c postgresql -- \
+  sh -c 'psql -X -U "$POSTGRES_USER" -d postgres -c "SELECT datname, datcollversion AS recorded, pg_database_collation_actual_version(oid) AS actual FROM pg_database WHERE datallowconn ORDER BY datname"'
+```
+
+Each row shows the same value in `recorded` and `actual`.
+
+For an external PostgreSQL, run the same query after you upgrade the operating system of its host.
+For each database whose two values differ, stop its clients, connect to it, and run:
+
+```sql
+REINDEX DATABASE;
+ALTER DATABASE <database> REFRESH COLLATION VERSION;
+```
+
 ## Change a volume size
 
 A StatefulSet does not allow a change of its `volumeClaimTemplates`.

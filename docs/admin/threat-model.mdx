@@ -216,10 +216,11 @@ If one end does not offer it, the connection uses a classical key exchange.
 | Clients to a one-host installation | Hybrid for a client that offers it. Traefik, the Gateway of the platform, accepts it. |
 | Clients to your own Gateway | Your Gateway decides. [Check it](#check-the-key-exchange-of-an-endpoint). |
 | Server to providers, model endpoints, SMTP relay and S3 erasure journal, over TLS | The server's Java runtime offers hybrid. The other end decides. |
-| Server and chart Jobs to the bundled PostgreSQL | Classical. |
+| Server, chart Jobs and the metrics exporter to the bundled PostgreSQL | Hybrid. |
 | Server to an external PostgreSQL | Classical until you [turn on hybrid on your PostgreSQL server](./external-database#hybrid-key-exchange). |
-| PostgreSQL and the backup Jobs to the S3 backup repository | Classical. |
+| PostgreSQL and the backup Jobs to the S3 backup repository | PostgreSQL and the Jobs offer hybrid. The endpoint decides. |
 | Backup Jobs to PostgreSQL through pgBackRest | Classical. |
+| Sandboxes to the server | No TLS. This traffic stays inside the cluster. |
 
 pgBackRest sets the group `prime256v1` on its own TLS server, so `ssl_groups` of PostgreSQL does not change it.
 This traffic stays inside the cluster.
@@ -228,7 +229,7 @@ This traffic stays inside the cluster.
 
 A recording is the reason to change the key exchange early.
 A signature does not hide data, so a recording gives an attacker nothing to decrypt later.
-A quantum computer can forge a classical signature only after it exists.
+An attacker can forge a classical signature only after such a quantum computer exists.
 
 These parts use classical signatures:
 

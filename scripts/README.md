@@ -43,6 +43,7 @@ The retained shell files run where shell is already part of the runtime:
 - `deploy/platform/hephaestus-keys.sh` and `k3s-wait-condition.sh` run on the operator's host beside the installer.
 - `deploy/chart/hephaestus/files/database-roles.sh` and `database-monitor.sh` run in the PostgreSQL image, from the migration Job and the PostgreSQL monitor Job.
 - `docker/postgres/size-from-memory.sh` and `gosu-setpriv.sh` run in the PostgreSQL image as its entrypoint and its `gosu`.
+- `docker/postgres/reindex-after-glibc-change.sh` is the part of that entrypoint that rebuilds indexes after a glibc change.
 
 `gate:shell` runs the pinned ShellCheck on each of them.
 

@@ -87,3 +87,8 @@ The server connects as `hephaestus_app`, which owns no table, and partition main
 This `SECURITY DEFINER` function belongs to `hephaestus_owner` and runs `partman.run_maintenance` for `public.auth_event` only.
 Only `hephaestus_app` can execute it.
 The scheduling decision above stands. [Database roles](../admin/kubernetes.mdx#database-roles) describes the roles.
+
+## Update — 2026-12-10
+
+The image is built from `postgres:18-trixie`, not `postgres:18-bookworm`.
+Its OpenSSL 3.5 gives PostgreSQL the hybrid post-quantum group `X25519MLKEM768`, which OpenSSL 3.0 does not have.

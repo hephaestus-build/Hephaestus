@@ -3,12 +3,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { collationDrill } from "./lib/postgres-collation-drill.ts";
 import { bounded, CAPTURE_LIMIT_BYTES, howItEnded } from "./lib/process.ts";
 
 // PostgreSQL 18's postmaster restarts every backend when a child it did not start exits non-zero.
 // As PID 1 it inherits such children from exec sessions, for example the pg_isready of a probe
 // that timed out. This drill shows that the image's init reaps them, that an unclean stop restarts,
-// and that an image whose postmaster ran as PID 1 upgrades to this one after an unclean stop.
+// and that an image whose postmaster ran as PID 1 upgrades to this one after an unclean stop. Then
+// the collation drill upgrades a data directory that another glibc wrote.
 
 const { values } = parseArgs({ options: { "target-image": { type: "string" } } });
 const targetImage = values["target-image"];
@@ -200,6 +202,7 @@ try {
 	docker("start", container);
 	await waitReady("the restart after an unclean stop");
 	console.log("PostgreSQL init drill passed");
+	await collationDrill(image);
 } finally {
 	spawnSync("docker", ["rm", "-f", container], { stdio: "ignore", ...bounded(60_000) });
 	spawnSync("docker", ["volume", "rm", "-f", volume], { stdio: "ignore", ...quick });

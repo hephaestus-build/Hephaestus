@@ -120,6 +120,14 @@ await test("every role verifies the bundled PostgreSQL at its Service name with 
 	);
 });
 
+await test("the bundled PostgreSQL offers the hybrid post-quantum group first", () => {
+	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const settings = list(get(container(workload(resources, "postgresql")), "args"))
+		.map(String)
+		.filter((argument) => argument.startsWith("ssl_groups="));
+	assert.deepEqual(settings, ["ssl_groups=X25519MLKEM768:X25519:prime256v1"]);
+});
+
 await test("every exec probe outlasts the command it runs", () => {
 	// A probe that times out kills only its shell. The orphaned pg_isready then exits under
 	// PostgreSQL's PID 1 init. pg_isready gives up after 3 s, so 10 s lets it answer on its own.
