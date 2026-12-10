@@ -158,7 +158,8 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
             var identity = new Identity();
             identity.setAccount(account);
             identity.setProviderId(Objects.requireNonNull(provider.getId()));
-            identity.setProviderUserKey(provider == outline ? "outline-creator" : "4711");
+            identity.setProviderUserKey(
+                    provider.getType() == IdentityProviderType.OUTLINE ? "outline-creator" : "4711");
             identities.saveAndFlush(identity);
         }
         // The erasure names the person's other identity: the account is suppressed all the same.
