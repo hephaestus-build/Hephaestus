@@ -256,8 +256,11 @@ public class ItemEventReviewListener {
                 // An unavailable pin says nothing about whether the work changed: a replaced connection reaches it too.
                 case VERSION_UNAVAILABLE, OCCASION_EVIDENCE_UNAVAILABLE ->
                     new Settlement(OccasionSettlement.Outcome.OCCASION_UNAVAILABLE, null);
-                case SOURCE_NOT_READY, CONSENT_WITHHELD, CAPTURE_FAILED, SOURCE_TOO_LARGE, CHECKOUT_UNVERIFIED ->
-                    throw capture;
+                // The pinned evidence is too large for every attempt, so no retry can pass. It concerns the newest
+                // occasion's version only.
+                case SOURCE_TOO_LARGE ->
+                    new Settlement(OccasionSettlement.Outcome.REFUSED_NEWEST, ReviewRequestReason.EVIDENCE_TOO_LARGE);
+                case SOURCE_NOT_READY, CONSENT_WITHHELD, CAPTURE_FAILED, CHECKOUT_UNVERIFIED -> throw capture;
             };
         var refusal = (ReviewRequestRejected) stop;
         if (refusal.eventReason() == ReviewRequestReason.REVIEW_IN_PROGRESS)

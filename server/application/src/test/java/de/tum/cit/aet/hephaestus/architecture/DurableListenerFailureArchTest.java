@@ -74,7 +74,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                             Set.of(
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException"),
-                            "#5196: the stored token cannot be read")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The token read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which catches"
+                                    + " CredentialUnreadableException and MissingCredentialKeyException and goes on"
+                                    + " without a token. CredentialReader turns each other EncryptionException into"
+                                    + " CredentialUnreadableException, so none reaches the listener. The repair then"
+                                    + " stops as NEEDS_AUTHORIZATION")),
             Map.entry(
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemEventRecorded)",
                     new Escape(
@@ -86,11 +91,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
-                                    + " missing occasion evidence and each refusal that has a reason. The rest repeats"
-                                    + " only while its cause lasts, or it names no truthful reason. A capture fault"
-                                    + " (SOURCE_NOT_READY, CAPTURE_FAILED, CONSENT_WITHHELD, SOURCE_TOO_LARGE,"
-                                    + " CHECKOUT_UNVERIFIED), a Git fetch failure, a busy mirror and a full disk"
-                                    + " retry while the occasion stays open (#5190). A missing non-item dependency"
+                                    + " missing occasion evidence, evidence that is too large (SOURCE_TOO_LARGE) and each"
+                                    + " refusal that has a reason. The rest repeats only while its cause lasts, or it"
+                                    + " names no truthful reason. A capture fault (SOURCE_NOT_READY, CAPTURE_FAILED,"
+                                    + " CONSENT_WITHHELD, CHECKOUT_UNVERIFIED: a failed fetch can clear), a Git fetch"
+                                    + " failure, a busy mirror and a full disk retry while the occasion stays open"
+                                    + " (#5190). A missing non-item dependency"
                                     + " and a broken invariant (no unambiguous source, an unsupported item kind) have"
                                     + " no occasion reason. ReviewRequestRefused is thrown only for a member's"
                                     + " request, never for an event's, but the walk cannot tell")),
@@ -111,7 +117,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException",
                                     "core.exception.InvalidInputException"),
-                            "#5196: the stored credential cannot be read, or the input is invalid")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " credential as a repair without a token, and the adapter stops it as"
+                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
+                                    + " constructor, when withoutWebhooks copies a configuration that"
+                                    + " already passed it.")),
             Map.entry(
                     "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
@@ -119,7 +130,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException",
                                     "core.exception.InvalidInputException"),
-                            "#5196: the stored credential cannot be read, or the input is invalid")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " credential as a repair without a token, and the adapter stops it as"
+                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
+                                    + " constructor, when withoutWebhooks copies a configuration that"
+                                    + " already passed it.")),
             Map.entry(
                     "integration.core.connection.ProviderTeardown.on(integration.core.connection.ProviderTeardownRequested)",
                     new Escape(

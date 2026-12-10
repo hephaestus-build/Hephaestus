@@ -2496,6 +2496,47 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(incompletePublications(occasion)).isEmpty();
     }
 
+    @Test
+    void shouldWithholdAnOccasionWhoseEvidenceIsTooLargeOnTheFirstAttemptWithoutARetry() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var occasion = waitingOccasion(prepared);
+        when(budget.canRequest(eq(prepared.item().workspaceId()), eq(ReviewKind.ITEM), isNull()))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "Repository tree is too large"));
+
+        offerAgain(prepared, occasion);
+
+        var decided = events.findById(occasion.getId()).orElseThrow();
+        assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.EVIDENCE_TOO_LARGE);
+        assertThat(decided.getRetryAt()).isNull();
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(incompletePublications(occasion)).isEmpty();
+
+        // A second attempt would find the budget open and start a review. The decided occasion makes none.
+        when(budget.canRequest(eq(prepared.item().workspaceId()), eq(ReviewKind.ITEM), isNull()))
+                .thenReturn(true);
+        offerAgain(prepared, occasion);
+        var repeated = events.findById(occasion.getId()).orElseThrow();
+        assertThat(repeated.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(repeated.getDecidedAt()).isEqualTo(decided.getDecidedAt());
+        assertThat(itemReviews(prepared)).isEmpty();
+    }
+
+    @Test
+    void shouldRetryAnOccasionWhoseCheckoutCouldNotBeVerified() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var occasion = waitingOccasion(prepared);
+        when(budget.canRequest(eq(prepared.item().workspaceId()), eq(ReviewKind.ITEM), isNull()))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.CHECKOUT_UNVERIFIED, "Checkout is not available"));
+
+        offerAgain(prepared, occasion);
+
+        var open = events.findById(occasion.getId()).orElseThrow();
+        assertThat(open.getState()).isEqualTo(ItemEventState.WAITING);
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+    }
+
     /** An occasion of the prepared work that waits with its version pinned, as one whose budget ran out does. */
     private ItemEvent waitingOccasion(Prepared prepared) {
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(false);

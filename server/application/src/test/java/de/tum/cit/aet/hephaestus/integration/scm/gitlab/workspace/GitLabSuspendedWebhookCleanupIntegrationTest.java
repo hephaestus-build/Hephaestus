@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.web.PublicApiUrls;
@@ -18,6 +21,9 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService.T
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairDispatcher;
+import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairRequested;
+import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -30,6 +36,8 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -53,6 +61,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 class GitLabSuspendedWebhookCleanupIntegrationTest extends BaseIntegrationTest {
     private static final AtomicLong HOOK_IDS = new AtomicLong(10_000_000);
+    private static final String OTHER_KEY = "fedcba9876543210fedcba9876543210";
     private final long firstId = HOOK_IDS.incrementAndGet();
     private final long secondId = HOOK_IDS.incrementAndGet();
 
@@ -76,6 +85,9 @@ class GitLabSuspendedWebhookCleanupIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabSuspendedWebhookCleanup cleanup;
+
+    @Autowired
+    private GitLabConnectionStateListener listener;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -277,12 +289,75 @@ class GitLabSuspendedWebhookCleanupIntegrationTest extends BaseIntegrationTest {
         assertThat(output).doesNotContain("cleanup-test-token");
     }
 
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldParkARemovalForAnUnreadableTokenAndCompleteTheDeactivation(CapturedOutput output) {
+        Connection suspended = unreadableSuspendedConnection();
+
+        listener.onDeactivated(deactivated(suspended));
+        dispatcher.on(new ProviderResourceRepairRequested(repairId(suspended)));
+
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(repairState(suspended)).isEqualTo("NEEDS_AUTHORIZATION"));
+        assertThat(config(suspended).gitlabWebhookId()).isEqualTo(firstId);
+        assertThat(upstreamHooks).containsKey(firstId);
+        verify(provider, never()).listGroupWebhooksWithCredentials(anyString(), anyString(), anyLong());
+        verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+        assertThat(output).doesNotContain("cleanup-test-token");
+    }
+
+    @Test
+    void shouldKeepAnUnreadableTokenParkedWhenCredentialsAreReplacedButStillUnreadable() {
+        Connection suspended = unreadableSuspendedConnection();
+        listener.onDeactivated(deactivated(suspended));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(repairState(suspended)).isEqualTo("NEEDS_AUTHORIZATION"));
+
+        dispatcher.on(replaced(suspended));
+
+        assertThat(repairState(suspended)).isEqualTo("NEEDS_AUTHORIZATION");
+        verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+    }
+
+    private Connection unreadableSuspendedConnection() {
+        return connection(IntegrationState.SUSPENDED, firstId, new CredentialBundleConverter(OTHER_KEY));
+    }
+
+    private static ConnectionLifecycleEvent.Deactivated deactivated(Connection connection) {
+        return new ConnectionLifecycleEvent.Deactivated(
+                connection.getId(), workspace(connection), IntegrationKind.GITLAB);
+    }
+
+    private static ConnectionCredentialsReplacedEvent replaced(Connection connection) {
+        return new ConnectionCredentialsReplacedEvent(
+                connection.getId(), workspace(connection), IntegrationKind.GITLAB);
+    }
+
+    private UUID repairId(Connection connection) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT repair_id FROM connection_provider_repair WHERE connection_id = ?",
+                UUID.class,
+                connection.getId()));
+    }
+
+    private @Nullable String repairState(Connection connection) {
+        return jdbc.queryForObject(
+                "SELECT r.state FROM provider_resource_repair r JOIN connection_provider_repair c ON c.repair_id = r.id"
+                        + " WHERE c.connection_id = ?",
+                String.class,
+                connection.getId());
+    }
+
     private Connection connection(IntegrationState state, @Nullable Long hookId) {
+        return connection(state, hookId, converter);
+    }
+
+    private Connection connection(IntegrationState state, @Nullable Long hookId, CredentialBundleConverter writer) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hook-cleanup-" + UUID.randomUUID()));
         var config = new GitLabConfig("https://gitlab.example", 42L, hookId, Set.of(), null);
         var connection = new Connection(workspace, IntegrationKind.GITLAB, "https://gitlab.example", config);
         ConnectionFixtures.reachState(connection, state);
-        connection.setCredentials(new BearerToken("cleanup-test-token", null), converter);
+        connection.setCredentials(new BearerToken("cleanup-test-token", null), writer);
         Connection saved = connections.save(connection);
         if (hookId == null) return saved;
         // A 1.0 registration records the fingerprint of the hook URL that GitLab reports as the hook's ownership.
