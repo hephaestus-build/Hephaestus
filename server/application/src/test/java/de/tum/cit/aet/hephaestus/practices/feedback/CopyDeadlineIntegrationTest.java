@@ -50,7 +50,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
             delimiter = '|',
             value = {
                 "RATE_LIMITED | The provider’s rate limit blocked the head check.",
-                "READ_FAILED | Hephaestus could not read the provider’s head."
+                "READ_FAILED | Hephaestus could not check the head of the pull or merge request."
             })
     void shouldShowTheHeadCheckCauseWhenTheSendRunsOutOfAttempts(LiveHead head, String detail) {
         prepare(true);

@@ -167,7 +167,7 @@ Replay only failed rows: a row whose last attempt still runs is not exhausted ye
 
 For Failed feedback on the work, open the feedback detail and read the error on each failed copy.
 If the provider's rate limit blocked the head check, wait for the limit to reset.
-If the head read failed, check the workspace's provider connection and access to the work.
+If the head check failed, check the workspace's provider connection, its access to the work, and its last sync.
 Retry delivery after the provider can answer the check.
 
 | Alert or metric | Cause | Action | Check |
