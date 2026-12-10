@@ -290,15 +290,6 @@ public class ConnectionService {
         return connectionRepository.findActive(ref.workspaceId(), ref.kind());
     }
 
-    @Transactional(readOnly = true)
-    public boolean hasOtherInstalledConnection(IntegrationRef ref) {
-        if (ref.connectionId() == null || ref.instanceKey() == null) {
-            return false;
-        }
-        return connectionRepository.existsByKindAndInstanceKeyAndStateNotAndIdNot(
-                ref.kind(), ref.instanceKey(), IntegrationState.UNINSTALLED, ref.connectionId());
-    }
-
     /**
      * Decrypts the stored {@link BearerToken} of one Connection regardless of state. Empty once
      * credentials were purged (the UNINSTALLED transition) — SUSPENDED rows still resolve.

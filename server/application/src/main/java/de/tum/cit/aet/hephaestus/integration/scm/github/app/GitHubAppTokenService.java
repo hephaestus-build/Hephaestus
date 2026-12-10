@@ -184,13 +184,6 @@ public class GitHubAppTokenService {
     }
 
     /**
-     * Evict a cached installation token. Call this when the installation is known to be deleted.
-     */
-    public void evictInstallationToken(long installationId) {
-        installTokenCache.invalidate(installationId);
-    }
-
-    /**
      * Mark an installation as suspended. Token minting will fail fast for suspended installations.
      * Call this when receiving a suspend event to immediately block all threads from hitting GitHub.
      */

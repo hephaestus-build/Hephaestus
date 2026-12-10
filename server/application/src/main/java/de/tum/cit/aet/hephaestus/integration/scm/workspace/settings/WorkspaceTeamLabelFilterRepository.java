@@ -52,15 +52,6 @@ public interface WorkspaceTeamLabelFilterRepository
 
     @Modifying
     @Transactional
-    @Query("""
-        DELETE FROM WorkspaceTeamLabelFilter wtlf
-        WHERE wtlf.workspace.id = :workspaceId
-          AND wtlf.team.id = :teamId
-        """)
-    void deleteAllByWorkspaceIdAndTeamId(@Param("workspaceId") Long workspaceId, @Param("teamId") Long teamId);
-
-    @Modifying
-    @Transactional
     @Query("DELETE FROM WorkspaceTeamLabelFilter wtlf WHERE wtlf.workspace.id = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 }

@@ -466,7 +466,7 @@ de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectS
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamLabelFilter -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettings -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettings -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
-de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspace.Workspace x26
+de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspace.Workspace x23
 de.tum.cit.aet.hephaestus.integration.scm.workspace.team.TeamService -> de.tum.cit.aet.hephaestus.workspace.Workspace x12
 de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x2
