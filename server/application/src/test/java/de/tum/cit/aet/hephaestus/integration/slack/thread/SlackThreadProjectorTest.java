@@ -54,6 +54,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     private SlackThreadProjector projector;
 
     @BeforeEach
+    // The live turns default to the messages that a test stubs, so the answer reads that stub on the mock.
+    @SuppressWarnings("DirectInvocationOnMock")
     void setUp() {
         projector = new SlackThreadProjector(
                 threadRepository,
