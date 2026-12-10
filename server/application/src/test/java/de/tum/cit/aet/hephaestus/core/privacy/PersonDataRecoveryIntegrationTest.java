@@ -492,6 +492,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReplaceARestoredGitLabReviewIdWhenItReplaysTheAuthorErasure() throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String origin = "https://gitlab.restored-review.example.test";
         var provider = beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
@@ -522,10 +526,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         "APPROVED",
                         "body",
                         "Restored review words"));
-        Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
-                  "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}]}
+        Path manifest = factsManifest(administratorId, """
+                {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
+                 "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}
                 """.formatted(origin));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
