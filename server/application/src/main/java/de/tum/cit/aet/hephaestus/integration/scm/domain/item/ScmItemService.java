@@ -113,7 +113,8 @@ public class ScmItemService implements ItemSource {
     @Override
     public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
         items.requireAll(workspaceId, refs);
-        return workCapture.modelLabels(items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
+        return workCapture.modelLabels(
+                items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
     }
 
     /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */

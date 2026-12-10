@@ -244,7 +244,9 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         sourceIds.forEach(id -> identities.put(id, new ArrayList<>()));
         if (identities.isEmpty()) return identities;
         var admitted = admittedSources(
-                workspaceId, itemKind, new SqlArrayValue("bigint", identities.keySet().toArray()));
+                workspaceId,
+                itemKind,
+                new SqlArrayValue("bigint", identities.keySet().toArray()));
         // Constrain the union key directly. A filter on a joined issue does not reach every commit role branch.
         jdbc.query(
                 "SELECT DISTINCT roles.source_id,u.provider_id,u.native_id::text FROM (" + roles + """
