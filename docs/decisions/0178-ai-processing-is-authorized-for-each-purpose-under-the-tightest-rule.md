@@ -250,8 +250,10 @@ The repository belongs to the team, and an admin connects it.
   An event review also retains the author or reviewer, and that person is a subject.
 - **The change.** The diff, tree and commit records have more subjects.
   They are the pull request's author and the commit authors, committers and co-authors.
-  When one of them refuses, only these sources and the results that rest on them are withheld.
-  A result that consulted commit records and quotes none of them is still delivered.
+  When one of them refuses, only these sources and the results that could rest on them are withheld.
+  A past result rests on them when its practice declares the diff or tree, or quotes a commit record.
+- **Limit: commit records.** A practice that declares only the description can read commit records that its review captured.
+  Hephaestus still delivers its result unless the result quotes them.
 - **What a refusal is.** A person refuses with **No AI**, erasure, account deletion or a conflicting identity link.
   A blocked account is not a refusal.
 - **Shared items.** The coordinator decided this on 2026-12-09.
