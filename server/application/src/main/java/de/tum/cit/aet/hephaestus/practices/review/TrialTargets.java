@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Objects;
@@ -33,7 +35,7 @@ class TrialTargets {
 
     /**
      * Refuses an item that a trial cannot read, before its pin fetches anything. For a team's work, the trial pins one
-     * submitted version, and its results belong to the team that owns the item, as a team review's do.
+     * submitted version, and its audience is the team that owns the item, as a team review's is.
      *
      * @param versionId the submitted version to try; null tries the newest that can still be read
      * @return whether the trial pins a submitted version
@@ -72,6 +74,30 @@ class TrialTargets {
      */
     boolean teamRulePermits(long workspaceId, UUID trialId) {
         return teamAi.permits(workspaceId, trialId);
+    }
+
+    /**
+     * Whether the trial read a submitted version that can no longer be read. Nothing derived from a version outlives it
+     * (ADR 0165), so the trial then shows nothing it found, even before the cleanup clears its report. A version that
+     * the workspace does not know reads as ended.
+     */
+    boolean readEndedVersion(long workspaceId, Review trial) {
+        if (trial.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION) return false;
+        var version = trial.getItemVersion();
+        if (version == null) return true;
+        UUID id;
+        try {
+            id = UUID.fromString(version);
+        } catch (IllegalArgumentException notAVersion) {
+            return true;
+        }
+        var ref = SubmittedVersions.Ref.of(
+                submittedVersions.itemsOf(workspaceId, List.of(id)).get(id), version);
+        return ref == null
+                || submittedVersions
+                                .states(workspaceId, List.of(ref))
+                                .getOrDefault(ref, SubmittedVersions.State.UNKNOWN)
+                        != SubmittedVersions.State.AVAILABLE;
     }
 
     /** A version of another item reads as one that does not exist, so a refusal shows nothing of another team's work. */

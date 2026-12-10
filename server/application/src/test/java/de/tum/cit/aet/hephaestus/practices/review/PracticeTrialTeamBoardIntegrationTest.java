@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
@@ -18,7 +19,14 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.practices.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -27,6 +35,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -42,10 +51,11 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * An admin tries a draft practice on a team's board (ADR 0118, amendment of 2026-12-09): the trial reads one submitted
- * version as a team review does, its results belong to the team, and it records nothing.
+ * version as a team review does, only the admin who started it reads it, and it records nothing.
  */
 class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
+    private static final String QUOTE = "Return the cup at counter 0";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -166,7 +176,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseANamedVersionThatWasWithdrawnAsATeamReviewRequestDoes() {
         var first = submit(student, team, null);
         submit(student, team, first.itemId());
-        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN' WHERE id = ?", first.versionId());
+        withdraw(first);
 
         start(trialOf(board(first), first.versionId()))
                 .expectStatus()
@@ -176,6 +186,42 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
+    }
+
+    @Test
+    void shouldTryTheNewestVersionThatCanStillBeReadWhenTheNewestWasWithdrawn() {
+        var older = submit(student, team, null);
+        var newest = submit(student, team, older.itemId());
+        withdraw(newest);
+
+        var trial = started(trialOf(board(older), null));
+
+        assertThat(trial.itemVersion()).isEqualTo(older.versionId().toString());
+    }
+
+    /**
+     * Nothing derived from a version outlives it (ADR 0165): once the version that a trial read ends, the trial shows
+     * nothing it found, to the web app and to the MCP tool, which reads the same projection. A trial of a version
+     * that can still be read keeps what it found.
+     */
+    @Test
+    void shouldShowNothingThatATrialFoundOnceItsVersionIsWithdrawn() {
+        var first = submit(student, team, null);
+        var newest = submit(student, team, first.itemId());
+        UUID ofFirst = completed(started(trialOf(board(first), first.versionId())));
+        UUID ofNewest = completed(started(trialOf(board(newest), null)));
+
+        withdraw(first);
+
+        var hidden = read(ofFirst);
+        assertThat(hidden.outcome()).isNull();
+        assertThat(hidden.outcomeRemoved()).isTrue();
+        assertThat(trials.get(workspace(), ofFirst).outcome()).isNull();
+        var kept = read(ofNewest);
+        assertThat(kept.outcomeRemoved()).isFalse();
+        assertThat(Objects.requireNonNull(kept.outcome()).citations())
+                .extracting(TrialCitationDTO::quote)
+                .containsExactly(QUOTE);
     }
 
     @Test
@@ -272,6 +318,67 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
+    }
+
+    private TrialDTO read(UUID trial) {
+        return Objects.requireNonNull(http.get()
+                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials/" + trial)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TrialDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    /** Ends the trial as admission does when it accepts a candidate that quotes the board. */
+    private UUID completed(TrialDTO trial) {
+        var citation = new EvidenceCitation(
+                new SourceKind("team.board.document"),
+                "inputs/sources/team/board.json",
+                "board.json",
+                null,
+                null,
+                1,
+                1,
+                QUOTE,
+                null,
+                null);
+        var candidate = new ResultCandidate(
+                course.practice().getId(),
+                Long.parseLong(trial.practiceVersionId()),
+                Long.parseLong(trial.itemId()),
+                Objects.requireNonNull(trial.itemVersion()),
+                null,
+                ResultOutcome.NOT_MET,
+                "The board has no step for a cup that is not returned",
+                "The board quotes the counter but no step after it.",
+                new ResultEvidence(List.of(citation), null, null, List.of()),
+                null,
+                new HostCoverage(true, null, 1, 0, 0, List.of()),
+                List.of());
+        jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
+        jdbc.update(
+                "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
+                mapper.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate))),
+                trial.id());
+        return trial.id();
+    }
+
+    /** Withdraws the version as a member of its team does, which clears its title and content. */
+    private void withdraw(Submitted version) {
+        http.delete()
+                .uri(
+                        "/workspaces/{slug}/team-projects/{team}/versions/{version}",
+                        course.workspace().getWorkspaceSlug(),
+                        team,
+                        version.versionId())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + student))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
     }
 
     private TrialDTO started(Map<String, String> body) {

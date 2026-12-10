@@ -263,7 +263,7 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   A case trial is a review with origin `TRIAL` and kind `CASE`.
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
-  A trial of a team item reads one submitted version, and its results belong to the team (the coordinator, 2026-12-10).
+  A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-10).
 - **A case trial runs only on a synthetic case.**
   A synthetic case is invented work that names no person.
   A labeled case about real work (decision 12) cannot run as a case trial.
@@ -296,6 +296,8 @@ Each member's AI choice does not apply, because the board is the team's shared w
 ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
 A board is the team's shared submitted work, and the team AI rule that the workspace set governs it, so that rule decides the detail too.
 The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
+When the version ends, the trial shows nothing that it found, as with the results of a team review ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+The cleanup of ended versions then clears the trial report, because the report can quote the version.
 
 Not enforced yet. The pull request that runs a case as a trial adds these checks:
 the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.

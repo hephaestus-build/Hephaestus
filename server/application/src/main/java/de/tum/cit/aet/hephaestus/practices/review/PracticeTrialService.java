@@ -110,7 +110,10 @@ public class PracticeTrialService {
                 memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId).stream()
                         .findFirst()
                         .orElse(null);
-        var report = review.getReport() == null ? null : json.treeToValue(review.getReport(), TrialReport.class);
+        // A trial of a version that ended shows nothing it found, as the results of a team review of it go.
+        var report = review.getReport() == null || targets.readEndedVersion(workspaceId, review)
+                ? null
+                : json.treeToValue(review.getReport(), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null
                 : report.candidates().getFirst();

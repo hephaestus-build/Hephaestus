@@ -31,8 +31,9 @@ An MCP client with permission to change practices can try a folder on one pull r
    For a practice in use, the folder becomes a version beside the current one, and reviews keep using the current version.
 2. `try_practice` runs the saved version on the work and waits up to 50 seconds.
    A trial records no observation and sends no feedback. It counts against the workspace's AI budget.
-   On a team's board, it reads the newest submitted version, or the version that `versionId` names.
-   Its results belong to the team. While the team mentor is off, the trial ends and no model reads the board.
+   On a team's board, it reads the newest available submitted version, or the version that `versionId` names.
+   Only you see what it found. While the team mentor is off, the trial ends and no model reads the board.
+   When the version is withdrawn or expires, the trial no longer shows what it found.
 3. `get_practice_trial` reads a trial that is still running.
 
 A trial always gives its status and outcome.
