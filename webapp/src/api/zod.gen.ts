@@ -5532,7 +5532,7 @@ export const zSetCatalogStatusRequest = z.object({
 
 export const zSetFeedbackModeRequest = z.object({
 	feedbackMode: zFeedbackMode.nullable(),
-	workCopyEnabled: z.boolean().nullable(),
+	workCopyEnabled: z.boolean().nullish(),
 });
 
 export const zSetMemberHiddenRequest = z.object({

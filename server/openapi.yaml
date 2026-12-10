@@ -34923,7 +34923,6 @@ components:
             \ workspace turned off."
       required:
       - feedbackMode
-      - workCopyEnabled
     SetMemberHiddenRequest:
       type: object
       properties:

@@ -82,10 +82,10 @@ public class JSpecifyRequiredModelConverter implements ModelConverter {
 
     /** Whether the component's own {@code @Schema} says that its key can be left out. */
     private static boolean declaredNotRequired(RecordComponent component) {
-        return Stream.of(component.getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class),
+        return Stream.of(
+                        component.getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class),
                         component.getAccessor().getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class))
-                .anyMatch(schema -> schema != null
-                        && schema.requiredMode() == RequiredMode.NOT_REQUIRED);
+                .anyMatch(schema -> schema != null && schema.requiredMode() == RequiredMode.NOT_REQUIRED);
     }
 
     /** Whether request validation refuses the component when it is missing, whatever its nullness. */
