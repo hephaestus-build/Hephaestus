@@ -213,7 +213,10 @@ When that holds for every practice, the review itself ends with `SOURCES_MOVED`,
 The next readiness edge of the item selects the others with what its own events select, and the next milestone selects those in Off.
 This is the same rule as for a practice that waits for checks.
 
-A retry that seals at a moved version writes `NOT_RUN` for what it did not measure, so the next edge also selects it.
+An attempt that leaves practices open does not seal because the review's sources moved, for example by a new comment.
+Its open practices run in the next attempt if that attempt can still read the reviewed version.
+There, each one's own start decides whether its sources changed.
+An attempt seals early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
 A practice that starts after its own sources changed is withheld.

@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
@@ -302,20 +301,18 @@ public class ResultAdmissionService {
         return new Sealed(owned, tookStaged);
     }
 
-    /** A retry with every practice ended seals without capturing or starting a sandbox. */
+    /**
+     * A retry with every practice ended seals without capturing or starting a sandbox. An ended version is sealed at
+     * once: its sources are not read, and its practices end with that cause. A practice still open stays open for the
+     * next attempt, whose start withholds it if its own sources moved. If that attempt cannot read the reviewed version,
+     * it seals what this attempt staged and owes the rest. The review's combined sources would not do: they include the
+     * discussion, so one new comment would stop practices whose own sources never changed.
+     */
     public boolean sealIfComplete(AdmissionIdentity identity) {
         return withAttemptFolder(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return false;
-            // An ended version is sealed at once: its sources are not read, and its practices end with that
-            // cause.
-            if (!open.ended()) {
-                var currentness = staging.currentness(job);
-                // A practice that no attempt measured is owed, whatever moved since: it runs again.
-                if (currentness != Currentness.CURRENT) {
-                    staging.failOpen(job, ReviewStopReason.NOT_RUN);
-                } else if (!assignments.open(job).isEmpty()) return false;
-            }
+            if (!open.ended() && !assignments.open(job).isEmpty()) return false;
             seal(open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
             return true;
         });
