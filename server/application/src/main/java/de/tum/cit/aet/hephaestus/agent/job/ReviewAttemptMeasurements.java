@@ -66,6 +66,7 @@ public class ReviewAttemptMeasurements {
     private final ReviewRunKind reviewRuns;
     private final AgentRuns runs;
     private final ClusterLock preparationLocks;
+    private final ReviewJobLifecycleService lifecycle;
     /**
      * The measurement of each attempt this replica runs. Preparing one reads the providers and writes the attempt's
      * folder, so it loads outside the map's lock ({@link CacheLoads}).
@@ -85,7 +86,8 @@ public class ReviewAttemptMeasurements {
             ReviewAttemptResults results,
             ReviewRunKind reviewRuns,
             AgentRuns runs,
-            ClusterLock preparationLocks) {
+            ClusterLock preparationLocks,
+            ReviewJobLifecycleService lifecycle) {
         this.preparation = preparation;
         this.custody = custody;
         this.jobs = jobs;
@@ -98,6 +100,7 @@ public class ReviewAttemptMeasurements {
         this.reviewRuns = reviewRuns;
         this.runs = runs;
         this.preparationLocks = preparationLocks;
+        this.lifecycle = lifecycle;
     }
 
     /**
@@ -118,6 +121,10 @@ public class ReviewAttemptMeasurements {
     /** The attempt's measurement, prepared by the first request of its run on this replica. */
     Measurement get(SandboxRun run) {
         ReviewJob job = job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence()));
+        if (job.inputsErased()) {
+            lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
+            throw new StaleRunException(run.fence());
+        }
         AdmissionIdentity attempt = identity(run, job);
         try {
             return CacheLoads.get(

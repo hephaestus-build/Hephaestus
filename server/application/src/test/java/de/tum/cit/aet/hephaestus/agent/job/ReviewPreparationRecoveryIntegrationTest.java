@@ -446,7 +446,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         results,
                         reviewRuns,
                         runs,
-                        context.getBean(ClusterLock.class)),
+                        context.getBean(ClusterLock.class),
+                        context.getBean(ReviewJobLifecycleService.class)),
                 context.getBean(AgentRunAuthority.class));
     }
 

@@ -578,9 +578,7 @@ public class GitLabMergeRequestReadiness {
                 ? approvalRows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), syncApprovers)
                 : null;
 
-        // Approvals are matched and withdrawn by the stored approver, never by the packed key alone: the key truncates
-        // both ids, and a GitLab review without an author belongs to an erased reviewer whom no listing can name.
-        // Such a row is left alone; it is no one's approval (#6209).
+        // The packed key truncates both IDs. Only the stored author can attribute an approval to an approver.
         Set<Long> expectedApprovers = new HashSet<>();
         Map<Long, PullRequestReview> existingReviewsByNativeId = pr.getReviews().stream()
                 .filter(r -> r.getProvider() != null
@@ -588,9 +586,19 @@ public class GitLabMergeRequestReadiness {
                 .collect(Collectors.toMap(PullRequestReview::getNativeId, r -> r, (a, b) -> a));
 
         for (SyncUserData approver : syncApprovers) {
+            var globalId = approver.globalId();
+            if (globalId == null || approver.username() == null) continue;
+            long approverId;
+            try {
+                approverId = GitLabSyncConstants.extractNumericId(globalId);
+            } catch (IllegalArgumentException invalidId) {
+                log.warn("Skipped approval review: reason=invalidApproverId");
+                continue;
+            }
+            if (erased(providerId, approverId)) continue;
             User user = gitLabUserService.findOrCreateUser(
                     new GitLabUserLookup(
-                            approver.globalId(),
+                            globalId,
                             approver.username(),
                             approver.name(),
                             approver.avatarUrl(),
@@ -599,19 +607,14 @@ public class GitLabMergeRequestReadiness {
                             approver.bot()),
                     providerId);
             if (user == null) continue;
-            // findOrCreateUser validated this identity and stored the user under the same native id.
-            long approverId = GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId()));
-            // The erasure moved an erased approver's row off its derived key; writing a new one would name them again.
-            if (erased(providerId, approverId)) continue;
 
             long approvalNativeId = generateApprovalNativeId(pr.getNativeId(), user.getNativeId());
             expectedApprovers.add(approverId);
 
             PullRequestReview existingReview = existingReviewsByNativeId.get(approvalNativeId);
             if (existingReview != null && !ReviewAttribution.approvedBy(existingReview, user)) {
-                // Another approver's row, or an erased one's, holds this key: it is not this approval, and a new row
-                // under the same key would collide.
-                log.warn("Skipped approval review: reason=foreignKeyHit, nativeId={}", approvalNativeId);
+                // A different review already holds the packed key.
+                log.warn("Skipped approval review: reason=foreignKeyHit, prId={}", pr.getId());
                 continue;
             }
             if (existingReview != null) {
@@ -656,21 +659,22 @@ public class GitLabMergeRequestReadiness {
             }
         }
 
-        // Dismiss stale approval reviews (user no longer in approvedBy — approval was revoked)
-        // Only target reviews from this provider with APPROVED state
-        Set<PullRequestReview> staleReviews = pr.getReviews().stream()
+        var staleReviews = pr.getReviews().stream()
                 .filter(r -> r.getState() == PullRequestReview.State.APPROVED)
                 .filter(r -> r.getProvider() != null
                         && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
-                .filter(r -> ReviewAttribution.withdrawnFrom(r, expectedApprovers))
-                .collect(Collectors.toSet());
+                .toList();
 
         for (PullRequestReview stale : staleReviews) {
+            // Erasure can be admitted before it clears the stored author. That approval cannot be withdrawn either.
+            var author = stale.getAuthor();
+            if (author == null || expectedApprovers.contains(author.getNativeId())
+                    || erased(providerId, author.getNativeId())) continue;
             stale.setState(PullRequestReview.State.DISMISSED);
             stale.setDismissed(true);
             stale.setUpdatedAt(ctx != null ? ctx.observedAt() : Instant.now());
             reviewRepository.save(stale);
-            log.debug("Dismissed stale review from sync: prId={}, nativeId={}", pr.getId(), stale.getNativeId());
+            log.debug("Dismissed stale review from sync: prId={}, reviewId={}", pr.getId(), stale.getId());
 
             if (ctx != null) {
                 ScmEventPayload.ReviewData.from(stale)

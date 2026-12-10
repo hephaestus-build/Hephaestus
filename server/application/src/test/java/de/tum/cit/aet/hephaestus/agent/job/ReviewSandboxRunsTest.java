@@ -86,6 +86,33 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCancelAnAttemptWhoseRecordedInputsWereErasedBeforePreparingIt() {
+        var jobs = mock(ReviewJobRepository.class);
+        var lifecycle = mock(ReviewJobLifecycleService.class);
+        var preparation = mock(ReviewAttemptPreparation.class);
+        var results = mock(ReviewAttemptResults.class);
+        var mapper = new JsonMapper();
+        var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(7);
+        job.setCapture(mapper.createObjectNode().put("inputsErased", true));
+        when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
+        var sandbox = new AgentSandboxes.LiveSandbox(
+                UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
+        var measurements = new ReviewAttemptMeasurements(
+                preparation, mock(ReviewAttemptCustody.class), jobs, mock(SandboxWorkspaceManager.class),
+                mock(JobEvidenceFiles.class), new SandboxGatewaySessions(), mock(TransactionTemplate.class), mapper,
+                results, mock(ReviewRunKind.class), mock(AgentRuns.class), mock(ClusterLock.class), lifecycle);
+
+        assertThatThrownBy(() -> measurements.get(run)).isInstanceOf(StaleRunException.class);
+
+        verify(lifecycle).cancelIfActive(7, job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
+        verifyNoInteractions(preparation, results);
+    }
+
+    @Test
     void shouldEndTheRunWhenItsPreparationRefusedBecauseAuthorityNarrowed() {
         var measurements = mock(ReviewAttemptMeasurements.class);
         var authority = mock(AgentRunAuthority.class);
@@ -198,7 +225,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         results,
                         reviewRuns,
                         runs,
-                        preparationLocks()),
+                        preparationLocks(),
+                        mock(ReviewJobLifecycleService.class)),
                 mock(AgentRunAuthority.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
@@ -290,7 +318,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         results,
                         reviewRuns,
                         runs,
-                        preparationLocks()),
+                        preparationLocks(),
+                        mock(ReviewJobLifecycleService.class)),
                 mock(AgentRunAuthority.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
@@ -383,7 +412,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         attemptResults,
                         reviewRuns,
                         runs,
-                        preparationLocks()),
+                        preparationLocks(),
+                        mock(ReviewJobLifecycleService.class)),
                 mock(AgentRunAuthority.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);

@@ -64,7 +64,8 @@ public class ScmCaptureContributors {
             ids.addAll(queries.issueCommentAuthors(work.getId()));
         if (selected.contains(PullRequestContentSource.COMMENTS) || selected.contains(ReviewThreadContentSource.KIND))
             ids.addAll(queries.reviewCommentAuthors(work.getId()));
-        if (selected.contains(GeneralReviewCommentContentSource.KIND)) ids.addAll(queries.reviewAuthors(work.getId()));
+        if (selected.contains(GeneralReviewCommentContentSource.KIND) || selected.contains(ReviewThreadContentSource.KIND))
+            ids.addAll(queries.reviewAuthors(work.getId()));
         if (selected.contains(ReviewThreadContentSource.KIND)) ids.addAll(queries.threadResolvers(work.getId()));
         // The reviewed head holds these people's changes, so a tree of it exports their work as the diff does.
         if (work instanceof PullRequest

@@ -592,7 +592,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         results,
                         runKinds,
                         runs,
-                        beans.getBean(ClusterLock.class)),
+                        beans.getBean(ClusterLock.class),
+                        beans.getBean(ReviewJobLifecycleService.class)),
                 beans.getBean(AgentRunAuthority.class));
         return new Replica(gateway(kind, localSessions), kind, custody, layout, job.getId(), preparation);
     }

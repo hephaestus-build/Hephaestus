@@ -9,10 +9,20 @@ import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agent.context.CapturedSourceFingerprints;
+import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
@@ -96,15 +106,20 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCaptureDecision;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -125,6 +140,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -253,6 +269,24 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackTargetResolver targets;
+
+    @Autowired
+    private JobEvidenceFiles evidenceFiles;
+
+    @Autowired
+    private EvidenceFolderPersonDataCatalog evidenceCopies;
+
+    @Autowired
+    private ReviewJobRepository jobs;
+
+    @Autowired
+    private PracticeModelTestFixtures practiceModel;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private AccountRepository accounts;
 
     /** A work item indexed without its repository cannot be authorized through one: it is not visible. */
     @ParameterizedTest
@@ -2353,6 +2387,73 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseAThreadOnlyCaptureOfAnApprovalEvenWithoutItsMirrorRow(boolean removeReview) throws Exception {
+        var fixture = fixture(IdentityProviderType.GITLAB);
+        var item = recordedPullRequest(fixture);
+        var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        var approver = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE), "thread-approver-" + UUID.randomUUID(),
+                fixture.provider()));
+        var approval = new PullRequestReview();
+        approval.setProvider(fixture.provider());
+        approval.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        approval.setPullRequest(pull);
+        approval.setAuthor(approver);
+        approval.setState(PullRequestReview.State.APPROVED);
+        approval.setHtmlUrl(pull.getHtmlUrl() + "#approvals");
+        var saved = reviews.saveAndFlush(approval);
+        var work = practiceModel.work(fixture.workspace(), "review-thread-" + UUID.randomUUID(),
+                "chat.thread", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        var job = work.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
+        job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
+        var request = new CaptureRequest(job.getId(), job.getRunId(), job.getAttempt(),
+                Set.of(ReviewThreadContentSource.KIND), "3.1.0", 3);
+        evidenceFiles.beginPersonCapture(job);
+        var capturedPath = "context/review_threads.json";
+        Path file;
+        try {
+            var captured = sources.capture(sources.pin(item, null), request);
+            try (var inputs = evidenceFiles.prepare(job, new PreparedEvidence(captured.files(), null), null)) {
+                file = Objects.requireNonNull(inputs.filesOnDisk().get(capturedPath));
+                var evidence = mapper.readTree(Files.readAllBytes(file));
+                assertThat(evidence.path("reviewDecisions").path(0).path("nativeId").asLong())
+                        .isEqualTo(saved.getNativeId());
+                assertThat(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM person_evidence_copy c,
+                        jsonb_array_elements(c.payload->'identities') p
+                        WHERE c.job_id=? AND p->>'subject'=?)
+                    """, Boolean.class, job.getId(), Long.toString(approver.getNativeId()))).isTrue();
+            }
+        } finally {
+            evidenceFiles.abortPersonCapture(job);
+        }
+        assertThat(file).exists();
+
+        if (removeReview) reviews.deleteById(Objects.requireNonNull(saved.getId()));
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var identity = new PersonIdentity(Objects.requireNonNull(fixture.provider().getId()),
+                Long.toString(approver.getNativeId()), null);
+        var erasure = personData.preview(adminId, null, List.of(identity)).request();
+        personData.requestErasure(erasure.getId(), adminId, true, false);
+        personData.run(erasure.getId());
+        evidenceCopies.removeErasedFolders();
+
+        assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject("SELECT state FROM person_evidence_copy WHERE job_id=?", String.class,
+                job.getId())).isEqualTo("ERASED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_attempt_input WHERE job_id=?", Long.class,
+                job.getId())).isZero();
+        assertThat(file).doesNotExist();
+        var refreshed = sources.capture(sources.pin(item, null), request);
+        assertThat(mapper.readTree(Objects.requireNonNull(refreshed.files().get(capturedPath)))
+                .path("reviewDecisions").isEmpty()).isTrue();
     }
 
     private ItemRef recordedPullRequest(Fixture fixture) {

@@ -69,7 +69,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseErasedInputsWithoutStagingThem() {
+    void shouldRefuseErasedInputsBeforeReopeningOrVerifyingTheirCitations() {
         var bases = mock(ReviewCompositionBasisRepository.class);
         var files = mock(JobEvidenceFiles.class);
         var receipts = mock(AttemptCopyReceipts.class);
@@ -85,7 +85,11 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         basis.setAdmissionDigest("original");
         basis.setAdmissionAttempt(0);
         basis.setCopyId(UUID.randomUUID());
-        basis.setPayload(new JsonMapper().createObjectNode());
+        // The migration removed a cited file. Custody wins over its stale manifest and digest.
+        basis.setBasisDigest("before-erasure");
+        var payload = new JsonMapper().createObjectNode();
+        payload.putObject("files").put(SandboxLayout.MANIFEST_PATH, "still present");
+        basis.setPayload(payload);
         when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
         when(receipts.originalCopy(basis.getCopyId(), job.getId(), 1, 0)).thenReturn(OriginalCopy.ERASED);
         var continuation = new ReviewCompositionContinuation(
@@ -98,6 +102,10 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(AgentCapacityProperties.class),
                 mock(ReviewRunKind.class));
         assertThatThrownBy(() -> continuation.restore(job))
+                .isInstanceOfSatisfying(
+                        ReviewCompositionContinuation.InputsUnavailableException.class,
+                        unavailable -> assertThat(unavailable.erased()).isTrue());
+        assertThatThrownBy(() -> continuation.retained(job))
                 .isInstanceOfSatisfying(
                         ReviewCompositionContinuation.InputsUnavailableException.class,
                         unavailable -> assertThat(unavailable.erased()).isTrue());

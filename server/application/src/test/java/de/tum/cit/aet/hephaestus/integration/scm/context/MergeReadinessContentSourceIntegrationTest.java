@@ -278,6 +278,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         for (int minute = 10; minute < 40; minute++) {
             PullRequestReview erased = review(mr, tutor, PullRequestReview.State.APPROVED, "", at("10:" + minute));
             erased.setAuthor(null);
+            erased.setNativeId(-Objects.requireNonNull(erased.getId()));
             reviewRepository.save(erased);
         }
 

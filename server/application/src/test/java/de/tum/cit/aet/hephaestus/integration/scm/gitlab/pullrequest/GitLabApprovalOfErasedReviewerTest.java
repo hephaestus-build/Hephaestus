@@ -9,11 +9,13 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestDiffBase;
@@ -96,26 +98,24 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLeaveAnErasedReviewersApprovalAloneWhenALiveApproversKeyCollidesWithIt() {
-        // User 42 was erased before its approval's ID was rewritten; user 2^32 + 42 packs to the same key.
-        var legacy = approval(GitLabMergeRequestReadiness.generateApprovalNativeId(MR, 42L), null, LATER);
+    void shouldLeaveAnAuthorlessApprovalAloneWhenALiveApproversKeyCollidesWithIt() {
+        // The authorless row has the same packed key as the live approver.
+        var ghost = approval(GitLabMergeRequestReadiness.generateApprovalNativeId(MR, 42L), null, LATER);
         var live = user(4_294_967_338L);
         resolve(live);
 
         readiness.reconcileApprovals(List.of(listed(live)), pr, PROVIDER_ID, null, null);
 
-        assertThat(legacy.getState()).isEqualTo(PullRequestReview.State.APPROVED);
-        assertThat(legacy.getSubmittedAt()).isEqualTo(LATER);
-        assertThat(pr.getReviews()).containsExactly(legacy);
+        assertThat(ghost.getState()).isEqualTo(PullRequestReview.State.APPROVED);
+        assertThat(ghost.getSubmittedAt()).isEqualTo(LATER);
+        assertThat(pr.getReviews()).containsExactly(ghost);
         verify(reviews, never()).save(any());
     }
 
     @Test
     void shouldWriteNoApprovalForAnErasedApproverThatGitLabStillLists() {
-        // On main the old key found the author-less row; after the rewrite it misses, so a new row would name them.
         var gone = user(8L);
         var anonymous = approval(-31L, null, LATER);
-        resolve(gone);
         erased(8L);
 
         readiness.reconcileApprovals(List.of(listed(gone)), pr, PROVIDER_ID, null, null);
@@ -123,6 +123,24 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         assertThat(pr.getReviews()).containsExactly(anonymous);
         assertThat(anonymous.getState()).isEqualTo(PullRequestReview.State.APPROVED);
         verify(reviews, never()).save(any());
+        verifyNoInteractions(users, events);
+    }
+
+    @Test
+    void shouldKeepAnApprovalWhileAnAdmittedErasureStillLeavesItsAuthorOnTheRow() {
+        var approver = user(8L);
+        var held = approval(GitLabMergeRequestReadiness.generateApprovalNativeId(MR, 8L), approver, LATER);
+        erased(8L);
+
+        var context = ProcessingContext.forSync(PROVIDER_ID, gitLab);
+        readiness.reconcileApprovals(List.of(listed(approver)), pr, PROVIDER_ID, context, null);
+        readiness.reconcileApprovals(List.of(), pr, PROVIDER_ID, context, null);
+
+        assertThat(pr.getReviews()).containsExactly(held);
+        assertThat(held.getState()).isEqualTo(PullRequestReview.State.APPROVED);
+        assertThat(held.isDismissed()).isFalse();
+        assertThat(held.getSubmittedAt()).isEqualTo(LATER);
+        verifyNoInteractions(reviews, users, events);
     }
 
     @Test
