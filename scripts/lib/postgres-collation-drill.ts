@@ -8,8 +8,9 @@ import { bounded, CAPTURE_LIMIT_BYTES, howItEnded } from "./process.ts";
 // The image rebuilds the indexes of a data directory that another glibc wrote, before PostgreSQL opens its
 // port (docker/postgres/reindex-after-glibc-change.sh). This drill writes that data directory with the
 // Debian bookworm image (glibc 2.36), and a physical backup of it, and shows that the image: keeps the port
-// closed while it works, fails closed and keeps the recorded version when an index cannot be built, resumes
-// after a stop, does it once, and does the same for the restored backup, which also replays WAL first.
+// closed while it works, also reaches a named collation, fails closed and keeps the recorded version when an
+// index cannot be built, resumes after a stop, does it once, and does the same for the restored backup, which
+// also replays WAL first.
 
 const BOOKWORM =
 	"postgres:18-bookworm@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af";
@@ -31,7 +32,15 @@ END $$;
 CREATE UNIQUE INDEX word_indexed ON public.word (public.indexed(value));
 `;
 
-const VERSIONS = `SELECT datname || ' ' || (datcollversion = pg_database_collation_actual_version(oid)) FROM pg_database WHERE datallowconn ORDER BY datname`;
+// A database whose default collation records no version, with an index under a named one.
+const NAMED = `
+CREATE TABLE public.word (value text);
+CREATE INDEX word_named ON public.word (value COLLATE "en_US.utf8");
+`;
+const NAMED_FILE = "SELECT pg_relation_filenode('public.word_named')";
+const STALE_COLLATIONS = `SELECT count(*) FROM pg_collation WHERE collversion IS DISTINCT FROM pg_collation_actual_version(oid) AND collprovider <> 'd' AND collencoding IN (-1, pg_char_to_encoding(getdatabaseencoding()))`;
+
+const VERSIONS = `SELECT datname || ' ' || (datcollversion IS NOT DISTINCT FROM pg_database_collation_actual_version(oid)) FROM pg_database WHERE datallowconn ORDER BY datname`;
 
 function docker(...args: string[]): string {
 	const result = spawnSync("docker", args, {
@@ -56,10 +65,13 @@ export async function collationDrill(image: string): Promise<void> {
 
 	/** Whether a client in the container gets an answer over TCP or over the default socket. */
 	function answers(...host: string[]): boolean {
-		return (
-			spawnSync("docker", ["exec", container, "pg_isready", "-q", ...host], bounded(15_000))
-				.status === 0
-		);
+		return ready(...host) === 0;
+	}
+
+	/** The exit status of pg_isready: 0 accepts, 1 rejects, 2 gets no answer. */
+	function ready(...host: string[]): number | null {
+		return spawnSync("docker", ["exec", container, "pg_isready", "-q", ...host], bounded(15_000))
+			.status;
 	}
 
 	function logs(): string {
@@ -106,7 +118,7 @@ export async function collationDrill(image: string): Promise<void> {
 		spawnSync("docker", ["rm", "-f", container], { stdio: "ignore", ...bounded(60_000) });
 	}
 
-	function run(from: string, volume: string, ...options: string[]): void {
+	function run(from: string, volume: string, options: string[] = [], args: string[] = []): void {
 		remove();
 		docker(
 			"run",
@@ -121,12 +133,13 @@ export async function collationDrill(image: string): Promise<void> {
 			`${volume}:/var/lib/postgresql`,
 			...options,
 			from,
+			...args,
 		);
 	}
 
 	/** The Bookworm server on the volume. It listens on TCP only once the data directory exists. */
 	async function onBookworm(volume: string, ...options: string[]): Promise<void> {
-		run(BOOKWORM, volume, ...options);
+		run(BOOKWORM, volume, options);
 		await waitFor("the bookworm server", () => answers("-h", "127.0.0.1"));
 	}
 
@@ -156,6 +169,11 @@ export async function collationDrill(image: string): Promise<void> {
 		await onBookworm(data, "-v", `${backup}:/backup`);
 		sql("postgres", "CREATE DATABASE app");
 		sql("app", SEED);
+		sql("postgres", "CREATE DATABASE named TEMPLATE template0 LOCALE 'C'");
+		sql("named", NAMED);
+		const bookwormFile = sql("named", NAMED_FILE);
+		sql("postgres", "CREATE DATABASE closed");
+		sql("postgres", "ALTER DATABASE closed ALLOW_CONNECTIONS false");
 		docker(
 			"exec",
 			container,
@@ -181,21 +199,32 @@ export async function collationDrill(image: string): Promise<void> {
 		sql("app", "UPDATE public.control SET collide = false, delay = 2");
 		stop();
 
-		// While it reindexes, no client gets in, and a stop ends it at once.
-		run(image, data);
+		// While it reindexes, no client gets in, and a stop ends it at once. As root, the entrypoint
+		// forwards the signal to the child that does the work.
+		run(image, data, ["--user", "0:0"]);
 		await waitFor("the reindex of app", () => logs().includes("reindexing database app"));
-		assert.equal(answers("-h", "127.0.0.1"), false, "TCP is closed during the reindex");
-		assert.equal(answers(), false, "the default socket is closed during the reindex");
-		const stopping = Date.now();
+		assert.equal(ready("-h", "127.0.0.1"), 2, "TCP is closed during the reindex");
+		assert.equal(ready(), 2, "the default socket is closed during the reindex");
 		stop();
-		assert.ok(Date.now() - stopping < 30_000, `the stop took too long:\n${logs()}`);
+		assert.equal(
+			docker("inspect", "-f", "{{.State.ExitCode}}", container),
+			"1",
+			`the stop did not reach the reindex:\n${logs()}`,
+		);
 		assert.doesNotMatch(logs(), /reindexed \d+ databases/u);
 
 		// The next start does the whole work, and records it.
 		docker("start", container);
 		await waitFor("the server after the reindex", () => answers("-h", "127.0.0.1"));
-		assert.match(logs(), /reindexed 3 databases in \d+ s/u);
-		assert.equal(sql("postgres", VERSIONS), "app true\npostgres true\ntemplate1 true");
+		assert.match(logs(), /reindexed 4 databases in \d+ s/u);
+		assert.match(logs(), /database closed does not accept connections/u);
+		assert.equal(sql("postgres", VERSIONS), "app true\nnamed true\npostgres true\ntemplate1 true");
+		assert.equal(sql("named", STALE_COLLATIONS), "0");
+		assert.notEqual(
+			sql("named", NAMED_FILE),
+			bookwormFile,
+			"the named collation's index is rebuilt",
+		);
 		docker("exec", container, "pg_amcheck", "-U", "postgres", "--all", "--install-missing");
 
 		// The start after it does nothing.
@@ -205,11 +234,21 @@ export async function collationDrill(image: string): Promise<void> {
 		assert.equal(count("already checked with glibc"), 1, logs());
 		assert.equal(count("reindexing database"), reindexes, logs());
 
+		// A restore that pauses at its target cannot be rebuilt, and no client could resume it.
+		run(
+			image,
+			backup,
+			[],
+			["postgres", "-c", "recovery_target=immediate", "-c", "recovery_target_action=pause"],
+		);
+		assert.notEqual(docker("wait", container), "0", logs());
+		assert.match(logs(), /recovery is paused/u);
+
 		run(image, backup);
 		await waitFor("the restored server", () => answers("-h", "127.0.0.1"));
-		assert.match(logs(), /reindexed 3 databases in \d+ s/u);
+		assert.match(logs(), /reindexed 4 databases in \d+ s/u);
 		assert.equal(sql("postgres", "SELECT pg_is_in_recovery()"), "f");
-		assert.equal(sql("postgres", VERSIONS), "app true\npostgres true\ntemplate1 true");
+		assert.equal(sql("postgres", VERSIONS), "app true\nnamed true\npostgres true\ntemplate1 true");
 		console.log("PostgreSQL collation drill passed");
 	} finally {
 		remove();

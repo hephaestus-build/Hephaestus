@@ -783,6 +783,7 @@ void describe("ci-contract: server", () => {
 			"scripts/postgres-backup-restore-test.ts",
 			"scripts/postgres-pitr-test.ts",
 			"scripts/postgres-init-test.ts",
+			"scripts/lib/postgres-collation-drill.ts",
 			"scripts/lib/database-migration.ts",
 		]) {
 			assert.ok(drillInputs.includes(file), `${file} must select the recovery drills`);
@@ -805,6 +806,7 @@ void describe("ci-contract: server", () => {
 			"scripts/lib/database-migration.ts",
 			"scripts/lib/database-roles.ts",
 			"scripts/lib/env.ts",
+			"scripts/lib/postgres-collation-drill.ts",
 			"scripts/lib/process.ts",
 			"scripts/lib/restore-probe.ts",
 			".github/actions/postgres-image/action.yml",

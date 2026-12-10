@@ -89,13 +89,17 @@ With database metrics turned on, `HephaestusPostgresDown` fires after 5 minutes.
 2. If the last line is `collation: reindexing database <name>`, wait.
    The rebuild is running.
 3. If a line says `REINDEX failed`, read the `ERROR` line above it.
-   It names the index.
+   For a duplicate key, it names the index.
    If the volume is full, [expand it](./upgrade#change-a-volume-size), and PostgreSQL tries again.
-4. For another error, keep the server stopped.
+4. If a line says `recovery is paused`, restore with `recovery_target_action=promote`.
+5. For another error, keep the server stopped.
    Do not edit the files of the data directory.
-5. Apply the chart of the previous release with the server stopped.
-6. Restore the backup that you took before the upgrade ([Restore](./backup-restore#restore)).
-7. Report the error and the index name to the maintainers.
+6. Do not run the previous release on this volume as it is, because the rebuild can be partly done.
+   Restore the backup that you took before the upgrade:
+   - With a backup repository, [recover the live installation](./backup-restore#recover-the-live-installation) with the previous chart.
+   - With a logical archive, [restore the final logical archive](./upgrade#restore-the-final-logical-archive).
+7. Report the error to the maintainers.
+   An error line can quote a value from your data, so remove such values first.
 
 **Check:** The PostgreSQL Pod is ready, and [each database shows two equal collation versions](./upgrade#check-that-the-indexes-are-current).
 

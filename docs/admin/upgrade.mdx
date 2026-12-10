@@ -729,9 +729,14 @@ Before you start, rehearse this procedure on an isolated staging installation.
 glibc sorts text.
 An index that another glibc version built can miss rows or admit a duplicate.
 The bundled PostgreSQL image corrects this when it starts.
-Before it opens its port, it rebuilds the indexes of each database whose recorded collation version differs.
-It records the version of a database only after the rebuild of that database succeeds.
-An external PostgreSQL is not changed.
+Before it opens its port, it rebuilds the indexes of each database that records another collation version.
+It records the new versions of a database only after the rebuild of that database succeeds.
+It does not check a database that refuses connections, and it does not change an external PostgreSQL.
+
+The rebuild covers indexes only.
+Hephaestus stores no other data that depends on the sort order.
+If you added your own objects that sort text or change its case, [check them](https://wiki.postgresql.org/wiki/Locale_data_changes) yourself.
+Examples are check constraints, materialized views, generated columns and range partitions.
 
 The migration entry of such a release starts with **Stop every role**, so use a [stopped upgrade](#stopped-schema-upgrades).
 Run it outside the busy hours.
@@ -742,9 +747,11 @@ A restore of a backup that the earlier image wrote gets the same rebuild at its 
 The time grows with the size of the database.
 In a test with 2 CPUs and 2 GiB of memory, a database of 6 GB with 3 GB of indexes took 81 seconds.
 A slower disk takes longer.
+
 The startup probe of the chart allows 1 hour.
 For a database that needs more than 30 minutes, set a longer `--timeout` for phase 2.
-The volume needs free space for a second copy of the largest index and for the write-ahead log of the rebuild.
+The volume needs free space for a second copy of the indexes of the largest table.
+It also needs space for the sort files and the write-ahead log of the rebuild.
 
 Set `release` to the Helm release name.
 Set `namespace` to the release namespace.
@@ -754,7 +761,7 @@ Each step of the rebuild writes a log line that starts with `collation:`:
 kubectl --namespace "$namespace" logs "statefulset/$release-postgresql" -c postgresql | grep '^collation:'
 ```
 
-The last line is `collation: reindexed 3 databases in <seconds> s`, with the number of databases that differed.
+The last of these lines is `collation: reindexed 3 databases in <seconds> s`, with the number of databases that differed.
 If PostgreSQL does not become ready, follow [PostgreSQL does not become ready after an image upgrade](./troubleshooting#postgresql-does-not-become-ready-after-an-image-upgrade).
 
 ### Check that the indexes are current
@@ -775,6 +782,8 @@ For each database whose two values differ, stop its clients, connect to it, and 
 REINDEX DATABASE;
 ALTER DATABASE <database> REFRESH COLLATION VERSION;
 ```
+
+If you use named collations, also run `ALTER COLLATION <name> REFRESH VERSION` for each one that PostgreSQL reports.
 
 ## Change a volume size
 

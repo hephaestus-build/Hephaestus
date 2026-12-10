@@ -58,7 +58,12 @@ if [ "${1:-}" = postgres ]; then
 	set -- postgres -c shared_preload_libraries=pg_stat_statements -c wal_compression=lz4 $logging $sizing "$@"
 	# Before the port opens: an image with another glibc rebuilds the indexes of an existing data directory.
 	if [ "$(id -u)" = 0 ]; then
-		gosu postgres sh -c '. /usr/local/bin/reindex-after-glibc-change.sh' sh "$@"
+		gosu postgres sh -c '. /usr/local/bin/reindex-after-glibc-change.sh' sh "$@" &
+		reindex=$!
+		# tini signals only this shell. A background command ignores INT, so the child gets TERM.
+		trap 'kill -TERM "$reindex" 2>/dev/null; wait "$reindex"; exit 1' INT TERM
+		wait "$reindex"
+		trap - INT TERM
 	else
 		# shellcheck disable=SC1091 # the file beside this one, at its path in the image
 		. /usr/local/bin/reindex-after-glibc-change.sh

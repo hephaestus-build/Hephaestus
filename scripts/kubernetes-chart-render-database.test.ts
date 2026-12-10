@@ -557,6 +557,11 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 			(resource) => kindOf(resource) === "Job" && nameOf(resource).includes("-restore-"),
 		);
 		assert.ok(stanza && scheduled && restore, name);
+		// PostgreSQL can answer long after the upgrade starts, while it rebuilds its indexes.
+		assert.match(
+			String(list(get(container(stanza), "command"))[2]),
+			/^until pg_isready .*; do sleep 5; done; pgbackrest /u,
+		);
 		const specs = [
 			podSpec(workload(resources, "postgresql")),
 			podSpec(stanza),
