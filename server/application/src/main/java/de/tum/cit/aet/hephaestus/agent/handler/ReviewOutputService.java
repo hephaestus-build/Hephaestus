@@ -422,20 +422,20 @@ public class ReviewOutputService {
      * the sources that it says something is absent from, so it speaks for all of each. A source that is staged as
      * captured and names a gap cannot show an absence ({@code SOURCE_UNAVAILABLE}), and that refusal is final. One that
      * left out words their authors refuse cannot either, because the review did not read those words. That refusal
-     * ({@code CLAIM_ON_UNREAD_WORDS}) is added to {@code refusals} and the checks go on, so a correction answers every
-     * correctable refusal at once. The result's wording does not decide this, only the sources that it names. A
-     * checkout is judged by the rules below, not by its staged capture.
+     * ({@code CLAIM_ON_UNREAD_WORDS}) is added to {@code refusals} and the checks after it go on, so the correction
+     * also answers their correctable refusals. The result's wording does not decide this, only the sources that it
+     * names. A checkout is judged by the rules below, not by its staged capture.
      *
      * <p>In an item review, it also refuses a result that says a checkout lacks something: it names the checkout as
      * searched, or its words say the repository beyond its citations lacks something ({@link AbsenceClaims}), and its
      * receipts hold no search of the whole checkout that ran to the end, captured complete at the searched commit, or
-     * none that names what it says is absent. A complete read of one file is a complete source of that file, not of
-     * the checkout (ADR 0064 § Absence). A checkout that the capture did not hold whole is a capture limit, so no
-     * search could support the claim. A scan has no checkout search to judge: its search covers its assigned file. So
-     * a scan result that names the checkout as consulted needs the checkout captured whole. A could-not-determine
-     * result says nothing about the work. A command in the sandbox can change the sandbox's checkout, so a search
-     * counts only when the digest of the bytes it searched equals the digest of the captured checkout
-     * ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
+     * none that names what it says is absent. A complete read of one file is a complete source of that file, not of the
+     * checkout (ADR 0064 § Absence). A checkout that the capture did not hold whole is a capture limit, so no search
+     * could support the claim. A scan has no checkout search to judge, and its checkout holds only the paths that the
+     * scan was given. So a scan result that names the checkout as consulted needs each of those paths. A
+     * could-not-determine result says nothing about the work. A command in the sandbox can change the sandbox's
+     * checkout, so a search counts only when the digest of the bytes it searched equals the digest of the captured
+     * checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
      */
     private void requireSearchedAbsence(
             PracticeLevel level,

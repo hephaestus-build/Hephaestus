@@ -723,59 +723,78 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         verifyNoInteractions(membership, results);
     }
 
-    /** A scan has no checkout search to judge, so a checkout that it names as consulted must be captured whole. */
-    @Test
-    void shouldWithholdAScanResultThatNamesAsConsultedACheckoutCapturedLessThanWhole() {
-        pr50Capture(SourceCompleteness.PARTIAL);
-        var original = RuntimeReviewTestData.assignment(5L, null);
-        var pinned = original.practice();
-        var d = pinned.definition();
-        var definition = new PracticeDefinition(
-                d.name(),
-                d.reviewOn(),
-                d.appliesWhen(),
-                d.about(),
-                d.reads(),
-                d.reviewedBy(),
-                d.criteria(),
-                d.script(),
-                new ScanDefinition(
-                        new ItemKind("scm.file"),
-                        List.of("**/*.java"),
-                        List.of(),
-                        List.of(),
-                        new PracticeReads("3.1.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED)))),
-                d.lineNotes(),
-                d.guidance());
-        var assignment = new ReviewAssignmentSnapshot(
-                original.id(),
-                original.item(),
-                original.version(),
-                original.developerId(),
-                original.practiceSlug(),
-                new PinnedPractice(
-                        pinned.practiceId(),
-                        pinned.practiceVersionId(),
-                        definition,
-                        pinned.reviewDigest(),
-                        pinned.method(),
-                        PracticeLevel.MEMBER));
-        when(assignments.admissible(job)).thenReturn(List.of(assignment));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
+    /**
+     * A scan has no checkout search to judge, so a checkout that it names as consulted must hold every path that the
+     * scan was given. A scan tree is partial only when a given path is missing or unsafe.
+     */
+    @ParameterizedTest
+    @CsvSource({"PARTIAL,true", "COMPLETE,false"})
+    void shouldDecideAScanResultThatNamesTheCheckoutAsConsultedByItsCapture(
+            SourceCompleteness completeness, boolean withheld) {
+        scanCapture(completeness);
+        var scan = RuntimeReviewTestData.atLevel(RuntimeReviewTestData.assignment(5L, null), PracticeLevel.MEMBER);
+        when(assignments.admissible(job)).thenReturn(List.of(scan));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, scan));
+        var candidate = mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"The handler discards its exception",
+             "explanation":"The catch block on line 3 discards the exception.","citations":[],
+             "problems":[{"severity":"MINOR","summary":"The exception is discarded",
+               "explanation":"The catch block on line 3 is empty.",
+               "citations":[{"sourceKind":"scm.repository.tree","sourcePath":"context/checkout/src/Handler.java",
+                 "path":"src/Handler.java","startLine":3,"endLine":3,"quote":"} catch (Exception ignored) {}"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The file has the empty catch block."},
+               "nextStep":"Log or rethrow the exception."}],
+             "evidence":{"search":{"consulted":["scm.repository.tree"],
+               "lookedFor":"a handler of the exception","boundary":"the assigned file"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """);
 
-        prepare(
-                        job,
-                        pr50ErrorHandling(List.of(searched(PR50_HEAD)), candidate -> {
-                            ((ObjectNode) candidate.path("evidence").path("search"))
-                                    .set("consulted", mapper.valueToTree(List.of(TREE.value())));
-                            return candidate;
-                        }))
-                .record(job);
+        prepare(job, submitted(candidate)).record(job);
 
-        assertWithheld(
-                CandidateRefusal.SOURCE_UNAVAILABLE,
-                "The result names " + TREE.value() + " as consulted, but the capture does not hold it whole, "
-                        + "so it cannot show that something is absent");
+        if (withheld) {
+            assertWithheld(
+                    CandidateRefusal.SOURCE_UNAVAILABLE,
+                    "The result names " + TREE.value() + " as consulted, but the capture does not hold it whole, "
+                            + "so it cannot show that something is absent");
+        } else {
+            verify(membership, never()).withhold(anyLong(), any(), any(), any());
+            assertThat(staged)
+                    .singleElement()
+                    .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+        }
+    }
+
+    /** A scan of one file: the tree holds its given paths, or misses one ({@code SCAN_PATH_UNAVAILABLE}). */
+    private void scanCapture(SourceCompleteness completeness) {
+        var tree = new SourceCaptureFacts(Instant.EPOCH, null, null, PR50_HEAD + ":" + "b".repeat(40));
+        var manifest = new JobFolderIndex(
+                new SourceContractVersion("3.1.0"),
+                "a".repeat(64),
+                "scm.file",
+                Instant.EPOCH,
+                List.of(new SourceCapture(
+                        TREE,
+                        new SourceCaptureState.Available(
+                                SourceContentState.NON_EMPTY,
+                                completeness,
+                                tree,
+                                completeness == SourceCompleteness.COMPLETE
+                                        ? List.of()
+                                        : List.of("SCAN_PATH_UNAVAILABLE")),
+                        EvidenceSnapshotFixtures.citation(TREE),
+                        List.of())),
+                List.of(),
+                List.of(),
+                List.of());
+        var capture = mapper.createObjectNode();
+        capture.set("manifest", mapper.valueToTree(manifest));
+        job.setCapture(capture);
+        var real = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
+        when(files.registerReadReceipts(eq(job), any(), any(), eq(catalogs)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        when(verifier.verifyCandidate(eq(job), any(), any(), any(), any()))
+                .thenAnswer(invocation -> invocation.getArgument(3));
     }
 
     /** Names the diff as consulted, also when the result rules the practice out. */
