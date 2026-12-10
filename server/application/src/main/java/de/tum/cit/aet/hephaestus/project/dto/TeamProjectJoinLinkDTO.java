@@ -13,8 +13,7 @@ public record TeamProjectJoinLinkDTO(
 
         @NonNull Instant createdAt,
 
-        @Schema(description = "The time after which the link no longer works")
-        @NonNull
+        @Schema(description = "The time after which the link no longer works") @NonNull
         Instant expiresAt,
 
         @Schema(

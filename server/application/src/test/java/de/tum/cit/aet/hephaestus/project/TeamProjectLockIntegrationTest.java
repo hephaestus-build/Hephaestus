@@ -237,9 +237,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
                                 .containsIgnoringCase("from workspace")
                                 .containsIgnoringCase("for share")));
 
-        assertThatThrownBy(() -> joining.get(20, TimeUnit.SECONDS))
-                .cause()
-                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> joining.get(20, TimeUnit.SECONDS)).cause().isInstanceOf(EntityNotFoundException.class);
         assertThat(rows.members(team)).containsExactly(student);
     }
 

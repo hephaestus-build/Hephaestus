@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinLinkDTO;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,7 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface ProjectTeamJoinLinkRepository extends JpaRepository<ProjectTeamJoinLink, UUID> {
 
-    record Link(String token, Instant createdAt, Instant expiresAt) {}
+    record Link(String token, Instant createdAt, Instant expiresAt) {
+
+        TeamProjectJoinLinkDTO toDTO(boolean onlyMembers) {
+            return new TeamProjectJoinLinkDTO(token, createdAt, expiresAt, onlyMembers);
+        }
+    }
 
     /** The team's link that still works. */
     @Query("""

@@ -8794,8 +8794,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no join link or does not exist, or team\
-            \ mentoring is off"
+          description: "The team project has no working join link or does not exist,\
+            \ or team mentoring is off"
         "4XX":
           content:
             application/problem+json:
@@ -8812,9 +8812,12 @@ paths:
       tags:
       - team-project
     post:
-      description: "Any current member of the workspace who has the link can join\
-        \ the team. A team has one link; a repeated call answers it unchanged. To\
-        \ replace a link, revoke it and make a new one."
+      description: "A signed-in person who has the link can join the team, and becomes\
+        \ a member of the workspace if they are not one. Where the workspace's members\
+        \ come from a provider roster sync, only current members can join. A team\
+        \ has one link, which stops working 30 days after it was made. A repeated\
+        \ call answers a working link unchanged and replaces an expired one. To end\
+        \ a link sooner, revoke it."
       operationId: createTeamProjectJoinLink
       parameters:
       - description: Workspace slug
@@ -8838,7 +8841,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TeamProjectJoinLink"
-          description: The team's existing join link
+          description: "The team's working join link, made earlier"
         "201":
           content:
             application/json:
@@ -38473,7 +38476,7 @@ components:
       enum:
       - JOINING_MAKES_YOU_A_WORKSPACE_MEMBER
       - TEAM_HISTORY_IS_SHARED
-      - COURSE_AI_RULE
+      - TEAM_AI_RULE
       - PERSONAL_CONVERSATIONS_STAY_PRIVATE
     TeamProjectJoin:
       type: object
@@ -38510,6 +38513,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: The time after which the link no longer works
         onlyCurrentMembersCanJoin:
           type: boolean
           description: "Whether only current members of the workspace can join through\
@@ -38522,6 +38529,7 @@ components:
             \ never in its path or query"
       required:
       - createdAt
+      - expiresAt
       - onlyCurrentMembersCanJoin
       - token
     TeamProjectJoinPreview:

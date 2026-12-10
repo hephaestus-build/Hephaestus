@@ -20560,7 +20560,7 @@ export const TeamProjectDisclosureSchema = {
 	enum: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 } as const;
@@ -20602,6 +20602,11 @@ export const TeamProjectJoinLinkSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "The time after which the link no longer works",
+		},
 		onlyCurrentMembersCanJoin: {
 			type: "boolean",
 			description:
@@ -20613,7 +20618,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
+	required: ["createdAt", "expiresAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {

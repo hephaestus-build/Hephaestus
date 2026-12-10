@@ -182,7 +182,7 @@ public class TeamProjectService {
         requireTeamMentoring(workspaceId);
         boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
         return links.findOfTeam(workspaceId, teamId)
-                .map(link -> linkDTO(link, onlyMembers))
+                .map(link -> link.toDTO(onlyMembers))
                 .orElseThrow(() -> new EntityNotFoundException("join link", teamId.toString()));
     }
 
@@ -208,11 +208,7 @@ public class TeamProjectService {
                     new TeamProjectAuditSnapshot(team.getName(), count, link.createdAt())));
         }
         boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
-        return new MadeLink(linkDTO(link, onlyMembers), created);
-    }
-
-    private static TeamProjectJoinLinkDTO linkDTO(ProjectTeamJoinLinkRepository.Link link, boolean onlyMembers) {
-        return new TeamProjectJoinLinkDTO(link.token(), link.createdAt(), link.expiresAt(), onlyMembers);
+        return new MadeLink(link.toDTO(onlyMembers), created);
     }
 
     /** Ends the team's join link at commit. A join that holds the link finishes first. */

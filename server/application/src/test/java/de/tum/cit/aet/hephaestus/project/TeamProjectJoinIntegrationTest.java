@@ -310,7 +310,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldStopALinkWhenItExpiresAndReplaceItOnTheNextMake() {
         var first = madeLinkDTO();
-        assertThat(first.expiresAt()).isCloseTo(first.createdAt().plus(30, ChronoUnit.DAYS), within(1, ChronoUnit.SECONDS));
+        assertThat(first.expiresAt())
+                .isCloseTo(first.createdAt().plus(30, ChronoUnit.DAYS), within(1, ChronoUnit.SECONDS));
         var unknown = refusal(join(student, "A".repeat(43)));
 
         jdbc.update(
@@ -341,10 +342,12 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRemoveAnExpiredLinkOnRevokeWithoutRecordingIt() {
         madeLink();
-        jdbc.update("UPDATE project_team_join_link SET expires_at = now() - interval '1 minute' WHERE team_id = ?", team);
+        jdbc.update(
+                "UPDATE project_team_join_link SET expires_at = now() - interval '1 minute' WHERE team_id = ?", team);
 
         link(HttpMethod.DELETE, admin, team).expectStatus().isNoContent().expectBody(Void.class);
 
+        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "revokeJoinLink");
         assertThat(links(team)).isZero();
         assertThat(rows.audit(team)).hasSize(1);
     }
