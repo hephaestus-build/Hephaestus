@@ -859,7 +859,8 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
-| Team decisions, team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamDecisionsAdapter`, `TeamPlaceWriter`, `TeamGuidanceReader` |
+| Team decisions | Built. Current members read and record them through the team decision routes. No screen calls the routes yet. | `TeamDecisionController`, `TeamDecisionsAdapter` |
+| Team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamPlaceWriter`, `TeamGuidanceReader` |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |
