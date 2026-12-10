@@ -732,7 +732,39 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     void shouldDecideAScanResultThatNamesTheCheckoutAsConsultedByItsCapture(
             SourceCompleteness completeness, boolean withheld) {
         scanCapture(completeness);
-        var scan = RuntimeReviewTestData.atLevel(RuntimeReviewTestData.assignment(5L, null), PracticeLevel.MEMBER);
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        var pinned = original.practice();
+        var d = pinned.definition();
+        var definition = new PracticeDefinition(
+                d.name(),
+                d.reviewOn(),
+                d.appliesWhen(),
+                d.about(),
+                d.reads(),
+                d.reviewedBy(),
+                d.criteria(),
+                d.script(),
+                new ScanDefinition(
+                        new ItemKind("scm.file"),
+                        List.of("**/*.java"),
+                        List.of(),
+                        List.of(),
+                        new PracticeReads("3.1.0", List.of(new PracticeReadSource(TREE, ReadNeed.REQUIRED)))),
+                d.lineNotes(),
+                d.guidance());
+        var scan = new ReviewAssignmentSnapshot(
+                original.id(),
+                original.item(),
+                original.version(),
+                original.developerId(),
+                original.practiceSlug(),
+                new PinnedPractice(
+                        pinned.practiceId(),
+                        pinned.practiceVersionId(),
+                        definition,
+                        pinned.reviewDigest(),
+                        pinned.method(),
+                        PracticeLevel.MEMBER));
         when(assignments.admissible(job)).thenReturn(List.of(scan));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, scan));
         var candidate = mapper.readTree("""
