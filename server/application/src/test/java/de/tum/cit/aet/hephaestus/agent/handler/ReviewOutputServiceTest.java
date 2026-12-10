@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
@@ -1613,6 +1614,26 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         CapturedEvidence.of(manifestOf(
                                 linked, SourceCompleteness.PARTIAL, List.of("BODY_TRUNCATED", "BODY_TRUNCATED")))))
                 .contains("scm.linked-work-items left out BODY_TRUNCATED.");
+    }
+
+    @Test
+    void shouldReadACaptureThatLeftOutOnlyRefusedWordsAsWhole() {
+        var thread = new SourceKind("slack.conversation.thread");
+        var met = universalMet(thread, "Every message is resolved");
+
+        assertThat(ReviewOutputService.incompleteCapture(
+                        met,
+                        CapturedEvidence.of(manifestOf(
+                                thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)))))
+                .as("only the words of a refusing author are left out, so the capture reads as complete")
+                .isNull();
+        assertThat(ReviewOutputService.incompleteCapture(
+                        met,
+                        CapturedEvidence.of(manifestOf(
+                                thread,
+                                SourceCompleteness.PARTIAL,
+                                List.of(LeftOutWords.LIMITATION, "THREAD_TRUNCATED")))))
+                .contains("slack.conversation.thread left out " + LeftOutWords.LIMITATION + ", THREAD_TRUNCATED.");
     }
 
     @Test
