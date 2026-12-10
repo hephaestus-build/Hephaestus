@@ -78,7 +78,7 @@ Option 5.
 
 12. **The rhythm choice at first sign-in** offers "Monday focus", "Only when I ask" and "Choose later". The same screen offers notifications.
     - An offer creates nothing. The person's choice is the act that saves the check-in, with Undo ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md) decision 11).
-13. **The weekly reflection replaces the weekly digest for a person who turns it on.** It carries the digest's links to feedback already delivered. Turning it off restores the plain digest if the digest was on. Everyone else keeps the opt-in digest.
+13. *Replaced by [ADR 0160, amendment of 2026-12-09](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release). The digest ended. Nothing restores it.* **The weekly reflection replaces the weekly digest for a person who turns it on.** It carries the digest's links to feedback already delivered. Turning it off restores the plain digest if the digest was on. Everyone else keeps the opt-in digest.
 14. **Agreed check-ins stay** until the person stops them, their conditions fail, or access ends. Hephaestus never pauses, ends or slows a check-in on its own.
 15. **After 3 unanswered messages from a check-in,** Hephaestus asks once, in place: "Keep this check-in?". Keep is the default. Any answer resets the count.
 16. **"Less often" and "Stop this check-in" sit on every check-in message.** Pause has its reverse, Resume. Stop can be undone while the row exists.
@@ -163,3 +163,7 @@ A local time that occurs twice takes its first occurrence, as before.
 The reason: the end of the gap is the first time after the chosen one that exists. A move by the length of the gap goes further from the person's choice.
 
 The check-in route's contract (#4938) fixes this rule, and the route computes the next occurrence on the server.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest ended in one release ([ADR 0160, amendment of 2026-12-09](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release)). Decision 13 no longer applies: a check-in replaces no digest, turning one off restores nothing, and no digest notice precedes it. The other rules of this decision for an agreed check-in stand.

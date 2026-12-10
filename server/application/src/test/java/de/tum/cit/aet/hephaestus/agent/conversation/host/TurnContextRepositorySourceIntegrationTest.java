@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
@@ -302,7 +301,7 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
 
     private TurnSandboxRunKind kind(ConversationTurnContexts contexts) {
         return new TurnSandboxRunKind(
-                ConversationTurnStarts.admitting(beans, meters, mock(DigestAdmission.class)),
+                ConversationTurnStarts.admitting(beans, meters),
                 beans.getBean(TurnRunsAdapter.class),
                 runs,
                 held,

@@ -1,4 +1,4 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	retainSearchParams,
@@ -54,7 +54,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	HostGrant,
-	NotificationPreferences,
 	SessionView,
 	SlackUserPreferences,
 	UpdateNotificationPreferences,
@@ -73,7 +72,7 @@ import type { PublicActivitySectionProps } from "@/components/settings/PublicAct
 import type { SessionsSectionProps } from "@/components/settings/SessionsSection";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import type { SlackPreferencesSectionProps } from "@/components/settings/SlackPreferencesSection";
-import type { WeeklyDigestSectionProps } from "@/components/settings/WeeklyDigestSection";
+import type { TimeZoneSectionProps } from "@/components/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/hooks/use-member-onboarding";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
@@ -161,20 +160,19 @@ function RouteComponent() {
 			);
 		},
 	});
-	// The one writer of the notification preferences: the email choices and the weekly digest share
-	// one ETag, so a second writer would send a stale one.
+	// The one writer of the notification preferences: the email choices share one ETag, so a second
+	// writer would send a stale one.
 	const updatePreferences = (patch: Partial<UpdateNotificationPreferences>) => {
 		const current = preferencesQuery.data;
 		if (current === undefined || preferencesMutation.isPending) {
 			return;
 		}
-		const { productFeedback, productFeedbackUpdates, weeklyDigest, workspaceAlerts } = current;
+		const { productFeedback, productFeedbackUpdates, workspaceAlerts } = current;
 		preferencesMutation.mutate({
 			headers: { "If-Match": current.etag },
 			body: {
 				productFeedback,
 				productFeedbackUpdates,
-				weeklyDigest,
 				workspaceAlerts,
 				...patch,
 			},
@@ -252,12 +250,6 @@ function RouteComponent() {
 
 	const handlePracticeFeedbackToggle = (checked: boolean) =>
 		updateSetting({ practiceFeedbackDeliveryEnabled: checked });
-
-	const weeklyDigestState = weeklyDigestStateOf(preferencesQuery, settings, {
-		updatePreferences,
-		updateSetting,
-		pending: [preferencesMutation.isPending, updateSettingsMutation.isPending],
-	});
 
 	const researchConsentMutation = useMutation({
 		...updateResearchConsentMutation(),
@@ -562,7 +554,6 @@ function RouteComponent() {
 				back={<PageBack parent={HOME_BACK_PARENT} />}
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
-				weeklyDigestProps={{ state: weeklyDigestState }}
 				loading={isLoading}
 				settingsError={settingsError}
 				onRetrySettings={() => {
@@ -573,6 +564,9 @@ function RouteComponent() {
 					onTogglePracticeFeedback: handlePracticeFeedbackToggle,
 					isLoading: updateSettingsMutation.isPending,
 				}}
+				timeZoneProps={timeZoneSectionProps(settings, updateSettingsMutation, (timeZone) =>
+					updateSetting({ timeZone }),
+				)}
 				// No configured organisation means no research on this deployment, and a switch for it
 				// nobody runs is a promise the instance cannot keep.
 				// Setup owns the question until it is answered for the organisation currently named; a switch
@@ -626,63 +620,30 @@ function RouteComponent() {
 	);
 }
 
+/** The time zone section: the saved zone, or UTC with the browser's zone offered. Nothing is saved on load. */
+function timeZoneSectionProps(
+	settings: UserSettings | undefined,
+	write: { isPending: boolean; isError: boolean; variables?: { body: UpdateUserSettings } },
+	onChangeTimeZone: (timeZone: string) => void,
+): TimeZoneSectionProps {
+	const browserZone = browserTimeZone();
+	return {
+		...(hasText(settings?.timeZone) ? { timeZone: settings.timeZone } : {}),
+		suggestedTimeZone: TIME_ZONES.includes(browserZone) ? browserZone : "UTC",
+		zones: TIME_ZONES,
+		loading: settings === undefined,
+		pending: write.isPending,
+		error: write.isError && write.variables?.body.timeZone !== undefined,
+		onChangeTimeZone,
+	};
+}
+
 /**
  * After deletion: a full reload to the sign-in page, which shows the notice that the Danger zone
  * recorded. No sign-out request: the deletion already revoked every session of the account.
  */
 function openSignInAfterDeletion() {
 	window.location.assign("/login");
-}
-
-/**
- * The weekly digest choice: one more subscription on the notification preferences, and the
- * account's time zone, which decides when the digest arrives.
- */
-function weeklyDigestStateOf(
-	preferencesQuery: UseQueryResult<NotificationPreferences, unknown>,
-	settings: UserSettings | undefined,
-	writes: {
-		updatePreferences: (patch: Partial<UpdateNotificationPreferences>) => void;
-		updateSetting: (
-			patch: Partial<UpdateUserSettings>,
-			options?: { onSuccess: () => void },
-		) => void;
-		/** Each write the choice makes: the preferences and the account's time zone. */
-		pending: readonly boolean[];
-	},
-): WeeklyDigestSectionProps["state"] {
-	const preferences = preferencesQuery.data;
-	if (preferencesQuery.isError) {
-		return {
-			status: "error",
-			error: preferencesQuery.error,
-			...readRetry(preferencesQuery),
-		};
-	}
-	if (preferences === undefined || settings === undefined) {
-		return { status: "loading" };
-	}
-	return {
-		status: "ready",
-		enabled: preferences.weeklyDigest,
-		available: preferences.weeklyDigestAvailable,
-		...(hasText(settings.timeZone) ? { timeZone: settings.timeZone } : {}),
-		zones: TIME_ZONES,
-		pending: writes.pending.includes(true),
-		onToggle: (enabled) => {
-			// The digest arrives by the reader's zone, so turning it on first saves the browser's when
-			// the account has none. A zone the server refuses leaves the digest off.
-			if (enabled && !hasText(settings.timeZone)) {
-				writes.updateSetting(
-					{ timeZone: browserTimeZone() },
-					{ onSuccess: () => writes.updatePreferences({ weeklyDigest: true }) },
-				);
-				return;
-			}
-			writes.updatePreferences({ weeklyDigest: enabled });
-		},
-		onChangeTimeZone: (timeZone) => writes.updateSetting({ timeZone }),
-	};
 }
 
 /** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */

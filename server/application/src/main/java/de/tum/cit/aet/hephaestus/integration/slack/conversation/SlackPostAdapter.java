@@ -44,7 +44,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class SlackPostAdapter implements ActionAdapter {
     private final ObjectProvider<SlackMessageService> slack;
-    private final ObjectProvider<SlackWeeklyDigestPointer> digests;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
     private final ConversationTurnCompletion completion;
@@ -95,12 +94,12 @@ class SlackPostAdapter implements ActionAdapter {
     public ActionResult execute(ActionAttempt attempt) {
         if (slack.getIfAvailable() == null) return unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         var payload = replies.payload(attempt.payload());
-        if (payload.turnId() == null) {
-            var notes = digests.getIfAvailable();
-            return notes == null
-                    ? unavailable(attempt, ActionStopReason.NOT_CONFIGURED)
-                    : notes.attempt(attempt, payload);
-        }
+        // A post without a turn is a retired weekly digest note: it is never sent. A write that already started may
+        // have reached Slack, so it ends as uncertain.
+        if (payload.turnId() == null)
+            return attempt.writeStarted()
+                    ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                    : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var found = messages.slackTurn(workspace, payload.turnId());
         if (found.isEmpty()) return unavailable(attempt, ActionStopReason.WITHDRAWN);
@@ -297,14 +296,6 @@ class SlackPostAdapter implements ActionAdapter {
         Receipt receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
                 ? mapper.readValue(ended.readbackRef(), Receipt.class)
                 : null;
-        if (ended.idempotencyKey().startsWith("slack_digest:")) {
-            if (receipt != null) {
-                var notes = digests.getIfAvailable();
-                if (notes != null && notes.confirmed(workspace, entry, receipt))
-                    messages.link(workspace, entry, receipt.ts());
-            }
-            return;
-        }
         messages.turnForQuestion(workspace, entry).ifPresent(turn -> {
             if (turn.getStatus() != ConversationTurn.Status.DONE) return;
             if (receipt != null) {

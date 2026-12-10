@@ -842,3 +842,7 @@ Under runc, the token in the holder's memory relies on the node's Yama ptrace sc
 The one-host installer sets the scope to 1 (`k3s-sysctl.conf`), refuses a kernel without Yama, and `--check-platform` reports a lower scope.
 The driver itself does not refuse a lower scope, because local k3d clusters on Docker Desktop have no Yama.
 `SandboxTokenOutOfTurnIntegrationTest` checks the refusal and the change to the sandbox row on both gateway paths.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer runs. No code enqueues a `DIGEST` run. The kind stays in `AgentRunKind` for finished runs and for the erasure of a queued run that an earlier server left. Every other run kind and rule here stands.

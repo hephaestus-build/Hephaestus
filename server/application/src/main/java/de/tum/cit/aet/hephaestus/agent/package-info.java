@@ -40,7 +40,6 @@
             "practices::model",
             "practices::review",
             "practices::spi",
-            "practices::weekly-digest",
             "productfeedback::drafting",
             "workspace",
             "workspace::authorization",

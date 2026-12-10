@@ -175,7 +175,7 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "expires_at",
                 later);
-        row("notification_subscription", "account_id", account, "kind", "WEEKLY_DIGEST", "enabled", true);
+        row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
         UUID report = UUID.randomUUID();
         row(
                 "product_feedback",

@@ -1328,17 +1328,17 @@ tests:
         values: "0+100x40"
       - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="review",reason="model_pool"}'
         values: "0+50x40"
-      # Digests: 3 lost in 300 claims is exactly 1 %, which stays quiet. Queued runs that never started or waited past
+      # Draft reports: 3 lost in 300 claims is exactly 1 %, which stays quiet. Queued runs that never started or waited past
       # their deadline had no holder, so they are no lost attempts; counting them would fire.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="digest",outcome="requeued"}'
+      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="requeued"}'
         values: "0 1 2 3x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="digest",outcome="not_started"}'
+      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="not_started"}'
         values: "0+5x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="digest",outcome="deadline"}'
+      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="deadline"}'
         values: "0+5x40"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="digest",band="background"}'
+      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="draft_report",band="background"}'
         values: "0+75x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="digest",reason="locked"}'
+      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="draft_report",reason="locked"}'
         values: "0x40"
       # Compositions: 3 lost after their claims left the window. With no attempt to divide by, nothing fires.
       - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review_compose",outcome="requeued"}'

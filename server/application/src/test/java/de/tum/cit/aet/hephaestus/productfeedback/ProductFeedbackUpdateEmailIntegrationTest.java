@@ -190,7 +190,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
                     var current = subscriptions.get(accountId(reporter));
                     subscriptions.update(
                             accountId(reporter),
-                            new UpdateNotificationPreferencesDTO(false, false, null, true),
+                            new UpdateNotificationPreferencesDTO(false, false, true),
                             EntityTagPrecondition.parse(current.etag()),
                             false);
                 }

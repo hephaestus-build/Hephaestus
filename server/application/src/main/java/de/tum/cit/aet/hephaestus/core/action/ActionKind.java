@@ -40,8 +40,8 @@ public enum ActionKind {
     RESOLVE_FEEDBACK_THREAD(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
     /**
-     * One Slack message of Hephaestus: the reply to a Slack turn, or a weekly digest's note. Each carries its entry in
-     * its metadata, so an attempt whose post may have reached Slack reads the history first.
+     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its entry in its metadata, so an
+     * attempt whose post may have reached Slack reads the history first.
      */
     SLACK_POST(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 

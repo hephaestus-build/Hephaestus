@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -44,9 +43,6 @@ class ConversationReceiptSettlementTest extends BaseUnitTest {
     private OwnerScope owners;
 
     @Mock
-    private DigestAdmission digests;
-
-    @Mock
     private ConversationClaims claims;
 
     @Mock
@@ -62,7 +58,7 @@ class ConversationReceiptSettlementTest extends BaseUnitTest {
     void setUp() {
         answers = new ConversationReceiptAnswers(turns, owners);
         completion = new ConversationTurnCompletion(
-                turns, digests, claims, answers, usage, new SimpleMeterRegistry(), Clock.systemUTC(), events);
+                turns, claims, answers, usage, new SimpleMeterRegistry(), Clock.systemUTC(), events);
     }
 
     @Test

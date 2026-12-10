@@ -54,7 +54,6 @@ final class ContextFolderIndex {
         documents.put("practice_catalog.json", "the workspace's practices and their guidance");
         documents.put("slack_conversations.json", "Slack threads they took part in, in channels that allow it");
         documents.put("outline_docs.json", "team documentation that matches their message, with links");
-        documents.put("weekly_digest.json", "in a thread on a weekly digest, that digest");
         return Collections.unmodifiableMap(documents);
     }
 

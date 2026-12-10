@@ -143,3 +143,7 @@ Each line links the section that priced the option.
 - [ADR 0057](0057-one-heph-conversation-per-developer.md#context-folder-and-turn-sandbox): one warm sandbox for each conversation. ADR 0079 chose it, with deletion on erasure and when idle.
 - [ADR 0057](0057-one-heph-conversation-per-developer.md#context-folder-and-turn-sandbox): Pi inside the sandbox for each turn. ADR 0079 chose it: the loop runs in the conversation's sandbox.
 - [ADR 0057](0057-one-heph-conversation-per-developer.md#context-folder-and-turn-sandbox): Pi code mode in a shared host, and the earlier program sandbox for each run.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer exists. No code writes a new digest entry, and a conversation shows the digests that it already holds as read-only history. The rule that the ledger is the memory of Hephaestus does not change.

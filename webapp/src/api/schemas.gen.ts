@@ -2333,8 +2333,7 @@ export const ConversationSchema = {
 		id: {
 			type: "string",
 			format: "uuid",
-			description:
-				"The main conversation; absent until the developer writes to Hephaestus or gets a weekly digest",
+			description: "The main conversation; absent until the developer writes to Hephaestus",
 		},
 		lastAnswerAt: {
 			type: "string",
@@ -2488,7 +2487,6 @@ export const ConversationContextDocumentSchema = {
 		"PRACTICE_CATALOG",
 		"SLACK_CONVERSATIONS",
 		"OUTLINE_DOCS",
-		"WEEKLY_DIGEST",
 	],
 } as const;
 
@@ -7636,15 +7634,6 @@ export const NotificationPreferencesSchema = {
 		productFeedbackUpdates: {
 			type: "boolean",
 		},
-		weeklyDigest: {
-			type: "boolean",
-			description: "The weekly digest is on",
-		},
-		weeklyDigestAvailable: {
-			type: "boolean",
-			description:
-				"Hephaestus can answer in at least one of your workspaces, so a weekly digest can be written",
-		},
 		workspaceAlerts: {
 			type: "boolean",
 		},
@@ -7655,8 +7644,6 @@ export const NotificationPreferencesSchema = {
 		"etag",
 		"productFeedback",
 		"productFeedbackUpdates",
-		"weeklyDigest",
-		"weeklyDigestAvailable",
 		"workspaceAlerts",
 	],
 } as const;
@@ -19717,11 +19704,6 @@ export const UpdateNotificationPreferencesSchema = {
 			description:
 				"Updates on your own product feedback. On by default. Absent keeps the saved choice.",
 		},
-		weeklyDigest: {
-			type: "boolean",
-			description:
-				"The weekly digest in your Hephaestus conversation, with one note in Slack or email that it is ready. Absent keeps the saved choice.",
-		},
 		workspaceAlerts: {
 			type: "boolean",
 		},
@@ -20300,7 +20282,7 @@ export const UserSettingsSchema = {
 		timeZone: {
 			type: ["string", "null"],
 			description:
-				"The account's IANA time zone, such as Europe/Berlin. The weekly digest follows the developer's week in it. Absent means UTC.",
+				"The account's IANA time zone, such as Europe/Berlin. Hephaestus reads the dates in your conversation in it. Absent means UTC.",
 			maxLength: 64,
 			minLength: 0,
 		},

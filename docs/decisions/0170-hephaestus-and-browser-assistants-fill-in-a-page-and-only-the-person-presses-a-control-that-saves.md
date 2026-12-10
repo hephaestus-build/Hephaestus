@@ -197,3 +197,7 @@ The pull request that adds the model side adds these checks:
   These give decisions 1 to 3, 7 and 8.
 - W3C Web Machine Learning Community Group, [WebMCP](https://webmachinelearning.github.io/webmcp/), draft report. Tools run in the page with its session. This gives decision 7.
 - OWASP, [LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/). "Segregate and identify external content", and "Require human approval for high-risk actions". This gives decision 5.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest section is gone from the settings page, so it is no longer an example of a page that fills in a section. The rules of this decision stand.

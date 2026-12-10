@@ -132,7 +132,7 @@ class AccountExportServiceTest extends BaseUnitTest {
                 gitProviderRegistry,
                 clock,
                 accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant()),
-                accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, false, true),
+                accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, true),
                 research,
                 passkeys,
                 passkeyJson);

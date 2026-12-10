@@ -19,8 +19,6 @@ const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "read
 		workspaceAlerts: false,
 		emailAvailable: true,
 		deliveryConfigured: true,
-		weeklyDigest: false,
-		weeklyDigestAvailable: true,
 	},
 	pending: false,
 	onChange: fn(),
@@ -30,18 +28,6 @@ const meta = preview.meta({
 	component: SettingsPage,
 	args: {
 		emailPreferencesProps: { isAppAdmin: false, state: emailReady },
-		weeklyDigestProps: {
-			state: {
-				status: "ready",
-				enabled: true,
-				available: true,
-				timeZone: "Europe/Berlin",
-				zones: TIME_ZONES,
-				pending: false,
-				onToggle: fn(),
-				onChangeTimeZone: fn(),
-			},
-		},
 		sessionsProps: {
 			state: {
 				status: "ready",
@@ -163,12 +149,20 @@ const defaultSlackPreferencesProps = {
 	onToggleChannelMessages: fn(),
 };
 
+const timeZoneProps = {
+	timeZone: "Europe/Berlin",
+	suggestedTimeZone: "Europe/Berlin",
+	zones: TIME_ZONES,
+	onChangeTimeZone: fn(),
+};
+
 export const Default = meta.story({
 	args: {
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
 			pending: false,
@@ -231,6 +225,7 @@ export const AllTogglesDisabled = meta.story({
 			practiceFeedbackDeliveryEnabled: false,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
 			pending: false,
@@ -255,6 +250,7 @@ export const Loading = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
 			pending: false,
@@ -315,6 +311,7 @@ export const ResearchHidden = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: false,
 		researchProps: {
 			pending: false,

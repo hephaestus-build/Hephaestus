@@ -1,0 +1,2 @@
+# #6319 (P5b): the weekly digest has ended, so the notification preferences drop its fields. Stopped 1.0 cutover; .changeset/retire-weekly-digest.md tells API clients.
+in API PUT /user/notification-preferences removed the required property `weeklyDigestAvailable` from the response with the `200` status

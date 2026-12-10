@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.weeklydigest;
 
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/** The weekly digest's own reads of feedback, results and feedback copies. */
+/** The reads of feedback and feedback copies that render a weekly digest written before the digest was retired. */
 interface WeeklyDigestRepository extends Repository<Feedback, UUID> {
 
     /**
@@ -22,26 +21,9 @@ interface WeeklyDigestRepository extends Repository<Feedback, UUID> {
         """;
 
     @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.person_account_id=:accountId
-          AND f.delivered_at>:since AND f.delivered_at<=:until AND\s""" + REACHED + """
-        ORDER BY f.delivered_at,f.id::text
-        """, nativeQuery = true)
-    List<Feedback> findReachedBetween(long workspaceId, long accountId, Instant since, Instant until);
-
-    @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.person_account_id=:accountId AND f.id IN (:ids)
           AND\s""" + REACHED, nativeQuery = true)
     List<Feedback> findReached(long workspaceId, long accountId, Collection<UUID> ids);
-
-    /**
-     * Whether feedback reached the developer or was prepared for their Practice page in the window.
-     */
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback f WHERE f.workspace_id=:workspaceId AND f.person_account_id=:accountId
-            AND ((f.delivered_at>:since AND f.delivered_at<=:until AND\s""" + REACHED + """
-              ) OR (f.destination='PRACTICE_PAGE' AND f.state='READY' AND f.created_at>:since AND f.created_at<=:until)))
-        """, nativeQuery = true)
-    boolean feedbackBetween(long workspaceId, long accountId, Instant since, Instant until);
 
     /** The Hephaestus message each conversation feedback copy was shown in, once its receipt settled. */
     @Query(value = """

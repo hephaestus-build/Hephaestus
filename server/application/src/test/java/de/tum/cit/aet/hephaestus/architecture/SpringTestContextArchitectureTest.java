@@ -38,7 +38,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBeans;
 class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Map<String, String> FULL_CONTEXT_ASSIGNMENTS = Map.ofEntries(
-            assignment("core.evaluation.EvaluationDigestIntegrationTest", "evaluation-digest"),
             assignment("core.evaluation.EvaluationDisabledIntegrationTest", "evaluation-disabled"),
             assignment("core.evaluation.EvaluationIntegrationTest", "evaluation-enabled"),
             assignment("agent.job.ReviewJobEventListenerIntegrationTest", "review-enqueue-atomicity"),
@@ -60,7 +59,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment(
                     "core.privacy.PrivacyJournalConfiguredBucketIntegrationTest", "privacy-journal-configured-bucket"),
             assignment("core.privacy.S3PrivacyJournalStoreIntegrationTest", "privacy-journal-bucket"),
-            assignment("agent.conversation.weeklydigest.WeeklyDigestIntegrationTest", "review-evidence-freshness"),
+            assignment("practices.weeklydigest.WeeklyDigestIntegrationTest", "review-evidence-freshness"),
             assignment("agent.practice.live.PracticeScriptLiveLlmTest", "practice-script-live"),
             assignment("practices.review.ReviewEndToEndIntegrationTest", "review-end-to-end"),
             assignment("practices.review.ScanEndToEndFixtures", "scan-end-to-end"),
@@ -159,9 +158,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("testconfig.RealAuthIntegrationTest", "real-auth"));
 
     private static final Map<String, String> FULL_CONTEXT_JUSTIFICATIONS = Map.ofEntries(
-            Map.entry(
-                    "evaluation-digest",
-                    "isolated controlled clock with an agent runtime to exercise digest admission"),
             Map.entry("evaluation-disabled", "default server with a collector to prove evaluation stays off"),
             Map.entry("evaluation-enabled", "isolated server with a controlled clock, durable queues and a collector"),
             Map.entry(
@@ -274,7 +270,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " controlled for exact visibility assertions"),
             Map.entry(
                     "review-evidence-freshness",
-                    "weekly digest visibility with evidence authorization and explicit current source fingerprints"
+                    "retired weekly digest history visibility with evidence authorization and explicit current source fingerprints"
                             + " for synthetic work"),
             Map.entry(
                     "review-migrated-history-freshness",
@@ -357,7 +353,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " controller"));
 
     private static final Set<String> SPRING_BOOT_TESTS = names(
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "StartupBudgetIntegrationTest",
             "AgentRuntimeOffIntegrationTest",
@@ -376,7 +371,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> DYNAMIC_PROPERTY_TESTS = names(
             "core.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.evaluation.EvaluationDisabledIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "StartupBudgetIntegrationTest",
@@ -445,7 +439,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> DIRTY_CONTEXT_TESTS = names(
             // Its journal bucket closes with the class, so no later class may reuse its context.
             "core.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.evaluation.EvaluationDisabledIntegrationTest",
             "core.evaluation.EvaluationIntegrationTest",
             "practices.review.ReviewEndToEndIntegrationTest",
@@ -476,7 +469,6 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             TestPropertySource.class);
 
     private static final Set<String> MOCKITO_BEAN_TESTS = names(
-            "core.evaluation.EvaluationDigestIntegrationTest",
             "core.privacy.PrivacyJournalOutageIntegrationTest",
             "core.privacy.PrivacyJournalReplyIntegrationTest",
             "core.privacy.S3PrivacyJournalStoreIntegrationTest",
@@ -494,7 +486,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "workspace.ManualRepositoryAuthorityIntegrationTest",
             "workspace.WorkspaceRepositoryCoverageIntegrationTest",
             "agent.adapter.EvidenceDeliveryAuthorizationIntegrationTest",
-            "agent.conversation.weeklydigest.WeeklyDigestIntegrationTest",
+            "practices.weeklydigest.WeeklyDigestIntegrationTest",
             "agent.handler.PublicReviewEligibilityIntegrationTest",
             "practices.result.MigratedHistoryReadIntegrationTest",
             "practices.profile.PracticeProfileReadCostIntegrationTest",

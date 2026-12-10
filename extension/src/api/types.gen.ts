@@ -1135,7 +1135,7 @@ export type Conversation = {
 	 */
 	activeTurns: Array<ConversationTurn>;
 	/**
-	 * The main conversation; absent until the developer writes to Hephaestus or gets a weekly digest
+	 * The main conversation; absent until the developer writes to Hephaestus
 	 */
 	id?: string;
 	/**
@@ -4017,14 +4017,6 @@ export type NotificationPreferences = {
 	etag: string;
 	productFeedback: boolean;
 	productFeedbackUpdates: boolean;
-	/**
-	 * The weekly digest is on
-	 */
-	weeklyDigest: boolean;
-	/**
-	 * Hephaestus can answer in at least one of your workspaces, so a weekly digest can be written
-	 */
-	weeklyDigestAvailable: boolean;
 	workspaceAlerts: boolean;
 };
 
@@ -8994,10 +8986,6 @@ export type UpdateNotificationPreferences = {
 	 * Updates on your own product feedback. On by default. Absent keeps the saved choice.
 	 */
 	productFeedbackUpdates?: boolean;
-	/**
-	 * The weekly digest in your Hephaestus conversation, with one note in Slack or email that it is ready. Absent keeps the saved choice.
-	 */
-	weeklyDigest?: boolean;
 	workspaceAlerts: boolean;
 };
 
@@ -9366,7 +9354,7 @@ export type UserSettings = {
 	 */
 	practiceFeedbackDeliveryEnabled: boolean;
 	/**
-	 * The account's IANA time zone, such as Europe/Berlin. The weekly digest follows the developer's week in it. Absent means UTC.
+	 * The account's IANA time zone, such as Europe/Berlin. Hephaestus reads the dates in your conversation in it. Absent means UTC.
 	 */
 	timeZone: string | null;
 };

@@ -50,7 +50,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
-/** The weekly digest that Hephaestus reads counts waiting Practice page feedback. */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnServerRole
@@ -152,7 +151,7 @@ public class PracticePageFeedbackService {
 
     /**
      * When each unread card on the developer's Practice page was created: the page would show it now, it is
-     * {@code READY} and it is not withdrawn. The weekly digest counts these as waiting.
+     * {@code READY} and it is not withdrawn. A weekly digest written before the digest was retired still shows how many of these wait.
      */
     @Transactional(readOnly = true)
     public List<Instant> unreadCreatedAt(long workspaceId, long developerId) {
