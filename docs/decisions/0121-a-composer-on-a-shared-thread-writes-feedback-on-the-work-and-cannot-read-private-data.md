@@ -275,7 +275,12 @@ Staff can still edit, retract, restore and erase it.
 
 ## Update — 2026-12-10: issue reviews keep their private feedback
 
-This update replaces the first, second and fourth sentences of the update of 2026-12-09. The other sections stay.
+This update replaces three statements of the update of 2026-12-09.
+The other sentences of that update stay.
+
+- LEGACY no longer composes feedback for an issue.
+- A review of an issue stores only its sealed observations.
+- The Mentor will produce private feedback for an issue.
 
 LEGACY composes the feedback of an issue review (`scm.issue`) again, as it does for a Slack thread or an Outline document.
 An issue review gets feedback on the practice page and in conversation.
