@@ -203,7 +203,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAResultAboutADeveloperWhoChoseNoAiWhenItsCaptureCopiedTheirOwnWords() {
+    void shouldRefuseAResultAboutADeveloperWhoChoseNoAiOrIsBlockedWhenItsCaptureCopiedTheirOwnWords() {
         var own = quotedPerson(5);
         var about = resultBuilder(result).developerId(5L).build();
         account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
@@ -211,6 +211,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .isTrue();
 
         account(5, Account.Status.ACTIVE, AiChoice.NO_AI);
+        assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
+                .isFalse();
+
+        account(5, Account.Status.BLOCKED, AiChoice.CLOUD);
         assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
                 .isFalse();
     }

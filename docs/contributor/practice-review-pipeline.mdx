@@ -785,8 +785,15 @@ The [data model](./practice-feedback-schema.mdx) owns current-result identity an
 `ResultSourceAuthorization` decides each read of a stored result and of the feedback that rests on it.
 
 An AI choice covers a person's own work and the feedback about them.
-Thus, **No AI** of the result's developer refuses AI processing of the result.
-**No AI** of another person whose words the capture copied does not refuse it.
+[ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) records this in its amendment of 2026-12-10.
+
+For a current result, this check applies the developer's **No AI** or blocked account only to some words.
+These are the developer's own words that the capture copied.
+A history read checks the developer directly.
+Delivery (`FeedbackGate`) and review admission apply the developer's choice to every result.
+Thus, a new AI reader of stored results must apply the developer's choice itself, or call a gate that does.
+
+**No AI** of another person whose words the capture copied does not refuse the result.
 A blocked account of that person does not refuse it.
 
 An erasure of a copied person refuses the result: the account is being deleted or was deleted, or a processing suppression covers the person.
@@ -795,6 +802,7 @@ Erasure uses the copied identities to find what it removes ([personal data map](
 The source check of the work is separate.
 It applies its own rules to the people on the work item.
 For SCM items and Outline documents, it refuses AI processing when one of these people chose **No AI** or has a blocked account.
+For a Slack thread, it refuses AI processing when the author of a message in the thread chose **No AI**.
 
 ## Compose feedback
 

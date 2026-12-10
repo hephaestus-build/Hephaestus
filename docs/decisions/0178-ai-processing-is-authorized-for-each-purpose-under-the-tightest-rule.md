@@ -230,6 +230,21 @@ The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing
 - An explicit `NO_AI` choice stops personal processing and does not change the team review.
 - A route with unknown retention is refused for every review and personal use. A route with recorded terms is selected.
 
+## Amendment of 2026-12-10: who is an included subject
+
+**Status of this amendment:** Accepted (coordinator, 2026-12-09).
+
+1. An included subject of a run is a person whose own work the run reviews, or whom its feedback is about.
+2. A person whose words a capture only quotes is not an included subject of that result. Examples are a commenter, a reviewer or a merger on another developer's work.
+   - Their later **No AI** choice or account block does not close the stored result.
+   - Their erasure, or a processing suppression that covers them, closes it.
+   - The capture still records their copied identity, so that erasure finds their words.
+3. The source check of a work item applies its own rules to the people on that item.
+
+- **This clarifies:** R4 ("the ceiling of every included subject") and § Consequences ("Keep checks for every subject").
+
+**Confirmation of this amendment:** `ResultSourceAuthorizationTest` and `MigratedHistoryReadIntegrationTest`.
+
 ## Revisit trigger
 
 Revisit when a device model becomes available, when approved processors have recorded retention terms, or when an institution resolves the assessment question.
