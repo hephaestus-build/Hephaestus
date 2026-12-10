@@ -72,7 +72,8 @@ class ReviewProviderCloseTest {
                 repairs,
                 new SimpleMeterRegistry(),
                 mock(ReviewProducerPin.class),
-                events);
+                events,
+                mock(ReviewJobLifecycleService.class));
         var continuation = new ReviewCompositionContinuation(
                 bases,
                 mock(JobEvidenceFiles.class),

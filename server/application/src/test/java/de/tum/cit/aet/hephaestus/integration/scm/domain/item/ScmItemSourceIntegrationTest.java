@@ -2396,7 +2396,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var item = recordedPullRequest(fixture);
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         var approver = users.saveAndFlush(TestUserFactory.createUser(
-                ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE), "thread-approver-" + UUID.randomUUID(),
+                ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE),
+                "thread-approver-" + UUID.randomUUID(),
                 fixture.provider()));
         var approval = new PullRequestReview();
         approval.setProvider(fixture.provider());
@@ -2406,13 +2407,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         approval.setState(PullRequestReview.State.APPROVED);
         approval.setHtmlUrl(pull.getHtmlUrl() + "#approvals");
         var saved = reviews.saveAndFlush(approval);
-        var work = practiceModel.work(fixture.workspace(), "review-thread-" + UUID.randomUUID(),
-                "chat.thread", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        var work = practiceModel.work(
+                fixture.workspace(),
+                "review-thread-" + UUID.randomUUID(),
+                "chat.thread",
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         var job = work.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
-        var request = new CaptureRequest(job.getId(), job.getRunId(), job.getAttempt(),
-                Set.of(ReviewThreadContentSource.KIND), "3.1.0", 3);
+        var request = new CaptureRequest(
+                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.1.0", 3);
         evidenceFiles.beginPersonCapture(job);
         var capturedPath = "context/review_threads.json";
         Path file;
@@ -2421,13 +2425,17 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             try (var inputs = evidenceFiles.prepare(job, new PreparedEvidence(captured.files(), null), null)) {
                 file = Objects.requireNonNull(inputs.filesOnDisk().get(capturedPath));
                 var evidence = mapper.readTree(Files.readAllBytes(file));
-                assertThat(evidence.path("reviewDecisions").path(0).path("nativeId").asLong())
+                assertThat(evidence.path("reviewDecisions")
+                                .path(0)
+                                .path("nativeId")
+                                .asLong())
                         .isEqualTo(saved.getNativeId());
                 assertThat(jdbc.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM person_evidence_copy c,
                         jsonb_array_elements(c.payload->'identities') p
                         WHERE c.job_id=? AND p->>'subject'=?)
-                    """, Boolean.class, job.getId(), Long.toString(approver.getNativeId()))).isTrue();
+                    """, Boolean.class, job.getId(), Long.toString(approver.getNativeId())))
+                        .isTrue();
             }
         } finally {
             evidenceFiles.abortPersonCapture(job);
@@ -2437,23 +2445,28 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         if (removeReview) reviews.deleteById(Objects.requireNonNull(saved.getId()));
         var administrator = new Account("Administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var identity = new PersonIdentity(Objects.requireNonNull(fixture.provider().getId()),
-                Long.toString(approver.getNativeId()), null);
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(fixture.provider().getId()), Long.toString(approver.getNativeId()), null);
         var erasure = personData.preview(adminId, null, List.of(identity)).request();
         personData.requestErasure(erasure.getId(), adminId, true, false);
         personData.run(erasure.getId());
         evidenceCopies.removeErasedFolders();
 
         assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject("SELECT state FROM person_evidence_copy WHERE job_id=?", String.class,
-                job.getId())).isEqualTo("ERASED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_attempt_input WHERE job_id=?", Long.class,
-                job.getId())).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
+                .isEqualTo("ERASED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_attempt_input WHERE job_id=?", Long.class, job.getId()))
+                .isZero();
         assertThat(file).doesNotExist();
         var refreshed = sources.capture(sources.pin(item, null), request);
         assertThat(mapper.readTree(Objects.requireNonNull(refreshed.files().get(capturedPath)))
-                .path("reviewDecisions").isEmpty()).isTrue();
+                        .path("reviewDecisions")
+                        .isEmpty())
+                .isTrue();
     }
 
     private ItemRef recordedPullRequest(Fixture fixture) {

@@ -614,7 +614,7 @@ public class GitLabMergeRequestReadiness {
             PullRequestReview existingReview = existingReviewsByNativeId.get(approvalNativeId);
             if (existingReview != null && !ReviewAttribution.approvedBy(existingReview, user)) {
                 // A different review already holds the packed key.
-                log.warn("Skipped approval review: reason=foreignKeyHit, prId={}", pr.getId());
+                log.warn("Skipped approval review: reason=foreignKeyHit");
                 continue;
             }
             if (existingReview != null) {
@@ -663,13 +663,10 @@ public class GitLabMergeRequestReadiness {
                 .filter(r -> r.getState() == PullRequestReview.State.APPROVED)
                 .filter(r -> r.getProvider() != null
                         && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
+                .filter(r -> ReviewAttribution.withdrawnFrom(r, expectedApprovers, id -> erased(providerId, id)))
                 .toList();
 
         for (PullRequestReview stale : staleReviews) {
-            // Erasure can be admitted before it clears the stored author. That approval cannot be withdrawn either.
-            var author = stale.getAuthor();
-            if (author == null || expectedApprovers.contains(author.getNativeId())
-                    || erased(providerId, author.getNativeId())) continue;
             stale.setState(PullRequestReview.State.DISMISSED);
             stale.setDismissed(true);
             stale.setUpdatedAt(ctx != null ? ctx.observedAt() : Instant.now());

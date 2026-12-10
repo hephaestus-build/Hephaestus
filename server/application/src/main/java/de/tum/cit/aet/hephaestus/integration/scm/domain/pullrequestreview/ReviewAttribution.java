@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.LongPredicate;
 
 /**
  * Whose review a stored row is. GitLab's derived review keys can collide. Only the stored author can attribute a
@@ -27,5 +29,13 @@ public final class ReviewAttribution {
                 && parent != null
                 && Objects.equals(parent.getId(), pr.getId())
                 && review.getState() == state;
+    }
+
+    /** Whether the provider stopped listing an approval whose author is still eligible for sync. */
+    public static boolean withdrawnFrom(PullRequestReview review, Set<Long> listedApprovers, LongPredicate erased) {
+        User author = review.getAuthor();
+        if (author == null) return false;
+        long nativeId = author.getNativeId();
+        return !listedApprovers.contains(nativeId) && !erased.test(nativeId);
     }
 }

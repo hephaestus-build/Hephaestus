@@ -74,7 +74,8 @@ public final class CompositionEndFixture {
                 repairs,
                 meters,
                 mock(ReviewProducerPin.class),
-                events);
+                events,
+                mock(ReviewJobLifecycleService.class));
         var continuation = new ReviewCompositionContinuation(
                 bases,
                 mock(JobEvidenceFiles.class),

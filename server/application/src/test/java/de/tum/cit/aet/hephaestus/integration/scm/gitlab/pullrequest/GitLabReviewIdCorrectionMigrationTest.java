@@ -59,13 +59,22 @@ class GitLabReviewIdCorrectionMigrationTest {
 
     @Test
     void shouldCorrectOnlyErasedGitLabReviewsAndFenceTheirRetainedCopies() throws Exception {
-        var fixture = PostgreSQLTestContainer.createDatabase("gitlab_review_id_correction");
+        var administrator = PostgreSQLTestContainer.createDatabase("gitlab_review_id_correction");
+        PostgreSQLTestContainer.applyDatabaseRoles("gitlab_review_id_correction");
+        try (var connection = DriverManager.getConnection(
+                        administrator.jdbcUrl(), administrator.username(), administrator.password());
+                var sql = connection.createStatement()) {
+            sql.execute("REVOKE TEMPORARY ON DATABASE gitlab_review_id_correction FROM hephaestus_owner");
+        }
+        var fixture = PostgreSQLTestContainer.asOwner(administrator);
         var files = new PathMatchingResourcePatternResolver()
                 .getResources("classpath*:db/changelog/next/*-e5278e-item4-6209.xml");
         assertThat(files).hasSize(1);
         var changelog = "db/changelog/next/" + Objects.requireNonNull(files[0].getFilename());
         try (var connection = DriverManager.getConnection(fixture.jdbcUrl(), fixture.username(), fixture.password());
                 var sql = connection.createStatement()) {
+            assertThat(number(sql, "SELECT has_database_privilege(current_database(), 'TEMP')::int"))
+                    .isZero();
             seed(sql);
             var database =
                     DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
@@ -73,21 +82,32 @@ class GitLabReviewIdCorrectionMigrationTest {
                 liquibase.update(new Contexts("prod"), new LabelExpression());
                 connection.setAutoCommit(true);
 
-                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=101")).isEqualTo(-101L);
-                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=102")).isEqualTo(-102L);
-                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=103")).isEqualTo(-103L);
+                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=101"))
+                        .isEqualTo(-101L);
+                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=102"))
+                        .isEqualTo(-102L);
+                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=103"))
+                        .isEqualTo(-103L);
                 // GitLab's resolved Ghost User is an attributed reviewer. GitHub allows a missing author.
-                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=104")).isEqualTo(61L);
-                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=105")).isEqualTo(62L);
-                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=106")).isEqualTo(63L);
+                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=104"))
+                        .isEqualTo(61L);
+                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=105"))
+                        .isEqualTo(62L);
+                assertThat(number(sql, "SELECT native_id FROM pull_request_review WHERE id=106"))
+                        .isEqualTo(63L);
                 checkCopies(sql);
                 assertNoSyncChange(sql);
                 assertThatThrownBy(() -> sql.executeUpdate("""
                     INSERT INTO pull_request_review VALUES (200, 1, 200, NULL, 'COMMENTED', false)
-                    """)).isInstanceOf(SQLException.class).hasMessageContaining("requires a resolved author");
-                assertThatThrownBy(() -> sql.executeUpdate("UPDATE pull_request_review SET author_id=NULL WHERE id=104"))
-                        .isInstanceOf(SQLException.class).hasMessageContaining("requires a resolved author");
-                assertThat(sql.executeUpdate("UPDATE pull_request_review SET author_id=NULL,native_id=-id WHERE id=104"))
+                    """))
+                        .isInstanceOf(SQLException.class)
+                        .hasMessageContaining("requires a resolved author");
+                assertThatThrownBy(
+                                () -> sql.executeUpdate("UPDATE pull_request_review SET author_id=NULL WHERE id=104"))
+                        .isInstanceOf(SQLException.class)
+                        .hasMessageContaining("requires a resolved author");
+                assertThat(sql.executeUpdate(
+                                "UPDATE pull_request_review SET author_id=NULL,native_id=-id WHERE id=104"))
                         .isEqualTo(1);
             }
         }
@@ -117,7 +137,12 @@ class GitLabReviewIdCorrectionMigrationTest {
         var suppression = mock(PersonProcessingSuppression.class);
         when(suppression.isSuppressed(1L, "4242", null)).thenReturn(true);
         var sync = new GitLabMergeRequestReadiness(
-                mock(PullRequestRepository.class), reviews, users, events, mock(PullRequestDiffBase.class), suppression);
+                mock(PullRequestRepository.class),
+                reviews,
+                users,
+                events,
+                mock(PullRequestDiffBase.class),
+                suppression);
         var context = ProcessingContext.forSync(1L, gitLab);
         var approver = new SyncUserData("gid://gitlab/User/4242", "erased", null, null, null, null, false);
 
@@ -132,8 +157,10 @@ class GitLabReviewIdCorrectionMigrationTest {
 
     private static void checkCopies(Statement sql) throws SQLException {
         assertThat(number(sql, "SELECT count(*) FROM review_attempt_input")).isEqualTo(1L);
-        assertThat(number(sql, "SELECT count(*) FROM person_evidence_copy WHERE state='ERASED'")).isEqualTo(1L);
-        assertThat(number(sql, "SELECT count(*) FROM review_job WHERE capture->>'inputsErased'='true'")).isEqualTo(1L);
+        assertThat(number(sql, "SELECT count(*) FROM person_evidence_copy WHERE state='ERASED'"))
+                .isEqualTo(1L);
+        assertThat(number(sql, "SELECT count(*) FROM review_job WHERE capture->>'inputsErased'='true'"))
+                .isEqualTo(1L);
         assertThat(number(sql, "SELECT count(*) FROM review_composition_basis WHERE payload->'files'='{}'"))
                 .isEqualTo(1L);
         assertThat(number(sql, "SELECT count(*) FROM review_item WHERE staged_payload#>'{evidence,files}'='{}'"))

@@ -255,7 +255,7 @@ public class ReviewJobClaimService {
         if (refused == null) {
             if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
             job.fail(Instant.now());
-            job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
+            job.setErrorMessage(RunnerEnd.retriesExhausted(job));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
@@ -307,7 +307,7 @@ public class ReviewJobClaimService {
                 job.setOutput(
                         objectMapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
                 TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
-            } else job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
+            } else job.setErrorMessage(RunnerEnd.retriesExhausted(job));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }

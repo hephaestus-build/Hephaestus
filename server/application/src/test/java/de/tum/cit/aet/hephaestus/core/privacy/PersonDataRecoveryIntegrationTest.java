@@ -502,11 +502,26 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long reviewId = 996961L;
         long nativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(777L, author.getNativeId());
         var rows = new SchemaRowSeeder(jdbc);
-        rows.insert("issue", Map.of("id", pullId, "issue_type", "PULL_REQUEST", "native_id", 777L,
-                "provider_id", providerId));
-        rows.insert("pull_request_review", Map.of("id", reviewId, "pull_request_id", pullId, "provider_id", providerId,
-                "author_id", Objects.requireNonNull(author.getId()), "native_id", nativeId, "state", "APPROVED",
-                "body", "Restored review words"));
+        rows.insert(
+                "issue",
+                Map.of("id", pullId, "issue_type", "PULL_REQUEST", "native_id", 777L, "provider_id", providerId));
+        rows.insert(
+                "pull_request_review",
+                Map.of(
+                        "id",
+                        reviewId,
+                        "pull_request_id",
+                        pullId,
+                        "provider_id",
+                        providerId,
+                        "author_id",
+                        Objects.requireNonNull(author.getId()),
+                        "native_id",
+                        nativeId,
+                        "state",
+                        "APPROVED",
+                        "body",
+                        "Restored review words"));
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",

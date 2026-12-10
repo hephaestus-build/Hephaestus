@@ -3,12 +3,14 @@
     <changeSet id="1796895821853-1" author="hephaestus">
         <comment>Replace old GitLab review IDs and remove retained copies of them. Rollback cannot restore erased identifiers or files.</comment>
         <sql splitStatements="false"><![CDATA[
-CREATE TEMP TABLE corrected_gitlab_review_ids (provider_id bigint, native_id bigint) ON COMMIT DROP;
-
 DO $correction$
 DECLARE
     provider record;
     corrected bigint;
+    provider_ids jsonb;
+    old_reviews jsonb := '[]'::jsonb;
+    matched_counts jsonb;
+    counts record;
 BEGIN
     FOR provider IN
         SELECT p.id, row_number() OVER (ORDER BY p.id) AS ordinal
@@ -19,23 +21,15 @@ BEGIN
             WHERE r.provider_id = provider.id AND r.native_id > 0 AND r.author_id IS NULL
         ), rewritten AS (
             UPDATE pull_request_review r SET native_id = -r.id FROM old_ids o WHERE r.id = o.id
-            RETURNING o.native_id
+            RETURNING r.provider_id, o.native_id
         )
-        INSERT INTO corrected_gitlab_review_ids SELECT provider.id, native_id FROM rewritten;
-        GET DIAGNOSTICS corrected = ROW_COUNT;
+        SELECT count(*), COALESCE(jsonb_agg(to_jsonb(rewritten)), '[]'::jsonb)
+        INTO corrected, provider_ids FROM rewritten;
+        old_reviews := old_reviews || provider_ids;
         RAISE NOTICE 'GitLab provider ordinal %: corrected review count %', provider.ordinal, corrected;
     END LOOP;
-END
-$correction$;
-        ]]></sql>
-        <sql splitStatements="false"><![CDATA[
-DO $copies$
-DECLARE
-    counts record;
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM corrected_gitlab_review_ids) THEN RETURN; END IF;
+    IF old_reviews = '[]'::jsonb THEN RETURN; END IF;
 
-    CREATE TEMP TABLE corrected_review_files ON COMMIT DROP AS
     WITH item_providers AS (
         SELECT i.id, i.workspace_id, pr.provider_id
         FROM item i
@@ -94,51 +88,57 @@ BEGIN
         SELECT f.*, CASE WHEN pg_input_is_valid(f.content, 'jsonb') THEN f.content::jsonb END AS document,
             COALESCE(f.metadata_provider, f.provider_id::text) AS source_provider
         FROM files f
+    ), corrected_review_files AS MATERIALIZED (
+        SELECT f.form, f.job_id, f.workspace_id, f.attempt, f.copy_id, f.review_id, f.practice_id, f.item_id, f.path,
+            f.source_provider IS NULL AS provider_unproven
+        FROM documents f
+        WHERE EXISTS (
+            SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.document->'reviewDecisions') = 'array'
+                THEN f.document->'reviewDecisions' ELSE '[]'::jsonb END) decision
+            JOIN jsonb_to_recordset(old_reviews) AS ids(provider_id bigint, native_id bigint)
+                ON to_jsonb(ids.native_id) = decision->'nativeId'
+                AND (f.source_provider IS NULL OR ids.provider_id::text = f.source_provider)
+        )
+    ), revoked AS (
+        -- Revoke authority when removing bytes. Keep receipt coordinates for the server and sandbox cleanup.
+        UPDATE person_evidence_copy c SET state = 'ERASED'
+        WHERE EXISTS (SELECT 1 FROM corrected_review_files f
+            WHERE f.job_id = c.job_id AND f.workspace_id = c.workspace_id
+              AND (f.copy_id = c.id OR (f.form = 'attempt' AND f.attempt::text = c.payload->>'attempt')))
+    ), stopped AS (
+        -- The normal job/run cancellation records the reason when the server starts.
+        UPDATE review_job j SET capture = COALESCE(j.capture, '{}'::jsonb) || '{"inputsErased":true}'::jsonb
+        WHERE j.admission_digest IS NULL AND j.status IN ('QUEUED', 'RUNNING') AND EXISTS (
+            SELECT 1 FROM corrected_review_files f WHERE f.job_id = j.id AND f.workspace_id = j.workspace_id)
+    ), discarded AS (
+        DELETE FROM review_attempt_input i WHERE EXISTS (SELECT 1 FROM corrected_review_files f
+            WHERE f.form = 'attempt' AND f.job_id = i.job_id AND f.workspace_id = i.workspace_id AND f.attempt = i.attempt)
+    ), cleared_basis AS (
+        UPDATE review_composition_basis b SET payload = jsonb_set(b.payload, '{files}', (b.payload->'files') - f.paths)
+        FROM (SELECT job_id, workspace_id, array_agg(path) AS paths FROM corrected_review_files
+            WHERE form = 'basis' GROUP BY job_id, workspace_id) f
+        WHERE b.job_id = f.job_id AND b.workspace_id = f.workspace_id
+    ), cleared_staging AS (
+        UPDATE review_item m SET staged_payload = jsonb_set(m.staged_payload, '{evidence,files}',
+            (m.staged_payload#>'{evidence,files}') - f.paths)
+        FROM (SELECT review_id, workspace_id, practice_id, item_id, array_agg(path) AS paths
+            FROM corrected_review_files WHERE form = 'staged' GROUP BY review_id, workspace_id, practice_id, item_id) f
+        WHERE m.review_id = f.review_id AND m.workspace_id = f.workspace_id
+          AND m.practice_id = f.practice_id AND m.item_id = f.item_id
     )
-    SELECT f.form, f.job_id, f.workspace_id, f.attempt, f.copy_id, f.review_id, f.practice_id, f.item_id, f.path,
-        f.source_provider IS NULL AS provider_unproven
-    FROM documents f
-    WHERE EXISTS (
-        SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.document->'reviewDecisions') = 'array'
-            THEN f.document->'reviewDecisions' ELSE '[]'::jsonb END) decision
-        JOIN corrected_gitlab_review_ids ids ON to_jsonb(ids.native_id) = decision->'nativeId'
-            AND (f.source_provider IS NULL OR ids.provider_id::text = f.source_provider)
-    );
+    SELECT jsonb_agg(to_jsonb(report) ORDER BY report.form) INTO matched_counts
+    FROM (
+        SELECT form, count(*) AS files, count(*) FILTER (WHERE provider_unproven) AS unproven
+        FROM corrected_review_files GROUP BY form
+    ) report;
 
-    FOR counts IN SELECT form, count(*) AS files, count(*) FILTER (WHERE provider_unproven) AS unproven
-        FROM corrected_review_files GROUP BY form ORDER BY form
+    FOR counts IN SELECT * FROM jsonb_to_recordset(matched_counts) AS r(form text, files bigint, unproven bigint)
     LOOP
         RAISE NOTICE 'Retained GitLab review copies, form %: removed %, without provider proof %',
             counts.form, counts.files, counts.unproven;
     END LOOP;
-
-    -- Revoke authority before removing bytes. Keep receipt coordinates for the server and sandbox cleanup.
-    UPDATE person_evidence_copy c SET state = 'ERASED'
-    WHERE EXISTS (SELECT 1 FROM corrected_review_files f
-        WHERE f.job_id = c.job_id AND f.workspace_id = c.workspace_id
-          AND (f.copy_id = c.id OR (f.form = 'attempt' AND f.attempt::text = c.payload->>'attempt')));
-
-    -- The normal job/run cancellation records the reason when the server starts.
-    UPDATE review_job j SET capture = COALESCE(j.capture, '{}'::jsonb) || '{"inputsErased":true}'::jsonb
-    WHERE j.admission_digest IS NULL AND j.status IN ('QUEUED', 'RUNNING') AND EXISTS (
-        SELECT 1 FROM corrected_review_files f WHERE f.job_id = j.id AND f.workspace_id = j.workspace_id);
-
-    DELETE FROM review_attempt_input i WHERE EXISTS (SELECT 1 FROM corrected_review_files f
-        WHERE f.form = 'attempt' AND f.job_id = i.job_id AND f.workspace_id = i.workspace_id AND f.attempt = i.attempt);
-
-    UPDATE review_composition_basis b SET payload = jsonb_set(b.payload, '{files}', (b.payload->'files') - f.paths)
-    FROM (SELECT job_id, workspace_id, array_agg(path) AS paths FROM corrected_review_files
-        WHERE form = 'basis' GROUP BY job_id, workspace_id) f
-    WHERE b.job_id = f.job_id AND b.workspace_id = f.workspace_id;
-
-    UPDATE review_item m SET staged_payload = jsonb_set(m.staged_payload, '{evidence,files}',
-        (m.staged_payload#>'{evidence,files}') - f.paths)
-    FROM (SELECT review_id, workspace_id, practice_id, item_id, array_agg(path) AS paths
-        FROM corrected_review_files WHERE form = 'staged' GROUP BY review_id, workspace_id, practice_id, item_id) f
-    WHERE m.review_id = f.review_id AND m.workspace_id = f.workspace_id
-      AND m.practice_id = f.practice_id AND m.item_id = f.item_id;
 END
-$copies$;
+$correction$;
         ]]></sql>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION enforce_gitlab_review_author() RETURNS trigger LANGUAGE plpgsql AS $$

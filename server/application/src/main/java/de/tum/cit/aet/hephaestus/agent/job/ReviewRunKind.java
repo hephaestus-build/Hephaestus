@@ -63,15 +63,6 @@ public class ReviewRunKind implements AgentRunHandler {
     /** A review whose workspace authority narrowed while it ran (ADR 0134). */
     static final String AUTHORITY_CHANGED = "Access to the workspace changed while the review ran, so it stopped.";
 
-    /**
-     * {@link #RETRIES_EXHAUSTED} for a queued job, with the crash of its last attempt's review programs when they
-     * recorded one. The attempt that ended last spent the last retry.
-     */
-    static String retriesExhausted(ReviewJob job) {
-        String why = RunnerEnd.describeProgramFailure(job.getCapture(), job.spentAttempts() - 1);
-        return why == null ? RETRIES_EXHAUSTED : RETRIES_EXHAUSTED + " " + why;
-    }
-
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
     private final ReviewJobRepository jobs;
@@ -86,6 +77,7 @@ public class ReviewRunKind implements AgentRunHandler {
     private final MeterRegistry meters;
     private final ReviewProducerPin pins;
     private final ApplicationEventPublisher events;
+    private final ReviewJobLifecycleService lifecycle;
 
     ReviewRunKind(
             ReviewJobRepository jobs,
@@ -99,7 +91,8 @@ public class ReviewRunKind implements AgentRunHandler {
             FeedbackRepair repairs,
             MeterRegistry meters,
             ReviewProducerPin pins,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ReviewJobLifecycleService lifecycle) {
         this.jobs = jobs;
         this.runs = runs;
         this.capacity = capacity;
@@ -112,8 +105,14 @@ public class ReviewRunKind implements AgentRunHandler {
         this.meters = meters;
         this.pins = pins;
         this.events = events;
+        this.lifecycle = lifecycle;
         compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
+    }
+
+    /** Stops a measurement whose retained inputs an erasure removed. */
+    void cancelErasedInputs(ReviewJob job) {
+        lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
     /** The band of a review's model calls: scheduled and backfilled reviews wait behind the ones that work or a person started. */
@@ -233,7 +232,11 @@ public class ReviewRunKind implements AgentRunHandler {
         boolean queued = job.getStatus() == ReviewJobStatus.QUEUED;
         if (queued && !ResultAdmissionService.isAdmitted(job)) {
             jobs.transitionStatus(
-                    job.getId(), ReviewJobStatus.FAILED, now, retriesExhausted(job), Set.of(ReviewJobStatus.QUEUED));
+                    job.getId(),
+                    ReviewJobStatus.FAILED,
+                    now,
+                    RunnerEnd.retriesExhausted(job),
+                    Set.of(ReviewJobStatus.QUEUED));
             return;
         }
         if (!queued && (job.getStatus() != ReviewJobStatus.RUNNING || job.getAttempt() != attempt(lastEpoch))) return;
