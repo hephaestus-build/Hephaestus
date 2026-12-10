@@ -551,7 +551,8 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   next reconcile's full pass backfills them.
 - **A first Slack channel activation reads history.** `ingest_after` starts one retention window before the confirmed announcement.
   A window that one run's request budget cannot read sets `history_gap_ts` on the channel.
-  A thread that started at or before it is captured as truncated, so a review never reads it as a whole conversation.
+  A thread that started at or before it is captured as truncated.
+  A review thus never reads it as a whole conversation.
 - **Slack paused gaps are never backfilled.** Resume of a PAUSED channel stamps the watermark to the resume instant.
   Messages sent while monitoring was off stay outside the mirror permanently.
 - **Reconnect is a fresh start, not a restore.** Because disconnect erases, reconnecting re-fetches
