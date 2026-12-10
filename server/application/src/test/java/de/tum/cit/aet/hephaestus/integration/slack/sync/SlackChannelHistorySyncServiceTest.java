@@ -442,6 +442,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         // The earlier channel takes one of the two replies requests.
         Message earlierParent = plain("1783000005.000000", "U1", "earlier root");
         earlierParent.setReplyCount(1);
+        when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, "C0", earlierParent.getTs()))
+                .thenReturn(Optional.empty());
         when(slackMessageService.fetchHistoryPage(eq(WS), eq("C0"), anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(earlierParent), null));
         when(slackMessageService.fetchRepliesPage(
@@ -460,6 +462,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         var summary = service.syncWorkspace(WS);
 
         assertThat(summary.budgetExhausted()).isTrue();
+        assertThat(summary.failed()).isZero();
         assertThat(summary.skipped()).isEqualTo(1);
         verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
     }
