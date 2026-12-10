@@ -124,7 +124,8 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(Duration.between(ofV.submittedAt(), ofV.expiresAt())).isEqualTo(Duration.ofDays(365));
         var ref = new SubmittedVersions.Ref(ofV.itemId(), ofV.versionId());
-        assertThat(submitted.states(id(teamWorkspace), List.of(ref))).containsEntry(ref, SubmittedVersions.State.AVAILABLE);
+        assertThat(submitted.states(id(teamWorkspace), List.of(ref)))
+                .containsEntry(ref, SubmittedVersions.State.AVAILABLE);
         assertThat(submitted.titles(id(teamWorkspace), List.of(ref))).containsEntry(ref, "Cup return");
         assertThat(snapshotContent(ofV.versionId())).isEqualTo(document("figma-v1.json"));
         assertThat(expiresAt(ofT.versionId())).isBefore(Instant.now());
@@ -223,7 +224,8 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(expiresAt(ofT)).isEqualTo(keepUntil(early));
         assertThat(stored(teamWorkspace, t)).isNull();
         assertThat(Duration.between(
-                        Instant.now(), submit(teamWorkspace, t, p3, "figma-v1.json").expiresAt()))
+                        Instant.now(),
+                        submit(teamWorkspace, t, p3, "figma-v1.json").expiresAt()))
                 .as("a later submission gets the 365 days again")
                 .isGreaterThan(Duration.ofDays(364));
         assertThat(audit(t)).extracting(row -> row.get("action")).containsExactly("CREATED", "UPDATED", "DELETED");
@@ -295,10 +297,15 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID abroad = team(other, neighbour);
         UUID removed = team(teamWorkspace, p1);
         jdbc.update(
-                "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", removed, id(teamWorkspace));
+                "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                removed,
+                id(teamWorkspace));
 
         read(teamWorkspace, t, token(p3), 403);
-        put(teamWorkspace, token(p3), t, endsOn, true).expectStatus().isForbidden().expectBody(Void.class);
+        put(teamWorkspace, token(p3), t, endsOn, true)
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
         delete(teamWorkspace, token(p3), t).expectStatus().isForbidden().expectBody(Void.class);
         for (UUID missing : List.of(abroad, removed, UUID.randomUUID())) {
             read(teamWorkspace, missing, token(admin), 404);
@@ -306,11 +313,17 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
-            delete(teamWorkspace, token(admin), missing).expectStatus().isNotFound().expectBody(Void.class);
+            delete(teamWorkspace, token(admin), missing)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
         }
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(teamWorkspace));
         read(teamWorkspace, t, token(admin), 404);
-        put(teamWorkspace, token(admin), t, endsOn, true).expectStatus().isNotFound().expectBody(Void.class);
+        put(teamWorkspace, token(admin), t, endsOn, true)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         delete(teamWorkspace, token(admin), t).expectStatus().isNotFound().expectBody(Void.class);
 
         for (UUID team : List.of(t, abroad, removed)) {
@@ -361,7 +374,10 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspaceEndsOn);
         // As the workspace end left it under an earlier keep period of seven months.
         UUID ofT = versionEndingAt(
-                teamWorkspace, item(teamWorkspace, t), p3, TeamWorkRetentionService.keepUntil(workspaceEndsOn, Period.ofMonths(7)));
+                teamWorkspace,
+                item(teamWorkspace, t),
+                p3,
+                TeamWorkRetentionService.keepUntil(workspaceEndsOn, Period.ofMonths(7)));
 
         var set = read(put(teamWorkspace, t, endsOn, true));
 
@@ -387,7 +403,8 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldWaitForAProjectEndChangeAndThenEndTheVersionAtItsKeepUntil() throws Exception {
         LocalDate endsOn = today().plusDays(3);
-        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> workEnds.set(id(teamWorkspace), t, endsOn, true));
+        var holding =
+                HeldTransaction.holdIn(transactions, jdbc, () -> workEnds.set(id(teamWorkspace), t, endsOn, true));
 
         var submitting = CompletableFuture.supplyAsync(() -> submit(teamWorkspace, t, p3, "figma-v1.json"));
         holding.commitAfter(submitting);

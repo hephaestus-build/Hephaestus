@@ -1735,7 +1735,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Instant vEnd = expiresAt(ofV);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
-        recoverDefaultProjectEnds(projectFact(teamWorkspaceId, t, Instant.now().minusSeconds(60), today.plusDays(1), today.plusDays(5)));
+        recoverDefaultProjectEnds(
+                projectFact(teamWorkspaceId, t, Instant.now().minusSeconds(60), today.plusDays(1), today.plusDays(5)));
 
         assertThat(expiresAt(ofT))
                 .isEqualTo(today.plusDays(5).atStartOfDay(ZoneOffset.UTC).toInstant());
@@ -1898,7 +1899,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
         UUID ofRemoved = teamVersion(teamWorkspaceId, student);
         UUID removed = teamOf(ofRemoved);
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", removed, teamWorkspaceId);
+        jdbc.update(
+                "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                removed,
+                teamWorkspaceId);
         Instant removedEnd = expiresAt(ofRemoved);
         UUID ofAbroad = teamVersion(other, student);
         UUID abroad = teamOf(ofAbroad);

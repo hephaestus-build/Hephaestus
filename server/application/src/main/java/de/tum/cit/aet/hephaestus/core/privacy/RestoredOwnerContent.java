@@ -66,8 +66,7 @@ final class RestoredOwnerContent {
             if (teamId == null) {
                 teamWork.changeDefaultProjectEndAgain(change.workspaceId(), change.endsOn(), change.keepUntil());
             } else {
-                teamWork.changeTeamProjectEndAgain(
-                        change.workspaceId(), teamId, change.endsOn(), change.keepUntil());
+                teamWork.changeTeamProjectEndAgain(change.workspaceId(), teamId, change.endsOn(), change.keepUntil());
             }
         }
     }

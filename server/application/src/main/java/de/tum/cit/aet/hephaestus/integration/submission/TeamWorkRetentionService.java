@@ -86,7 +86,8 @@ public class TeamWorkRetentionService {
     public TeamWorkRetentionDTO set(long workspaceId, LocalDate defaultProjectEndsOn, boolean confirmed) {
         holdForChange(workspaceId);
         requireSupportedEnd(defaultProjectEndsOn);
-        @Nullable LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
+        @Nullable
+        LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
         Instant keepUntil = keepUntil(defaultProjectEndsOn);
         long shortened = retention.countShortened(workspaceId, keepUntil);
         if (shortened > 0 && !confirmed) {

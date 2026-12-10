@@ -94,9 +94,10 @@ public class TeamProjectWorkEndController {
     @Operation(
             operationId = "clearTeamProjectWorkEnd",
             summary = "Clear the end of a team project's work",
-            description = "A version submitted from now on ends at the default project end's keep-until or 365 days after its"
-                    + " submission, whichever is earlier. Without a default project end, it ends 365 days after its submission."
-                    + " Stored ends stay as they are.")
+            description =
+                    "A version submitted from now on ends at the default project end's keep-until or 365 days after its"
+                            + " submission, whichever is earlier. Without a default project end, it ends 365 days after its submission."
+                            + " Stored ends stay as they are.")
     @ApiResponse(responseCode = "204", description = "The team project has no end of its own")
     @ApiResponse(
             responseCode = "404",
