@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -181,9 +182,9 @@ class MentorReviewRunner {
             case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> refused(lease, review, reason, ended);
             case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
-                switch (workPlaces.check(review, prompt, arguments)) {
+                switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
                     case WorkPlaceCompositions.Check.Refused ignoredCheck -> decide(lease, ReviewOutcome.CHECK_REFUSED);
-                    case WorkPlaceCompositions.Check.Checked(List<FeedbackDraft> drafts) ->
+                    case WorkPlaceCompositions.Check.Checked(String ignoredDraftId, List<FeedbackDraft> drafts) ->
                         drafts.isEmpty()
                                 ? decide(lease, ReviewOutcome.NOTHING_TO_SAY)
                                 : submit(

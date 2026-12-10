@@ -944,8 +944,9 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             }
 
             @Override
-            public List<FeedbackHistoryEntry> forItem(long workspaceId, long item, long viewer, int limit) {
-                var entries = history.forItem(workspaceId, item, viewer, limit);
+            public List<FeedbackHistoryEntry> deliveredOnWork(
+                    long workspaceId, long item, long developer, UUID excludedReview, int limit) {
+                var entries = history.deliveredOnWork(workspaceId, item, developer, excludedReview, limit);
                 page.addAll(entries);
                 return entries;
             }

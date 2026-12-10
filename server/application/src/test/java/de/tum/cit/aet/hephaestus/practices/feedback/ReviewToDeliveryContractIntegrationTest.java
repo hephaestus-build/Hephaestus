@@ -127,6 +127,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
@@ -232,6 +233,7 @@ import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -969,9 +971,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             String.class,
                             review.workspaceId(),
                             review.reviewId()));
-            assertThat(workPlaces.check(sealed, prompt, "{}")).isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{}"))
+                    .isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
             // Follow-up 15: an answer that is not JSON is refused, not thrown.
-            assertThat(workPlaces.check(sealed, prompt, "{\"summary\": "))
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{\"summary\": "))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The answer is not JSON")));
             var changed = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
@@ -982,7 +985,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "0".repeat(64),
                     prompt.publicHistory(),
                     prompt.publicationContext());
-            assertThat(workPlaces.check(sealed, changed, "{}"))
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, changed, "check_package", "{}"))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The review's work place is gone")));
         }
     }
@@ -1040,7 +1043,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             quiet.putNull("summary");
             quiet.putArray("inline");
 
-            assertThat(workPlaces.check(sealed, prompt, quiet.toString()))
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", quiet.toString()))
                     .isInstanceOfSatisfying(
                             WorkPlaceCompositions.Check.Checked.class,
                             checked -> assertThat(checked.drafts()).isNotEmpty().allSatisfy(draft -> {
@@ -1127,6 +1130,102 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 "UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE workspace_id = ? AND id = ?",
                 workspaceId,
                 feedbackId);
+    }
+
+    /**
+     * The composer of a work place reads only scoped projections bound to the workspace, the public audience, the place
+     * kind and the place (ADR 0121 decisions 4 to 6). Each case sets up row-level fixtures beside a real sealed handoff.
+     */
+    @Nested
+    class IsolationTest {
+        private static final String PRIVATE_WORDS = "Only the developer reads this sentence.";
+
+        @Test
+        void shouldNotSeeAPrivateRowInAMixedTable() {
+            try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+                // An earlier review of the same work left private feedback and an unposted copy for the same developer.
+                UUID earlier = UUID.randomUUID();
+                jdbc.update(
+                        "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
+                                + "version_kind,audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),"
+                                + "'ITEM_REVISION','PERSONAL')",
+                        earlier,
+                        review.workspaceId(),
+                        review.item().itemId(),
+                        review.itemVersion());
+                var now = Instant.now();
+                var hidden = new ArrayList<UUID>();
+                for (var destination : List.of(
+                        FeedbackDestination.PRACTICE_PAGE,
+                        FeedbackDestination.CONVERSATION,
+                        FeedbackDestination.ON_WORK))
+                    hidden.add(feedback.saveAndFlush(Feedback.builder()
+                                    .id(UUID.randomUUID())
+                                    .workspaceId(review.workspaceId())
+                                    .reviewId(earlier)
+                                    .itemId(review.item().itemId())
+                                    .developerId(review.developerId())
+                                    .destination(destination)
+                                    .state(
+                                            destination == FeedbackDestination.ON_WORK
+                                                    ? FeedbackState.READY
+                                                    : FeedbackState.DELIVERED)
+                                    .body(PRIVATE_WORDS)
+                                    .createdAt(now)
+                                    .deliveredAt(destination == FeedbackDestination.ON_WORK ? null : now)
+                                    .build())
+                            .getId());
+                var sealed = composerHandoff(review);
+
+                var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+                for (var read : List.of(prompt.system(), prompt.input(), prompt.publicHistory()))
+                    assertThat(read).doesNotContain(PRIVATE_WORDS);
+                for (var id : hidden) assertThat(prompt.publicHistory()).doesNotContain(id.toString());
+            }
+        }
+
+        @Test
+        void shouldResolveAForeignIdToNothing() {
+            try (var first = claimedReview(FeedbackMode.AUTOMATIC);
+                    var second = claimedReview(FeedbackMode.AUTOMATIC)) {
+                var own = composerHandoff(first);
+                var foreign = composerHandoff(second);
+                var prompt = workPlaces.prompt(own).orElseThrow();
+                assertThat(own.workspaceId()).isNotEqualTo(foreign.workspaceId());
+
+                // Each mix of a valid ID of the other work place, or of its workspace, with this one's.
+                var mixed = List.of(
+                        new SealedReviewRef(
+                                own.workspaceId(), foreign.reviewId(), foreign.jobId(), foreign.admissionDigest()),
+                        new SealedReviewRef(foreign.workspaceId(), own.reviewId(), own.jobId(), own.admissionDigest()),
+                        new SealedReviewRef(
+                                own.workspaceId(), own.reviewId(), foreign.jobId(), foreign.admissionDigest()),
+                        new SealedReviewRef(own.workspaceId(), own.reviewId(), own.jobId(), foreign.admissionDigest()));
+                for (var ref : mixed) {
+                    assertThat(workPlaces.prompt(ref)).as("%s", ref).isEmpty();
+                    assertThat(workPlaces.call(PlaceKind.WORK_PLACE, ref, prompt, "check_package", "{}"))
+                            .as("%s", ref)
+                            .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                    List.of("The review's work place is gone")));
+                }
+            }
+        }
+
+        @Test
+        void shouldRefuseAToolThatThePlaceKindOrThePromptDoesNotBind() {
+            try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+                var sealed = composerHandoff(review);
+                var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+                assertThat(workPlaces.call(PlaceKind.CHANNEL_THREAD, sealed, prompt, "check_package", "{}"))
+                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                List.of("There is no tool named check_package; this turn has no tools.")));
+                assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "publish_package", "{}"))
+                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of(
+                                "There is no tool named publish_package; the tools of this turn are check_package.")));
+            }
+        }
     }
 
     /** Seals the review for the mentor, which hands its work place to the composer. */

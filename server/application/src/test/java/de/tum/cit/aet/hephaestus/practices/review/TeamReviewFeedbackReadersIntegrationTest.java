@@ -241,9 +241,9 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveAJobOrAConversationNoFeedbackOrResultOfATeamReview() {
-        assertThat(feedbackHistory.forItem(ws, teamWork.item().getId(), developer, 50))
+        assertThat(feedbackHistory.deliveredOnWork(ws, teamWork.item().getId(), developer, UUID.randomUUID(), 50))
                 .isEmpty();
-        assertThat(feedbackHistory.forItem(ws, scm.item().getId(), developer, 50))
+        assertThat(feedbackHistory.deliveredOnWork(ws, scm.item().getId(), developer, UUID.randomUUID(), 50))
                 .extracting(FeedbackHistoryEntry::feedbackId)
                 .contains(shownOnWork)
                 .doesNotContain(restsOnTeam);

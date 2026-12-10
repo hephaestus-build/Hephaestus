@@ -207,7 +207,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 true))));
         when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
-        when(workPlaces.check(any(), any(), any())).thenReturn(new WorkPlaceCompositions.Check.Checked(List.of()));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
         var gateway = MentorModelProxy.gateway(
                 context,

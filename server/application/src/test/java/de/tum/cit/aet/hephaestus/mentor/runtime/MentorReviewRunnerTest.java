@@ -115,8 +115,8 @@ class MentorReviewRunnerTest {
     @Test
     void shouldSubmitTheCheckedFeedbackComposedByTheMentorsModel() {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{\"ok\":true}", "mentor-model"));
-        when(workPlaces.check(any(), any(), any()))
-                .thenReturn(new WorkPlaceCompositions.Check.Checked(List.of(draft("sealed-job-model"))));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft("sealed-job-model"))));
 
         assertThat(runner.run(ACCOUNT)).isOne();
 
@@ -158,8 +158,8 @@ class MentorReviewRunnerTest {
                 null,
                 null,
                 null);
-        when(workPlaces.check(any(), any(), any()))
-                .thenReturn(new WorkPlaceCompositions.Check.Checked(List.of(withheld)));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(withheld)));
 
         runner.run(ACCOUNT);
 
@@ -182,8 +182,8 @@ class MentorReviewRunnerTest {
     })
     void shouldCommitARefusedPackageAsItsReason(OnWorkFeedback.Reason reason, ReviewOutcome work) {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
-        when(workPlaces.check(any(), any(), any()))
-                .thenReturn(new WorkPlaceCompositions.Check.Checked(List.of(draft(null))));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
         when(attempts.commit(any(), any()))
                 .thenThrow(new OnWorkFeedback.Refused(reason, "refused", new IllegalStateException()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -207,7 +207,8 @@ class MentorReviewRunnerTest {
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Refused("AI_CHOICE", true))
                 .thenReturn(new ReviewModelCalls.Answer.NoCall());
-        when(workPlaces.check(any(), any(), any())).thenReturn(new WorkPlaceCompositions.Check.Checked(List.of()));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED))
                 .thenReturn(
@@ -234,8 +235,8 @@ class MentorReviewRunnerTest {
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.NoCall());
-        when(workPlaces.check(any(), any(), any()))
-                .thenReturn(new WorkPlaceCompositions.Check.Checked(List.of()))
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()))
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(List.of("no support")));
 
         runner.run(ACCOUNT);

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
@@ -61,21 +60,14 @@ public class ReviewHistoryContentSource {
         String publicationContext = viewers.isEmpty()
                 ? null
                 : feedback.publicationContext(job.getWorkspaceId(), itemIds.getFirst(), job.getReviewId(), viewers);
-        for (long itemId : itemIds)
-            for (long viewer : viewers) {
-                for (var entry : feedback.forItem(job.getWorkspaceId(), itemId, viewer, 100)) {
-                    if (entry.developerAccountId() != viewer
-                            || entry.destination() != FeedbackDestination.ON_WORK
-                            || entry.deliveredAt() == null
-                            || entry.body() == null
-                            || entry.reviewId().equals(job.getReviewId())
-                            || selected.stream()
-                                    .anyMatch(prior -> prior.feedbackId().equals(entry.feedbackId()))) continue;
-                    if (!copies.of(entry).complete())
-                        throw new ResultAdmissionService.PublicHistoryRefusedException(
-                                "Historical feedback has no complete copy authority");
-                    selected.add(entry);
-                }
+        for (long viewer : viewers)
+            for (var entry : feedback.deliveredOnWork(
+                    job.getWorkspaceId(), itemIds.getFirst(), viewer, job.getReviewId(), 100)) {
+                if (entry.body() == null) continue;
+                if (!copies.of(entry).complete())
+                    throw new ResultAdmissionService.PublicHistoryRefusedException(
+                            "Historical feedback has no complete copy authority");
+                selected.add(entry);
             }
         var item = assignments.getFirst().item();
         var label = labels.labels(job.getWorkspaceId(), List.of(item)).get(item.itemId());

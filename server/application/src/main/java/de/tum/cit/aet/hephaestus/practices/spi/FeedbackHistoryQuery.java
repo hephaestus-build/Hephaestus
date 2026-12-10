@@ -15,11 +15,13 @@ public interface FeedbackHistoryQuery {
     List<FeedbackHistoryEntry> forDeveloper(long workspaceId, long developerAccountId, Instant since, int limit);
 
     /**
-     * The item's feedback that {@code viewerAccountId} may read: their own in every state, and delivered feedback on the
-     * work. Not a developer-facing read: its caller keeps only delivered feedback on the work, so it names no
-     * conversation thread.
+     * The developer's delivered feedback on the work of one item, from reviews other than {@code excludedReviewId},
+     * newest first: the public history that the review on the work reads. The query selects only those rows, so no
+     * private row of the developer is read or counts toward the limit (ADR 0121 decision 4). Empty when the developer
+     * is not an active, visible member.
      */
-    List<FeedbackHistoryEntry> forItem(long workspaceId, long itemId, long viewerAccountId, int limit);
+    List<FeedbackHistoryEntry> deliveredOnWork(
+            long workspaceId, long itemId, long developerAccountId, UUID excludedReviewId, int limit);
 
     /**
      * Private feedback delivered to one developer, and conversation feedback still queued for them, on exactly the
