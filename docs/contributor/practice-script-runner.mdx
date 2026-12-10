@@ -132,7 +132,9 @@ A candidate that code decided stops with the stop reason `unread-evidence` after
 
 Core verifies the quote against captured text and fills coordinates.
 An ambiguous quote is refused.
-A duty basis must quote the practice criteria and cite the captured event.
+A duty basis must quote the words of the practice criteria in their order and cite the captured event.
+The check ignores inline Markdown markers (emphasis, code and link syntax) and line breaks on both sides.
+A quote that drops or changes a word is still refused as `duty_quote_unverified`.
 Domain citation verifiers own change-side, version and basis checks.
 
 In `submit_result`, cite the source you read with `path`, `startLine`, optional `endLine`, and a required exact `quote`.

@@ -35,11 +35,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 class CandidateEvidenceVerifier {
+    /** A Markdown link or image keeps its text: {@code [words](target)} reads as {@code words}. */
+    private static final Pattern MARKDOWN_LINK = Pattern.compile("!?\\[([^\\]]*)]\\([^)]*\\)");
+
+    /** Inline emphasis, strikethrough and code markers, which are not words. */
+    private static final Pattern INLINE_MARKERS = Pattern.compile("[*_`~]");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
     private final EvidenceFileReads files;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
@@ -224,8 +233,7 @@ class CandidateEvidenceVerifier {
                 }
                 case DutyBasis duty -> {
                     String quote = duty.criterionQuote();
-                    if (quote.isBlank()
-                            || !assignment.practice().definition().criteria().contains(quote)) {
+                    if (!quotesCriteria(assignment.practice().definition().criteria(), quote)) {
                         throw new Unverified(
                                 CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
                                 "The duty quote is absent from the pinned criteria",
@@ -317,6 +325,22 @@ class CandidateEvidenceVerifier {
                     "The source catalog does not permit this " + field + " shape",
                     null);
         }
+    }
+
+    /**
+     * Whether a duty quote is the criteria's own words in their order. Criteria are Markdown, and a quote often drops
+     * the markup ("does **not** meet" quoted as "does not meet"). Both sides therefore lose inline emphasis, code and
+     * link markers and have their whitespace collapsed before the containment check. Every word still has to match.
+     */
+    static boolean quotesCriteria(String criteria, String quote) {
+        String words = withoutInlineMarkup(quote);
+        return !words.isEmpty() && withoutInlineMarkup(criteria).contains(words);
+    }
+
+    private static String withoutInlineMarkup(String text) {
+        String linked = MARKDOWN_LINK.matcher(text).replaceAll("$1");
+        String words = INLINE_MARKERS.matcher(linked).replaceAll("");
+        return WHITESPACE.matcher(words).replaceAll(" ").strip();
     }
 
     private static void requireConsulted(List<SourceKind> consulted, CapturedEvidence captured) {

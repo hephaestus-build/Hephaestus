@@ -647,6 +647,41 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED));
     }
 
+    /** The low-fi criteria of 2026-12-10 that two right Not met results quoted without their emphasis. */
+    private static final String MARKDOWN_CRITERIA = """
+            Placeholder text such as Lorem ipsum can stand in a low-fi screen.
+            It does **not** meet the standard where it takes the place of the screen's purpose line
+            or of an instruction the person needs for the step. See `Sign up` and [the guide](https://example.org).
+            """;
+
+    @Test
+    void shouldAcceptADutyQuoteWithOrWithoutTheCriteriaMarkup() {
+        String plain = "It does not meet the standard where it takes the place of the screen's purpose line or of an"
+                + " instruction the person needs for the step.";
+        String marked = "It does **not** meet the standard where it takes the place of the screen's purpose line";
+
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(MARKDOWN_CRITERIA, plain))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(MARKDOWN_CRITERIA, marked))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(MARKDOWN_CRITERIA, "See Sign up and the guide."))
+                .isTrue();
+    }
+
+    @Test
+    void shouldRefuseADutyQuoteWhoseWordsDifferFromTheCriteria() {
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(
+                        MARKDOWN_CRITERIA, "It does meet the standard where it takes the place of the screen's"))
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(
+                        MARKDOWN_CRITERIA, "the screen's purpose line or of an instruction the step needs"))
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(MARKDOWN_CRITERIA, "**  **"))
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.quotesCriteria(MARKDOWN_CRITERIA, " "))
+                .isFalse();
+    }
+
     @Test
     void shouldRefuseAnUnknownSourceForItsCandidateInsteadOfFailingTheEnvelope() {
         var catalog = mock(SourceCatalog.class);
