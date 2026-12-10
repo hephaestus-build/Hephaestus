@@ -110,7 +110,8 @@ public class ScmItemService implements ItemSource {
     @Transactional(readOnly = true)
     @Override
     public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
-        var labels = new HashMap<>(labels(workspaceId, refs));
+        items.requireAll(workspaceId, refs);
+        var labels = new HashMap<>(items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()));
         var titledReviews = refs.stream()
                 .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                         && ref.sourceId() != null
