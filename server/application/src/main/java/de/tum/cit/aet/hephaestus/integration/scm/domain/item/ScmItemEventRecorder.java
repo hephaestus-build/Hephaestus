@@ -215,8 +215,7 @@ public class ScmItemEventRecorder {
                             meters, "submission", unavailable.code().name());
                 if (fence == null) {
                     // A later read cannot prove it describes the original work without a fence.
-                    events.recordWithheld(
-                            item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
+                    events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;
                 }
                 // The fence lets the occasion wait for a version without losing the record of its original work.

@@ -234,7 +234,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -302,7 +301,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @Autowired
     ItemIndexService writer;
 
-    @MockitoSpyBean
+    @Autowired
     ScmItemService source;
 
     @Autowired
@@ -4328,7 +4327,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Source unavailable");
                     return call.callRealMethod();
                 })
-                .when(source)
+                .when(scmItems)
                 .pin(prepared.item(), null);
 
         publish(prepared);
@@ -4368,7 +4367,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared.item().sourceId());
         if (failure == ItemCaptureCode.SOURCE_NOT_READY)
             doThrow(new ItemCaptureException(failure, "Source unavailable"))
-                    .when(source)
+                    .when(scmItems)
                     .pin(prepared.item(), null);
 
         var opened = (ScmDomainEvent.PullRequestCreated) prepared.event();
