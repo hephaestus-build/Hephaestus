@@ -113,6 +113,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionManager;
@@ -319,7 +320,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 calls,
                 onWork,
                 new MentorReviewProperties(true),
-                meters);
+                meters,
+                mock(MentorTeamAttempts.class),
+                new StaticListableBeanFactory().getBeanProvider(TeamReviewWork.class));
     }
 
     @AfterEach
