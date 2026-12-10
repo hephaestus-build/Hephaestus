@@ -1132,7 +1132,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 						await holdUntilStarted(slug);
 						if (behaviour === "budget") {
 							while (!isAborted()) {
-								const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
+								const response = await agent.streamFunction(
+									{ maxTokens: 16_384 },
+									{ messages: [] },
+									{},
+								);
 								await response.result();
 								const output = Math.min(100, requestedOutput);
 								emit({
@@ -1159,7 +1163,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 							await Promise.withResolvers<never>().promise;
 						}
 						if (behaviour === "gateway") {
-							const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
+							const response = await agent.streamFunction(
+								{ maxTokens: 16_384 },
+								{ messages: [] },
+								{},
+							);
 							await response.result();
 							return;
 						}
@@ -1227,7 +1235,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 								await read.execute("scan-read", { path: process.env.PI_HOST_SCAN_PATH }),
 							);
 						}
-						const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
+						const response = await agent.streamFunction(
+							{ maxTokens: 16_384 },
+							{ messages: [] },
+							{},
+						);
 						await response.result();
 						const submits = behaviour === "submit" || behaviour === "read-change";
 						emit({

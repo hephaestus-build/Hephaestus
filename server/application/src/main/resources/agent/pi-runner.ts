@@ -114,7 +114,15 @@ import {
 	VerificationTimeoutError,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { type Work, missingSlugs, shouldRecordNow, spent, workOf } from "./pi-review-turns.ts";
+import {
+	type Work,
+	callBudgetText,
+	callsLeftText,
+	missingSlugs,
+	shouldRecordNow,
+	spent,
+	workOf,
+} from "./pi-review-turns.ts";
 import { outputPath } from "./pi-runner-output.ts";
 import { runScope, type ScopeContext } from "./pi-runner-scope.ts";
 import {
@@ -598,6 +606,8 @@ export interface ReviewSessionState {
 	tokensPerProblem: number;
 	recordingMessageTokens: number;
 	callOutputLimit: number | null;
+	/** Whether the session is compacting: its summary request is not a call of the practice's own work. */
+	compacting: boolean;
 	lastEventAt: number;
 	modelWait: ModelWait;
 	/** Records the first byte of the call that this session's turn is waiting on. */
@@ -624,6 +634,7 @@ function newSessionState(): ReviewSessionState {
 		tokensPerProblem: 1500,
 		recordingMessageTokens: 0,
 		callOutputLimit: null,
+		compacting: false,
 		lastEventAt: Date.now(),
 		modelWait: newModelWait(),
 		servedTurn: null,
@@ -1661,6 +1672,15 @@ async function runReview(): Promise<void> {
 		return line.length > TOOL_ERROR_CHARS ? `${line.slice(0, TOOL_ERROR_CHARS)}…` : line;
 	}
 
+	/** A compaction's summary request runs between compaction_start and compaction_end. */
+	function noteCompacting(scope: ReviewSessionState, event: AgentSessionEvent): void {
+		if (event.type === "compaction_start") {
+			scope.compacting = true;
+		} else if (event.type === "compaction_end") {
+			scope.compacting = false;
+		}
+	}
+
 	// End budget-exhausted turns between model calls so recording tools from the last call can finish.
 	function chargeWork(event: AgentSessionEvent): void {
 		const state = sessionState();
@@ -2660,7 +2680,9 @@ ${example.map((result) => `\`\`\`json\n${JSON.stringify(result, null, 1)}\n\`\`\
 
 ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${illustrations}${preparedSectionOf(slug, prepared)}
 
-Submit one result for ${slug} with submit_result: the outcome its criterion above decides through its applicability, Judge and Defer, as the evidence supports it, DOES_NOT_APPLY and COULD_NOT_DETERMINE included. What the brief shows is yours to quote; read more when the criterion needs evidence beyond it. This session submits only this practice's result. For several NOT_MET problems, optionally use upsert_problem with a stable key for each full problem body; remove_problem retracts a draft. Then submit_result selects the ordered problemKeys instead of inline problems. Nothing is admitted until the complete result passes server admission.`;
+Submit one result for ${slug} with submit_result: the outcome its criterion above decides through its applicability, Judge and Defer, as the evidence supports it, DOES_NOT_APPLY and COULD_NOT_DETERMINE included. What the brief shows is yours to quote; read more when the criterion needs evidence beyond it. This session submits only this practice's result. For several NOT_MET problems, optionally use upsert_problem with a stable key for each full problem body; remove_problem retracts a draft. Then submit_result selects the ordered problemKeys instead of inline problems. Nothing is admitted until the complete result passes server admission.
+
+${callBudgetText(PER_PRACTICE_WORK)}`;
 	}
 
 	async function main() {
@@ -2806,6 +2828,7 @@ Submit one result for ${slug} with submit_result: the outcome its criterion abov
 							scope.currentTurn.toolErrorReasons.push(`${tool}: ${reason}`);
 						}
 					}
+					noteCompacting(scope, event);
 					if (event.type === "compaction_end") {
 						diagnose("context.compacted", {
 							...placeOf(label),
@@ -3035,7 +3058,21 @@ Submit one result for ${slug} with submit_result: the outcome its criterion abov
 						trace.budget.outputTokens - trace.outputTokens,
 					);
 					trace.step = "model_dispatch";
-					return stream(requestModel, context, { ...options, maxTokens: scope.callOutputLimit });
+					// The count goes on this request only and is never stored: a tool result that carried it would
+					// no longer match the source that read receipts compare it with, and no earlier message changes.
+					// A compaction's summary request gets no count, so no summary keeps a stale one.
+					const left = scope.compacting ? null : callsLeftText(trace.calls, trace.budget);
+					const request =
+						left === null
+							? context
+							: {
+									...context,
+									messages: [
+										...context.messages,
+										{ role: "user" as const, content: left, timestamp: Date.now() },
+									],
+								};
+					return stream(requestModel, request, { ...options, maxTokens: scope.callOutputLimit });
 				};
 			}
 			if (extensionsResult.errors.length > 0) {
