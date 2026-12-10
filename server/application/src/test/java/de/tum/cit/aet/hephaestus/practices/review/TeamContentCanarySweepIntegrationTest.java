@@ -531,7 +531,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             // the removed member the team feedback addressed to them. Neither may read the team's content with them.
             if (names.stream().anyMatch(Seeded.TWIN_NAMES::contains))
                 probes.add(new Probe("PLAIN(twin)", Reader.PLAIN, seeded.twinValues()));
-            if (names.contains("feedbackId")) probes.add(new Probe("REMOVED(own)", Reader.REMOVED, seeded.ownValues()));
+            if (names.contains("feedbackId")) {
+                probes.add(new Probe("REMOVED(own)", Reader.REMOVED, seeded.ownValues()));
+                // A feedback ID names one destination: a route that reads only practice-page feedback, such as the
+                // card, takes the plain member's practice-page piece as its control.
+                probes.add(new Probe("PLAIN(twin page)", Reader.PLAIN, seeded.twinPageValues()));
+            }
             // An export id: the refused readers also ask for the member's export, which holds the team's content.
             if (names.contains("id"))
                 for (Reader reader : List.of(Reader.PLAIN, Reader.REMOVED))
@@ -842,6 +847,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<Reader, String> exports,
             Map<Reader, String> deliveries,
             Map<String, String> twin,
+            Map<String, String> twinPage,
             Map<String, String> own,
             Set<String> teamIds,
             List<UUID> versions,
@@ -881,6 +887,13 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Map<String, String> twinValues() {
             var values = values(Reader.PLAIN);
             values.putAll(twin);
+            return values;
+        }
+
+        /** The twin's ids, with the plain member's practice-page feedback for the on-work one. */
+        Map<String, String> twinPageValues() {
+            var values = twinValues();
+            values.putAll(twinPage);
             return values;
         }
 
@@ -966,7 +979,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID twinReview = Objects.requireNonNull(twin.getReviewId());
         mark(twinResult, TWIN);
         UUID twinFeedback = feedback(twinReview, twinResult, plain, TWIN, "ON_WORK");
-        feedback(twinReview, twinResult, plain, TWIN, "PRACTICE_PAGE");
+        UUID twinPage = feedback(twinReview, twinResult, plain, TWIN, "PRACTICE_PAGE");
         Map<String, String> twinIds = Map.of(
                 "reviewId", twinReview.toString(),
                 "resultId", twinResult.toString(),
@@ -1056,6 +1069,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 readyExports,
                 deliveries,
                 twinIds,
+                Map.of("feedbackId", twinPage.toString()),
                 Map.of("feedbackId", ownFeedback.toString()),
                 teamIds,
                 List.of(version, baseVersion),
