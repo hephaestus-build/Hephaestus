@@ -89,6 +89,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewMemberAiPolicy aiPolicy;
 
+    @Autowired
+    private TeamReviewQueryService teamReviews;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -145,6 +148,36 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /** A trial is an admin's experiment: it is no review on the team's own pages, though its audience is the team. */
+    @Test
+    void shouldShowATrialOfTheBoardOnNoneOfTheTeamsReviewRoutes() {
+        var version = submit(student, team, null);
+
+        UUID trial = started(trialOf(board(version), null)).id();
+
+        assertThat(teamReviews.history(workspace(), team, student, null, 20).content())
+                .isEmpty();
+        assertThat(teamReviews.findReadable(workspace(), trial, student)).isEmpty();
+        // The admin who started it reads it as a trial.
+        assertThat(trials.get(workspace(), trial).id()).isEqualTo(trial);
+    }
+
+    @Test
+    void shouldRefuseANamedVersionThatWasWithdrawnAsATeamReviewRequestDoes() {
+        var first = submit(student, team, null);
+        submit(student, team, first.itemId());
+        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN' WHERE id = ?", first.versionId());
+
+        start(trialOf(board(first), first.versionId()))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
     @Test
     void shouldTryTheSubmittedVersionThatTheAdminNames() {
         var first = submit(student, team, null);
@@ -197,7 +230,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(aiPolicy.refusesTeamWork(workspace(), trial)).isFalse();
         assertThat(trials.mayReadDetail(workspace(), trial, admin)).isTrue();
         // Another admin did not start this trial.
-        assertThat(trials.mayReadDetail(workspace(), trial, student)).isFalse();
+        assertThat(trials.mayReadDetail(workspace(), trial, admin())).isFalse();
     }
 
     /** A team kind with no reviewable descriptor, and work that is neither GitHub, GitLab nor a team's, are refused. */
@@ -297,6 +330,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 workspace(),
                 teamId,
                 id);
+        return id;
+    }
+
+    private long admin() {
+        long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Staff", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(course.workspace(), id, WorkspaceRole.ADMIN);
         return id;
     }
 

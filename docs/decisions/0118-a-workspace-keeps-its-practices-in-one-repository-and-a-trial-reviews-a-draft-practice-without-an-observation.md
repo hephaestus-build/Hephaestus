@@ -293,6 +293,9 @@ The team AI rule decides whether a model reads the board, as in a team review.
 With the rule off, the trial ends with `TEAM_AI_NOT_PERMITTED` before a model call.
 The same rule decides whether the admin's MCP client gets the problems and citations.
 Each member's AI choice does not apply, because the board is the team's shared work.
+ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
+A board is the team's shared submitted work, and the team AI rule that the workspace set governs it, so that rule decides the detail too.
+The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
 
 Not enforced yet. The pull request that runs a case as a trial adds these checks:
 the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.

@@ -36,8 +36,9 @@ class TrialTargets {
      * submitted version, and its results belong to the team that owns the item, as a team review's do.
      *
      * @param versionId the submitted version to try; null tries the newest that can still be read
+     * @return whether the trial pins a submitted version
      */
-    void target(long workspaceId, ItemRef item, @Nullable UUID versionId, ReviewRequest.ReviewRequestBuilder trial) {
+    boolean target(long workspaceId, ItemRef item, @Nullable UUID versionId, ReviewRequest.ReviewRequestBuilder trial) {
         var descriptor = descriptors.descriptorFor(item.kind());
         boolean teamWork = item.kind().isTeamWork()
                 && descriptor.map(ItemDescriptor::reviewable).orElse(false);
@@ -54,7 +55,7 @@ class TrialTargets {
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
                         "Only a team's submitted work has versions to name.");
-            return;
+            return false;
         }
         long teamItem = Objects.requireNonNull(item.sourceId());
         var team = teams.teamOf(workspaceId, teamItem)
@@ -62,6 +63,7 @@ class TrialTargets {
         trial.version(new ItemVersion(version(workspaceId, teamItem, versionId).toString(), null))
                 .audience(ReviewAudience.TEAM)
                 .audienceTeamId(team);
+        return true;
     }
 
     /**
@@ -82,6 +84,23 @@ class TrialTargets {
         if (!Objects.equals(
                 submittedVersions.itemsOf(workspaceId, List.of(named)).get(named), teamItem))
             throw new EntityNotFoundException("Submitted version", named.toString());
+        var ref = new SubmittedVersions.Ref(teamItem, named);
+        switch (submittedVersions
+                .states(workspaceId, List.of(ref))
+                .getOrDefault(ref, SubmittedVersions.State.UNKNOWN)) {
+            case AVAILABLE -> {}
+            case ENDED -> throw ended(null);
+            case UNKNOWN -> throw new EntityNotFoundException("Submitted version", named.toString());
+        }
         return named;
+    }
+
+    /** The answer of a team review request for a version that ended, so a trial of it answers alike. */
+    static ReviewRequestRejected ended(@Nullable Throwable cause) {
+        return new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                "This version was withdrawn or has expired, so it cannot be reviewed.",
+                null,
+                cause);
     }
 }

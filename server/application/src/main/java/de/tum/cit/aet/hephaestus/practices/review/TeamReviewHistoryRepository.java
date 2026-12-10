@@ -9,7 +9,8 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * A team's reviews, the open ones first, newest first, then the others by their seal, else their close, newest first.
+ * A team's reviews, without an admin's trials of its work: the open ones first, newest first, then the others by their
+ * seal, else their close, newest first.
  */
 interface TeamReviewHistoryRepository extends Repository<Review, UUID> {
     /** {@link HistoryRow#getBucket()} of a review with neither a seal nor a close. */
@@ -25,6 +26,7 @@ interface TeamReviewHistoryRepository extends Repository<Review, UUID> {
             COALESCE(q.sealed_at, q.completed_at, q.created_at) AS "orderedBy"
           FROM review q
           WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.audience_team_id = :teamId
+            AND q.origin <> 'TRIAL'
         ) h
         """;
 

@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -71,8 +73,14 @@ public class PracticeTrialService {
                 .practiceIds(List.of(practice.getId()))
                 .practiceVersionId(
                         request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));
-        targets.target(workspaceId, item, request.versionId(), trial);
-        return reviews.request(trial.build());
+        boolean submitted = targets.target(workspaceId, item, request.versionId(), trial);
+        try {
+            return reviews.request(trial.build());
+        } catch (ItemCaptureException unavailable) {
+            // The submitted version ended after the check: the team item source's pin refuses it.
+            if (submitted && unavailable.code() == ItemCaptureCode.ITEM_REMOVED) throw TrialTargets.ended(unavailable);
+            throw unavailable;
+        }
     }
 
     private ItemRef item(long workspaceId, StartTrialRequestDTO request) {
