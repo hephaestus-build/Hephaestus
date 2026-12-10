@@ -182,7 +182,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdTheTitleAndObservationTextWhenTheRestrictionCommitsDuringTheLoad() {
+    void shouldWithholdTheTitleAndTheContentWhenTheRestrictionCommitsDuringTheLoad() {
         UUID team = UUID.randomUUID();
         var version = new SubmittedVersions.Ref(7L, UUID.randomUUID());
         UUID result = UUID.randomUUID();
@@ -197,6 +197,11 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 List.of(new AssessmentPort.Problem(UUID.randomUUID(), Severity.MAJOR, "Problem summary", null, null)));
         var attached = List.of(
                 work(team, version),
+                new ConversationAnchors.Anchor(
+                        ConversationAnchors.Kind.ELEMENT,
+                        "11:2",
+                        version.versionId().toString(),
+                        team),
                 new ConversationAnchors.Anchor(
                         ConversationAnchors.Kind.OBSERVATION, result.toString(), result.toString(), team));
         var turn = new ConversationTurn(
@@ -217,6 +222,11 @@ class ConversationAnchorsTest extends BaseUnitTest {
         // The first check passes the one item as a list, the check after the load as a set.
         when(teamItems.kindsOf(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(version.teamItemId(), "team.board"));
         when(versions.titles(WORKSPACE, List.of(version))).thenReturn(Map.of(version, "Sentinel board title"));
+        when(elements.elements(WORKSPACE, version, List.of("11:2")))
+                .thenReturn(Map.of(
+                        "11:2",
+                        new SubmittedElements.Element(
+                                "11:2", "figma.sticky", "Sentinel element label", List.of("Sentinel element text"))));
         var restricted = new AtomicBoolean();
         var loaded = Map.of(result, observation);
         when(assessments.teamObservations(
@@ -232,12 +242,21 @@ class ConversationAnchorsTest extends BaseUnitTest {
 
         var anchors = service();
         assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true).orElseThrow())
-                .contains("Sentinel board title", "Observation summary", "Observation explanation", "Problem summary");
+                .contains(
+                        "Sentinel board title",
+                        "Sentinel element label",
+                        "Sentinel element text",
+                        "Observation summary",
+                        "Observation explanation",
+                        "Problem summary");
         assertThat(anchors.situation(WORKSPACE, turn.getId(), ACCOUNT, true).orElseThrow())
                 .contains("\"kind\":\"WORK_ITEM\",\"available\":false")
+                .contains("\"kind\":\"ELEMENT\",\"available\":false")
                 .contains("\"kind\":\"OBSERVATION\",\"available\":false")
                 .doesNotContain(
                         "Sentinel board title",
+                        "Sentinel element label",
+                        "Sentinel element text",
                         "Observation summary",
                         "Observation explanation",
                         "Problem summary",
