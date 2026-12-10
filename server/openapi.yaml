@@ -27856,6 +27856,7 @@ components:
       type: string
       enum:
       - SLACK_REPLY_DELETION
+      - MENTOR_RETRACT
     PersonalAiReadiness:
       type: object
       description: "The signed-in person's readiness for personal AI conversations,\

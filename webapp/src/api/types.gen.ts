@@ -4851,7 +4851,7 @@ export type PersonDataScope = {
 	identities: Array<Identity>;
 };
 
-export type PersonDataWaitingFor = "SLACK_REPLY_DELETION";
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT";
 
 /**
  * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.

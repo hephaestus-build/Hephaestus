@@ -206,6 +206,9 @@ final class PersonDataRecovery implements SmartLifecycle {
                             "person_data.recovery.erasures.waiting_for_administrator",
                             people.waitingForAdministrator().size())
                     .addKeyValue(
+                            "person_data.recovery.erasures.waiting_for_removal",
+                            people.waitingForRemoval().size())
+                    .addKeyValue(
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
@@ -350,22 +353,33 @@ final class PersonDataRecovery implements SmartLifecycle {
      * The requests that recovery left with their hold. Two facts can name one person, so the sets count each request
      * once.
      */
-    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> unfinished) {
-        static final Erasures NONE = new Erasures(Set.of(), Set.of());
+    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> waitingForRemoval, Set<UUID> unfinished) {
+        static final Erasures NONE = new Erasures(Set.of(), Set.of(), Set.of());
 
         Erasures plus(Erasures other) {
-            Set<UUID> waiting = new HashSet<>(waitingForAdministrator);
-            waiting.addAll(other.waitingForAdministrator);
-            Set<UUID> stopped = new HashSet<>(unfinished);
-            stopped.addAll(other.unfinished);
-            return new Erasures(Set.copyOf(waiting), Set.copyOf(stopped));
+            return new Erasures(
+                    union(waitingForAdministrator, other.waitingForAdministrator),
+                    union(waitingForRemoval, other.waitingForRemoval),
+                    union(unfinished, other.unfinished));
+        }
+
+        /** Whether the request still holds the person's identities after recovery, so no second request takes them. */
+        boolean waiting() {
+            return !waitingForAdministrator.isEmpty() || !waitingForRemoval.isEmpty();
+        }
+
+        private static Set<UUID> union(Set<UUID> one, Set<UUID> other) {
+            Set<UUID> both = new HashSet<>(one);
+            both.addAll(other);
+            return Set.copyOf(both);
         }
     }
 
     /**
      * Finishes each erasure that the restored database left unfinished, then erases each person again, before the first
      * read: the admission hold restricts the person's processing, not every read of their data. An erasure that waits
-     * for an administrator to remove a delivered copy does not stop startup, and keeps its hold. A restored erasure that
+     * for an administrator to remove a delivered copy, or for the mentor's retract of a post, does not stop startup, and
+     * keeps its hold. A restored erasure that
      * no fact names and that still does not finish is counted and keeps its hold too.
      */
     private Erasures reapplyPeople(
@@ -401,7 +415,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 // listed it before that confirmation. Only a fact written before #5824, which had no rebuild, did not.
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-                    service.requestErasure(
+                    service.requestErasureInRecovery(
                             id,
                             Objects.requireNonNull(administrator),
                             subject.externalCopiesRemoved(),
@@ -425,15 +439,21 @@ final class PersonDataRecovery implements SmartLifecycle {
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
                 && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-            return new Erasures(Set.of(id), Set.of());
+            return new Erasures(Set.of(id), Set.of(), Set.of());
+        // The mentor's retract of a post runs only after start, as an action that recovery kept. The erasure keeps its
+        // hold and finishes once the retract ends. A failed pass clears the wait, so a retry code of an earlier pass
+        // does not stop a request that waits now.
+        if (request.getState() == PersonDataRequest.State.ERASING
+                && request.getWaitingFor() == PersonDataRequest.WaitingFor.MENTOR_RETRACT)
+            return new Erasures(Set.of(), Set.of(id), Set.of());
         // A temporary store failure or a lock timeout leaves a request erasing, and a restart finishes it.
         if (named) throw new IllegalStateException("Erasure recovery has an unfinished request");
-        return new Erasures(Set.of(), Set.of(id));
+        return new Erasures(Set.of(), Set.of(), Set.of(id));
     }
 
     /**
      * Recovery uses the same frozen requests and receipts, including an interrupted request restored from WAL. A request
-     * that waits for an administrator keeps the identities it holds, so no second request starts for them. It can hold
+     * that waits for an administrator or for a removal keeps the identities it holds, so no second request starts for them. It can hold
      * fewer than the fact names, for example after a second erasure added an identity: a new request erases the rest.
      */
     private Erasures reapplyErasure(
@@ -450,17 +470,16 @@ final class PersonDataRecovery implements SmartLifecycle {
         Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
-            service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+            service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
             var finished = finish(id, true, resolution, settled);
-            if (!finished.waitingForAdministrator().isEmpty())
-                held.addAll(scope(id).identities());
+            if (finished.waiting()) held.addAll(scope(id).identities());
             outcome = outcome.plus(finished);
         }
         List<PersonIdentity> rest =
                 identities.stream().filter(identity -> !held.contains(identity)).toList();
         if (rest.isEmpty()) return outcome;
         UUID id = service.preview(administratorId, null, rest).request().getId();
-        service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
         return outcome.plus(finish(id, true, resolution, settled));
     }
 

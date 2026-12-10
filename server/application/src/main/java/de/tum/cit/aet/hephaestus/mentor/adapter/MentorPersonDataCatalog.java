@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -8,13 +10,14 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectRetractions;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorErasureRemovals;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -76,7 +79,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final MentorEffectRetractions retractions;
+    private final MentorErasureRemovals removals;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -164,7 +167,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
     }
 
     /** One table: the person's own rows under the binding, and the team questions through the owner functions. */
-    private final class MentorStore extends LiveJdbcPersonDataStore {
+    private final class MentorStore extends LiveJdbcPersonDataStore implements ExternalRemovals {
         private final List<String> columns;
         private final List<String> keys;
 
@@ -204,10 +207,25 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
          */
         @Override
         public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            throw new IllegalStateException("A mentor store prepares through prepareRemovals, which records each"
+                    + " removal with its retract");
+        }
+
+        @Override
+        public void prepareRemovals(
+                PersonDataSelection selection, PersonScope frozenScope, Consumer<List<ExternalRemoval>> record) {
             Long account = frozenScope.accountId();
-            if (account != null && store().equals("mentor_effect")) {
-                var _ = retractions.retractForErasure(account);
-            }
+            if (account != null && store().equals("mentor_effect")) removals.retractPersonal(account, record);
+        }
+
+        /**
+         * The person's own Slack posts that phase 1 asked Slack to remove: the erasure waits at this step while one is
+         * pending, and lists each one whose removal ended without removing it.
+         */
+        @Override
+        public List<ExternalRemoval> externalRemovals(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            return account != null && store().equals("mentor_effect") ? removals.personal(account) : List.of();
         }
 
         /** The function locks the account's sources and requests first, so the person's own delete comes second. */

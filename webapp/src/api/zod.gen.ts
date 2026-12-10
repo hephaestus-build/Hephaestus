@@ -2735,7 +2735,7 @@ export const zPersonDataScope = z.object({
 	identities: z.array(zIdentity),
 });
 
-export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION"]);
+export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "MENTOR_RETRACT"]);
 
 export const zPersonDataRequest = z.object({
 	completed: z.record(z.string(), z.int()),

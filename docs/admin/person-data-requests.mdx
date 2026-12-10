@@ -98,7 +98,9 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
    Then the delete tries again for up to 24 hours after its first attempt.
-   If Hephaestus could not delete a reply, the erasure stops and lists it. Follow [The erasure stops for a Slack reply](#the-erasure-stops-for-a-slack-reply).
+   The page shows the same while the mentor removes its own Slack posts to the person.
+   That wait ends at most 24 hours after each removal was requested, even if the removal never ran.
+   If Hephaestus could not delete a reply or a post, the erasure stops and lists it. Follow [The erasure stops for a Slack reply](#the-erasure-stops-for-a-slack-reply).
 8. Tell the requester what stays outside the control of Hephaestus:
    - The original records at the provider, and provider comments that you did not remove.
    - A Slack reply of Hephaestus that it could not delete, and that you could not find. Only the person who received it sees it.
@@ -310,9 +312,24 @@ The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and li
 After a restore, erasure recovery also stops an erasure here for a reply whose delete had not run.
 For such a reply, skip step 1: Resume tries to delete it again.
 
+A post of the mentor stops here in three cases:
+
+- Slack refused its removal.
+- Its removal did not confirm within 24 hours of the request.
+- A Slack disconnect deleted its records.
+
+Its locator is `slack:<team>/<channel>/<message ts>`.
+When Slack never confirmed the post, the locator is `slack:<team>/<channel>?after=<ts>`, or `slack:<team>/<channel>?after=<ts>&thread=<thread ts>` for a post in a thread.
+This form does not name one message.
+
+The post is a message of the app after that time, in the thread that `thread` names, or else in the channel.
+Another message of the app can follow the same time, for example a receipt before an answer.
+Delete a message only when it is the only message of the app that can be the post.
+Otherwise, in step 2, select that you could not confirm that every copy is gone.
+
 **Fix:**
 
-1. Remove the reply by hand, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+1. Remove the reply or the post by hand, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
 2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
 
 **Check:** The request shows **Erasure complete**.

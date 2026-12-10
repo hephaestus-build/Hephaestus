@@ -121,6 +121,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
+            // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
+            // ids and the post's effect id, no words. It goes with the request's completion.
+            "person_data_external_removal",
             // What each practice script of a job did: a status, counts and model slots, no content or person.
             "review_job_script_run",
             // A run's queue state: its kind, band, subject key, epoch and times, no content or person; an erasure
