@@ -714,8 +714,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     void shouldOfferOneCorrectionForWordsLeftOutAndAnUnsearchedAbsenceTogether() {
         pr50Capture(SourceCompleteness.COMPLETE, List.of(LeftOutWords.LIMITATION));
 
-        var request = pr50ErrorHandling(
-                List.of(searched(PR50_HEAD, "(?i)zzz_absent_marker")), UnaryOperator.identity());
+        var request =
+                pr50ErrorHandling(List.of(searched(PR50_HEAD, "(?i)zzz_absent_marker")), UnaryOperator.identity());
 
         assertThat(service.check(job, request))
                 .extracting(ReviewOutputService.Refused::reason)
@@ -1798,14 +1798,16 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @Test
     void shouldRefuseAWholeScopeResultOverWordsLeftOutButAdmitOneAboutWhatItRead() {
         var thread = new SourceKind("slack.conversation.thread");
-        var wordsLeftOut = CapturedEvidence.of(
-                manifestOf(thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)));
-        var truncated = CapturedEvidence.of(manifestOf(
-                thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION, "THREAD_TRUNCATED")));
+        var wordsLeftOut =
+                CapturedEvidence.of(manifestOf(thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)));
+        var truncated = CapturedEvidence.of(
+                manifestOf(thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION, "THREAD_TRUNCATED")));
         var wholeMet = universalMet(thread, "Every message is resolved");
         var wholeNotMet = notMet(thread, "No reply answers the question");
 
-        assertThat(wordsLeftOut.gap(thread)).as("left-out words alone are no gap").isNull();
+        assertThat(wordsLeftOut.gap(thread))
+                .as("left-out words alone are no gap")
+                .isNull();
         assertThat(ReviewOutputService.incompleteCapture(wholeMet, wordsLeftOut))
                 .as("no gap is named")
                 .isNull();
@@ -1825,8 +1827,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .isNull();
         assertThat(ReviewOutputService.incompleteCapture(wholeMet, truncated))
                 .as("a truncation is a gap")
-                .contains("its capture is incomplete: slack.conversation.thread left out "
-                        + LeftOutWords.LIMITATION + ", THREAD_TRUNCATED.");
+                .contains("its capture is incomplete: slack.conversation.thread left out " + LeftOutWords.LIMITATION
+                        + ", THREAD_TRUNCATED.");
         assertThat(ReviewOutputService.unreadWords(wholeMet, truncated))
                 .as("the gap already refuses the Met")
                 .isNull();

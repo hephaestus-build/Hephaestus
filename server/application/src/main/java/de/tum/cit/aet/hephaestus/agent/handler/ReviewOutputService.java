@@ -457,7 +457,8 @@ public class ReviewOutputService {
                 .toList();
         // A checkout is not judged by its staged capture: the sandbox searches the checkout itself, and that search
         // can still run to the end when the staged diff or tree left files out. The rules below decide it.
-        var staged = consulted.stream().filter(kind -> !checkouts.contains(kind)).toList();
+        var staged =
+                consulted.stream().filter(kind -> !checkouts.contains(kind)).toList();
         var cut = staged.stream().filter(captured::leftPartOut).findFirst();
         if (cut.isPresent())
             throw new CandidateEvidenceVerifier.Unverified(

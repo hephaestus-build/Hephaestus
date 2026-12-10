@@ -384,7 +384,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         other.setProviderUserKey("4711");
         identities.saveAndFlush(other);
         long workspaceId = fixture.item().workspaceId();
-        assertThat(resolver.labels(workspaceId, List.of(fixture.item()))).containsKey(fixture.item().itemId());
+        assertThat(resolver.labels(workspaceId, List.of(fixture.item())))
+                .containsKey(fixture.item().itemId());
 
         // The erasure names the person's other identity: the account is suppressed all the same.
         var erased = new IdentityRestriction();
@@ -422,7 +423,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         other.setProviderUserKey("4712");
         identities.saveAndFlush(other);
         long workspaceId = fixture.item().workspaceId();
-        assertThat(resolver.labels(workspaceId, List.of(fixture.item()))).containsKey(fixture.item().itemId());
+        assertThat(resolver.labels(workspaceId, List.of(fixture.item())))
+                .containsKey(fixture.item().itemId());
 
         var erased = new IdentityRestriction();
         erased.setProviderId(Objects.requireNonNull(github.getId()));

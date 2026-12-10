@@ -770,8 +770,12 @@ The consulted sources decide, not the words of the result.
 The checkout is the exception, because the sandbox searches the checkout itself.
 That search can run to the end when the staged diff or tree left files out.
 In an item review, the checkout rules below decide it.
+
 A scan has no checkout search to judge, and its checkout holds only the paths that the scan was given.
 A scan result that names the checkout as consulted needs each of those paths captured.
+The shipped scan practices give every path (context `**/*`), so their checkout is the whole repository.
+A custom practice with a narrower context can still say that the repository lacks something.
+Admission does not refuse that claim.
 
 In an item review that reads a checkout, a result that says the repository lacks something needs a search of the whole checkout.
 Otherwise admission withholds it as `consulted_source_unread`.
