@@ -258,13 +258,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     /** V8: an author who withdrew consent before intake gets no request. */
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "feedback_delivery_enabled = false",
-                "ai_choice = NULL, ai_choice_at = NULL",
-                "ai_choice = 'NO_AI'",
-                "status = 'UNCLAIMED'"
-            })
+    @ValueSource(strings = {"ai_choice = NULL, ai_choice_at = NULL", "ai_choice = 'NO_AI'", "status = 'UNCLAIMED'"})
     void shouldRecordAnAuthorWhoDoesNotConsent(String change) {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now()");
@@ -276,6 +270,19 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("disposition", "RECORDED")
                 .containsEntry("reason", "AUTHOR_NOT_CONSENTING");
         assertThat(requests(review)).isEmpty();
+    }
+
+    /** Comments on the work govern only the copy on the work. An author who turned them off still gets a request. */
+    @Test
+    void shouldOpenARequestForAnAuthorWhoTurnedOffCommentsOnTheWork() {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, "now()");
+        owner.update("UPDATE account SET feedback_delivery_enabled = false WHERE id = ?", account);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event)).containsEntry("disposition", "OPENED").containsEntry("reason", null);
+        assertThat(requests(review)).hasSize(1);
     }
 
     /** V11: an author who left the workspace or is hidden in it before intake gets no request. */

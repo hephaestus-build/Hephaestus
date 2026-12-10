@@ -1581,7 +1581,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     Map.entry(
                             "UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET ai_choice='NO_AI' WHERE id=?", "AUTHOR_NOT_CONSENTING"),
-                    Map.entry("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET status='UNCLAIMED' WHERE id=?", "AUTHOR_INACTIVE"),
                     Map.entry("UPDATE account SET status='BLOCKED' WHERE id=?", "OWNER_REFUSED"),
                     Map.entry(
@@ -1642,6 +1641,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId()))
                     .isEqualTo("COMPOSER");
+        }
+    }
+
+    @Test
+    void shouldPinTheMentorWhenTheAuthorTurnedOffCommentsOnTheWork() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            unpinnedAndStaged(review);
+            // The toggle governs only the copy on the work, which the feedback gate checks, so the advice still flows.
+            jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            assertThat(mentorEvents(review)).hasSize(1);
         }
     }
 

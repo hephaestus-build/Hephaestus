@@ -186,7 +186,7 @@ Not enforced. The mentor's units RV1 to RV3 add these checks beside the code, an
 Decision 1 gives `MENTOR` to a consenting author. For 1.0 there is no separate mentor consent record. At seal, the author consents when all of these hold:
 
 - the author resolves to a linked, active account
-- practice feedback delivery is on for them
+- practice feedback delivery is on for them *Replaced by the [update of 2026-12-10](#update--2026-12-10-comments-on-the-work-do-not-decide-the-mentor).*
 - their AI choice is not `NO_AI`
 - the person-data write fence admits them, with no processing restriction and no erasure
 
@@ -303,3 +303,35 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 
 - `WeeklyDigestRetirementMigrationTest`: the migration deletes the digest subscriptions and ends the queued digest work. Finished digests and their messages stay.
 - `SlackInteractivityHandlerTest`: a press on an old digest note's turn-off button gets the answer that the digest has ended.
+
+## Update — 2026-12-10: comments on the work do not decide the mentor
+
+**Basis:** coordinator decision of 2026-12-10.
+
+**Comments on your work** controls only the comments on the work that a person authors.
+The Practice profile and the conversation get feedback whatever the setting says.
+So private advice no longer depends on the setting.
+
+This update replaces two statements of the updates of 2026-11-27:
+
+- In "who counts as consenting for `MENTOR`", the condition "practice feedback delivery is on for them".
+- In "the AI choice must be explicit", the sentence "The other three conditions stay". Now two other conditions stay.
+
+At seal, the author now consents when all of these hold:
+
+- the author resolves to a linked, active account
+- their AI choice is set, and it is not `NO_AI`
+- the person-data write fence admits them, with no processing restriction and no erasure
+
+The same conditions apply each time the mentor acts on the review.
+The mentor's fix on the work still goes through the feedback gate (decision 3).
+If the author turned off **Comments on your work**, the gate withholds that copy with the reason `DELIVERY_OFF`.
+
+The reason of the first update of 2026-11-27 still holds.
+`REVIEW_COMPOSE` writes private practice-page feedback on the same basis, so private advice does not widen processing.
+
+**Confirmation of this update:**
+
+- `MentorReviewIntakeIntegrationTest`: an author who turned off comments on the work still gets a review request.
+- `ReviewToDeliveryContractIntegrationTest`: the seal pins such an author's review to `MENTOR`.
+- `FeedbackGateIntegrationTest`: with the setting off, the gate withholds the copy on the work as `DELIVERY_OFF` and admits the private pieces.
