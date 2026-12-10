@@ -121,8 +121,8 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             @Nullable String title) {}
 
     /**
-     * Inserts the version, which ends at the keep-until or after the retention days, whichever is earlier. Empty when the
-     * keep-until has passed: the course keeps no new work. One statement, so one clock decides both.
+     * Inserts the version, which ends at the keep-until or after the retention days, whichever is earlier. Empty when
+     * the keep-until has passed: the workspace keeps no new work. One statement, so one clock decides both.
      */
     @NativeQuery("""
             INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,

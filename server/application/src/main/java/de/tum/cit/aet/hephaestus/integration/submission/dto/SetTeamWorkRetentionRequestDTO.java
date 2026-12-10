@@ -7,8 +7,10 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 public record SetTeamWorkRetentionRequestDTO(
-        @Schema(description = "The day the course ends.") @NonNull @NotNull
-        LocalDate courseEndsOn,
+        @Schema(description = "The default project end: the last day of the workspace's project work.")
+        @NonNull
+        @NotNull
+        LocalDate defaultProjectEndsOn,
 
         @Schema(
                 description = "Set to true to apply a change that ends submitted work earlier than planned. Such a"

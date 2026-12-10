@@ -69,7 +69,7 @@ class RecoveryOrderTest {
                         new PersonDataRecovery.WorkEndChange(
                                 3L, LocalDate.of(2027, 2, 28), Instant.parse("2027-08-29T00:00:00Z")));
         assertThat(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.TEAM_WORK_END_CHANGED))
-                .as("a purged workspace keeps no course end")
+                .as("a purged workspace keeps no default project end")
                 .isGreaterThan(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.WORKSPACE_PURGED));
     }
 

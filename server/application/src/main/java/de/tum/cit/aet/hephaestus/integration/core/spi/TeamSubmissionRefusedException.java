@@ -30,8 +30,8 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
         INVALID_INPUT(HttpStatus.BAD_REQUEST, "This submission is not valid."),
         /** The request key already made a version from another draft, or a version that has ended. */
         REQUEST_KEY_REUSED(HttpStatus.CONFLICT, "This request already submitted other work."),
-        /** The course ended more than its keep period ago, so the workspace keeps no new team work. */
-        RETENTION_ENDED(HttpStatus.CONFLICT, "This course no longer keeps new work."),
+        /** The default project end passed more than its keep period ago, so the workspace keeps no new team work. */
+        RETENTION_ENDED(HttpStatus.CONFLICT, "This workspace no longer keeps new team work."),
         /** Another change held the team for too long; the same request can pass now. */
         BUSY(HttpStatus.CONFLICT, "Another change is in progress. Try again.");
 

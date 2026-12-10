@@ -33,8 +33,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A workspace admin sets, moves and clears the course end, which ends the time the workspace's team work is kept. A
- * stored end only ever moves earlier, and a change that ends work earlier than planned needs a confirmation.
+ * A workspace admin sets, moves and clears the default project end, which ends the time the workspace's team work is
+ * kept. A stored end only ever moves earlier, and a change that ends work earlier than planned needs a confirmation.
  */
 class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -73,13 +73,13 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     /** R1 and the confirmation: nothing changes without it, and with it every later end moves to the keep-until. */
     @Test
-    void shouldAskBeforeShorteningStoredEndsAndApplyTheCourseEndOnceConfirmed() {
+    void shouldAskBeforeShorteningStoredEndsAndApplyTheDefaultProjectEndOnceConfirmed() {
         UUID version = version(course, board, 1, student, "300 days");
         Instant before = expiresAt(version);
-        LocalDate courseEnd = today().plusDays(10);
-        Instant keepUntil = keepUntil(courseEnd);
+        LocalDate defaultProjectEnd = today().plusDays(10);
+        Instant keepUntil = keepUntil(defaultProjectEnd);
 
-        put(course, token(admin), courseEnd, null)
+        put(course, token(admin), defaultProjectEnd, null)
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody()
@@ -93,28 +93,28 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(stored(course)).isNull();
         assertThat(audit(course)).isEmpty();
 
-        var set = Objects.requireNonNull(put(course, token(admin), courseEnd, true)
+        var set = Objects.requireNonNull(put(course, token(admin), defaultProjectEnd, true)
                 .expectStatus()
                 .isOk()
                 .expectBody(TeamWorkRetentionDTO.class)
                 .returnResult()
                 .getResponseBody());
 
-        assertThat(set.courseEndsOn()).isEqualTo(courseEnd);
+        assertThat(set.defaultProjectEndsOn()).isEqualTo(defaultProjectEnd);
         assertThat(set.keepUntil()).isEqualTo(keepUntil);
-        assertThat(set.keepAfterCourseEnd()).isEqualTo("P6M");
+        assertThat(set.keepAfterProjectEnd()).isEqualTo("P6M");
         assertThat(expiresAt(version)).isEqualTo(keepUntil);
-        assertThat(stored(course)).isEqualTo(courseEnd);
+        assertThat(stored(course)).isEqualTo(defaultProjectEnd);
         assertThat(audit(course))
                 .singleElement()
                 .satisfies(row -> assertThat(row)
                         .containsEntry("action", "CREATED")
-                        .containsEntry("new_value", "{\"courseEndsOn\":\"" + courseEnd + "\"}"));
+                        .containsEntry("new_value", "{\"defaultProjectEndsOn\":\"" + defaultProjectEnd + "\"}"));
     }
 
-    /** R4: an earlier course end moves stored ends earlier again. */
+    /** R4: an earlier default project end moves stored ends earlier again. */
     @Test
-    void shouldMoveStoredEndsEarlierWhenTheCourseEndMovesEarlier() {
+    void shouldMoveStoredEndsEarlierWhenTheDefaultProjectEndMovesEarlier() {
         UUID version = version(course, board, 1, student, "300 days");
         LocalDate later = today().plusDays(30);
         LocalDate earlier = today().plusDays(5);
@@ -126,9 +126,11 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(audit(course)).extracting(row -> row.get("action")).containsExactly("CREATED", "UPDATED");
     }
 
-    /** R5: a later course end never extends a stored end; it applies to later submissions, and GET shows both. */
+    /**
+     * R5: a later default project end never extends a stored end; it applies to later submissions, and GET shows both.
+     */
     @Test
-    void shouldKeepStoredEndsWhenTheCourseEndMovesLater() {
+    void shouldKeepStoredEndsWhenTheDefaultProjectEndMovesLater() {
         UUID version = version(course, board, 1, student, "300 days");
         LocalDate earlier = today().plusDays(5);
         LocalDate later = today().plusDays(30);
@@ -138,34 +140,34 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(expiresAt(version)).isEqualTo(keepUntil(earlier));
         var read = read(course, token(admin));
-        assertThat(read.courseEndsOn()).isEqualTo(later);
+        assertThat(read.defaultProjectEndsOn()).isEqualTo(later);
         assertThat(read.keepUntil()).isEqualTo(keepUntil(later));
         assertThat(read.earliestStoredEnd()).isEqualTo(keepUntil(earlier));
     }
 
     /** R6: clearing keeps the stored ends, and clearing again records nothing. */
     @Test
-    void shouldClearTheCourseEndKeepStoredEndsAndAnswerARepeatWithoutARecord() {
+    void shouldClearTheDefaultProjectEndKeepStoredEndsAndAnswerARepeatWithoutARecord() {
         UUID version = version(course, board, 1, student, "300 days");
-        LocalDate courseEnd = today().plusDays(5);
-        put(course, token(admin), courseEnd, true).expectStatus().isOk().expectBody(Void.class);
+        LocalDate defaultProjectEnd = today().plusDays(5);
+        put(course, token(admin), defaultProjectEnd, true).expectStatus().isOk().expectBody(Void.class);
 
         delete(course, token(admin)).expectStatus().isNoContent().expectBody(Void.class);
         delete(course, token(admin)).expectStatus().isNoContent().expectBody(Void.class);
         AuditedRequestCheck.acceptUnchanged(TeamWorkRetentionController.class, "clear");
 
         assertThat(stored(course)).isNull();
-        assertThat(expiresAt(version)).isEqualTo(keepUntil(courseEnd));
+        assertThat(expiresAt(version)).isEqualTo(keepUntil(defaultProjectEnd));
         assertThat(audit(course)).extracting(row -> row.get("action")).containsExactly("CREATED", "DELETED");
     }
 
-    /** The same course end again records nothing. */
+    /** The same default project end again records nothing. */
     @Test
-    void shouldRecordNothingForTheSameCourseEndAgain() {
-        LocalDate courseEnd = today().plusDays(5);
-        put(course, token(admin), courseEnd, null).expectStatus().isOk().expectBody(Void.class);
+    void shouldRecordNothingForTheSameDefaultProjectEndAgain() {
+        LocalDate defaultProjectEnd = today().plusDays(5);
+        put(course, token(admin), defaultProjectEnd, null).expectStatus().isOk().expectBody(Void.class);
 
-        put(course, token(admin), courseEnd, null).expectStatus().isOk().expectBody(Void.class);
+        put(course, token(admin), defaultProjectEnd, null).expectStatus().isOk().expectBody(Void.class);
         AuditedRequestCheck.acceptUnchanged(TeamWorkRetentionController.class, "set");
 
         assertThat(audit(course)).hasSize(1);
@@ -216,16 +218,16 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRefuseAMemberHideTheRoutesFromAnOutsiderAndAnswerNotFoundWhileTeamMentoringIsOff() {
         long outsider = id(persistAccount("Olga Outsider"));
-        LocalDate courseEnd = today().plusDays(5);
+        LocalDate defaultProjectEnd = today().plusDays(5);
 
         read(course, token(student), 403);
-        put(course, token(student), courseEnd, true)
+        put(course, token(student), defaultProjectEnd, true)
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
         delete(course, token(student)).expectStatus().isForbidden().expectBody(Void.class);
         read(course, token(outsider), 404);
-        put(course, token(outsider), courseEnd, true)
+        put(course, token(outsider), defaultProjectEnd, true)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
@@ -233,7 +235,10 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
         read(course, token(admin), 404);
-        put(course, token(admin), courseEnd, true).expectStatus().isNotFound().expectBody(Void.class);
+        put(course, token(admin), defaultProjectEnd, true)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         delete(course, token(admin)).expectStatus().isNotFound().expectBody(Void.class);
 
         assertThat(stored(course)).isNull();
@@ -242,7 +247,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     /** A date outside 2000 to 2100 is a typing mistake: 400, and nothing is stored or recorded. */
     @Test
-    void shouldRefuseACourseEndOutsideTheSupportedRange() {
+    void shouldRefuseADefaultProjectEndOutsideTheSupportedRange() {
         for (LocalDate date : List.of(LocalDate.of(1999, 12, 31), LocalDate.of(2101, 1, 1))) {
             put(course, token(admin), date, true).expectStatus().isBadRequest().expectBody(Void.class);
         }
@@ -251,20 +256,20 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(audit(course)).isEmpty();
     }
 
-    /** R12: without a course end, GET shows the instance's keep period and nothing else. */
+    /** R12: without a default project end, GET shows the instance's keep period and nothing else. */
     @Test
-    void shouldReadNoCourseEndWhileNoneIsSet() {
+    void shouldReadNoDefaultProjectEndWhileNoneIsSet() {
         var read = read(course, token(admin));
 
-        assertThat(read.courseEndsOn()).isNull();
+        assertThat(read.defaultProjectEndsOn()).isNull();
         assertThat(read.keepUntil()).isNull();
-        assertThat(read.keepAfterCourseEnd()).isEqualTo("P6M");
+        assertThat(read.keepAfterProjectEnd()).isEqualTo("P6M");
         assertThat(read.earliestStoredEnd()).isNull();
     }
 
-    /** R14: a workspace purge deletes the course end. */
+    /** R14: a workspace purge deletes the default project end. */
     @Test
-    void shouldDeleteTheCourseEndWithAPurgedWorkspace() {
+    void shouldDeleteTheDefaultProjectEndWithAPurgedWorkspace() {
         put(course, token(admin), today().plusDays(5), null)
                 .expectStatus()
                 .isOk()
@@ -299,9 +304,9 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private WebTestClient.ResponseSpec put(
-            Workspace workspace, String token, LocalDate courseEndsOn, @Nullable Boolean confirm) {
+            Workspace workspace, String token, LocalDate defaultProjectEndsOn, @Nullable Boolean confirm) {
         Map<String, Object> body = new HashMap<>();
-        body.put("courseEndsOn", courseEndsOn.toString());
+        body.put("defaultProjectEndsOn", defaultProjectEndsOn.toString());
         if (confirm != null) body.put("confirm", confirm);
         return client.put()
                 .uri(ROUTE, workspace.getWorkspaceSlug())
@@ -406,13 +411,13 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private @Nullable LocalDate stored(Workspace workspace) {
         List<LocalDate> dates = jdbc.query(
-                "SELECT course_ends_on FROM team_work_retention WHERE workspace_id = ?",
+                "SELECT default_project_ends_on FROM team_work_retention WHERE workspace_id = ?",
                 (rs, row) -> rs.getObject(1, LocalDate.class),
                 id(workspace));
         return dates.isEmpty() ? null : dates.getFirst();
     }
 
-    /** The workspace's course end audit rows, oldest first. */
+    /** The workspace's default project end audit rows, oldest first. */
     private List<Map<String, @Nullable Object>> audit(Workspace workspace) {
         return jdbc.queryForList(
                 "SELECT action, old_value, new_value FROM config_audit_event"
@@ -420,8 +425,8 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
                 Long.toString(id(workspace)));
     }
 
-    private static Instant keepUntil(LocalDate courseEndsOn) {
-        return TeamWorkRetentionService.keepUntil(courseEndsOn, Period.ofMonths(6));
+    private static Instant keepUntil(LocalDate defaultProjectEndsOn) {
+        return TeamWorkRetentionService.keepUntil(defaultProjectEndsOn, Period.ofMonths(6));
     }
 
     private static LocalDate today() {

@@ -38,11 +38,11 @@ import tools.jackson.databind.ObjectReader;
 /**
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
- * conversation messages and records, withdrawn team work, removed teams and team members, changed course ends, erased
- * Slack channels and Slack messages changed in Slack, then people, and last account blocks, session revocations and consent
- * withdrawals. It runs only in a server with background work off, so no scheduled task, claimer or inbox subscriber
- * writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background work
- * off, and startup stops if anything turns it on again.
+ * conversation messages and records, withdrawn team work, removed teams and team members, changed default project ends,
+ * erased Slack channels and Slack messages changed in Slack, then people, and last account blocks, session revocations
+ * and consent withdrawals. It runs only in a server with background work off, so no scheduled task, claimer or inbox
+ * subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background
+ * work off, and startup stops if anything turns it on again.
  */
 @Component
 @Profile("erasure-recovery")
@@ -107,10 +107,12 @@ final class PersonDataRecovery implements SmartLifecycle {
     /** A person who was taken out of a project team. */
     record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
 
-    /** A course end that was set, with the keep-until it shortened versions to, or cleared: both are then null. */
+    /**
+     * A default project end that was set, with the keep-until it shortened versions to, or cleared: both are then null.
+     */
     record WorkEndChange(
             long workspaceId,
-            @Nullable LocalDate courseEndsOn,
+            @Nullable LocalDate defaultProjectEndsOn,
             @Nullable Instant keepUntil) {}
 
     /** A conversation message that its developer deleted. */
@@ -218,7 +220,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
-        // The last course end of a workspace wins, so its facts need the order that the journal recorded them in.
+        // The last default project end of a workspace wins, so its facts need the order the journal recorded them in.
         if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
                 || (recordedAt != null && recordedAt.isAfter(now))
                 || refs.values().stream().anyMatch(value -> value instanceof Instant time && time.isAfter(now))) {

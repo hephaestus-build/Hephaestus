@@ -5442,7 +5442,7 @@ export const zSetReviewScheduleEnabledRequest = z.object({
 
 export const zSetTeamWorkRetentionRequest = z.object({
 	confirm: z.boolean().optional(),
-	courseEndsOn: z.iso.date().pipe(z.coerce.date()),
+	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
 });
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
@@ -6262,9 +6262,9 @@ export const zTeamSummary = z.object({
  * How long a workspace keeps its project teams' submitted work.
  */
 export const zTeamWorkRetention = z.object({
-	courseEndsOn: z.iso.date().pipe(z.coerce.date()).optional(),
+	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()).optional(),
 	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	keepAfterCourseEnd: z.string(),
+	keepAfterProjectEnd: z.string(),
 	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 

@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Clear the course end
+ * Clear the default project end
  *
  * Later submissions end 365 days after they are submitted. Stored ends stay as they are.
  */

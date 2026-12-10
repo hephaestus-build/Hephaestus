@@ -6342,7 +6342,7 @@ export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Clear the course end
+ * Clear the default project end
  *
  * Later submissions end 365 days after they are submitted. Stored ends stay as they are.
  */
@@ -6388,9 +6388,9 @@ export const getTeamWorkRetention = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Set the course end
+ * Set the default project end
  *
- * Each submitted version ends at the start of the day after the course end plus the keep period, or 365 days after its submission if that is earlier. A stored end only moves earlier: a later course end applies to later submissions only.
+ * Each submitted version ends at the start of the day after the default project end plus the keep period, or 365 days after its submission if that is earlier. A stored end only moves earlier: a later default project end applies to later submissions only.
  */
 export const setTeamWorkRetention = <ThrowOnError extends boolean = false>(
 	options: Options<SetTeamWorkRetentionData, ThrowOnError>,
