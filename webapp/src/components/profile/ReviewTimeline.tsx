@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { ResultList } from "@/api/types.gen";
 
+import { Timeline } from "@/components/ui/timeline";
+
 import { ReviewCard } from "./ReviewCard";
 import type { FeedbackResponseControls, ReviewEntry } from "./reviews";
 import { TimelineItemSkeleton } from "./TimelineItem";
@@ -28,6 +30,12 @@ export interface ReviewTimelineProps {
 	loadingMore?: number;
 }
 
+/**
+ * The reviews are a `list` of events, not UI SDK's `feed`. A feed counts only the reviews that are
+ * loaded, so a screen reader would hear "5 of 5" while earlier reviews still exist. Revisit when the
+ * SDK takes an unknown size. The list does not loop: Down on the last loaded review stays there, so
+ * the reader does not jump back to the newest review while more load below.
+ */
 export function ReviewTimeline({
 	reviews,
 	responses,
@@ -40,8 +48,9 @@ export function ReviewTimeline({
 	loadingMore = 0,
 }: ReviewTimelineProps) {
 	return (
-		<ol
-			className="flex w-full min-w-0 flex-col"
+		<Timeline
+			loop={false}
+			className="w-full"
 			aria-label="Reviews"
 			aria-busy={loadingMore > 0 || undefined}
 		>
@@ -61,6 +70,6 @@ export function ReviewTimeline({
 			{Array.from({ length: loadingMore }, (_, index) => (
 				<TimelineItemSkeleton key={index} />
 			))}
-		</ol>
+		</Timeline>
 	);
 }

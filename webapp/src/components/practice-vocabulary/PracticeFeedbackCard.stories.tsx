@@ -137,11 +137,16 @@ export const New = meta.story({
 		// and what the review saw.
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		const items = within(timeline).getAllByRole("listitem");
-		await expect(items.map((item) => item.textContent)).toStrictEqual([
-			"#17 (opens in a new tab)28 Aug, 28 August, needed attention, before this feedback",
-			"#20 (opens in a new tab)3 Sept, 3 September, needed attention, before this feedback",
-			"#19 (opens in a new tab)6 Sept, 6 September, needed attention, before this feedback",
-		]);
+		const pieces = [
+			["#17", "28 August, needed attention, before this feedback"],
+			["#20", "3 September, needed attention, before this feedback"],
+			["#19", "6 September, needed attention, before this feedback"],
+		] as const;
+		await expect(items).toHaveLength(pieces.length);
+		for (const [index, [name, description]] of pieces.entries()) {
+			await expect(items[index]).toHaveAccessibleName(name);
+			await expect(items[index]).toHaveAccessibleDescription(description);
+		}
 		// The meter's sentence is its description and its tooltip, no longer a line under the row.
 		const meter = canvas.getByRole("meter", { name: "Clean work in a row" });
 		await expect(meter).toHaveAccessibleDescription(
@@ -359,7 +364,7 @@ export const TwoOfThreeClean = meta.story({
 			throw new Error("Expected the timeline's box.");
 		}
 		await expect(list.getBoundingClientRect().width).toBeGreaterThanOrEqual(box.clientWidth - 8);
-		const places = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			3,
 		);
@@ -883,7 +888,7 @@ export const EveryOutcome = meta.story({
 			markers.map((marker) => marker.classList.contains("text-muted-foreground")),
 		).toStrictEqual([false, true, false, true]);
 		// The mark for the feedback follows the evidence, and the places still missing follow it.
-		const places = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			4,
 		);
@@ -1012,22 +1017,40 @@ export const WorkWithoutAnAddress = meta.story({
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		await expect(canvas.queryByRole("link")).toBeNull();
 		await expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
-		await expect(timeline.parentElement).toHaveAttribute("tabindex", "0");
+		// No link or button on the line, so the pieces themselves are its tab stop.
+		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
+		await expect(within(timeline).getAllByRole("listitem")[0]).toHaveAttribute("tabindex", "0");
 		// The body names it in its own words, since only a number carries an address to link to.
 		await expect(await canvas.findByText(/^In #backend-review the outage/u)).toBeVisible();
 	},
 });
 
+/**
+ * The line is one tab stop on a piece of work. From it Tab reaches that piece's observation button,
+ * Right moves to the next piece, and Tab from there reaches its button.
+ */
 export const TabsToObservationButtons = meta.story({
 	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenObservation: fn() },
 	play: async ({ canvas }) => {
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
-		const firstObservation = within(timeline).getByRole("button", {
-			name: "Open the observation on #backend-review, 12 August",
-		});
+		const [first, second] = within(timeline).getAllByRole("listitem");
+		const [firstObservation, secondObservation] = within(timeline).getAllByRole("button");
 		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
 		await userEvent.tab();
+		await expect(first).toHaveFocus();
+		await userEvent.tab();
 		await expect(firstObservation).toHaveFocus();
+		await expect(firstObservation).toHaveAccessibleName(
+			"Open the observation on #backend-review, 12 August",
+		);
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(firstObservation).toHaveFocus();
+		await userEvent.tab({ shift: true });
+		await expect(first).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(second).toHaveFocus();
+		await userEvent.tab();
+		await expect(secondObservation).toHaveFocus();
 		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
 	},
 });
