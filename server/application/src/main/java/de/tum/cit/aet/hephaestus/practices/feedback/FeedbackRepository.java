@@ -138,6 +138,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     record OnWorkPiece(UUID id, UUID reviewId) {}
 
+    /** Accounts whose feedback shares a provider target. Only restore uses this list. */
+    @Query("""
+        SELECT DISTINCT f.developerId FROM Feedback f
+        WHERE f.workspaceId = :workspaceId AND f.itemId IN :itemIds
+        """)
+    List<Long> restoreCandidateAccounts(long workspaceId, Collection<Long> itemIds);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Feedback> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);

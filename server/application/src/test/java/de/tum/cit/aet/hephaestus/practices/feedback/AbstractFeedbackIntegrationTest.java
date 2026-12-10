@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -57,6 +58,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     @MockitoSpyBean
     protected WorkDeliveryTarget deliveryTargets;
+
+    /**
+     * The same spy as {@link #deliveryTargets}: one target resolver serves both ports, so Spring replaces one bean, and
+     * the restore checks read the stub set here.
+     */
+    protected WorkRestoreTarget restoreTargets;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
     protected static final Map<SourceKind, String> CURRENT_SOURCES = Map.of(CORE, "a".repeat(64));
@@ -123,6 +130,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         reviewId = UUID.randomUUID();
         createReviewOn(fixtureItemId);
         doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspace.getId(), fixtureItemId);
+        restoreTargets = (WorkRestoreTarget) deliveryTargets;
+        doReturn(Optional.of(new WorkRestoreTarget.Target("github:123#31", fixtureItemId, null, AT)))
+                .when(restoreTargets)
+                .restoreTarget(workspace.getId(), fixtureItemId);
     }
 
     protected void createReviewOn(long reviewedItemId) {
