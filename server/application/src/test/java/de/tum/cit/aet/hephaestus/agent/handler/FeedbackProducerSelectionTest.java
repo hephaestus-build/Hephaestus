@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -97,15 +98,28 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
-    void shouldSealOnlyTheObservationsOfAnIssueReviewSoNoSummaryIsPosted() {
+    void shouldComposeAnIssueReviewOnLegacyAsAThreadOrADocument() {
         var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
+        var thread = new ItemRef(1, 2, new ItemKind("chat.thread"), 20L, null, null);
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
 
-        var choice = selection(properties).choose(job, review(issue, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
-
-        assertThat(choice).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF));
-        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
+        assertThat(choose(review(issue, ReviewOrigin.REQUEST)))
+                .as("an issue keeps its private feedback")
+                .isEqualTo(choose(review(thread, ReviewOrigin.REQUEST)))
+                .isEqualTo(choose(review(RuntimeReviewTestData.ITEM, ReviewOrigin.REQUEST)))
+                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
+        verify(pins, times(3)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
         verify(intake, never()).admit(any());
+        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldLockNoTeamForAnIssueReviewThatATeamReads() {
+        facts(new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null), ReviewOrigin.REQUEST, TEAM);
+
+        assertThat(hold()).isEqualTo(TeamHold.NONE);
+        verify(workspaces, never()).holdActive(anyLong());
+        verify(teams, never()).lockMembers(anyLong(), any());
     }
 
     @Test

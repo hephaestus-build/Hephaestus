@@ -251,15 +251,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Test
     void shouldQueueNoSummaryWriteWhenTheReviewedItemIsAnIssue() {
-        // An item's kind is immutable, so the issue is its own item with its own review.
-        itemKind = "scm.issue";
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
-                Long.class,
-                workspace.getId(),
-                Timestamp.from(AT))));
-        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        supportingResult = negativeResult();
+        reviewAnIssue();
         store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
@@ -268,6 +260,81 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .extracting(copy -> copy.getState())
                 .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isZero();
+    }
+
+    /** An issue's review keeps its feedback on the practice page and in conversation, as a thread's review does. */
+    @Test
+    void shouldPrepareThePrivateFeedbackOfAnIssueReviewAndNoCopyOnTheIssue() {
+        reviewAnIssue();
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        var composed = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(supportingResult.getId()),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.SUMMARY, 0, support(supportingResult))),
+                        List.of(),
+                        null,
+                        null),
+                new ComposedFeedback.Page(
+                        "Describe the failure",
+                        "The issue does not say how the failure shows.",
+                        "Add the steps that reproduce the failure."));
+        var card = FeedbackDraftBuilder.build(
+                        job,
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        List.of(snapshot(supportingResult)),
+                        List.of(),
+                        Map.of())
+                .getFirst();
+        var chat = conversation(developerId);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false), chat));
+        store.prepareAll(workspace.getId(), reviewId, List.of(card));
+
+        var onPage = feedback.findById(card.id()).orElseThrow();
+        assertThat(onPage.getDestination()).isEqualTo(FeedbackDestination.PRACTICE_PAGE);
+        assertThat(onPage.getReviewId()).isEqualTo(reviewId);
+        assertThat(onPage.getState()).isNotEqualTo(FeedbackState.WITHHELD);
+        assertThat(onPage.getStopReason()).isNull();
+        var inConversation = feedback.findById(chat.id()).orElseThrow();
+        assertThat(inConversation.getDestination()).isEqualTo(FeedbackDestination.CONVERSATION);
+        assertThat(inConversation.getItemId()).isEqualTo(itemId);
+        assertThat(inConversation.getState()).isNotEqualTo(FeedbackState.WITHHELD);
+        assertThat(inConversation.getStopReason()).isNull();
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        for (var piece : List.of(card.id(), chat.id()))
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), piece))
+                    .as("a private piece has no copy for the issue")
+                    .extracting(copy -> copy.getKind())
+                    .doesNotContain(FeedbackCopyKind.SUMMARY, FeedbackCopyKind.LINE_NOTE, FeedbackCopyKind.FILE_NOTE);
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    /** An item's kind is immutable, so the issue is its own item with its own review. */
+    private void reviewAnIssue() {
+        itemKind = "scm.issue";
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT))));
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        supportingResult = negativeResult();
     }
 
     /** The stored words carry a record that this instance signed, which marks exactly those words (Art. 50(2)). */

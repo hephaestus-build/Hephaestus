@@ -46,7 +46,9 @@ class GitLabManifestContractTest extends IntegrationManifestContractTest {
         assertThat(delivers).doesNotContainKey(ScmItemEvents.ISSUE);
         assertThat(delivers)
                 .containsEntry(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
-        assertThat(new IssueItemDescriptor().copyCapabilities()).isEmpty();
+        assertThat(new IssueItemDescriptor().copyCapabilities())
+                .as("an issue keeps its private feedback and takes no copy on the work")
+                .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     @Override
