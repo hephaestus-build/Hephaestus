@@ -97,6 +97,19 @@ class PreparationFailureTest {
     }
 
     @Test
+    void shouldNameAConsentRefusalAsConsentAndNotAsAuthorityThatIsUnavailable() {
+        var refusal = new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "private");
+
+        var direct = PreparationFailure.of(PreparationFailure.Stage.INPUTS, refusal);
+        var wrapped =
+                PreparationFailure.of(PreparationFailure.Stage.INPUTS, new JobPreparationException("wrapped", refusal));
+
+        assertThat(direct.kind()).isEqualTo(PreparationFailure.Kind.SOURCE_CAPTURE);
+        assertThat(direct.reason()).isEqualTo(JobPreparationException.Reason.CONSENT_WITHHELD);
+        assertThat(wrapped.reason()).isEqualTo(JobPreparationException.Reason.CONSENT_WITHHELD);
+    }
+
+    @Test
     void shouldStopASourceOverItsCaptureLimitWithoutAnotherAttempt() {
         var tooLarge = new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "private path");
         var failed = new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "private path");

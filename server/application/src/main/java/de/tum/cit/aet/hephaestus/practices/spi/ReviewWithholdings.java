@@ -16,7 +16,8 @@ import java.util.stream.Stream;
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
  * review settings changed while the review waited. A team review that no team AI rule lets a model read writes
  * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
- * open or staged assignment, and the cleanup of that version for each that is still staged.
+ * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
+ * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it.
  *
  * <p>Every other membership reason is a failure of a run or of admission: a {@link ReviewStopReason} of an attempt
  * that failed or stopped, a candidate refusal, {@code COPY_AUTHORITY_UNAVAILABLE}, or a reason that only history
@@ -36,6 +37,13 @@ public final class ReviewWithholdings {
     public static final String STALE_ROLLOUT_REVISION = ReviewStopReason.STALE_ROLLOUT_REVISION.name();
     /** The submitted version that the assignment reads was withdrawn, erased or expired, or its item removed. */
     public static final String VERSION_UNAVAILABLE = "VERSION_UNAVAILABLE";
+
+    /**
+     * Capture could not read the work, because a person whose work it reads has not allowed it: an AI choice of No AI,
+     * a suppression or an inactive account. It names no person and says nothing about the work or its evidence. It is
+     * deliberate, and nothing carries it: a later event reviews the practice again.
+     */
+    public static final String CONSENT_WITHHELD = "CONSENT_WITHHELD";
 
     /** A pinned practice whose reads the current source catalog cannot capture for the reviewed item. */
     public static final String SOURCE_CONTRACT_UNSUPPORTED = "source_contract_unsupported";
@@ -95,6 +103,7 @@ public final class ReviewWithholdings {
                             STALE_ROLLOUT_REVISION,
                             SOURCE_CONTRACT_UNSUPPORTED,
                             ITEM_CAPABILITY_UNSUPPORTED,
+                            CONSENT_WITHHELD,
                             ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
                             VERSION_UNAVAILABLE))
             .toList());

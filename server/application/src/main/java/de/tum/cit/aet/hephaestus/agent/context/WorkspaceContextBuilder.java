@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import java.util.ArrayList;
@@ -114,6 +115,34 @@ public class WorkspaceContextBuilder {
         return files;
     }
 
+    /**
+     * Captures one source. A consent refusal names that source, so the caller can withhold only the practices that read
+     * it. The item's source owns every other failure.
+     */
+    private static CaptureContribution captured(
+            ItemSource owner, ItemSnapshot item, CaptureRequest request, SourceKind kind, Set<SourceKind> permitted) {
+        try {
+            return owner.capture(
+                    item,
+                    new CaptureRequest(
+                            request.reviewId(),
+                            request.jobId(),
+                            request.attempt(),
+                            Set.of(kind),
+                            request.sourceContractVersion(),
+                            request.scriptContractVersion(),
+                            request.scanPaths(),
+                            permitted,
+                            request.eventId()));
+        } catch (RuntimeException failure) {
+            var refusal = ItemCaptureException.consentRefusalIn(failure);
+            if (refusal == null) {
+                throw failure;
+            }
+            throw new CaptureConsentRefusedException(kind, refusal);
+        }
+    }
+
     @SuppressWarnings("ReferenceEquality") // Throwable rejects suppression of the same exception instance.
     public PreparedEvidence prepare(ItemSnapshot item, CaptureRequest request) {
         var matching = itemSources.stream()
@@ -137,19 +166,7 @@ public class WorkspaceContextBuilder {
                     .collect(Collectors.toUnmodifiableSet());
             for (var kind : kinds) {
                 var contribution = permitted.contains(kind)
-                        ? matching.getFirst()
-                                .capture(
-                                        item,
-                                        new CaptureRequest(
-                                                request.reviewId(),
-                                                request.jobId(),
-                                                request.attempt(),
-                                                Set.of(kind),
-                                                request.sourceContractVersion(),
-                                                request.scriptContractVersion(),
-                                                request.scanPaths(),
-                                                permitted,
-                                                request.eventId()))
+                        ? captured(matching.getFirst(), item, request, kind, permitted)
                         : CaptureContribution.unavailable(Set.of(kind), SourceAbsenceReason.GOVERNANCE_NOT_EFFECTIVE);
                 contributions.put(kind, contribution);
             }

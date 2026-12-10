@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,6 +18,8 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
@@ -249,6 +252,53 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                 verify(owner, never()).capture(any(), any());
             }
         }
+    }
+
+    /** What {@code prepare} throws when the item's source fails the capture of its one requested source. */
+    private Throwable prepareFailing(RuntimeException failure) {
+        var mapper = new JsonMapper();
+        var registry = mock(ClasspathSourceCatalogRegistry.class);
+        var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+        var kind = new SourceKind("docs.document.core");
+        when(registry.current()).thenReturn(catalog.current());
+        when(registry.requireSource(kind)).thenReturn(catalog.requireSource(kind));
+        when(registry.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .thenReturn(true);
+        var snapshot = mock(ItemSnapshot.class);
+        var item = new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null);
+        when(snapshot.item()).thenReturn(item);
+        var owner = mock(ItemSource.class);
+        when(owner.supports(item)).thenReturn(true);
+        when(owner.capture(any(), any())).thenThrow(failure);
+        var capture = new CaptureRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                2,
+                Set.of(kind),
+                catalog.current().version().value(),
+                3);
+        var contexts = new WorkspaceContextBuilder(
+                List.of(), List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
+        return catchThrowable(() -> contexts.prepare(snapshot, capture));
+    }
+
+    /** Capture reads one source at a time, so a person's refusal names the source it stopped. */
+    @Test
+    void shouldNameTheSourceThatAPersonsConsentRefused() {
+        var refusal = new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld consent");
+
+        assertThat(prepareFailing(new IllegalStateException("wrapped", refusal)))
+                .isInstanceOfSatisfying(CaptureConsentRefusedException.class, refused -> {
+                    assertThat(refused.source()).isEqualTo(new SourceKind("docs.document.core"));
+                    assertThat(refused.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
+                });
+    }
+
+    @Test
+    void shouldLeaveAnyOtherCaptureFailureAsTheSourceThrewIt() {
+        var failure = new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "The capture failed");
+
+        assertThat(prepareFailing(failure)).isSameAs(failure);
     }
 
     @ParameterizedTest
