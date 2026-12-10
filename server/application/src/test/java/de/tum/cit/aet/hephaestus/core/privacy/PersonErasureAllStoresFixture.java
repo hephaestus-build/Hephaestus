@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
+    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -1132,8 +1134,9 @@ final class PersonErasureAllStoresFixture {
     }
 
     /**
-     * The person's own mentor question with its request, attempt and event, the person's ordering row, and a question
-     * that the person asked a project team with its request and attempt. Each attempt has a basis with one edge.
+     * The person's own mentor question with its request, attempt, event and answering Slack post, the person's ordering
+     * row, and a question that the person asked a project team with its request and attempt. Each attempt has a basis
+     * with one edge.
      * Row-level security hides these rows from an unbound application role, so the table owner writes and reads them.
      */
     private void seedMentor(Subject person) {
@@ -1156,6 +1159,7 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'OPENED', 'provider-event:1', now(), now())
                 """, event, account, CANARY + "-event-" + account, own, ownRequest);
         seeded.add(new SeededRow("mentor_event", Map.of("id", event)));
+        replyCoverage(account, workspace, ownRequest, CANARY + "-coverage-" + account);
         owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
         seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
         UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team);
@@ -1217,6 +1221,21 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, ?, 'HELPFUL', now())
                 """, vote, account, answer);
         seeded.add(new SeededRow("mentor_answer_vote", Map.of("id", vote)));
+    }
+
+    /** Another person's own mentor question, with the Slack post that answers it. */
+    void seedReplyCoverage(long account, long workspace, String sourceKey) {
+        UUID source = mentorSource(account, workspace, "APP", null, "PERSONAL", null);
+        replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null), sourceKey);
+    }
+
+    /** The Slack post that answers a mentor question. Row-level security hides it from an unbound application role. */
+    private void replyCoverage(long account, long workspace, UUID request, String sourceKey) {
+        owner.update("""
+                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
+                VALUES (?, ?, ?, ?, ?, '1700000000.000200')
+                """, workspace, sourceKey, account, request, sourceKey + "-delivery");
+        seeded.add(new SeededRow("reply_coverage", Map.of("workspace_id", workspace, "source_key", sourceKey)));
     }
 
     private UUID mentorSource(
@@ -1730,9 +1749,9 @@ final class PersonErasureAllStoresFixture {
             predicates.add("t.\"" + key + "\"=?");
             arguments.add(value);
         });
-        // Row-level security hides an export and a mentor row from the unbound application role.
-        JdbcTemplate reader =
-                "account_export".equals(row.table()) || row.table().startsWith("mentor_") ? owner : jdbc;
+        // Row-level security hides an export, a mentor row and reply coverage from the unbound application role.
+        boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
+        JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(
                 "SELECT to_jsonb(t)::text FROM \"" + row.table() + "\" t WHERE " + String.join(" AND ", predicates),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),

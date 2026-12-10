@@ -1989,6 +1989,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);
         otherSourceRows.seedActivityPublication(firstWorkspace, other.getId(), "other-person-activity");
+        otherSourceRows.seedReplyCoverage(
+                Objects.requireNonNull(otherAccount.getId()), firstWorkspace, "other-person-coverage");
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
@@ -2158,6 +2160,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").propertyNames()).containsExactlyInAnyOrderElementsOf(counts.keySet());
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
+        // The person's own coverage row; another person's row stays out of the selection.
+        assertThat(counts.get("reply_coverage")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);
         assertThat(counts.get("mcp_client_grant")).isEqualTo(1L);
         assertThat(export.path("stores").path("mcp_client_grant").toString())
@@ -2391,8 +2395,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and
         // the copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
-        // of its review item already removed it. The result step's cascade already removed the advice sources. The team
-        // keeps the captured work of a submitted version.
+        // of its review item already removed it. The result step's cascade already removed the advice sources, and the
+        // mentor request step's cascade the reply coverage. The team keeps the captured work of a submitted version.
         for (String store : List.of(
                 "review_item_copied_identity",
                 "practice_advice_source",
@@ -2404,7 +2408,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "product_feedback_resolver",
                 "review_attempt_input",
                 "team_element",
-                "team_snapshot")) {
+                "team_snapshot",
+                "reply_coverage")) {
             expectedReceipts.put(store, 0L);
         }
         assertThat(completed)
