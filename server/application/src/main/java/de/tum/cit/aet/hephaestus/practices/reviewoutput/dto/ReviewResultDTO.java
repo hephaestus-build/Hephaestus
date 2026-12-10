@@ -15,6 +15,12 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * An observation on a review list.
+ *
+ * @param withheld whether the observation's sources may not be used for this read's purpose. A null summary with
+ *     {@code withheld == false} means the observation has no summary.
+ */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewResultDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
@@ -30,6 +36,7 @@ public record ReviewResultDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String summary,
 
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withheld,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewOrigin origin,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant recordedAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Currentness currentness,

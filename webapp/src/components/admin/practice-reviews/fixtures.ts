@@ -1869,6 +1869,7 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 		outcome: spec.outcome,
 		severity: severityOf(spec),
 		summary: hidden ? null : spec.summary,
+		withheld: hidden,
 		origin: originOf(review),
 		recordedAt: new Date(spec.recordedAt),
 		currentness: spec.currentness ?? "CURRENT",

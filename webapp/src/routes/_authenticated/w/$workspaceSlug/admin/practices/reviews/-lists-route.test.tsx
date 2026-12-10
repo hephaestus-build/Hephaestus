@@ -329,6 +329,34 @@ describe("practice review list routes", () => {
 		expect(requested?.searchParams.get("markedIncorrect")).toBe("true");
 	});
 
+	it("distinguishes a withheld observation from one with no summary", async () => {
+		const [first, second] = reviewResults;
+		assert(first);
+		assert(second);
+		recordRequests();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/results", () =>
+				HttpResponse.json(
+					pageOf([
+						{ ...first, summary: null, withheld: true, problems: [], anchors: [] },
+						{ ...second, summary: null, withheld: false },
+					]),
+				),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
+
+		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
+		const table = screen.getByRole("table", { name: "Observations" });
+		const withheld = within(table).getByText(
+			"This observation is withheld because its sources may not be used here.",
+		);
+		const withoutSummary = within(table).getByText("This observation has no summary.");
+		expect(withheld.closest("tr")?.textContent).toContain(first.practiceName);
+		expect(withoutSummary.closest("tr")?.textContent).toContain(second.practiceName);
+		expect(withoutSummary.closest("tr")?.textContent).not.toContain("withheld");
+	});
+
 	it("expands a withholding family to the stop reasons the endpoint filters on", async () => {
 		const { feedbackUrls } = recordRequests();
 

@@ -6717,6 +6717,9 @@ export const zReviewComparison = z.object({
 	reviewId: z.uuid(),
 });
 
+/**
+ * An observation on a review list.
+ */
 export const zReviewResult = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	anchors: z.array(zReviewAnchor),
@@ -6740,6 +6743,7 @@ export const zReviewResult = z.object({
 	severity: zSeverity.nullable(),
 	summary: z.string().nullable(),
 	unverifiableReason: zUnverifiableReason.nullable(),
+	withheld: z.boolean(),
 });
 
 /**

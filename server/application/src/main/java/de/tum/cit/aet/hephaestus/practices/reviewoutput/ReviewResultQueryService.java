@@ -136,6 +136,7 @@ public class ReviewResultQueryService {
                     var r = v.result();
                     var activeMarks = marked.getOrDefault(r.id(), Map.of());
                     var freshness = presentation.freshness(v);
+                    boolean withheld = !permitted.contains(r.id());
                     return new ReviewResultDTO(
                             r.id(),
                             r.reviewId(),
@@ -144,7 +145,8 @@ public class ReviewResultQueryService {
                             presentation.name(v),
                             r.outcome(),
                             r.severity(),
-                            permitted.contains(r.id()) ? r.summary() : null,
+                            withheld ? null : r.summary(),
+                            withheld,
                             v.review().getOrigin(),
                             r.recordedAt(),
                             freshness.currentness(),
