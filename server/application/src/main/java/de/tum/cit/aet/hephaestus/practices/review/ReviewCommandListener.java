@@ -165,7 +165,11 @@ public class ReviewCommandListener {
         return switch (rejected.reason()) {
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
-            case MODEL_UNAVAILABLE -> "no AI model is available for practice review.";
+            // The reply is public on the work. A person's AI choice is private (ADR 0123 answers such refusals in
+            // private), so both reasons get one reply that a reader cannot tell apart. Admins see the reason in the
+            // item events and job views.
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED ->
+                "an AI review is not available for this " + work(kind) + " now.";
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null
                         ? "no practice reviews this " + work(kind) + "."

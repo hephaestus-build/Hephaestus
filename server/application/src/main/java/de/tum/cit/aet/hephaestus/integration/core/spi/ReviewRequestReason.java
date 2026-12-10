@@ -15,6 +15,7 @@ public enum ReviewRequestReason {
     PRACTICES_DISABLED,
     NO_ACTIVE_PRACTICE,
     REVIEW_MODEL_UNBOUND,
+    /** The person declined AI, made no choice, or chose a tier that no ready model is within. */
     MEMBER_AI_DECLINED,
     PERSON_DATA_ERASED,
     FEEDBACK_MODE_OFF,

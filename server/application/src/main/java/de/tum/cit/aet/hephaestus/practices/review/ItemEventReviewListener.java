@@ -272,6 +272,7 @@ public class ItemEventReviewListener {
             case WORKSPACE_INACTIVE -> ReviewRequestReason.WORKSPACE_INACTIVE;
             case BUDGET_UNAVAILABLE -> ReviewRequestReason.BUDGET_EXHAUSTED;
             case MODEL_UNAVAILABLE -> ReviewRequestReason.MODEL_UNAVAILABLE;
+            case MEMBER_AI_DECLINED -> ReviewRequestReason.MEMBER_AI_DECLINED;
             case SOURCE_UNAVAILABLE ->
                 throw new IllegalStateException("Only a scan can lack a default branch", refusal);
             case ITEM_INELIGIBLE ->

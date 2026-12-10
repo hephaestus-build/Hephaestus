@@ -83,6 +83,40 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAnswerAnAiChoiceRefusalWithoutNamingAnyonesChoice() {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
+                        "No AI review can start now.",
+                        ReviewRequestReason.MEMBER_AI_DECLINED));
+
+        listener.on(command(ADDRESS));
+
+        verify(sink)
+                .reply(
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus did not start a review: an AI review is not available for this merge request now.");
+    }
+
+    @Test
+    void shouldAnswerAMissingModelWithTheSameReplyAsAnAiChoiceRefusal() {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable."));
+
+        listener.on(command(ADDRESS));
+
+        verify(sink)
+                .reply(
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus did not start a review: an AI review is not available for this merge request now.");
+    }
+
+    @Test
     void shouldNameAPullRequestAndAGitHubAccountWhenTheCommandCameFromGitHub() {
         var gitHub = mock(ScmCommentReplySink.class);
         when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);

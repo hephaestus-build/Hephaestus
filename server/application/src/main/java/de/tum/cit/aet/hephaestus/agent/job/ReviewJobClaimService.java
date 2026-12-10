@@ -269,13 +269,7 @@ public class ReviewJobClaimService {
 
         if (!memberAiPolicy.permitsReview(job, assigned)) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
-            job.cancel(
-                    ReviewJobCancellationReason.MEMBER_AI_DECLINED,
-                    "The developer has not enabled AI practice reviews in this workspace.",
-                    Instant.now());
-            jobRepository.save(job);
-            jobTelemetry.claimRefused("member_ai_declined");
-            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+            return refuseMemberAi(job, "member_ai_declined");
         }
 
         ReviewStopReason replaced = reviewStart.replaceByNewerOccasion(job.getWorkspaceId(), job.getReviewId());
@@ -333,6 +327,11 @@ public class ReviewJobClaimService {
         // is refused rather than silently switching the queued job to another model.
         WorkspaceModelAssignment binding = memberAiPolicy.binding(job, assigned).orElse(null);
         if (binding == null) {
+            // A choice that changed after the review was admitted keeps its models from it; that is no outage.
+            if (memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned))
+                return composing || retained
+                        ? claimToWithhold(job, fence, assigned, CompositionStop.NO_AI)
+                        : refuseMemberAi(job, "member_ai_choice_excludes_models");
             return composing || retained
                     ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
                     : refuseUnavailableModel(job);
@@ -469,6 +468,20 @@ public class ReviewJobClaimService {
                 BUDGET_HOLD_INTERVAL);
         jobTelemetry.budgetHeld();
         return ClaimOutcome.BUDGET_HELD;
+    }
+
+    /**
+     * Cancels a job that the AI choice of a person of the review does not allow. {@code telemetryReason} tells the
+     * permission gate from a choice that keeps every ready model from the job.
+     */
+    private TerminalClaim refuseMemberAi(ReviewJob job, String telemetryReason) {
+        job.cancel(
+                ReviewJobCancellationReason.MEMBER_AI_DECLINED,
+                "The AI choice of a person of this review does not allow it.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused(telemetryReason);
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
     private ClaimAttempt refuseUnavailableModel(ReviewJob job) {
