@@ -105,7 +105,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
         for (ItemRef item : items) {
             if (item.workspaceId() != workspaceId || !supports(item)) continue;
             Long sourceId = item.sourceId();
-            if (sourceId == null) continue;
+            if (sourceId == null || !permission.namesNoErasedPerson(workspaceId, sourceId)) continue;
             for (var label : documents.findLabels(workspaceId, List.of(sourceId))) {
                 String title = label.getTitle();
                 labels.put(

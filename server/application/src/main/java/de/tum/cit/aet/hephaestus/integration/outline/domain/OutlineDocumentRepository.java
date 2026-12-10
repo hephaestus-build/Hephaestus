@@ -30,8 +30,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND s.teamKey""" + OutlinePersonTeam.JPQL_MATCH + ") ";
 
     /**
-     * No creator, editor or collaborator has an account that is being deleted or was deleted, or that is suppressed
-     * because one of its identities was erased.
+     * No creator, editor or collaborator has an account that is being deleted or was deleted. An account suppressed
+     * because another of its identities was erased is core's to decide: {@code OutlineDocumentPermission} asks it.
      */
     String DELETED_GUARD = """
         AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider ip, Connection ic, Account a
@@ -41,17 +41,13 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
               OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE)
             AND i.teamKey IN ('', ic.instanceKey)
-            AND (a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,
-                de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)
-              OR EXISTS (SELECT 1 FROM Identity o, IdentityRestriction r WHERE o.account.id=a.id
-                AND r.kind=de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction.Kind.ERASED
-                AND r.providerId=o.providerId AND r.providerUserKey=o.providerUserKey
-                AND (r.teamKey=o.teamKey OR r.teamKey=''))))\s""";
+            AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,
+                de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED))\s""";
 
     /**
-     * AI readers see a document of an active connection that names no creator, editor or collaborator who was erased,
-     * whose account is suppressed, or whose account is being or was deleted, as {@code OutlineDocumentPermission}
-     * decides it. A contributor's AI choice does not close a document. Mirror writes use no guard.
+     * AI readers see a document of an active connection that names no creator, editor or collaborator who was erased
+     * or whose account is being or was deleted. Each reader also asks {@code OutlineDocumentPermission}, which refuses
+     * a suppressed account too. A contributor's AI choice does not close a document. Mirror writes use no guard.
      */
     String PERSON_PROJECTION_GUARD = """
             AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspace.id=:workspaceId
@@ -78,10 +74,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
               OR jsonb_exists(d.collaborator_subjects,i.provider_user_key))
             AND i.team_key IN ('', ic.instance_key)
-            AND (a.status IN ('DELETING','DELETED')
-              OR EXISTS (SELECT 1 FROM identity o JOIN identity_restriction r ON r.provider_id=o.provider_id
-                  AND r.provider_user_key=o.provider_user_key AND (r.team_key=o.team_key OR r.team_key='')
-                WHERE o.account_id=a.id AND r.kind='ERASED')))\s""";
+            AND a.status IN ('DELETING','DELETED'))\s""";
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 

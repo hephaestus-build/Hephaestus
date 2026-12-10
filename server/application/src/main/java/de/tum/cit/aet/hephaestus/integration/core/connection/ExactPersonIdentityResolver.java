@@ -72,6 +72,17 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Set<Long> linkedAccounts(PersonIdentity identity) {
+        var providers = providerRows();
+        Set<PersonIdentity> identities = new LinkedHashSet<>(List.of(identity));
+        includeEquivalentProviders(identities, providers);
+        Set<Long> owners = new LinkedHashSet<>();
+        for (var exact : identities) owners.addAll(linkedOwners(exact, providers, true));
+        return Set.copyOf(owners);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PersonScope resolve(@Nullable Long accountId, List<PersonIdentity> supplied) {
         if (accountId == null && supplied.isEmpty()) {
             throw invalid("Supply an account id or at least one exact provider identity");
@@ -178,16 +189,25 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     }
 
     private List<Long> linkedOwners(PersonIdentity identity, List<Provider> providers) {
+        return linkedOwners(identity, providers, false);
+    }
+
+    /** {@code withTeamless} also counts a link of the same subject that names no team. */
+    private List<Long> linkedOwners(PersonIdentity identity, List<Provider> providers, boolean withTeamless) {
         String type = validateProvider(identity, providers);
         // An instance-only Outline request checks all verified teams; a supplied team stays exact.
         boolean outlineInstanceIdentity = type.equals("OUTLINE") && identity.teamId() == null;
         return jdbc.query(
-                "SELECT DISTINCT account_id FROM identity WHERE provider_id=? AND provider_user_key=? AND (team_key=COALESCE(?,'') OR ?)",
+                """
+                SELECT DISTINCT account_id FROM identity WHERE provider_id=? AND provider_user_key=?
+                  AND (team_key=COALESCE(?,'') OR ? OR (? AND team_key=''))
+                """,
                 (rs, row) -> rs.getLong(1),
                 identity.providerId(),
                 identity.subject(),
                 identity.teamId(),
-                outlineInstanceIdentity);
+                outlineInstanceIdentity,
+                withTeamless);
     }
 
     private boolean accountExists(long accountId) {

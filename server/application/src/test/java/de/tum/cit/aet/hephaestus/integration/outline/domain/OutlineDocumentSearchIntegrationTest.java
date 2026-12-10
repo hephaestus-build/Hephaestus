@@ -17,12 +17,10 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -51,9 +49,6 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRepository identities;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     private long workspaceId;
     private long connectionId;
@@ -135,40 +130,6 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(identity);
 
         // Both guards: the full-text search is native SQL, the lookup by reference is JPQL.
-        assertThat(documentRepository.searchByRelevance(workspaceId, "deployment OR rollback", 10))
-                .extracting(OutlineDocument::getDocumentId)
-                .containsExactly("doc-weak");
-        assertThat(documentRepository.findByWorkspaceIdAndReferenceIn(workspaceId, List.of("doc-strong")))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldNotReadADocumentWhoseCreatorsAccountIsSuppressedByAnErasedIdentity() {
-        var document = documentRepository
-                .findByWorkspaceIdAndReferenceIn(workspaceId, List.of("doc-strong"))
-                .getFirst();
-        document.setCreatedBySubject("outline-creator");
-        documentRepository.saveAndFlush(document);
-        var outline =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://wiki.example.com"));
-        var github = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example.test"));
-        var account = accounts.saveAndFlush(new Account("Creator"));
-        for (var provider : List.of(outline, github)) {
-            var identity = new Identity();
-            identity.setAccount(account);
-            identity.setProviderId(Objects.requireNonNull(provider.getId()));
-            identity.setProviderUserKey(
-                    provider.getType() == IdentityProviderType.OUTLINE ? "outline-creator" : "4711");
-            identities.saveAndFlush(identity);
-        }
-        // The erasure names the person's other identity: the account is suppressed all the same.
-        jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
-                        + " VALUES (?,?,'4711','','ERASED')",
-                UUID.randomUUID(),
-                github.getId());
-
         assertThat(documentRepository.searchByRelevance(workspaceId, "deployment OR rollback", 10))
                 .extracting(OutlineDocument::getDocumentId)
                 .containsExactly("doc-weak");

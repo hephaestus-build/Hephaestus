@@ -16,10 +16,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @ConditionalOnServerRole
@@ -66,22 +64,29 @@ public class OutlineDocumentPermission {
         return source.get().people().stream().noneMatch(this::erased);
     }
 
+    /**
+     * Whether no person the document names was erased, is suppressed, or has an account that is being or was deleted.
+     * It does not check the connection: a label of a paused connection's document stays readable.
+     */
+    public boolean namesNoErasedPerson(long workspaceId, long documentId) {
+        return identities(workspaceId, documentId).stream().noneMatch(this::erased);
+    }
+
+    /**
+     * Whether the person was erased, or any account that the identity links to is suppressed, missing, or being or
+     * already deleted. An identity linked to several accounts is refused when any of them refuses.
+     */
     private boolean erased(PersonIdentity identity) {
         if (suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId())) return true;
-        final Optional<Long> account;
-        try {
-            account = identities.accountFor(identity);
-        } catch (ResponseStatusException conflict) {
-            // An ambiguous link names no account, so it says nothing about erasure.
-            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return false;
-            throw conflict;
+        for (long account : identities.linkedAccounts(identity)) {
+            if (suppression.isAccountSuppressed(account)) return true;
+            boolean deleted = accounts.find(account)
+                    .map(profile ->
+                            profile.status() == Account.Status.DELETING || profile.status() == Account.Status.DELETED)
+                    .orElse(true);
+            if (deleted) return true;
         }
-        if (account.isEmpty()) return false;
-        if (suppression.isAccountSuppressed(account.get())) return true;
-        return accounts.find(account.get())
-                .map(profile ->
-                        profile.status() == Account.Status.DELETING || profile.status() == Account.Status.DELETED)
-                .orElse(true);
+        return false;
     }
 
     public boolean workspaceReadable(long workspaceId) {

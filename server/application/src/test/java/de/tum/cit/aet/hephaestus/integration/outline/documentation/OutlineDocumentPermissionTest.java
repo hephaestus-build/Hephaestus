@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepos
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,9 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 class OutlineDocumentPermissionTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 7L;
@@ -95,7 +94,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         new PersonIdentity(PROVIDER_ID, "editor", TEAM),
                         new PersonIdentity(PROVIDER_ID, "collaborator", TEAM));
         for (String subject : List.of("creator", "editor", "collaborator"))
-            verify(identities).accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM));
+            verify(identities).linkedAccounts(new PersonIdentity(PROVIDER_ID, subject, TEAM));
         verify(documents, never()).findByWorkspaceIdAndIdForProjection(WORKSPACE_ID, DOCUMENT_ID);
         verify(connections, never()).findActive(WORKSPACE_ID, IntegrationKind.OUTLINE);
         verify(providers, never()).resolveProviderId("OUTLINE", SERVER_URL);
@@ -106,8 +105,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     @ValueSource(strings = {"creator", "editor", "collaborator"})
     void readsADocumentWhoseContributorChoseNoAi(String subject) {
         readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM)))
-                .thenReturn(Optional.of(51L));
+        when(identities.linkedAccounts(new PersonIdentity(PROVIDER_ID, subject, TEAM)))
+                .thenReturn(Set.of(51L));
         when(accounts.find(51L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
@@ -117,8 +116,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     @Test
     void readsADocumentWhoseContributorHasABlockedAccount() {
         readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
-                .thenReturn(Optional.of(51L));
+        when(identities.linkedAccounts(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
+                .thenReturn(Set.of(51L));
         when(accounts.find(51L))
                 .thenReturn(Optional.of(
                         new AccountDirectory.AccountView(51L, Account.Status.BLOCKED, "Person", null, null, true)));
@@ -131,8 +130,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
             names = {"DELETING", "DELETED"})
     void refusesADocumentThatNamesAPersonUnderErasure(Account.Status status) {
         readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
-                .thenReturn(Optional.of(51L));
+        when(identities.linkedAccounts(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
+                .thenReturn(Set.of(51L));
         when(accounts.find(51L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(51L, status, "Person", null, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
@@ -148,8 +147,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     @Test
     void refusesKnownAccountSuppressionAndMissingAccount() {
         readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
-                .thenReturn(Optional.of(51L));
+        when(identities.linkedAccounts(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
+                .thenReturn(Set.of(51L));
         when(suppression.isAccountSuppressed(51L)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         when(suppression.isAccountSuppressed(51L)).thenReturn(false);
@@ -161,13 +160,31 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void anAmbiguousAccountLinkDoesNotCloseTheDocumentToTheOtherContributors() {
+    void anIdentityLinkedToTwoActiveAccountsDoesNotCloseTheDocument() {
         readableHeader(connection(SERVER_URL));
-        when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
-                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
+        when(identities.linkedAccounts(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
+                .thenReturn(Set.of(51L, 52L));
+        for (long id : List.of(51L, 52L))
+            when(accounts.find(id))
+                    .thenReturn(Optional.of(
+                            new AccountDirectory.AccountView(id, Account.Status.ACTIVE, "Person", null, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
         when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
+    }
+
+    @Test
+    void anIdentityLinkedToTwoAccountsIsRefusedWhenOneOfThemIsSuppressed() {
+        readableHeader(connection(SERVER_URL));
+        // The active account is checked first, so only the second account's suppression can refuse.
+        when(identities.linkedAccounts(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
+                .thenReturn(new LinkedHashSet<>(List.of(51L, 52L)));
+        when(accounts.find(51L))
+                .thenReturn(Optional.of(
+                        new AccountDirectory.AccountView(51L, Account.Status.ACTIVE, "Person", null, null, true)));
+        when(suppression.isAccountSuppressed(52L)).thenReturn(true);
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
+        assertThat(permission.namesNoErasedPerson(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
     }
 
     @Test

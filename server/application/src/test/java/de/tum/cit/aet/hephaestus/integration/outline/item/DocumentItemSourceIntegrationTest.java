@@ -372,6 +372,74 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void anAccountSuppressedByTheErasureOfItsOtherIdentityHidesTheDocumentAndItsLabel() {
+        var fixture = readableDocument("https://wiki.example.com");
+        String githubUrl = "https://github.example.test";
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, githubUrl)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, githubUrl)));
+        var other = new Identity();
+        other.setAccount(accounts.findById(fixture.collaboratorId()).orElseThrow());
+        other.setProviderId(Objects.requireNonNull(github.getId()));
+        other.setProviderUserKey("4711");
+        identities.saveAndFlush(other);
+        long workspaceId = fixture.item().workspaceId();
+        assertThat(resolver.labels(workspaceId, List.of(fixture.item()))).containsKey(fixture.item().itemId());
+
+        // The erasure names the person's other identity: the account is suppressed all the same.
+        var erased = new IdentityRestriction();
+        erased.setProviderId(Objects.requireNonNull(github.getId()));
+        erased.setProviderUserKey("4711");
+        erased.setTeamKey("");
+        erased.setKind(IdentityRestriction.Kind.ERASED);
+        var entityManager = Objects.requireNonNull(entities);
+        entityManager.persist(erased);
+        entityManager.flush();
+
+        assertThat(resolver.labels(workspaceId, List.of(fixture.item()))).isEmpty();
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+    }
+
+    @Test
+    void aSubjectLinkedToTwoAccountsHidesTheDocumentWhenEitherAccountIsSuppressed() {
+        var fixture = readableDocument("https://wiki.example.com");
+        // The same Outline subject also links, without a team, to a second account.
+        var second = accounts.save(new Account("Second account of the collaborator"));
+        var teamless = new Identity();
+        teamless.setAccount(second);
+        teamless.setProviderId(fixture.providerId());
+        teamless.setProviderUserKey("collaborator");
+        identities.saveAndFlush(teamless);
+        String githubUrl = "https://github.example.test";
+        var github = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, githubUrl)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, githubUrl)));
+        var other = new Identity();
+        other.setAccount(second);
+        other.setProviderId(Objects.requireNonNull(github.getId()));
+        other.setProviderUserKey("4712");
+        identities.saveAndFlush(other);
+        long workspaceId = fixture.item().workspaceId();
+        assertThat(resolver.labels(workspaceId, List.of(fixture.item()))).containsKey(fixture.item().itemId());
+
+        var erased = new IdentityRestriction();
+        erased.setProviderId(Objects.requireNonNull(github.getId()));
+        erased.setProviderUserKey("4712");
+        erased.setTeamKey("");
+        erased.setKind(IdentityRestriction.Kind.ERASED);
+        var entityManager = Objects.requireNonNull(entities);
+        entityManager.persist(erased);
+        entityManager.flush();
+
+        assertThat(resolver.labels(workspaceId, List.of(fixture.item()))).isEmpty();
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+    }
+
+    @Test
     void anotherApprovedConnectionCannotPermitAnUnapprovedDocumentOrigin() {
         var fixture = readableDocument("https://unapproved.example.com");
         var document = documents
