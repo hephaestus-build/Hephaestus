@@ -705,14 +705,28 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertWithheld(
                 CandidateRefusal.CLAIM_ON_UNREAD_WORDS,
                 "The result names " + DIFF.value() + " as consulted, but the review did not read the words left out"
-                        + " of it, so it cannot show that something is absent. Claim only what the cited elements"
-                        + " show, or answer Could not determine");
+                        + " of it, so it cannot show that something is absent. Claim nothing absent from it, or answer"
+                        + " Could not determine");
     }
 
-    /** A scan's practice names its consulted sources as an item's does, so the same rule holds. */
+    /** Left-out words do not end the checks, so the one correction also hears what the checkout search lacks. */
     @Test
-    void shouldWithholdAScanResultThatNamesAsConsultedASourceCapturedLessThanWhole() {
-        pr50Capture(SourceCompleteness.COMPLETE, List.of("CHANGED_FILE_NOT_CAPTURED"));
+    void shouldOfferOneCorrectionForWordsLeftOutAndAnUnsearchedAbsenceTogether() {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of(LeftOutWords.LIMITATION));
+
+        var request = pr50ErrorHandling(
+                List.of(searched(PR50_HEAD, "(?i)zzz_absent_marker")), UnaryOperator.identity());
+
+        assertThat(service.check(job, request))
+                .extracting(ReviewOutputService.Refused::reason)
+                .contains(CandidateRefusal.CLAIM_ON_UNREAD_WORDS, CandidateRefusal.ABSENCE_NOT_SEARCHED);
+        verifyNoInteractions(membership, results);
+    }
+
+    /** A scan has no checkout search to judge, so a checkout that it names as consulted must be captured whole. */
+    @Test
+    void shouldWithholdAScanResultThatNamesAsConsultedACheckoutCapturedLessThanWhole() {
+        pr50Capture(SourceCompleteness.PARTIAL);
         var original = RuntimeReviewTestData.assignment(5L, null);
         var pinned = original.practice();
         var d = pinned.definition();
@@ -753,14 +767,14 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         job,
                         pr50ErrorHandling(List.of(searched(PR50_HEAD)), candidate -> {
                             ((ObjectNode) candidate.path("evidence").path("search"))
-                                    .set("consulted", mapper.valueToTree(List.of(DIFF.value())));
+                                    .set("consulted", mapper.valueToTree(List.of(TREE.value())));
                             return candidate;
                         }))
                 .record(job);
 
         assertWithheld(
                 CandidateRefusal.SOURCE_UNAVAILABLE,
-                "The result names " + DIFF.value() + " as consulted, but its capture left part of it out, "
+                "The result names " + TREE.value() + " as consulted, but the capture does not hold it whole, "
                         + "so it cannot show that something is absent");
     }
 

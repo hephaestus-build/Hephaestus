@@ -545,7 +545,7 @@ Readiness and applicability use it, so the left-out words are no gap in the evid
 The problem lineage probe does not.
 
 Admission refuses a citation that quotes the marker.
-It also refuses a result that names such a source as consulted (`CLAIM_ON_UNREAD_WORDS`).
+It also refuses a result that names such a source as consulted, whatever its outcome but Could not determine (`CLAIM_ON_UNREAD_WORDS`).
 A Met or a Not met whose words speak for the whole of such a source is refused the same way.
 Such a claim covers the unread words too.
 A result about only the cited messages is admitted.
@@ -763,11 +763,14 @@ Candidate omissions and failure counts describe only gaps in the sources needed 
 A result that names a source as consulted for an absence needs that source captured whole.
 This holds for every outcome but Could not determine, and for item and scan practices.
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
-A consulted source with left-out words is withheld as `claim_on_unread_words`.
+A result that names a source with left-out words as consulted is withheld as `claim_on_unread_words`.
+That refusal does not stop the other checks, so one correction can answer all of them.
 The consulted sources decide, not the words of the result.
 
 The checkout is the exception, because the sandbox searches the checkout itself.
-That search can run to the end when the staged diff or tree left files out, so the checkout rules below decide it.
+That search can run to the end when the staged diff or tree left files out.
+In an item review, the checkout rules below decide it.
+A scan has no checkout search to judge, so a scan result that names the checkout as consulted needs it captured whole.
 
 In an item review that reads a checkout, a result that says the repository lacks something needs a search of the whole checkout.
 Otherwise admission withholds it as `consulted_source_unread`.
