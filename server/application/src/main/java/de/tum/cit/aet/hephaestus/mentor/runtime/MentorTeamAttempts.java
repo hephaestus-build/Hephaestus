@@ -61,7 +61,6 @@ public class MentorTeamAttempts {
     private final PersonDataWriteFence fence;
     private final List<MentorRequestKindRules> kinds;
     private final MentorAttemptBasisRecorder basis;
-    private final MentorReviewRepository sealed;
 
     /**
      * The project teams after {@code after}, by workspace and then team, with a sealed review that waits for intake or
@@ -238,6 +237,10 @@ public class MentorTeamAttempts {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public TeamReadHold holdForRead(TeamAttemptLease lease, Collection<UUID> reviewIds) {
+        return hold(lease, reviewIds);
+    }
+
+    private TeamReadHold hold(TeamAttemptLease lease, Collection<UUID> reviewIds) {
         var team = lease.team();
         long workspace = team.workspaceId();
         UUID id = team.teamId();
@@ -299,7 +302,7 @@ public class MentorTeamAttempts {
                 .map(edge -> UUID.fromString(edge.refId()))
                 .toList();
         return !read.isEmpty()
-                && holdForRead(lease, rested) instanceof TeamReadHold.Held
+                && hold(lease, rested) instanceof TeamReadHold.Held
                 && rules(MentorRequest.Kind.REVIEW) instanceof ReviewKindRules kind
                 && kind.readCurrent(team, review, read);
     }
@@ -507,8 +510,9 @@ public class MentorTeamAttempts {
     public Optional<SealedReviewRef> sealedOf(TeamAttemptLease lease) {
         var team = lease.team();
         owners.ofTeamJob(team.workspaceId(), team.teamId());
-        return sealed.sealedOfTeam(team.workspaceId(), team.teamId(), lease.requestId())
-                .flatMap(ReviewKindRules::ref);
+        return rules(MentorRequest.Kind.REVIEW) instanceof ReviewKindRules review
+                ? review.sealedOfTeam(team, lease.requestId())
+                : Optional.empty();
     }
 
     /**

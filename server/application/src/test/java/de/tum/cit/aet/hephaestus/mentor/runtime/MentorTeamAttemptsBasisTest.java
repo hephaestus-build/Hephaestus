@@ -39,8 +39,7 @@ class MentorTeamAttemptsBasisTest {
             mock(ProjectTeams.class),
             mock(PersonDataWriteFence.class),
             List.of(),
-            basis,
-            mock(MentorReviewRepository.class));
+            basis);
 
     private final TeamAttemptLease lease = new TeamAttemptLease(
             new ReviewScope.Team(41, UUID.randomUUID()),

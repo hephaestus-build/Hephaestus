@@ -173,8 +173,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 teams,
                 fence,
                 List.of(rules),
-                basisRecorder,
-                reviewRows);
+                basisRecorder);
         sealTeamReview("COMPLETE");
     }
 

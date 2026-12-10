@@ -113,7 +113,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionManager;
@@ -291,7 +290,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(reviewRows, placeRows, authority, routes, onWork, teamAi);
+        var rules = new ReviewKindRules(
+                reviewRows, placeRows, authority, routes, onWork, teamAi, mock(TeamSealCommit.class));
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -307,7 +307,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         ReviewModelCalls calls = call -> {
             asked.add(call);
-            return model.apply(call.prompt());
+            return model.apply((WorkPlaceCompositions.Prompt) call.prompt());
         };
         runner = new MentorReviewRunner(
                 (MentorAttempts) proxy.getProxy(),
@@ -320,7 +320,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                new StaticListableBeanFactory().getBeanProvider(TeamReviewWork.class));
+                mock(TeamReviewWork.class));
     }
 
     @AfterEach
@@ -777,7 +777,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(runner.run(review.developerId())).isOne();
             drain();
 
-            var prompt = asked.getFirst().prompt();
+            var prompt = (WorkPlaceCompositions.Prompt) asked.getFirst().prompt();
             for (String text : List.of(withheldText, privateText))
                 assertThat(List.of(prompt.system(), prompt.input(), prompt.toolParameters(), prompt.publicHistory()))
                         .as(text)

@@ -86,9 +86,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptBasisRecorder basisRecorder;
 
     @Autowired
-    private MentorReviewRepository reviewRows;
-
-    @Autowired
     private TeamReviewEndings endings;
 
     @Autowired
@@ -260,8 +257,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     projectTeams,
                     writeFence,
                     List.of(),
-                    basisRecorder,
-                    reviewRows);
+                    basisRecorder);
             return Objects.requireNonNull(new TransactionTemplate(transactions)
                     .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
         });
@@ -312,12 +308,13 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         lease(attempt, "now() + interval '1 minute'", 1);
         var tx = new TransactionTemplate(transactions);
 
-        assertThat(tx.execute(status -> callSources.holdForCall(attempt, 1))).isTrue();
-        assertThat(tx.execute(status -> callSources.holdForCall(attempt, 2)))
+        assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 1)))
+                .isTrue();
+        assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 2)))
                 .as("another epoch")
                 .isFalse();
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
-        assertThat(tx.execute(status -> callSources.holdForCall(attempt, 1)))
+        assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 1)))
                 .as("a lapsed lease")
                 .isFalse();
     }

@@ -176,6 +176,11 @@ class ReviewKindRules implements MentorRequestKindRules {
                 .toList();
     }
 
+    /** The sealed review that a team's request answers, while its event still names the admission of the seal. */
+    Optional<SealedReviewRef> sealedOfTeam(ReviewScope.Team team, UUID requestId) {
+        return rows.sealedOfTeam(team.workspaceId(), team.teamId(), requestId).flatMap(ReviewKindRules::ref);
+    }
+
     /** The sealed review that the request answers, read under the binding of the request's owner. */
     @Nullable
     SealedReviewRef sealed(MentorRequest request) {

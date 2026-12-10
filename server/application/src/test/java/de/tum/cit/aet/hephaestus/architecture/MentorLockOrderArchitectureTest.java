@@ -145,8 +145,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         teamAttempts
                                 .getMethod("commit", TeamAttemptLease.class, Outcome.class)
                                 .getFullName(),
+                        // The read hold's locks, which holdForRead and currentReview share.
                         teamAttempts
-                                .getMethod("holdForRead", TeamAttemptLease.class, Collection.class)
+                                .getMethod("hold", TeamAttemptLease.class, Collection.class)
                                 .getFullName());
     }
 

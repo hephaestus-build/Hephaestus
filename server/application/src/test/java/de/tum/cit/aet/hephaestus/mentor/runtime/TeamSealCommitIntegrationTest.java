@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import static org.mockito.Mockito.mock;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -229,7 +227,8 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
+        var rules = new ReviewKindRules(
+                reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
         attempts = new MentorTeamAttempts(
                 attemptRows,
                 teamOwners,
@@ -242,8 +241,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 teams,
                 fence,
                 List.of(rules),
-                basisRecorder,
-                reviewRows);
+                basisRecorder);
     }
 
     /**
@@ -268,8 +266,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(attemptsOfTheTeam()).containsExactly("QUEUED:BACKGROUND");
         assertThat(teamOwners()).isOne();
         assertThat(event()).containsExactly("OPENED:null");
-        assertThat(new TransactionTemplate(transactions)
-                        .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)))
+        assertThat(claim())
                 .singleElement()
                 .extracting(TeamAttemptLease::requestId)
                 .isEqualTo(request());
@@ -569,12 +566,16 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     private TeamAttemptLease prepared() {
         takeUp();
-        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)));
+        var leases = claim();
         assertThat(leases).hasSize(1);
         var lease = leases.getFirst();
         assertThat(prepare(lease)).isInstanceOf(PrepareResult.Prepared.class);
         return lease;
+    }
+
+    private List<TeamAttemptLease> claim() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)));
     }
 
     private PrepareResult prepare(TeamAttemptLease lease) {

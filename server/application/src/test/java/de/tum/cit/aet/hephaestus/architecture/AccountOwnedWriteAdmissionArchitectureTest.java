@@ -345,7 +345,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         for (var method : List.of(
                 teamAttempts.getMethod("prepare", TeamAttemptLease.class),
                 teamAttempts.getMethod("commit", TeamAttemptLease.class, Outcome.class),
-                teamAttempts.getMethod("holdForRead", TeamAttemptLease.class, Collection.class))) {
+                // The read hold's body, which holdForRead and currentReview share.
+                teamAttempts.getMethod("hold", TeamAttemptLease.class, Collection.class))) {
             assertThat(method.getMethodCallsFromSelf())
                     .as(method.getFullName())
                     .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorTeamAttempts.class)
