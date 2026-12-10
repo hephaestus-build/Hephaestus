@@ -46,7 +46,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               OR EXISTS (SELECT 1 FROM Identity o, IdentityRestriction r WHERE o.account.id=a.id
                 AND r.kind=de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction.Kind.ERASED
                 AND r.providerId=o.providerId AND r.providerUserKey=o.providerUserKey
-                AND (r.teamKey=o.teamKey OR r.teamKey='')))) """;
+                AND (r.teamKey=o.teamKey OR r.teamKey=''))))\s""";
 
     /**
      * AI readers see a document of an active connection that names no creator, editor or collaborator who was erased,
@@ -81,7 +81,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND (a.status IN ('DELETING','DELETED')
               OR EXISTS (SELECT 1 FROM identity o JOIN identity_restriction r ON r.provider_id=o.provider_id
                   AND r.provider_user_key=o.provider_user_key AND (r.team_key=o.team_key OR r.team_key='')
-                WHERE o.account_id=a.id AND r.kind='ERASED'))) """;
+                WHERE o.account_id=a.id AND r.kind='ERASED')))\s""";
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 

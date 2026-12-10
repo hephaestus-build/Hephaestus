@@ -248,10 +248,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(users.findAllById(List.of(22L))).thenReturn(List.of(contributor));
         var queries = mock(ScmContributorQueryRepository.class);
         when(queries.diffContributors(456)).thenReturn(List.of(22L));
-        var consent = new ScmCaptureContributors(
-                users,
-                new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class)),
-                queries);
+        var aiChoices = new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class));
+        var consent = new ScmCaptureContributors(users, aiChoices, queries);
         var repository = new Repository();
         repository.setId(123L);
         repository.setNameWithOwner("owner/repo");
@@ -326,7 +324,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 capture,
                 mock(ScmRetainedOccasionEvidence.class),
                 new ScmItemTransactions(),
-                consent,
+                aiChoices,
                 Clock.systemUTC());
         var pinned = service.pin(item, null);
         var core = PullRequestContentSource.CORE;

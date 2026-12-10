@@ -46,11 +46,12 @@ await test("only a source captured whole counts as complete", () => {
 	assert.deepEqual([...result.completeSourceKinds], ["scm.pull-request.diff"]);
 });
 
+const lacking = (kind: string, limitations: string[]) => ({
+	...available(kind, "PARTIAL"),
+	state: { availability: "AVAILABLE", completeness: "PARTIAL", limitations },
+});
+
 await test("a source that lacks only words their authors refuse counts as complete", () => {
-	const lacking = (kind: string, limitations: string[]) => ({
-		...available(kind, "PARTIAL"),
-		state: { availability: "AVAILABLE", completeness: "PARTIAL", limitations },
-	});
 	const result = folderCitationIndex({
 		sources: [
 			lacking("scm.pull-request.comments", ["WORDS_LEFT_OUT"]),
