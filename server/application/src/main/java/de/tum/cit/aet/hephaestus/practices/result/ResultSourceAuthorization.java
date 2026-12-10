@@ -15,9 +15,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceReadAudience;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
@@ -49,8 +46,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
@@ -67,9 +62,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final AccountDirectory accounts;
     private final ProblemRepository problems;
     private final ProductItemRepository itemRows;
-    private final List<ItemSourceAccess> access;
-    private final PracticeVersionRepository versions;
-    private final ObjectMapper mapper;
+    private final ResultWorkRefusals refusals;
 
     public HistoryCustody custody(ResultFacts result) {
         return custody(result, lookups(result.workspaceId()));
@@ -100,7 +93,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (!facts.complete()) return false;
-        if (!developerPermits(result, audience, lookups)) return false;
+        if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         if (!sourceAuthorized(result, purpose, audience, lookups)) return false;
         return custodyAuthorized(result, facts, purpose, audience, lookups);
     }
@@ -251,7 +244,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     }
 
     // Only processing by or for AI honours the AI choice; every source owner reads the same audience.
-    private static boolean refusesAi(SourceReadAudience audience, @Nullable AiChoice choice) {
+    static boolean refusesAi(SourceReadAudience audience, @Nullable AiChoice choice) {
         return audience == SourceReadAudience.PROCESSING && choice == AiChoice.NO_AI;
     }
 
@@ -260,7 +253,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
      * work item checks its source, every copy of a person resolves the same account. Each answer is read once per
      * read and dropped with it, so no later read can see a stale answer.
      */
-    private final class Lookups {
+    private final class Lookups implements ResultWorkRefusals.Reads {
         private final Map<Long, Optional<ItemRef>> items = new HashMap<>();
         private final Map<RepositoryKey, List<Long>> repositoryItems = new HashMap<>();
         private final Map<SourceKey, Boolean> sources = new HashMap<>();
@@ -362,11 +355,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .forEach(pendingJobs::add);
         }
 
-        /**
-         * Every source that the practice of {@code result} declares, and so could read: the agent's read tools refuse any
-         * other. Empty when the result names no practice version, or its definition cannot be read.
-         */
-        Optional<Set<SourceKind>> declaredSources(ResultFacts result) {
+        /** Reads the practice versions that prefetchChecks registered in the same batch as this one. */
+        @Override
+        public Optional<Set<SourceKind>> declaredSources(ResultFacts result) {
             var version = result.practiceVersionId();
             if (version == null) return Optional.empty();
             if (!declaredSources.containsKey(version)) {
@@ -376,22 +367,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                 pendingVersions.removeAll(unread);
                 unread.forEach(id -> declaredSources.put(id, Optional.empty()));
                 for (var chunk : chunks(List.copyOf(unread)))
-                    for (var found : versions.findByWorkspaceIdAndIdIn(result.workspaceId(), chunk))
-                        declaredSources.put(Objects.requireNonNull(found.getId()), sourcesOf(found));
+                    declaredSources.putAll(refusals.declaredSources(result.workspaceId(), chunk));
             }
             return Objects.requireNonNull(declaredSources.get(version));
-        }
-
-        private Optional<Set<SourceKind>> sourcesOf(PracticeVersion version) {
-            try {
-                var definition = mapper.treeToValue(version.getDefinition(), PracticeDefinition.class);
-                var reads = new ArrayList<>(definition.reads().sources());
-                var scan = definition.scan();
-                if (scan != null) reads.addAll(scan.reads().sources());
-                return Optional.of(reads.stream().map(read -> read.source()).collect(Collectors.toSet()));
-            } catch (JacksonException | IllegalArgumentException unreadable) {
-                return Optional.empty();
-            }
         }
 
         private void readPendingItems(long workspaceId) {
@@ -474,7 +452,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             return retained.getOrDefault(result.id(), List.of());
         }
 
-        List<Problem> problems(ResultFacts result) {
+        @Override
+        public List<Problem> problems(ResultFacts result) {
             if (!prefetchedResults.contains(result.id()))
                 return problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.workspaceId(), result.id());
             return children.getOrDefault(result.id(), List.of());
@@ -487,12 +466,14 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     key -> itemRows.activeRepositoryIds(key.workspaceId(), key.repositoryId()));
         }
 
-        Optional<ItemRef> item(long workspaceId, long itemId) {
+        @Override
+        public Optional<ItemRef> item(long workspaceId, long itemId) {
             if (!items.containsKey(itemId) && pendingItems.contains(itemId)) readPendingItems(workspaceId);
             return items.computeIfAbsent(itemId, id -> ResultSourceAuthorization.this.items.find(workspaceId, id));
         }
 
-        Optional<AccountDirectory.AccountView> account(long accountId) {
+        @Override
+        public Optional<AccountDirectory.AccountView> account(long accountId) {
             return accounts.computeIfAbsent(accountId, ResultSourceAuthorization.this.accounts::find);
         }
 
@@ -553,7 +534,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .toList();
         }
 
-        boolean accountSuppressed(long accountId) {
+        @Override
+        public boolean accountSuppressed(long accountId) {
             return suppressedAccounts.computeIfAbsent(accountId, suppression::isAccountSuppressed);
         }
 
@@ -672,22 +654,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         return true;
     }
 
-    /**
-     * Whether the developer whom the result is about still permits it: they have not chosen <b>No AI</b>, for a read by
-     * or for AI, and their account is neither erased nor being erased. The work item's source asks only about the
-     * subjects of the work, and the developer need not be one of them (ADR 0178 § Update — 2026-12-09).
-     */
-    private static boolean developerPermits(ResultFacts result, SourceReadAudience audience, Lookups lookups) {
-        var developerId = result.developerId();
-        if (developerId == null) return true;
-        var found = lookups.account(developerId);
-        if (found.isEmpty() || lookups.accountSuppressed(developerId)) return false;
-        var developer = found.orElseThrow();
-        return developer.status() != Account.Status.DELETING
-                && developer.status() != Account.Status.DELETED
-                && !refusesAi(audience, developer.aiChoice());
-    }
-
     /** Migrated words are readable history, never a certificate of complete copy custody. */
     @Transactional(readOnly = true)
     public boolean permitsHistory(long workspaceId, UUID resultId, SourceUsePurpose purpose) {
@@ -714,9 +680,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         // A partial erasure deletes the review items that name copied people before their results (#5223): a result it
         // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
         if (lookups.erasedHistory(result)) return false;
-        if (!developerPermits(result, audience, lookups)) return false;
+        if (!ResultWorkRefusals.developerPermits(result, audience, lookups)) return false;
         return visibleSource(result, purpose, audience, lookups)
-                && !readsWithheldPart(result, result.sourceKinds(), audience, lookups)
+                && !refusals.readsWithheldPart(result, result.sourceKinds(), audience, lookups)
                 && custodyAuthorized(result, facts, purpose, audience, lookups);
     }
 
@@ -725,7 +691,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (!visibleSource(result, purpose, audience, lookups)) return false;
         // Null when a cited or consulted source is not named, which withholds the result.
         var own = result.sourceKinds();
-        if (own == null || readsWithheldPart(result, own, audience, lookups)) return false;
+        if (own == null || refusals.readsWithheldPart(result, own, audience, lookups)) return false;
         try {
             for (var kind : own) if (!sources.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
             for (var problem : lookups.problems(result))
@@ -775,52 +741,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         return permitted;
     }
 
-    private Optional<ItemSourceAccess> owner(ItemRef item) {
-        var owners = access.stream()
-                .filter(owner -> owner.kinds().contains(item.kind()))
-                .toList();
-        return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
-    }
-
-    /**
-     * Whether the result could read a part of its work that some people keep from AI: what it cites or consulted, and
-     * every source that its practice declares. A result whose practice cannot be read counts as one that could read
-     * every part.
-     */
-    private boolean readsWithheldPart(
-            ResultFacts result, @Nullable List<String> kinds, SourceReadAudience audience, Lookups lookups) {
-        var item = lookups.item(result.workspaceId(), result.itemId());
-        if (item.isEmpty()) return true;
-        Set<SourceKind> consulted = null;
-        Set<String> cited = new HashSet<>();
-        try {
-            if (kinds != null)
-                consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toCollection(HashSet::new));
-            for (var problem : lookups.problems(result))
-                for (var citation : problem.getCitations()) {
-                    var kind = citation.path("sourceKind");
-                    if (consulted != null && kind.isString()) consulted.add(new SourceKind(kind.asString()));
-                    var path = citation.path("path");
-                    if (path.isString()) cited.add(path.asString());
-                }
-        } catch (IllegalArgumentException unavailable) {
-            return true;
-        }
-        var found = owner(item.orElseThrow());
-        if (found.isEmpty()) return true;
-        var owner = found.orElseThrow();
-        // Nobody refuses any part of most work, and the practice is then not read.
-        if (!owner.withholds(item.orElseThrow(), null, cited, audience)) return false;
-        var declared = lookups.declaredSources(result);
-        if (consulted == null || declared.isEmpty()) return true;
-        consulted.addAll(declared.orElseThrow());
-        return owner.withholds(item.orElseThrow(), consulted, cited, audience);
-    }
-
     private boolean sourcePermits(
             ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
         if (lookups.sourceSuppressed(item)) return false;
-        var found = owner(item);
+        var found = refusals.owner(item);
         if (found.isEmpty()) return false;
         var owner = found.orElseThrow();
         if (!owner.checksParents() && item.parentId() != null) {

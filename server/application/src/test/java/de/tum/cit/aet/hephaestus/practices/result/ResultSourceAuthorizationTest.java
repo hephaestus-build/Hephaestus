@@ -92,9 +92,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             accounts,
             problems,
             itemRows,
-            List.of(source),
-            mock(PracticeVersionRepository.class),
-            JsonMapper.builder().build());
+            new ResultWorkRefusals(
+                    List.of(source), mock(PracticeVersionRepository.class), JsonMapper.builder().build()));
 
     @BeforeEach
     void custodyFromDetail() {
