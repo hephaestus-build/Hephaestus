@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.core.itemevent;
 
 import de.tum.cit.aet.hephaestus.core.EvaluationWork;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import java.time.Instant;
@@ -52,25 +53,31 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("evidence") @Nullable String evidence,
             @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
 
+    /** An occasion that is decided in its first write, so it is never open. */
+    record SettledOccasion(
+            UUID id,
+            long workspaceId,
+            long itemId,
+            String name,
+            @Nullable String sourceKey,
+            Instant occurredAt,
+            FoundBy foundBy,
+            @Nullable Long actorUserId,
+            ItemEventState state,
+            ReviewRequestReason reason,
+            Instant decidedAt) {}
+
     @Modifying
     @Query(value = """
         INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, found_by, actor_user_id,
                                state, reason, decided_at)
-        VALUES (:id, :workspaceId, :itemId, :name, :sourceKey, :occurredAt, :foundBy, :actorUserId, :state, :reason, :now)
+        VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.name()},
+                CAST(:#{#row.sourceKey()} AS text), :#{#row.occurredAt()}, :#{#row.foundBy().name()},
+                CAST(:#{#row.actorUserId()} AS bigint), :#{#row.state().name()}, :#{#row.reason().name()},
+                :#{#row.decidedAt()})
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
-    int insertSettledIfAbsent(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("name") String name,
-            @Param("sourceKey") @Nullable String sourceKey,
-            @Param("occurredAt") Instant occurredAt,
-            @Param("foundBy") String foundBy,
-            @Param("actorUserId") @Nullable Long actorUserId,
-            @Param("state") String state,
-            @Param("reason") String reason,
-            @Param("now") Instant now);
+    int insertSettledIfAbsent(@Param("row") SettledOccasion row);
 
     /** Records an occasion with no pinned version once per name and fence; the caller holds the item lock. */
     @Modifying

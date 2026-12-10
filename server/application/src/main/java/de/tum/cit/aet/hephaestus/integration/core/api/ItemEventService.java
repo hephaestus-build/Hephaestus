@@ -143,18 +143,18 @@ public class ItemEventService {
         UUID id = UUID.randomUUID();
         var reason = Objects.requireNonNull(withheld.reason());
         // A row without a version or fence must be withheld from its first write.
-        int inserted = repository.insertSettledIfAbsent(
+        int inserted = repository.insertSettledIfAbsent(new ItemEventRepository.SettledOccasion(
                 id,
                 workspaceId,
                 item.itemId(),
                 name.value(),
                 sourceKey,
                 occurredAt,
-                foundBy.name(),
+                foundBy,
                 actorUserId,
-                withheld.state().name(),
-                reason.name(),
-                clock.instant());
+                withheld.state(),
+                reason,
+                clock.instant()));
         if (inserted == 1 && evaluation != null)
             evaluation.record(new EvaluationObservations.Silence(workspaceId, id, reason));
     }
