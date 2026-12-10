@@ -806,21 +806,30 @@ The checks of [If migration fails](#if-migration-fails) need a database that ans
 Set `migration_job` and `previous_revision` as that procedure describes.
 
 1. Keep the server stopped, and save the PostgreSQL log with `--previous` and the Job log.
-2. Delete the migration Job, which still waits for PostgreSQL:
+2. Delete the migration Job, which still waits for PostgreSQL.
+   `--cascade=foreground` removes its Pod before the command returns.
 
    ```bash
-   kubectl --namespace "$namespace" delete job "$migration_job"
+   kubectl --namespace "$namespace" delete job "$migration_job" --cascade=foreground
+   kubectl --namespace "$namespace" get pods -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=migration"
    ```
+
+   Continue only when the second command shows no Pod.
 
 3. Roll back to the phase-1 revision, and delete the PostgreSQL Pod.
    Kubernetes does not replace a [StatefulSet Pod that never became ready](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback).
 
    ```bash
    helm rollback "$release" "$previous_revision" --namespace "$namespace"
-   kubectl --namespace "$namespace" delete pod "$release-postgresql-0"
+   kubectl --namespace "$namespace" delete pod -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql"
    ```
 
-4. The previous PostgreSQL starts on the volume.
+4. The previous PostgreSQL starts on the volume. Wait until it is ready:
+
+   ```bash
+   kubectl --namespace "$namespace" wait --for=condition=ready --timeout=10m pod -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql"
+   ```
+
    Use it only to check and to restore.
    Do not start the server or a migration before the restore passes.
 5. [Check for erasures before recovery](#check-for-erasures-before-recovery).
