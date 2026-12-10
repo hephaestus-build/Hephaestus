@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { requestReviewResponseTransformer } from "../transformers.gen.js";
 import type {
 	RequestReviewData,
 	RequestReviewErrors,
@@ -16,6 +17,7 @@ export const requestReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestReviewData, ThrowOnError>,
 ): RequestResult<RequestReviewResponses, RequestReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<RequestReviewResponses, RequestReviewErrors, ThrowOnError>({
+		responseTransformer: requestReviewResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

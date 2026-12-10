@@ -184,6 +184,7 @@ import type {
 	ReplaceOwnFeedbackResponseResponse,
 	ReplayConsumerDeadLetterResponse,
 	ReplayInstallationDeadLetterResponse,
+	RequestReviewResponse,
 	ResetGroupToCatalogResponse,
 	ResetPracticeToCatalogResponse,
 	ResolveReviewContextResponse,
@@ -2127,6 +2128,9 @@ export const setGroupFeedbackModeResponseTransformer = async (
 };
 
 const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
+	if (data.kindLabel) {
+		data.kindLabel = labelSchemaResponseTransformer(data.kindLabel);
+	}
 	data.postedAt = new Date(data.postedAt);
 	return data;
 };
@@ -2149,6 +2153,13 @@ const ownFeedbackRefSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const problemSummarySchemaResponseTransformer = (data: any) => {
+	if (data.severityLabel) {
+		data.severityLabel = labelSchemaResponseTransformer(data.severityLabel);
+	}
+	return data;
+};
+
 const resultListSchemaResponseTransformer = (data: any) => {
 	if (data.acceptedAt) {
 		data.acceptedAt = new Date(data.acceptedAt);
@@ -2156,11 +2167,27 @@ const resultListSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
+	if (data.currentnessLabel) {
+		data.currentnessLabel = labelSchemaResponseTransformer(data.currentnessLabel);
+	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
+	if (data.originLabel) {
+		data.originLabel = labelSchemaResponseTransformer(data.originLabel);
+	}
+	if (data.outcomeLabel) {
+		data.outcomeLabel = labelSchemaResponseTransformer(data.outcomeLabel);
+	}
+	data.problems = data.problems.map((item: any) => problemSummarySchemaResponseTransformer(item));
 	data.recordedAt = new Date(data.recordedAt);
+	if (data.severityLabel) {
+		data.severityLabel = labelSchemaResponseTransformer(data.severityLabel);
+	}
+	if (data.unverifiableReasonLabel) {
+		data.unverifiableReasonLabel = labelSchemaResponseTransformer(data.unverifiableReasonLabel);
+	}
 	return data;
 };
 
@@ -2170,6 +2197,12 @@ const reviewRefSchemaResponseTransformer = (data: any) => {
 	}
 	data.createdAt = new Date(data.createdAt);
 	data.item = itemRefSchemaResponseTransformer(data.item);
+	if (data.originLabel) {
+		data.originLabel = labelSchemaResponseTransformer(data.originLabel);
+	}
+	if (data.statusLabel) {
+		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
+	}
 	return data;
 };
 
@@ -2331,6 +2364,9 @@ export const createPracticeResponseTransformer = async (
 };
 
 const deliveredWorkFeedbackCopySchemaResponseTransformer = (data: any) => {
+	if (data.kindLabel) {
+		data.kindLabel = labelSchemaResponseTransformer(data.kindLabel);
+	}
 	data.postedAt = new Date(data.postedAt);
 	return data;
 };
@@ -2576,6 +2612,9 @@ const reviewContextSchemaResponseTransformer = (data: any) => {
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
+	if (data.reasonLabel) {
+		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
+	}
 	return data;
 };
 
@@ -2583,6 +2622,23 @@ export const resolveReviewContextResponseTransformer = async (
 	data: any,
 ): Promise<ResolveReviewContextResponse> => {
 	data = reviewContextSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
+	if (data.reasonLabel) {
+		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
+	}
+	if (data.statusLabel) {
+		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
+	}
+	return data;
+};
+
+export const requestReviewResponseTransformer = async (
+	data: any,
+): Promise<RequestReviewResponse> => {
+	data = reviewRequestOutcomeSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2808,6 +2864,9 @@ const reviewLineageNodeSchemaResponseTransformer = (data: any) => {
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
+	if (data.problem) {
+		data.problem = problemSummarySchemaResponseTransformer(data.problem);
+	}
 	if (data.result) {
 		data.result = reviewBoundResultSchemaResponseTransformer(data.result);
 	}
@@ -2937,6 +2996,7 @@ const reviewResultSchemaResponseTransformer = (data: any) => {
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
+	data.problems = data.problems.map((item: any) => problemSummarySchemaResponseTransformer(item));
 	data.recordedAt = new Date(data.recordedAt);
 	return data;
 };

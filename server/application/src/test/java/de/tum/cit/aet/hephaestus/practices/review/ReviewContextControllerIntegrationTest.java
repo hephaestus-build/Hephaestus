@@ -88,6 +88,39 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldGiveNoRefusalLabelWhenTheCallerMayRequestAReview() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+
+        context(url(item))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.requestAllowed")
+                .isEqualTo(true)
+                .jsonPath("$.reasonLabel")
+                .doesNotExist();
+    }
+
+    @Test
+    void shouldLabelTheRefusalWhenTheCallerIsNeitherAHolderOfTheWorkNorAnAdmin() {
+        var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        var member = data.member(scenario.workspace().getId());
+
+        context(url(item), "mock-jwt-member-" + member.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.requestAllowed")
+                .isEqualTo(false)
+                .jsonPath("$.reasonLabel.code")
+                .isEqualTo("review-context.request-not-allowed")
+                .jsonPath("$.reasonLabel.text")
+                .isEqualTo("Only the author or an assignee, or a workspace admin, can request this review.")
+                .jsonPath("$.reasonDescription")
+                .isEqualTo("Only the author or an assignee, or a workspace admin, can request this review.");
+    }
+
+    @Test
     void shouldRejectAnAddressWhenOriginDiffersFromTheConnection() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         context(url(item).replace("https://github.com", "https://github.com.example.test"))
@@ -115,11 +148,15 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec context(String url) {
+        return context(url, ReviewIntegrationData.memberToken(scenario));
+    }
+
+    private WebTestClient.ResponseSpec context(String url, String token) {
         return http.get()
                 .uri(b -> b.path(root() + "/practices/review-context")
                         .queryParam("url", url)
                         .build())
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
@@ -111,8 +112,7 @@ public class ReviewRequestService {
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "No practice can review this item.");
         var pinned = items.pin(item, null);
         if (!mayRequest(workspaceId, pinned, accountId, admin))
-            throw new AccessForbiddenException(
-                    "Only the author or an assignee, or a workspace admin, can request this review.");
+            throw new AccessForbiddenException(MentoringCopy.text("review-context.request-not-allowed"));
         try {
             var id = reviews.request(ReviewRequest.builder()
                     .workspaceId(workspaceId)
