@@ -146,7 +146,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                         .get(pull));
     }
 
-    /** The reviewer of each review, under the repository and provider binding of {@link #rolesForSources}. */
+    /** The reviewer of each review whose pull request {@link #admittedSources} admits. */
     private Map<Long, List<PersonIdentity>> reviewersForSources(long workspaceId, Collection<Long> reviewIds) {
         Map<Long, List<PersonIdentity>> reviewers = new LinkedHashMap<>();
         reviewIds.forEach(id -> reviewers.put(id, new ArrayList<>()));
@@ -154,31 +154,47 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         var ids = new SqlArrayValue("bigint", reviewers.keySet().toArray());
         var pulls = jdbc.query(
                 "SELECT pull_request_id FROM pull_request_review WHERE id=ANY(?)", (rs, row) -> rs.getLong(1), ids);
-        var connected = connectedSources(
+        var admitted = admittedSources(
                 workspaceId,
+                ScmItemEvents.PULL_REQUEST.value(),
                 new SqlArrayValue("bigint", pulls.stream().distinct().toArray()));
         jdbc.query(
                 """
                 SELECT review.id,u.provider_id,u.native_id::text FROM pull_request_review review
-                JOIN issue i ON i.id=review.pull_request_id
-                JOIN repository r ON r.id=i.repository_id
-                JOIN identity_provider p ON p.id=r.provider_id
                 JOIN "user" u ON u.id=review.author_id
-                WHERE review.id=ANY(?) AND (
-                    i.id=ANY(?)
-                    OR EXISTS (SELECT 1 FROM item a WHERE a.workspace_id=?
-                        AND a.kind=? AND a.source_id=i.id)) AND i.issue_type='PULL_REQUEST'
+                WHERE review.id=ANY(?) AND review.pull_request_id=ANY(?)
                 """,
                 rs -> {
                     Objects.requireNonNull(reviewers.get(rs.getLong(1)))
                             .add(new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), null));
                 },
                 ids,
-                new SqlArrayValue("bigint", connected),
-                workspaceId,
-                ScmItemEvents.PULL_REQUEST.value());
+                new SqlArrayValue("bigint", admitted.toArray()));
         reviewers.replaceAll((id, people) -> List.copyOf(people));
         return reviewers;
+    }
+
+    /**
+     * The issues or pull requests among {@code ids} of the given kind whose repository is connected to the workspace,
+     * or of which the workspace holds an item.
+     */
+    private List<Long> admittedSources(long workspaceId, String itemKind, SqlArrayValue ids) {
+        return jdbc.query(
+                """
+                SELECT i.id FROM issue i
+                JOIN repository r ON r.id=i.repository_id
+                JOIN identity_provider p ON p.id=r.provider_id
+                WHERE i.id=ANY(?) AND (
+                    i.id=ANY(?)
+                    OR EXISTS (SELECT 1 FROM item a WHERE a.workspace_id=?
+                        AND a.kind=? AND a.source_id=i.id)) AND i.issue_type=?
+                """,
+                (rs, row) -> rs.getLong(1),
+                ids,
+                new SqlArrayValue("bigint", connectedSources(workspaceId, ids)),
+                workspaceId,
+                itemKind,
+                itemKind.equals(ScmItemEvents.PULL_REQUEST.value()) ? "PULL_REQUEST" : "ISSUE");
     }
 
     /** The issues among {@code ids} whose repository is connected to the workspace. */
@@ -227,29 +243,19 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
         Map<Long, List<PersonIdentity>> identities = new LinkedHashMap<>();
         sourceIds.forEach(id -> identities.put(id, new ArrayList<>()));
         if (identities.isEmpty()) return identities;
-        var ids = new SqlArrayValue("bigint", identities.keySet().toArray());
-        var connected = connectedSources(workspaceId, ids);
-        // Constrain the union key directly. The joined issue filter alone does not reach every commit role branch.
+        var admitted = admittedSources(
+                workspaceId, itemKind, new SqlArrayValue("bigint", identities.keySet().toArray()));
+        // Constrain the union key directly. A filter on a joined issue does not reach every commit role branch.
         jdbc.query(
-                "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + roles + """
-                    ) roles JOIN issue i ON i.id=roles.source_id
-                    JOIN repository r ON r.id=i.repository_id
-                    JOIN identity_provider p ON p.id=r.provider_id
-                    JOIN "user" u ON u.id=roles.user_id
-                    WHERE roles.source_id=ANY(?) AND (
-                        i.id=ANY(?)
-                        OR EXISTS (SELECT 1 FROM item a WHERE a.workspace_id=?
-                            AND a.kind=? AND a.source_id=i.id)) AND i.issue_type=?
+                "SELECT DISTINCT roles.source_id,u.provider_id,u.native_id::text FROM (" + roles + """
+                    ) roles JOIN "user" u ON u.id=roles.user_id
+                    WHERE roles.source_id=ANY(?)
                     """,
                 rs -> {
                     Objects.requireNonNull(identities.get(rs.getLong(1)))
                             .add(new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), null));
                 },
-                ids,
-                new SqlArrayValue("bigint", connected),
-                workspaceId,
-                itemKind,
-                itemKind.equals(ScmItemEvents.PULL_REQUEST.value()) ? "PULL_REQUEST" : "ISSUE");
+                new SqlArrayValue("bigint", admitted.toArray()));
         identities.replaceAll((id, people) -> List.copyOf(people));
         return identities;
     }
