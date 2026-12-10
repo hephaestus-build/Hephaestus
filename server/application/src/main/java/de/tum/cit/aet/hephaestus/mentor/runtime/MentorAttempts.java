@@ -98,6 +98,17 @@ public class MentorAttempts implements PersonalAttemptLeases {
             if (leases.size() == room) break;
             if (attempts.lockLiveRequestOrSkip(account, due.getRequest(), due.getVersion())
                     .isEmpty()) continue;
+            var request = attempts.requestOf(account, OwnerKind.PERSONAL, due.getRequest())
+                    .orElseThrow();
+            @Nullable MentorRequestKindRules rules = rules(request.getKind());
+            // Another post already answers the request's source (reply coverage): no attempt starts, and the kind
+            // writes what it writes for an answered request, which for a question is no answer.
+            if (rules != null && rules.answeredElsewhere(request)) {
+                if (endAnsweredElsewhere(account, request.getId(), false)) {
+                    rules.settled(request, MentorRequest.State.ANSWERED);
+                }
+                continue;
+            }
             UUID token = UUID.randomUUID();
             var leased =
                     attempts.leaseOrSkip(account, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
@@ -116,6 +127,26 @@ public class MentorAttempts implements PersonalAttemptLeases {
         // After the request locks above, so the claim keeps the request before the attempt.
         var _ = attempts.endStaleOrSkip(account);
         return leases;
+    }
+
+    /**
+     * Ends the person's question that another post answers (reply coverage). It locks the request, then ends its live
+     * attempts {@code ALREADY_ANSWERED} and the request {@code ANSWERED} with that reason. An attempt that another
+     * transition holds leaves the request live: the next claim finds the coverage again. A request that settled answered
+     * records the reason only when its own answer was withdrawn; any other settled request keeps its end. It runs in the
+     * caller's transaction, which has bound the person.
+     *
+     * @return whether the request ended or recorded the reason now
+     */
+    boolean endAnsweredElsewhere(long account, UUID request, boolean answerWithdrawn) {
+        if (attempts.lockRequest(account, request).isEmpty()) return false;
+        String reason = MentorRequest.EndReason.ALREADY_ANSWERED.name();
+        int live = attempts.liveAttempts(account, request);
+        if (attempts.endLiveOrSkip(account, request, MentorAttempt.EndReason.ALREADY_ANSWERED.name()) < live) {
+            return false;
+        }
+        if (attempts.settle(account, request, MentorRequest.State.ANSWERED.name(), reason, null) == 1) return true;
+        return answerWithdrawn && attempts.recordAnsweredReason(account, request, reason) == 1;
     }
 
     /**
@@ -342,7 +373,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return new PrepareResult.Refused(end.attempt(), state);
     }
 
-    /** The owner's authority, then what the attempt read: the first end they call for, or null when both hold. */
+    /**
+     * The owner's authority, then what the attempt read, then whether another post already answers an answer's source:
+     * the first end they call for, or null when all hold.
+     */
     private static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
         @Nullable End refused = authority(rules, request, attempt);
@@ -350,6 +384,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         boolean read = outcome instanceof Outcome.Answered || outcome instanceof Outcome.Reviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
             return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
+        if (outcome instanceof Outcome.Answered && rules.answeredElsewhere(request)) return End.alreadyAnswered();
         return null;
     }
 
@@ -410,6 +445,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
+        }
+
+        /** Another post already answers the source, so the request is answered and this attempt posts nothing. */
+        static End alreadyAnswered() {
+            return new End(
+                    MentorAttempt.EndReason.ALREADY_ANSWERED,
+                    MentorRequest.State.ANSWERED,
+                    MentorRequest.EndReason.ALREADY_ANSWERED);
         }
 
         static End of(Outcome outcome) {

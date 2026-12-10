@@ -96,6 +96,11 @@ class MessageKindRules implements MentorRequestKindRules {
         return commitments.items(Objects.requireNonNull(request.getAccountId()), attempt.getId());
     }
 
+    @Override
+    public boolean answeredElsewhere(MentorRequest request) {
+        return effects.answeredElsewhere(request);
+    }
+
     /** An answer needs the basis it was written from, proven for this attempt at its lease epoch. */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {

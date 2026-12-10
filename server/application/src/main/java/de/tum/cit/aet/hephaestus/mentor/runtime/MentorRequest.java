@@ -251,7 +251,9 @@ public class MentorRequest {
         /** The workspace's budget or the call bound refused the model call. */
         LIMIT_REACHED,
         /** The provider refused the model call with a final client error, such as a revoked key. */
-        PROVIDER_UNAVAILABLE
+        PROVIDER_UNAVAILABLE,
+        /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
+        ALREADY_ANSWERED
     }
 
     public enum State implements Lifecycle<State> {
@@ -272,8 +274,9 @@ public class MentorRequest {
         @Override
         public boolean canTransitionTo(State next) {
             return switch (this) {
-                // A queued attempt that runs out of work time before any claim fails its open request.
-                case OPEN -> next != OPEN && next != ANSWERED && next != CONTINUED;
+                // A queued attempt that runs out of work time before any claim fails its open request. An open
+                // request is answered only by another post that already covers its source: it ends ALREADY_ANSWERED.
+                case OPEN -> next != OPEN && next != CONTINUED;
                 case RUNNING -> next.settled();
                 default -> false;
             };

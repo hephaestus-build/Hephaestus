@@ -27,5 +27,12 @@ public final class MentorMetrics {
      */
     public static final String REVIEW_CALL_REFUSED = "mentor.review.call.refused";
 
+    /**
+     * A person's question that ended {@code ALREADY_ANSWERED} because another Slack post already answers its source,
+     * by {@code stage}: {@code answer} when its own commit or claim found the source covered, {@code restore} when a
+     * restore check found the post that answers it.
+     */
+    public static final String ALREADY_ANSWERED = "mentor.requests.already.answered";
+
     private MentorMetrics() {}
 }

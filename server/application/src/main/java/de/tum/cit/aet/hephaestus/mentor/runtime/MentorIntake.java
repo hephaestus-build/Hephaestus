@@ -162,7 +162,8 @@ public class MentorIntake implements MentorIngress {
         return switch (envelope.kind()) {
             case MESSAGE -> {
                 if (request != null) yield Change.recorded(Reason.ALREADY_OPENED, request.id());
-                boolean noticed = effects.holdNotice(account, envelope.binding());
+                boolean noticed = effects.holdNotice(
+                        account, envelope.binding(), envelope.audience().containerId());
                 yield stamp(envelope, account)
                         .map(stamp -> new Change(Disposition.OPENED, null, UUID.randomUUID(), stamp, noticed))
                         .orElseGet(() -> Change.recorded(Reason.UNAUTHORIZED, null));

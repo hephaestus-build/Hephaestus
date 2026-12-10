@@ -9,4 +9,10 @@ public sealed interface EffectOutcome {
     record Unconfirmed() implements EffectOutcome {}
 
     record Expired() implements EffectOutcome {}
+
+    /**
+     * A restore check found the post in Slack after a backup restore lost the action's own result. The delivery is
+     * recorded with {@code postTs} and no shown set, because Slack shows the lost interval's text.
+     */
+    record FoundOnRestore(String postTs) implements EffectOutcome {}
 }

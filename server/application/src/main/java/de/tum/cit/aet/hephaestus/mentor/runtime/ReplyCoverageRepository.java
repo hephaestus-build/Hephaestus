@@ -24,6 +24,24 @@ interface ReplyCoverageRepository extends Repository<MentorRequest, UUID> {
             @Param("accountId") long accountId,
             @Param("requestId") UUID requestId);
 
+    /**
+     * The request of the person's live Slack question with this source, locked whatever the request's state. Nothing
+     * when the source is not there or is a delete's tombstone.
+     */
+    @Query(value = """
+            SELECT r.id FROM mentor_source s
+            JOIN mentor_request r ON r.account_id = s.account_id AND r.source_id = s.id
+            WHERE s.account_id = :account AND s.owner_kind = 'PERSONAL' AND s.transport = 'SLACK' AND s.state = 'LIVE'
+                AND s.workspace_id = :workspace AND s.container_id = :channel AND s.native_message_id = :ts
+                AND r.owner_kind = 'PERSONAL' AND r.kind = 'MESSAGE'
+            FOR UPDATE OF r
+            """, nativeQuery = true)
+    Optional<UUID> lockQuestion(
+            @Param("account") long account,
+            @Param("workspace") long workspace,
+            @Param("channel") String channel,
+            @Param("ts") String ts);
+
     @Query(value = """
         SELECT r.id FROM reply_coverage c
         JOIN mentor_request r ON r.account_id = c.account_id AND r.owner_kind = 'PERSONAL' AND r.id = c.request_id

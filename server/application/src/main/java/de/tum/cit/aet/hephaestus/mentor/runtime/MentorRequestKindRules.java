@@ -32,6 +32,15 @@ interface MentorRequestKindRules {
      */
     List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt);
 
+    /**
+     * Whether a post with another delivery key already answers the request's source (reply coverage), read under the
+     * request lock. A claim then starts no attempt, and a commit posts no answer: the request ends
+     * {@code ALREADY_ANSWERED}. False for a kind that has no Slack source, such as a review.
+     */
+    default boolean answeredElsewhere(MentorRequest request) {
+        return false;
+    }
+
     /** Whether what the attempt read is still current for {@code outcome}, for the request's audience and scope. */
     boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome);
 
