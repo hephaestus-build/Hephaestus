@@ -249,6 +249,27 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         assertThat(send.getAction() + "|" + send.getState()).isEqualTo("POST|PENDING"));
     }
 
+    @Test
+    void shouldQueueNoSummaryWriteWhenTheReviewedItemIsAnIssue() {
+        // An item's kind is immutable, so the issue is its own item with its own review.
+        itemKind = "scm.issue";
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT))));
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        supportingResult = negativeResult();
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isZero();
+    }
+
     /** The stored words carry a record that this instance signed, which marks exactly those words (Art. 50(2)). */
     @Test
     void shouldSignTheWordsItPreparesWithARecordThatVerifies() {
