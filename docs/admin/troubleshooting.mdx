@@ -88,6 +88,7 @@ With database metrics turned on, `HephaestusPostgresDown` fires after 5 minutes.
 
 2. If the last line is `collation: reindexing database <name>`, wait.
    The rebuild is running.
+   If the Pod restarts before the rebuild ends, raise `postgresql.startupMinutes`.
 3. If a line says `REINDEX failed`, read the `ERROR` line above it.
    For a duplicate key, it names the index.
    If the volume is full, [expand it](./upgrade#change-a-volume-size), and PostgreSQL tries again.

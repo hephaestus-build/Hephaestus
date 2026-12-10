@@ -15,9 +15,11 @@ changed_collations="pg_collation c WHERE c.collversion IS DISTINCT FROM pg_colla
 collation_psql() { # database, psql arguments
 	connect_to=$1
 	shift
-	PGOPTIONS='-c statement_timeout=0 -c lock_timeout=0 -c default_transaction_read_only=off -c client_min_messages=warning' \
+	# The database comes from the environment: -d would read a name that holds "=" as a connection string.
+	PGDATABASE=$connect_to PGOPTIONS='-c statement_timeout=0 -c lock_timeout=0 -c transaction_timeout=0
+		-c default_transaction_read_only=off -c client_min_messages=warning' \
 		psql -X -q -At -w -v ON_ERROR_STOP=1 -v VERBOSITY=terse \
-		-h "$collation_socket" -p 5432 -U "${POSTGRES_USER:-postgres}" -d "$connect_to" "$@"
+		-h "$collation_socket" -p 5432 -U "${POSTGRES_USER:-postgres}" "$@"
 }
 
 stop_collation_server() {

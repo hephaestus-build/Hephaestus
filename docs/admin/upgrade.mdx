@@ -748,10 +748,14 @@ The time grows with the size of the database.
 In a test with 2 CPUs and 2 GiB of memory, a database of 6 GB with 3 GB of indexes took 81 seconds.
 A slower disk takes longer.
 
-The startup probe of the chart allows 1 hour.
+The chart gives a starting PostgreSQL 1 hour (`postgresql.startupMinutes`).
+For a longer rebuild, raise it before phase 2.
+A restart at the end of that time begins the rebuild of the unfinished database again.
 For a database that needs more than 30 minutes, set a longer `--timeout` for phase 2.
 The volume needs free space for a second copy of the indexes of the largest table.
 It also needs space for the sort files and the write-ahead log of the rebuild.
+
+A scheduled backup that starts during the rebuild fails, and the next one runs as usual.
 
 Set `release` to the Helm release name.
 Set `namespace` to the release namespace.

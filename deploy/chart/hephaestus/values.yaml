@@ -114,6 +114,9 @@ postgresql:
   persistence:
     size: 20Gi
     storageClassName: ""
+  # How long a starting PostgreSQL may take to answer before Kubernetes restarts it. It replays its write-ahead log
+  # after a restore, and it rebuilds indexes after an image with another glibc (docs/admin/upgrade.mdx).
+  startupMinutes: 60
   # memory: auto takes the size derived from postgresql.parameters and max_connections, for the request and the
   # limit. The chart refuses an explicit limit below that size.
   resources:

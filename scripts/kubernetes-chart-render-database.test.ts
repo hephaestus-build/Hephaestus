@@ -120,6 +120,18 @@ await test("every role verifies the bundled PostgreSQL at its Service name with 
 	);
 });
 
+/** How long the startup probe waits for the bundled PostgreSQL, in seconds. */
+function postgresStartupBudget(layers: Parameters<typeof rendered>[0]): number {
+	const probe = get(container(workload(rendered(layers), "postgresql")), "startupProbe");
+	return Number(get(probe, "periodSeconds")) * Number(get(probe, "failureThreshold"));
+}
+
+await test("an operator can give a starting PostgreSQL longer than the default hour", () => {
+	assert.equal(postgresStartupBudget(layersFor("small")), 3600);
+	const longer = { postgresql: { startupMinutes: 240 } };
+	assert.equal(postgresStartupBudget([...layersFor("small"), longer]), 14_400);
+});
+
 await test("the bundled PostgreSQL offers the hybrid post-quantum group first", () => {
 	const resources = rendered([...layersFor("small"), sandboxLayer]);
 	const settings = list(get(container(workload(resources, "postgresql")), "args"))

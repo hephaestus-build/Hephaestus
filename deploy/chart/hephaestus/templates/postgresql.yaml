@@ -103,14 +103,12 @@ spec:
           ports:
             - name: postgresql
               containerPort: 5432
-          # One hour: after an image with another glibc, the image reindexes the database before it answers
-          # (docs/admin/upgrade.mdx), and a restore replays its WAL first.
           startupProbe:
             exec:
               command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
             periodSeconds: 5
             timeoutSeconds: 10
-            failureThreshold: 720
+            failureThreshold: {{ mul .Values.postgresql.startupMinutes 12 }}
           livenessProbe:
             exec:
               command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
