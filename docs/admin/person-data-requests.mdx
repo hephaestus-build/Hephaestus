@@ -114,9 +114,11 @@ For the other developer's reviews, erasure removes the captured inputs and the h
 After the erasure, Hephaestus stops processing the person's exact provider identities.
 The [personal-data map](./dsms/personal-data-map.mdx) gives what each store keeps.
 
-For Outline, erasure hides the selected documents from Hephaestus when the request starts.
-It removes the person's local document data, including titles in the item directory.
-Before the request completes, it redacts the answers that read the person's documents, and the later answers built on them.
+For Outline, erasure takes the person off each document: as its creator, its last editor and its collaborator.
+A document is the team's work, so its title and body stay.
+While the request runs, Hephaestus reads no document that still names the person. After that, it reads the document without the person.
+
+Before the request completes, erasure redacts the answers that read the person's documents, and the later answers built on them.
 An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
 An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and team.
 

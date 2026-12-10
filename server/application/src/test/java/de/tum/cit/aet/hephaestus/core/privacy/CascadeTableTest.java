@@ -776,7 +776,6 @@ class CascadeTableTest extends BaseUnitTest {
             "outline_collection",
             "outline_document",
             "outline_document_collaborator",
-            "outline_document_content",
             "outline_document_editor",
             "passkey_challenge",
             "passkey_credential",

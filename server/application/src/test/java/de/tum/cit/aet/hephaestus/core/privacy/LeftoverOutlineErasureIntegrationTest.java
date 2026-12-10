@@ -62,7 +62,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The stores that hold the leftover rows. */
     private static final List<String> LEFTOVER_STORES =
-            List.of("review_item_copied_identity", "review_item", "result", "feedback", "outline_document_content");
+            List.of("review_item_copied_identity", "review_item", "result", "feedback", "outline_document");
 
     private static final String COPY_TEAM = "team-1";
     private static final String DOCUMENT_TEAM = "team-2";
@@ -193,7 +193,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(done.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         var receipts = PersonDataStoreReceipt.read(json, done.getCompletedJson());
         assertThat(receipts).containsKeys(LEFTOVER_STORES.toArray(String[]::new));
-        for (String store : List.of("review_item", "result", "feedback", "outline_document_content"))
+        for (String store : List.of("review_item", "result", "feedback", "outline_document"))
             assertThat(receipts)
                     .as(store)
                     .hasEntrySatisfying(
@@ -204,9 +204,10 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         // The document goes through its own person keys (OutlineDocumentRepository.findPersonSourceIds), not through
         // the copy match, so it cannot prove that match. It proves that a request without a team reaches a document in
         // another team than the copy's.
+        // The document is the team's: the erasure takes the person off it and keeps its words.
         var erased = documents.findById(erasedRows.document()).orElseThrow();
-        assertThat(erased.getTitle()).isNull();
-        assertThat(erased.getBodyMarkdown()).isNull();
+        assertThat(erased.getTitle()).isEqualTo(WORDS);
+        assertThat(erased.getBodyMarkdown()).isEqualTo(WORDS);
         assertThat(erased.getCreatedBySubject()).isNull();
         assertThat(erased.getUpdatedBySubject()).isNull();
         assertThat(erased.getCollaboratorSubjects()).isNullOrEmpty();

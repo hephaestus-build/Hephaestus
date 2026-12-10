@@ -251,6 +251,36 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWithholdTheDocumentFromTheAiUntilTheErasureTakesTheCollaboratorOffIt() {
+        var fixture = readableDocument("https://wiki.example.com");
+        var erased = new IdentityRestriction();
+        erased.setProviderId(fixture.providerId());
+        erased.setProviderUserKey("collaborator");
+        erased.setTeamKey(fixture.teamId());
+        erased.setKind(IdentityRestriction.Kind.ERASED);
+        var entityManager = Objects.requireNonNull(entities);
+        entityManager.persist(erased);
+        entityManager.flush();
+        // While the row still names the person, no AI read gets the document or the person's name.
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isFalse();
+
+        // The erasure takes the person off the document. The team's words stay readable to the AI.
+        var document = documents
+                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .orElseThrow();
+        document.setCollaboratorSubjects(null);
+        documents.saveAndFlush(document);
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isTrue();
+        var captured = resolver.capture(resolver.pin(fixture.item(), null), request());
+        assertThat(new String(
+                        Objects.requireNonNull(captured.files().get(DocumentContentSource.BODY_KEY)),
+                        StandardCharsets.UTF_8))
+                .contains("Complete document body");
+    }
+
+    @Test
     void theSameNativeSubjectInAnotherTeamDoesNotOwnOrSuppressThisDocument() {
         var fixture = readableDocument("https://wiki.example.com");
         var foreign = accounts.save(new Account("Other team collaborator"));

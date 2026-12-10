@@ -43,8 +43,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * #5774: the Outline sync writes no field and no words of a person under an erasure restriction. Each case sends one
- * export through the real mirror write, which admits the document's people before it saves the row.
+ * #5774: the Outline sync writes no field of a person under an erasure restriction: no subject and no name. The document
+ * is the team's, so its title and words stay readable. Each case sends one export through the real mirror write, which
+ * admits the document's people before it saves the row.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
@@ -115,44 +116,44 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
 
     /** A1: an erased creator with a name. Before, the write refused with 409 and the document never synced again. */
     @Test
-    void shouldWriteNoFieldAndNoWordsOfAnErasedCreator() {
+    void shouldWriteNoFieldOfAnErasedCreatorAndKeepTheTeamsWords() {
         OutlineDocument row = export(erased, "Ada", other(), "Grace", List.of());
 
         assertThat(row.getCreatedBySubject()).isNull();
         assertThat(row.getCreatedByName()).isNull();
-        assertNoWords(row);
+        assertTeamWords(row);
         assertThat(row.getUpdatedByName()).isEqualTo("Grace");
     }
 
     /** A2: an erased last editor. */
     @Test
-    void shouldWriteNoFieldAndNoWordsOfAnErasedEditor() {
+    void shouldWriteNoFieldOfAnErasedEditorAndKeepTheTeamsWords() {
         String creator = other();
         OutlineDocument row = export(creator, "Ada", erased, "Grace", List.of());
 
         assertThat(row.getCreatedBySubject()).isEqualTo(creator);
         assertThat(row.getUpdatedBySubject()).isNull();
         assertThat(row.getUpdatedByName()).isNull();
-        assertNoWords(row);
+        assertTeamWords(row);
     }
 
     /** A3: an erased collaborator; the other collaborators stay. */
     @Test
-    void shouldWriteNoFieldAndNoWordsOfAnErasedCollaborator() {
+    void shouldWriteNoFieldOfAnErasedCollaboratorAndKeepTheTeamsWords() {
         String colleague = other();
         OutlineDocument row = export(other(), "Ada", other(), "Grace", List.of(erased, colleague));
 
         assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
-        assertNoWords(row);
+        assertTeamWords(row);
     }
 
     /** A4: an erased creator without a name, whom the people registry never saw. */
     @Test
-    void shouldWriteNoFieldAndNoWordsOfAnErasedCreatorWithoutAName() {
+    void shouldWriteNoFieldOfAnErasedCreatorWithoutANameAndKeepTheTeamsWords() {
         OutlineDocument row = export(erased, null, null, null, List.of());
 
         assertThat(row.getCreatedBySubject()).isNull();
-        assertNoWords(row);
+        assertTeamWords(row);
     }
 
     /** A5 and A7: a document of other people is written as it came. */
@@ -169,11 +170,11 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A6: an export while the person's erasure holds the write fence waits for it, then writes nothing of the person.
+     * A6: an export while the person's erasure holds the write fence waits for it, then writes no field of the person.
      * Without the fence, it would write the person before the restriction exists.
      */
     @Test
-    void shouldWaitForARunningErasureAndThenWriteNothingOfItsPerson() throws Exception {
+    void shouldWaitForARunningErasureAndThenWriteNoFieldOfItsPerson() throws Exception {
         String late = other();
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -194,12 +195,12 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         OutlineDocument row = sync.get(30, TimeUnit.SECONDS);
 
         assertThat(row.getCreatedBySubject()).isNull();
-        assertNoWords(row);
+        assertTeamWords(row);
     }
 
     /**
      * A6b: a sync write that read the row before an erasure step and saves after it fails its version check, because the
-     * erasure bumps the version. The retry reads the erased row, so no erased column comes back.
+     * erasure bumps the version. The retry reads the erased row, so no erased column comes back, and the words stay.
      */
     @Test
     void shouldRetryOnTheErasedRowWhenAnErasureStepOverlapsASyncWrite() {
@@ -230,7 +231,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(row.getArchivedAt()).isNotNull();
         assertThat(row.getCreatedBySubject()).isNull();
         assertThat(row.getCreatedByName()).isNull();
-        assertNoWords(row);
+        assertTeamWords(row);
     }
 
     private void restrict(String subject) {
@@ -293,10 +294,10 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         return UUID.randomUUID().toString();
     }
 
-    private static void assertNoWords(OutlineDocument row) {
-        assertThat(row.getTitle()).isNull();
-        assertThat(row.getSlug()).isNull();
-        assertThat(row.getBodyMarkdown()).isNull();
-        assertThat(row.getContentHash()).isNull();
+    private static void assertTeamWords(OutlineDocument row) {
+        assertThat(row.getTitle()).isEqualTo("Release guide");
+        assertThat(row.getSlug()).isEqualTo("release-guide");
+        assertThat(row.getBodyMarkdown()).isEqualTo("Tag the release, then publish it.");
+        assertThat(row.getContentHash()).isEqualTo("hash");
     }
 }
