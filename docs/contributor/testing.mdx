@@ -118,10 +118,14 @@ Since JDK 24, a monitor no longer pins a virtual thread ([JEP 491](https://openj
 A virtual thread that blocks in a native frame or a class initializer still keeps its carrier.
 A few such threads can stall every virtual thread, the waiters of a connection pool among them.
 The JDK records each such park, and the failure prints its call path.
-The tier leaves out two parks that only the JDK causes:
+The tier leaves out these parks, which only the JDK causes:
 
 - A thread that resolves a class waits while another thread loads that class.
 - On Linux, the loop of a JDK socket sub-poller is reported as a pinned park.
+- A thread waits less than 100 ms for another thread to initialize a library class.
+- A thread waits under 100 ms for a JDK lock that pins it, such as a class-linking lock.
+
+`PinnedParks.shortLibraryInitializationWait` and `PinnedParks.shortVmLockWait` test the two short-wait rules.
 
 `PinnedParks.during` asserts in a unit test that a call pins no virtual thread.
 `PinnedParks.during` leaves out the JDK parks that `PinnedParks.ownedByJdk` names.

@@ -20,6 +20,8 @@ class PinnedParksTest {
 
     private static final String TOMCAT_WAIT =
             "Waited for initialization of org.apache.catalina.core.ApplicationHttpRequest by another thread";
+    private static final String VM_LOCK_PIN = "Freeze or preempt failed (2)";
+    private static final String MONITOR_ENTER = "Contended monitor enter";
 
     @Test
     void aShortWaitForALibraryClassInitializerIsLeftOut() {
@@ -32,8 +34,7 @@ class PinnedParksTest {
         // A library initializer that looks a host up or reads a file on another thread keeps the waiter this long.
         assertThat(PinnedParks.shortLibraryInitializationWait(TOMCAT_WAIT, Duration.ofMillis(150)))
                 .isFalse();
-        assertThat(PinnedParks.shortLibraryInitializationWait(
-                        TOMCAT_WAIT, PinnedParks.LIBRARY_INITIALIZATION_WAIT_LIMIT))
+        assertThat(PinnedParks.shortLibraryInitializationWait(TOMCAT_WAIT, Duration.ofMillis(100)))
                 .isFalse();
     }
 
@@ -53,6 +54,40 @@ class PinnedParksTest {
                         Duration.ofMillis(25)))
                 .isFalse();
         assertThat(PinnedParks.shortLibraryInitializationWait(null, Duration.ofMillis(25)))
+                .isFalse();
+    }
+
+    @Test
+    void aShortWaitForAVmLockIsLeftOut() {
+        assertThat(PinnedParks.shortVmLockWait(VM_LOCK_PIN, MONITOR_ENTER, Duration.ofMillis(26)))
+                .isTrue();
+    }
+
+    @Test
+    void aVmLockWaitOfAtLeast100MillisecondsCounts() {
+        assertThat(PinnedParks.shortVmLockWait(VM_LOCK_PIN, MONITOR_ENTER, Duration.ofMillis(100)))
+                .isFalse();
+        assertThat(PinnedParks.shortVmLockWait(VM_LOCK_PIN, MONITOR_ENTER, Duration.ofMillis(150)))
+                .isFalse();
+    }
+
+    @Test
+    void aDifferentFreezeCodeCounts() {
+        assertThat(PinnedParks.shortVmLockWait("Freeze or preempt failed (3)", MONITOR_ENTER, Duration.ofMillis(26)))
+                .isFalse();
+    }
+
+    @Test
+    void aDifferentBlockingOperationCounts() {
+        assertThat(PinnedParks.shortVmLockWait(VM_LOCK_PIN, "LockSupport.park", Duration.ofMillis(26)))
+                .isFalse();
+    }
+
+    @Test
+    void aMissingPinReasonOrBlockingOperationCounts() {
+        assertThat(PinnedParks.shortVmLockWait(null, MONITOR_ENTER, Duration.ofMillis(26)))
+                .isFalse();
+        assertThat(PinnedParks.shortVmLockWait(VM_LOCK_PIN, null, Duration.ofMillis(26)))
                 .isFalse();
     }
 
