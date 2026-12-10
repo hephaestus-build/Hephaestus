@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentAnnouncement;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -74,6 +77,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
         when(client.postAdmitted(eq(WS), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.123456")));
         assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Done("101123456"));
+        verify(client, never()).updateOwnMessage(anyLong(), any(), any(), any(), any(), any());
         verify(client)
                 .postAdmitted(
                         eq(WS),
@@ -121,6 +125,28 @@ class SlackConsentAdapterTest extends BaseUnitTest {
         when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
                 .thenReturn(new SlackMessageService.Matches(List.of("101.123456"), false));
         assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Done("101123456"));
+        verify(client, never()).postAdmitted(eq(WS), any(), any());
+    }
+
+    @Test
+    void shouldNotEnableTheChannelUntilTheEarlierAnnouncementSaysWhatIsReadNow() {
+        when(client.isConnected(WS)).thenReturn(true);
+        when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
+                .thenReturn(new SlackMessageService.Matches(List.of("101.123456"), false));
+        doThrow(new SlackSendException(WS, CHANNEL, "ratelimited", 120_000))
+                .doNothing()
+                .when(client)
+                .updateOwnMessage(
+                        eq(WS),
+                        eq("T1"),
+                        eq(CHANNEL),
+                        eq("101.123456"),
+                        argThat(message ->
+                                SlackConsentBlocks.activationFallbackText().equals(message.fallback())),
+                        any());
+
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.Reread(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Done("101123456"));
         verify(client, never()).postAdmitted(eq(WS), any(), any());
     }
 

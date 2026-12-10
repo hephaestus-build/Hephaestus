@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentAnnouncem
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import java.time.Duration;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -77,11 +78,34 @@ class SlackConsentAdapter implements ActionAdapter {
         if (result instanceof ActionResult.Done done && done.readbackRef() != null) {
             var receipt = mapper.readValue(done.readbackRef(), SlackPostAdapter.Receipt.class);
             Long micros = SlackTs.toEpochMicros(receipt.ts());
-            return micros == null
-                    ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
-                    : new ActionResult.Done(Long.toString(micros));
+            if (micros == null) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
+            // The confirmed post can be an earlier one, whose text is out of date. Nothing is read until it is current.
+            if (request.retry() || attempt.writeStarted()) {
+                var failure = renewNotice(client, attempt, request, receipt.ts());
+                if (failure != null) return failure;
+            }
+            return new ActionResult.Done(Long.toString(micros));
         }
         return result;
+    }
+
+    private @Nullable ActionResult renewNotice(
+            SlackMessageService client, ActionAttempt attempt, SlackConsentAnnouncement request, String ts) {
+        try {
+            client.updateOwnMessage(
+                    Objects.requireNonNull(attempt.workspaceId()),
+                    request.teamId(),
+                    request.channelId(),
+                    ts,
+                    new SlackMessageService.EphemeralMessage(
+                            SlackConsentBlocks.activationNotice(), SlackConsentBlocks.activationFallbackText()),
+                    () -> attempt.fence().beginWrite());
+            return null;
+        } catch (SlackSendException e) {
+            if ("not_admitted".equals(e.slackError())) return new ActionResult.Abandoned();
+            // The next attempt finds the post again and renews it. No second post follows.
+            return new ActionResult.Reread(Duration.ofMillis(Math.max(60_000, e.retryAfterMillis())));
+        }
     }
 
     @Override
