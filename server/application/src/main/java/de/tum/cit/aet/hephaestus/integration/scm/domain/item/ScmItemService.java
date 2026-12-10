@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
+import static de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemRefusals.gone;
+import static de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemRefusals.invisible;
+
 import de.tum.cit.aet.hephaestus.core.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -135,16 +138,16 @@ public class ScmItemService implements ItemSource {
         Long sourceId = item.sourceId();
         if (sourceId == null) throw invisible();
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
-            Issue work = workLookup.find(item.kind(), sourceId).orElseThrow(ScmItemService::gone);
+            Issue work = workLookup.find(item.kind(), sourceId).orElseThrow(ScmItemRefusals::gone);
             authorize(item, work);
             title(work.getTitle());
             return Optional.of(issueVersions.of(ScmEventPayload.IssueData.from(work)));
         }
-        var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemService::gone);
+        var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemRefusals::gone);
         if (work.getDeleted()) throw gone();
         Long repositoryId = work.getRepositoryId();
         if (repositoryId == null) throw gone();
-        authorize(item, repositoryRows.findById(repositoryId).orElseThrow(ScmItemService::gone));
+        authorize(item, repositoryRows.findById(repositoryId).orElseThrow(ScmItemRefusals::gone));
         String base = objectId(work.getBaseRefOid());
         String head = objectId(work.getHeadRefOid());
         String title = title(work.getTitle());
@@ -206,7 +209,7 @@ public class ScmItemService implements ItemSource {
         } else {
             work = workLookup
                     .find(item.kind(), Objects.requireNonNull(item.sourceId()))
-                    .orElseThrow(ScmItemService::gone);
+                    .orElseThrow(ScmItemRefusals::gone);
         }
         IntegrationRef integration = authorize(workItem, work);
         Repository repository = Objects.requireNonNull(work.getRepository());
@@ -365,7 +368,7 @@ public class ScmItemService implements ItemSource {
         } else
             work = workLookup
                     .find(item.kind(), Objects.requireNonNull(item.sourceId()))
-                    .orElseThrow(ScmItemService::gone);
+                    .orElseThrow(ScmItemRefusals::gone);
         // The work of an occasion never changes: the pull request itself, or the one the review belongs to.
         if (!Objects.equals(evidence.work().sourceId(), work.getId())) throw otherWork();
         // Current access, never the access the occasion had: the same connection must still authorize the work.
@@ -390,7 +393,7 @@ public class ScmItemService implements ItemSource {
 
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
         Repository repository =
-                repositoryRows.findById(Objects.requireNonNull(item.sourceId())).orElseThrow(ScmItemService::gone);
+                repositoryRows.findById(Objects.requireNonNull(item.sourceId())).orElseThrow(ScmItemRefusals::gone);
         IntegrationRef integration = repositories.authorize(item.workspaceId(), repository);
         var key = repositories.remote(item.workspaceId(), repository).key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
@@ -430,13 +433,13 @@ public class ScmItemService implements ItemSource {
                                 null));
         Repository repository = repositoryRows
                 .findById(Objects.requireNonNull(parent.sourceId()))
-                .orElseThrow(ScmItemService::gone);
+                .orElseThrow(ScmItemRefusals::gone);
         var key = repositories.remote(item.workspaceId(), repository).key();
         var inventory = tree.inventory(key, holder.version().value());
         var file = inventory.stream()
                 .filter(e -> e.path().equals(item.path()))
                 .findFirst()
-                .orElseThrow(ScmItemService::gone);
+                .orElseThrow(ScmItemRefusals::gone);
         ItemVersion version = fileVersions.version(
                 file.path(),
                 file.objectId(),
@@ -584,7 +587,7 @@ public class ScmItemService implements ItemSource {
                 : pinned.item();
         Repository repository = repositoryRows
                 .findById(Objects.requireNonNull(holder.sourceId()))
-                .orElseThrow(ScmItemService::gone);
+                .orElseThrow(ScmItemRefusals::gone);
         var key = repositories.remote(holder.workspaceId(), repository).key();
         String sha = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? Objects.requireNonNull(pinned.version().baseVersion())
@@ -615,7 +618,7 @@ public class ScmItemService implements ItemSource {
             var entry = inventory.stream()
                     .filter(e -> e.path().equals(pinned.item().path()))
                     .findFirst()
-                    .orElseThrow(ScmItemService::gone);
+                    .orElseThrow(ScmItemRefusals::gone);
             tree.content(key, entry);
             record.put("path", entry.path());
             record.put("blobId", entry.objectId());
@@ -676,7 +679,7 @@ public class ScmItemService implements ItemSource {
         items.require(item);
         var work = workLookup
                 .find(item.kind(), Objects.requireNonNull(item.sourceId(), "A pull request item has a source"))
-                .orElseThrow(ScmItemService::gone);
+                .orElseThrow(ScmItemRefusals::gone);
         authorize(item, work);
         if (!(work instanceof PullRequest pull)) return Optional.empty();
         return Optional.of(ScmVersion.pullRequestFence(
@@ -703,15 +706,6 @@ public class ScmItemService implements ItemSource {
     private static String objectId(@Nullable String value) {
         if (value == null || !value.matches("[0-9a-f]{40}|[0-9a-f]{64}")) throw versionUnavailable();
         return value;
-    }
-
-    static ItemCaptureException gone() {
-        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
-    }
-
-    static ItemCaptureException invisible() {
-        return new ItemCaptureException(
-                ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
     }
 
     // A pin labels the work with its title, so work without one has no version either.

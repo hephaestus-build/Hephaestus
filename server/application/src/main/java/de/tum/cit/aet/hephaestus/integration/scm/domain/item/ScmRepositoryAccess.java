@@ -61,10 +61,10 @@ public class ScmRepositoryAccess {
         if (!readsMirror(item.kind())) throw new IllegalArgumentException("Work reads no repository mirror");
         boolean file = item.kind().equals(ScmItemEvents.FILE);
         items.require(item);
-        if (file ? item.path() == null : item.sourceId() == null) throw ScmItemService.invisible();
+        if (file ? item.path() == null : item.sourceId() == null) throw ScmItemRefusals.invisible();
         ItemRef holder = file ? items.parent(item, ScmItemEvents.REPOSITORY) : item;
         Repository repository =
-                repositories.findById(Objects.requireNonNull(holder.sourceId())).orElseThrow(ScmItemService::gone);
+                repositories.findById(Objects.requireNonNull(holder.sourceId())).orElseThrow(ScmItemRefusals::gone);
         return remote(item.workspaceId(), repository);
     }
 

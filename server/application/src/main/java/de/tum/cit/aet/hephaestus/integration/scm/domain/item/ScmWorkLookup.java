@@ -33,9 +33,9 @@ public class ScmWorkLookup {
         return Optional.empty();
     }
 
-    /** The stored provider review with {@code sourceId}; refuses as {@link ScmItemService#gone} without one. */
+    /** The stored provider review with {@code sourceId}; refuses as {@link ScmItemRefusals#gone} without one. */
     PullRequestReview review(long sourceId) {
-        return reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
+        return reviews.findById(sourceId).orElseThrow(ScmItemRefusals::gone);
     }
 
     /** The stored reviews with {@code sourceIds}, each with its pull request's author; refuses like {@link #review}. */
@@ -43,7 +43,7 @@ public class ScmWorkLookup {
         if (sourceIds.isEmpty()) return Map.of();
         var found = reviews.findAllByIdWithPullRequestAuthor(sourceIds).stream()
                 .collect(Collectors.toMap(review -> Objects.requireNonNull(review.getId()), Function.identity()));
-        if (!found.keySet().containsAll(sourceIds)) throw ScmItemService.gone();
+        if (!found.keySet().containsAll(sourceIds)) throw ScmItemRefusals.gone();
         return found;
     }
 
@@ -56,6 +56,6 @@ public class ScmWorkLookup {
             var review = review(sourceId);
             return new Work(Objects.requireNonNull(review.getPullRequest()), review);
         }
-        return new Work(find(item.kind(), sourceId).orElseThrow(ScmItemService::gone), null);
+        return new Work(find(item.kind(), sourceId).orElseThrow(ScmItemRefusals::gone), null);
     }
 }
