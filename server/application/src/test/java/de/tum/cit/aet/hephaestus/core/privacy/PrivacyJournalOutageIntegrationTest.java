@@ -25,6 +25,9 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamProjectWorkEndController;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamWorkRetentionController;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -228,6 +231,9 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(true);
         clear(teamWorkspace, admin, WORK_END, u).expectStatus().isNoContent().expectBody(Void.class);
+        // The empty clears and the repeats change nothing, so they write no audit row.
+        AuditedRequestCheck.acceptUnchanged(TeamProjectWorkEndController.class, "clear");
+        AuditedRequestCheck.acceptUnchanged(TeamWorkRetentionController.class, "clear");
         assertThat(jdbc.queryForList("""
                 SELECT shipped_at IS NOT NULL FROM privacy_journal
                 WHERE kind = 'TEAM_WORK_END_CHANGED' AND refs->>'teamId' = ? AND (refs->>'cleared')::boolean
