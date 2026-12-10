@@ -26,6 +26,7 @@ import {
 	withdrawalMark,
 } from "@/components/practice-vocabulary/delivery-state-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import {
 	DISAGREEMENT_DEFS,
 	REMOVE_MARK_ACTION,
@@ -49,7 +50,7 @@ import {
 	SheetStatusLine,
 	SheetTechnical,
 } from "./RecordSheet";
-import { RESULT_WORDS_UNAVAILABLE, resultSummary } from "./result-words";
+import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, problemLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
@@ -124,7 +125,10 @@ export function ResultLevel({
 					/>
 				)
 			}
-			title={result === undefined ? undefined : resultSummary(result)}
+			title={
+				result &&
+				observationSummaryText({ summary: result.summary, withheld: result.evidenceHidden })
+			}
 			description={result && <ReviewItemLink item={result.item} />}
 		/>
 	);
