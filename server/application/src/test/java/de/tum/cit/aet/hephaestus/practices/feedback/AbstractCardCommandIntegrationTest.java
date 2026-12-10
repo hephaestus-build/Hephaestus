@@ -92,12 +92,14 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
         sender.send(workspace.getId(), feedbackId);
     }
 
-    /** The newest send of the copy. */
+    /** The newest send of the copy. A post or edit runs on its work-target lane, so the key names the copy. */
     UUID newestSend() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE lane_key = ? ORDER BY id DESC LIMIT 1",
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)"
+                        + " ORDER BY created_at DESC, id DESC LIMIT 1",
                 UUID.class,
-                "feedback:" + feedbackId));
+                workspace.getId(),
+                "feedback:" + feedbackId + ":"));
     }
 
     /** Cancels the copy's send that has not started, as the outbox does, and leaves its command open. */
@@ -105,8 +107,10 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
         jdbc.update(
                 "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
                         + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
-                        + " WHERE lane_key = ? AND state IN ('PROPOSED', 'ADMITTED')",
-                "feedback:" + feedbackId);
+                        + " WHERE workspace_id = ? AND starts_with(idempotency_key, ?)"
+                        + " AND state IN ('PROPOSED', 'ADMITTED')",
+                workspace.getId(),
+                "feedback:" + feedbackId + ":");
     }
 
     /** Ends the copy's send as its action store would, in the transaction that ends it. */
