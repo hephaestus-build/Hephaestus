@@ -432,7 +432,7 @@ groups:
           summary: At least three workspace MCP tool calls failed with a server error in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWorkLookupFailing
-        expr: sum by (part) (increase(work_lookup_failures_total{job="hephaestus"}[1h])) >= 3
+        expr: sum by (part) (increase(practice_work_lookup_failures_total{job="hephaestus"}[1h])) >= 3
         labels:
           severity: warning
         annotations:

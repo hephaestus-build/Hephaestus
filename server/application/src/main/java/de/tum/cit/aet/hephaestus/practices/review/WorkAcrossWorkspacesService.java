@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkAcrossWorkspacesDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
@@ -32,7 +33,7 @@ public class WorkAcrossWorkspacesService {
     WorkAcrossWorkspacesService(MemberWorkspaces memberWorkspaces, OwnWorkInWorkspace ownWork, MeterRegistry meters) {
         this.memberWorkspaces = memberWorkspaces;
         this.ownWork = ownWork;
-        this.workspaceFailures = meters.counter(OwnWorkInWorkspace.FAILURES, "part", "workspace");
+        this.workspaceFailures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "workspace");
     }
 
     public WorkAcrossWorkspacesDTO resolve(long accountId, String url) {

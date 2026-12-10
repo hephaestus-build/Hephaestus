@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
@@ -365,7 +366,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                         ArgumentMatchers.eq(two.second().workspace().getId().longValue()),
                         ArgumentMatchers.anyCollection(),
                         ArgumentMatchers.any());
-        var failures = meters.counter("work.lookup.failures", "part", "trace");
+        var failures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "trace");
         double before = failures.count();
 
         var answer = resolve(two.token(), two.url());

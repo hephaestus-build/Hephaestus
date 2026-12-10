@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.profile.OwnReviewFilter;
 import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO;
@@ -32,9 +33,6 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 public class OwnWorkInWorkspace {
 
-    /** Reads behind {@code GET /user/work} that failed, by what could not be read. */
-    static final String FAILURES = "work.lookup.failures";
-
     private static final Logger log = LoggerFactory.getLogger(OwnWorkInWorkspace.class);
 
     private final ReviewContextService contexts;
@@ -51,7 +49,7 @@ public class OwnWorkInWorkspace {
         this.reviews = reviews;
         this.traces = traces;
         // Registered at start, so that the first failure is an increase and not a new series.
-        this.traceFailures = meters.counter(FAILURES, "part", "trace");
+        this.traceFailures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "trace");
     }
 
     /**

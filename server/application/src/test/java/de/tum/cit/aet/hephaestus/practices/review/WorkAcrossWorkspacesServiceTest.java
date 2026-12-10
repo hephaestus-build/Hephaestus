@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.profile.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
@@ -83,9 +84,11 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
                 .extracting(entry -> entry.workspace().slug())
                 .containsExactly("answering", "last");
         assertThat(answer.unavailable()).extracting(WorkspaceRefDTO::slug).containsExactly("broken", "vanished");
-        assertThat(meters.counter("work.lookup.failures", "part", "workspace").count())
+        assertThat(meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "workspace")
+                        .count())
                 .isEqualTo(2);
-        assertThat(meters.counter("work.lookup.failures", "part", "trace").count())
+        assertThat(meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "trace")
+                        .count())
                 .isZero();
         assertThat(WorkspaceContextHolder.getContext()).isNull();
     }

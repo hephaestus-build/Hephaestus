@@ -21,5 +21,8 @@ public final class PracticeMetrics {
     public static final String USAGE_RELEASE_RUNS = "practice.usage.release.runs";
     public static final String USAGE_RELEASES = "practice.usage.releases";
 
+    /** Reads behind {@code GET /user/work} that failed inside an answer that succeeded, by what could not be read. */
+    public static final String WORK_LOOKUP_FAILURES = "practice.work.lookup.failures";
+
     private PracticeMetrics() {}
 }

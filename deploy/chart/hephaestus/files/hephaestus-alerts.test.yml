@@ -3353,9 +3353,9 @@ tests:
   - name: three failed work reads of one part in an hour fire, and two do not
     interval: 1m
     input_series:
-      - series: 'work_lookup_failures_total{job="hephaestus",instance="server:9090",part="workspace"}'
+      - series: 'practice_work_lookup_failures_total{job="hephaestus",instance="server:9090",part="workspace"}'
         values: "0 0 0 0 1 2 3 4 4x30"
-      - series: 'work_lookup_failures_total{job="hephaestus",instance="server:9090",part="trace"}'
+      - series: 'practice_work_lookup_failures_total{job="hephaestus",instance="server:9090",part="trace"}'
         values: "0 0 0 0 1 2 2x30"
     alert_rule_test:
       - eval_time: 4m
