@@ -781,19 +781,50 @@ Each row shows the same value in `recorded` and `actual`.
 
 An external PostgreSQL needs the same work after you upgrade the operating system of its host.
 The query above does not show a changed named collation, so rebuild every database that accepts connections.
-Stop its clients, connect to it with `psql`, and run these commands.
-Replace `<database>` with its name.
+Stop its clients, then run this for each such database.
+Replace `<database>` with its name, and add the connection options of your server.
+`ON_ERROR_STOP` keeps a failed rebuild from recording the new versions.
 
-```sql
+```bash
+psql -X -v ON_ERROR_STOP=1 -d '<database>' -f - <<'SQL'
 REINDEX DATABASE;
 SELECT format('ALTER COLLATION %s REFRESH VERSION', oid::regcollation) FROM pg_collation
 WHERE collprovider <> 'd' AND collversion IS DISTINCT FROM pg_collation_actual_version(oid)
   AND collencoding IN (-1, pg_char_to_encoding(getdatabaseencoding())) \gexec
-ALTER DATABASE <database> REFRESH COLLATION VERSION;
+ALTER DATABASE :"DBNAME" REFRESH COLLATION VERSION;
+SQL
 ```
 
 Do not refresh a version before the `REINDEX` of that database.
 A refresh removes the warning, and it does not rebuild an index.
+
+### If the index rebuild fails
+
+The target PostgreSQL then accepted no connection, and no migration ran.
+Since the final restore point, only indexes changed.
+The checks of [If migration fails](#if-migration-fails) need a database that answers, so use this order.
+Set `migration_job` and `previous_revision` as that procedure describes.
+
+1. Keep the server stopped, and save the PostgreSQL log with `--previous` and the Job log.
+2. Delete the migration Job, which still waits for PostgreSQL:
+
+   ```bash
+   kubectl --namespace "$namespace" delete job "$migration_job"
+   ```
+
+3. Roll back to the phase-1 revision, and delete the PostgreSQL Pod.
+   Kubernetes does not replace a [StatefulSet Pod that never became ready](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback).
+
+   ```bash
+   helm rollback "$release" "$previous_revision" --namespace "$namespace"
+   kubectl --namespace "$namespace" delete pod "$release-postgresql-0"
+   ```
+
+4. The previous PostgreSQL starts on the volume.
+   Use it only to check and to restore.
+   Do not start the server or a migration before the restore passes.
+5. [Check for erasures before recovery](#check-for-erasures-before-recovery).
+6. Restore the data as step 7 of [If migration fails](#if-migration-fails) describes, and continue with that procedure.
 
 ## Change a volume size
 
@@ -891,10 +922,7 @@ Removal of a stale lock does not repair a failed migration.
 On a pull-based one-host install, follow [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover) instead.
 It adds the steps of the reconciler to this procedure.
 
-If the failed release [rebuilds indexes](#index-rebuild), the data volume can be partly rebuilt.
-The rollback of step 6 starts the previous PostgreSQL on that volume.
-Use that PostgreSQL only to restore.
-Do not start the server or a migration before the restore passes.
+If PostgreSQL did not become ready because of an index rebuild, follow [If the index rebuild fails](#if-the-index-rebuild-fails) instead.
 
 Set `release` to the affected Helm release.
 Set `namespace` to its namespace.

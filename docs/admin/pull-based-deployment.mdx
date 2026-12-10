@@ -398,6 +398,9 @@ Set `namespace` to its namespace.
 
 1. Stop the timer: `sudo systemctl stop hephaestus-reconcile.timer`.
 2. Wait for the active reconciler service to finish.
+   If an [index rebuild](./upgrade#index-rebuild) failed, replace steps 3 to 5.
+   Follow [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails) with the phase-1 revision.
+   Then continue with step 6.
 3. Do steps 2 to 5 of [If migration fails](./upgrade#if-migration-fails): wait until the migration Job stops, and save its evidence.
 4. [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery).
    Keep reconciliation paused and access closed.
@@ -407,7 +410,6 @@ Set `namespace` to its namespace.
 5. Set `phase_1_revision` to the stopped revision you recorded.
    Run `helm rollback "$release" "$phase_1_revision" --namespace "$namespace" --wait`.
    That revision runs the source release with every role stopped.
-   After an [index rebuild](./upgrade#index-rebuild), its PostgreSQL is only for the restore of step 6.
 6. If you took a final logical archive, [restore that archive on the host](./upgrade#restore-the-final-logical-archive).
    Otherwise, restore the final backup with steps 1 to 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
    Step 1 limits the public address.
