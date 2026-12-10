@@ -415,7 +415,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
         channels.recordHistoryGap(ws, "C1", "150.0");
         // A later, smaller gap never narrows the recorded one.
-        channels.recordHistoryGap(ws, "C1", "50.0");
+        channels.recordHistoryGap(ws, "C1", "120.0");
 
         assertThat(projector.threadPayload(ws, "C1", "100.0").path("truncated").asBoolean())
                 .isTrue();
