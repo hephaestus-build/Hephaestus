@@ -129,27 +129,35 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         AgentRunBand.BACKGROUND,
                         "conversation:" + main.getId(),
                         Duration.ofHours(1)));
-        ConversationTurn turn = turnRepository.saveAndFlush(new ConversationTurn(
-                main,
-                "weekly-digest:queued",
-                ConversationTurn.Surface.SYSTEM,
-                null,
-                JsonNodeFactory.instance.arrayNode(),
-                run.id(),
-                Instant.now()));
-        ConversationEntry digest = entries.append(
-                workspace.getId(),
-                main.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.DIGEST,
-                        ConversationEntry.Surface.SYSTEM,
-                        "Weekly digest",
-                        JsonNodeFactory.instance.objectNode(),
-                        turn.getId(),
-                        "weekly-digest:queued",
-                        null));
+        // The turn and its digest entry commit together: the deferred run check refuses a digest turn without its
+        // entry.
+        record QueuedDigest(ConversationTurn turn, ConversationEntry entry) {}
+        QueuedDigest queued = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            ConversationTurn saved = turnRepository.saveAndFlush(new ConversationTurn(
+                    main,
+                    "weekly-digest:queued",
+                    ConversationTurn.Surface.SYSTEM,
+                    null,
+                    JsonNodeFactory.instance.arrayNode(),
+                    run.id(),
+                    Instant.now()));
+            return new QueuedDigest(
+                    saved,
+                    entries.append(
+                            workspace.getId(),
+                            main.getId(),
+                            new ConversationEntryDraft(
+                                    ConversationEntry.Kind.DIGEST,
+                                    ConversationEntry.Surface.SYSTEM,
+                                    "Weekly digest",
+                                    JsonNodeFactory.instance.objectNode(),
+                                    saved.getId(),
+                                    "weekly-digest:queued",
+                                    null)));
+        }));
+        ConversationTurn turn = queued.turn();
 
-        redaction.redact(List.of(digest.getId()));
+        redaction.redact(List.of(queued.entry().getId()));
 
         assertThat(turnRepository.findById(turn.getId()).orElseThrow().getStatus())
                 .isEqualTo(ConversationTurn.Status.STOPPED);
