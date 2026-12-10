@@ -690,6 +690,8 @@ jobs:
               - 'deploy/chart/hephaestus/files/scram-sha-256.pl'
               - 'scripts/postgres-backup-restore-test.ts'
               - 'scripts/postgres-pitr-test.ts'
+              - 'scripts/postgres-wait-test.ts'
+              - 'scripts/wait-for-postgres.ts'
               - 'scripts/lib/database-migration.ts'
               - 'scripts/lib/database-roles.ts'
               - 'scripts/lib/env.ts'

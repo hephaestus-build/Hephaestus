@@ -520,9 +520,13 @@ function run(entry: Case) {
 }
 
 for (const event of ["pull_request", "merge_group"]) {
-	for (const [file, changedHelper] of [
-		["scripts/lib/postgres-container.ts", true],
-		["docs/contributor/ci-cd.mdx", false],
+	// The container helper also starts the images that the upgrade and startup checks run; the two wait
+	// scripts only reach the drills and the database jobs.
+	for (const [file, changedHelper, imageChecks] of [
+		["scripts/lib/postgres-container.ts", true, true],
+		["scripts/postgres-wait-test.ts", true, false],
+		["scripts/wait-for-postgres.ts", true, false],
+		["docs/contributor/ci-cd.mdx", false, false],
 	] as const) {
 		void test(`${event} selects PostgreSQL checks for ${file}`, async () => {
 			const paths = [file];
@@ -549,6 +553,7 @@ for (const event of ["pull_request", "merge_group"]) {
 			const buildJob = (name: string) =>
 				job("Build") && jobRuns(build, name, event, {}, false, inputs);
 			const queueProof = changedHelper && event === "merge_group";
+			const imageProof = imageChecks && queueProof;
 			assert.deepEqual(
 				{
 					package: result.packaged,
@@ -565,9 +570,9 @@ for (const event of ["pull_request", "merge_group"]) {
 					generatedApi: changedHelper,
 					databaseMigrations: queueProof,
 					postgresDrills: changedHelper,
-					seededUpgrade: queueProof,
-					startup: queueProof,
-					builtImages: { server: queueProof, agent: false, postgres: queueProof },
+					seededUpgrade: imageProof,
+					startup: imageProof,
+					builtImages: { server: imageProof, agent: false, postgres: imageProof },
 					kubernetes: false,
 				},
 			);
