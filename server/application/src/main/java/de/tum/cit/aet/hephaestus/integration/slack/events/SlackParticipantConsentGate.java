@@ -30,10 +30,6 @@ public class SlackParticipantConsentGate {
     }
 
     /**
-     * @return {@code true} iff this Slack user is allowed to be ingested in this workspace — i.e. has NOT opted out.
-     *     An absent consent row means no opt-out; a permanent person-erasure control still denies ingestion.
-     */
-    /**
      * The write gate of one message. A person who allowed their messages again lets in only what they send after that
      * choice: a history read must not bring back what they sent, or had deleted, while they refused.
      */
@@ -47,6 +43,10 @@ public class SlackParticipantConsentGate {
                         .orElse(true);
     }
 
+    /**
+     * @return {@code true} iff this Slack user is allowed to be ingested in this workspace — i.e. has NOT opted out.
+     *     An absent consent row means no opt-out; a permanent person-erasure control still denies ingestion.
+     */
     @Transactional(readOnly = true)
     public boolean ingestionAllowed(long workspaceId, String slackUserId) {
         return allowsIngestion(workspaceId, slackUserId);
