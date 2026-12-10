@@ -104,6 +104,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	STEP_LIMIT: "HOUSEKEEPING",
 	DEADLINE_PASSED: "HOUSEKEEPING",
 	RESTORE_HELD: "HOUSEKEEPING",
+	LINEAGE_CLOSED: "HOUSEKEEPING",
 };
 
 /**
@@ -169,6 +170,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	DEADLINE_PASSED:
 		"It could not start posting within two hours of the review, so it was never posted.",
 	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
+	LINEAGE_CLOSED:
+		"Its first version is past the retention period, so the edit was not sent. A later review posts new feedback.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {

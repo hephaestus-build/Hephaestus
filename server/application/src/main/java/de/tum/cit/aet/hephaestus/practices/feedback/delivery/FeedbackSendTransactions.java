@@ -154,6 +154,14 @@ public class FeedbackSendTransactions {
                 store.withhold(row, FeedbackStopReason.DELIVERY_UNCONFIRMED);
                 return false;
             }
+            // ADR 0184 rule 5: an edit decided before its lineage closed is not sent after. One whose write already
+            // started stays: the provider may hold it, and its receipt must record it.
+            if (copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId).stream()
+                            .allMatch(copy -> copy.getWriteStartedAt() == null && copy.getPostedAt() == null)
+                    && visibility.closedToEdits(workspaceId, previous.getId())) {
+                store.withhold(row, FeedbackStopReason.LINEAGE_CLOSED);
+                return false;
+            }
         }
         var check = store.check(row, true);
         if (!check.allowed()) {

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -47,6 +49,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     PersonDataWriteFence privacy;
+
+    @Autowired
+    FeedbackRetentionProperties retention;
 
     private boolean readbackUnavailable;
 
@@ -300,6 +305,107 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         .getFirst()
                         .getWriteStartedAt())
                 .isNull();
+    }
+
+    /**
+     * ADR 0184 rule 5: once the first version of a note is past the retention period, a review no longer edits it. The
+     * edit check refuses, so the composer posts new feedback, and the posted note stays as it was.
+     */
+    @Test
+    void shouldRefuseANewQuietEditOnceTheLineageIsPastRetention() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        pastRetention(feedbackId);
+
+        assertThatThrownBy(() -> repairs.check(changed("Cover the exception path."), feedbackId, "closed"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+        assertThatThrownBy(() -> repairs.prepare(changed("Cover the exception path."), feedbackId, "closed"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+        assertThat(provider.updates).isZero();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    /**
+     * An edit decided before the lineage closed and sent after it (approve-first) is not sent. It records its own
+     * reason, not a delivery failure, and the provider keeps the posted words.
+     */
+    @Test
+    void shouldWithholdAnEditSentAfterTheLineageClosed() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "late-send")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        pastRetention(feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isZero();
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .allSatisfy(copy -> assertThat(copy.getWriteStartedAt()).isNull());
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    /**
+     * A write that started before the lineage closed may already be on the provider. Its retry and receipt record it,
+     * so no post is lost track of; the bound counts this confirm time.
+     */
+    @Test
+    void shouldRecordAnEditWhoseWriteStartedBeforeTheLineageClosed() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "started-write")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.updateFailure = Failure.AFTER_CREATE;
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .getFirst()
+                        .getState())
+                .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        pastRetention(feedbackId);
+        ActionTestSupport.due(jdbc, "feedback:" + revision);
+        provider.updateFailure = Failure.NONE;
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .getFirst()
+                        .getState())
+                .isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isNotEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /** A replay of an edit that was accepted before the lineage closed is no new edit, and the check returns it again. */
+    @Test
+    void shouldReplayAnAcceptedEditAfterTheLineageClosed() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        var proposal = changed("Cover the exception path.");
+        var receipt = repairs.prepare(proposal, feedbackId, "accepted");
+        pastRetention(feedbackId);
+
+        assertThat(repairs.prepare(proposal, feedbackId, "accepted")).isEqualTo(receipt);
+    }
+
+    /** Moves the revision's dates one day past the retention cutoff that deletes feedback. */
+    private void pastRetention(UUID id) {
+        jdbc.update(
+                "UPDATE feedback SET created_at = now() - CAST(? AS interval), delivered_at = now() - CAST(? AS interval)"
+                        + " WHERE workspace_id = ? AND id = ?",
+                retention.feedbackRetention().plusDays(1).toString(),
+                retention.feedbackRetention().plusDays(1).toString(),
+                workspace.getId(),
+                id);
     }
 
     private FeedbackDraft changed(String words) {
