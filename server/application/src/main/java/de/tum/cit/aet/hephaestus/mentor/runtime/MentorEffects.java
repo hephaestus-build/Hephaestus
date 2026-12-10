@@ -201,8 +201,9 @@ class MentorEffects {
                 && unsent(receipt.getActionId(), receipt.getWorkspaceId(), receiptKey(request.getId()))) {
             var _ = effects.suppress(receipt.getId(), account);
         }
+        // An ended personal grant leaves the asker's authority: the default answer still goes to them.
         switch (authorization.recheck(request.scopeStamp(), request.audience())) {
-            case CURRENT -> {}
+            case CURRENT, GRANT_ENDED -> {}
             case STALE -> {
                 return;
             }

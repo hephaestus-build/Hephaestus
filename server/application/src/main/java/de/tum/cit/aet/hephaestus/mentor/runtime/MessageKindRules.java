@@ -65,7 +65,8 @@ class MessageKindRules implements MentorRequestKindRules {
     /**
      * The asker's stamped authority, then, once a personal route is frozen, the consent to publish its result. A busy
      * authority guard is no refusal: it fails the commit's transaction with a {@link CannotAcquireLockException}, and
-     * the holder commits again later.
+     * the holder commits again later. An ended personal grant is no refusal either: the question is answered from the
+     * default closed list, which is all that an attempt reads.
      */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt) {
@@ -74,7 +75,7 @@ class MessageKindRules implements MentorRequestKindRules {
             return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
         }
         switch (authorization.recheck(request.scopeStamp(), request.audience())) {
-            case CURRENT -> {}
+            case CURRENT, GRANT_ENDED -> {}
             case STALE -> {
                 return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
             }
