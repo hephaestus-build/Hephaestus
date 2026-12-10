@@ -827,7 +827,7 @@ Set `migration_job` and `previous_revision` as that procedure describes.
 4. The previous PostgreSQL starts on the volume. Wait until it is ready:
 
    ```bash
-   kubectl --namespace "$namespace" wait --for=condition=ready --timeout=10m pod -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql"
+   kubectl --namespace "$namespace" rollout status statefulset --timeout=10m -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql"
    ```
 
    Use it only to check and to restore.
