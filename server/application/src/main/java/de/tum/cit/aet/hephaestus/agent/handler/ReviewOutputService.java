@@ -304,8 +304,10 @@ public class ReviewOutputService {
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
-     * left out, or that the capture is partial, never how many, since the capture does not count them. A Not met, a Met
-     * bounded to what its citations show, and any result on a whole capture are unaffected.
+     * left out, or that the capture is partial, never how many, since the capture does not count them. A source that
+     * left out only words their authors refuse has no gap ({@link CapturedEvidence#gap}). A whole-scope Met still
+     * speaks for those unread words, so admission refuses it too ({@link CapturedEvidence#leftWordsOut}). A Not met, a
+     * Met bounded to what its citations show, and any result on a whole capture are unaffected.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
         if (!candidate.outcome().isMet()) return null;
@@ -316,14 +318,19 @@ public class ReviewOutputService {
         var search = candidate.search();
         if (search != null) sources.addAll(search.consulted());
         var gaps = new ArrayList<String>();
+        var unread = new ArrayList<String>();
         for (var source : sources) {
             var gap = captured.gap(source);
             if (gap != null) gaps.add(gap);
+            else if (captured.leftWordsOut(source)) unread.add(source.value());
         }
-        if (gaps.isEmpty()) return null;
+        if (gaps.isEmpty() && unread.isEmpty()) return null;
+        var why = new ArrayList<String>();
+        if (!gaps.isEmpty()) why.add("its capture is incomplete: " + String.join("; ", gaps));
+        if (!unread.isEmpty()) why.add("it did not read the words left out of " + String.join(", ", unread));
         return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
-                + "\", which speaks for all of what it judges or says something is absent, but its capture is"
-                + " incomplete: " + String.join("; ", gaps)
+                + "\", which speaks for all of what it judges or says something is absent, but "
+                + String.join(", and ", why)
                 + ". Claim only what the cited elements show, or answer Could not determine";
     }
 

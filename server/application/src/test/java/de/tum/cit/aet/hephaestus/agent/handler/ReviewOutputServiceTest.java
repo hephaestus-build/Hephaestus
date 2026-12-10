@@ -1617,23 +1617,32 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadACaptureThatLeftOutOnlyRefusedWordsAsWhole() {
+    void shouldRefuseAWholeScopeMetOverWordsLeftOutButAdmitAMetAboutWhatItRead() {
         var thread = new SourceKind("slack.conversation.thread");
-        var met = universalMet(thread, "Every message is resolved");
+        var wordsLeftOut = CapturedEvidence.of(
+                manifestOf(thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)));
 
-        assertThat(ReviewOutputService.incompleteCapture(
-                        met,
-                        CapturedEvidence.of(manifestOf(
-                                thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)))))
-                .as("only the words of a refusing author are left out, so the capture reads as complete")
+        assertThat(wordsLeftOut.gap(thread))
+                .as("only the words of a refusing author are left out, so the capture has no gap")
                 .isNull();
         assertThat(ReviewOutputService.incompleteCapture(
-                        met,
+                        universalMet(thread, "Every message is resolved"), wordsLeftOut))
+                .as("a universal speaks for the unread words too")
+                .contains("it did not read the words left out of slack.conversation.thread.")
+                .doesNotContain("incomplete");
+        assertThat(ReviewOutputService.incompleteCapture(
+                        universalMet(thread, "The record on line 1 is done"), wordsLeftOut))
+                .as("a Met bounded to its citation")
+                .isNull();
+        assertThat(ReviewOutputService.incompleteCapture(
+                        universalMet(thread, "Every message is resolved"),
                         CapturedEvidence.of(manifestOf(
                                 thread,
                                 SourceCompleteness.PARTIAL,
                                 List.of(LeftOutWords.LIMITATION, "THREAD_TRUNCATED")))))
-                .contains("slack.conversation.thread left out " + LeftOutWords.LIMITATION + ", THREAD_TRUNCATED.");
+                .as("a truncation is a gap")
+                .contains("its capture is incomplete: slack.conversation.thread left out "
+                        + LeftOutWords.LIMITATION + ", THREAD_TRUNCATED.");
     }
 
     @Test
