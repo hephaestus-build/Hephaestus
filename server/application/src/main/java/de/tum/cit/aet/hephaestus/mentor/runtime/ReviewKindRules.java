@@ -119,6 +119,11 @@ class ReviewKindRules implements MentorRequestKindRules {
         throw new IllegalArgumentException("A review request ends with a review decision, not " + outcome);
     }
 
+    /** Whether what a team call read is still read, which the send fence asks before the call leaves. */
+    boolean readCurrent(ReviewScope.Team team, UUID reviewId, List<BasisEdge> read) {
+        return seal.readCurrent(team, reviewId, read);
+    }
+
     /**
      * Submits the checked feedback for the work when the decision submits it and this commit answered the request.
      * A refusal throws {@link OnWorkFeedback.Refused}, which rolls the commit back; the runner commits again with the

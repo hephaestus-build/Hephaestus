@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -60,22 +62,43 @@ class TeamSealCommit {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean basisCurrent(MentorAttempt attempt, Outcome.TeamReviewed reviewed) {
         var post = reviewed.post();
-        long workspace = post.workspaceId();
-        var rows = new ArrayList<>(reads.forTeam(workspace, post.teamId(), post.reviewId()));
+        return stillRead(
+                post.workspaceId(),
+                post.teamId(),
+                post.reviewId(),
+                post.sources().stream()
+                        .collect(Collectors.groupingBy(
+                                TeamPost.Source::kind, Collectors.mapping(TeamPost.Source::id, Collectors.toSet()))));
+    }
+
+    /** {@link #basisCurrent} before a call leaves, over what the call's read recorded. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean readCurrent(ReviewScope.Team team, UUID reviewId, List<BasisEdge> read) {
+        return stillRead(
+                team.workspaceId(),
+                team.teamId(),
+                reviewId,
+                read.stream()
+                        .collect(Collectors.groupingBy(
+                                edge -> TeamMessageSourceKind.valueOf(
+                                        edge.kind().name()),
+                                Collectors.mapping(edge -> UUID.fromString(edge.refId()), Collectors.toSet()))));
+    }
+
+    private boolean stillRead(
+            long workspace, UUID teamId, UUID reviewId, Map<TeamMessageSourceKind, Set<UUID>> sources) {
+        var rows = new ArrayList<>(reads.forTeam(workspace, teamId, reviewId));
         if (rows.isEmpty()) return false;
         long teamItem = rows.getFirst().teamItemId();
-        var earlier = post.sources().stream()
-                .filter(source -> source.kind() == TeamMessageSourceKind.REVIEW)
-                .map(TeamPost.Source::id)
-                .filter(id -> !id.equals(post.reviewId()))
-                .toList();
+        var earlier = new HashSet<>(sources.getOrDefault(TeamMessageSourceKind.REVIEW, Set.of()));
+        earlier.remove(reviewId);
         if (!earlier.isEmpty()) {
-            var previous = reads.previousForTeam(workspace, post.teamId(), post.reviewId());
-            if (previous.isEmpty() || !earlier.equals(List.of(previous.get().reviewId()))) return false;
+            var previous = reads.previousForTeam(workspace, teamId, reviewId);
+            if (previous.isEmpty() || !earlier.equals(Set.of(previous.get().reviewId()))) return false;
             rows.addAll(previous.get().results());
         }
         Set<Long> practices = new HashSet<>();
-        var cited = idsOf(post, TeamMessageSourceKind.RESULT);
+        var cited = sources.getOrDefault(TeamMessageSourceKind.RESULT, Set.of());
         var readable = new HashSet<UUID>();
         for (var row : rows) {
             readable.add(row.result().id());
@@ -83,17 +106,17 @@ class TeamSealCommit {
                 practices.add(row.result().candidate().practiceId());
         }
         if (!readable.containsAll(cited)) return false;
-        var decided = idsOf(post, TeamMessageSourceKind.DECISION);
+        var decided = sources.getOrDefault(TeamMessageSourceKind.DECISION, Set.of());
         if (!decided.isEmpty()) {
-            var heads = decisions.current(workspace, post.teamId(), teamItem).stream()
+            var heads = decisions.current(workspace, teamId, teamItem).stream()
                     .filter(head -> decided.contains(head.id()))
                     .toList();
             if (heads.size() != decided.size()) return false;
             heads.forEach(head -> practices.add(head.practiceId()));
         }
-        var advised = idsOf(post, TeamMessageSourceKind.ADVICE);
+        var advised = sources.getOrDefault(TeamMessageSourceKind.ADVICE, Set.of());
         if (!advised.isEmpty()) {
-            var revisions = guidance.currentForTeam(workspace, post.teamId()).stream()
+            var revisions = guidance.currentForTeam(workspace, teamId).stream()
                     .filter(revision -> advised.contains(revision.revisionId()))
                     .toList();
             if (revisions.size() != advised.size()) return false;
@@ -109,13 +132,6 @@ class TeamSealCommit {
      */
     private static boolean unasked(FeedbackMode mode) {
         return FeedbackPlaces.of(mode).allowsUnasked(FeedbackDestination.CONVERSATION);
-    }
-
-    private static Set<UUID> idsOf(TeamPost post, TeamMessageSourceKind kind) {
-        return post.sources().stream()
-                .filter(source -> source.kind() == kind)
-                .map(TeamPost.Source::id)
-                .collect(Collectors.toSet());
     }
 
     /**

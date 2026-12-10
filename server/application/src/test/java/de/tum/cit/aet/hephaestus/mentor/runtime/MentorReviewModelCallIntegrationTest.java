@@ -203,7 +203,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                     }
                 },
                 onWork,
-                (workspaceId, reviewId) -> true));
+                (workspaceId, reviewId) -> true,
+                mock(TeamSealCommit.class)));
         var routes = mock(MentorReviewRouteAdapter.class);
         when(routes.current(any(), any(), any()))
                 .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
@@ -232,7 +233,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         onWork,
                         copies,
                         new TransactionTemplate(transactions),
-                        clock),
+                        clock,
+                        mock(MentorTeamAttempts.class)),
                 routes,
                 () -> policyRefusal);
         callEnded = gateway.callEnded();

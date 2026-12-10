@@ -190,7 +190,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 onWork,
                 copies,
                 new TransactionTemplate(transactions),
-                clock);
+                clock,
+                mock(MentorTeamAttempts.class));
     }
 
     /** The review kind on this test's route port and team AI rule, submitting through {@code feedback}. */

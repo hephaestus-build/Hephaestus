@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -250,37 +252,118 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A team's call leaves only while its lease holds the attempt on the call's model, and the team may still have the
-     * review answered.
+     * A team's call leaves only while its lease holds the attempt on the call's model, the team may still have the
+     * review answered, and its read is recorded.
      */
     @Test
     void shouldSendATeamsCallOnlyWhileItsLeaseRouteAndAuthorityHold() {
         TeamAttemptLease lease = prepared();
-        var fence = new MentorReviewDispatch(
+        var sent = new AtomicInteger();
+        assertThat(send(lease, 11L, sent)).as("nothing read yet").isEqualTo(MentorDispatchFence.Admission.ENDED);
+        recordRead(lease);
+
+        assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
+        assertThat(send(lease, 99L, sent)).as("another model").isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(fence().send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, sent::incrementAndGet))
+                .as("another epoch")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
+        assertThat(send(lease, 11L, sent))
+                .as("the team mentor turned off")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+
+        assertThat(sent).hasValue(1);
+    }
+
+    /**
+     * The read's transaction ends before the call, which may then wait for capacity. A person's erasure that froze a
+     * result in between, or a version that ended, keeps the packet from the provider.
+     */
+    @Test
+    void shouldSendNothingOnceARowThatTheReadRecordedIsNoLongerRead() {
+        TeamAttemptLease lease = prepared();
+        recordRead(lease);
+        var sent = new AtomicInteger();
+        UUID erasure = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
+                        + " '{}', '{}')",
+                erasure,
+                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\",\"workspace_id\":\"" + workspace
+                        + "\"}}]}}");
+
+        assertThat(send(lease, 11L, sent)).as("an erasure").isEqualTo(MentorDispatchFence.Admission.ENDED);
+
+        owner.update("DELETE FROM person_data_request WHERE id = ?", erasure);
+        assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
+        owner.update(
+                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ? AND workspace_id = ?",
+                version,
+                workspace);
+        assertThat(send(lease, 11L, sent)).as("an ended version").isEqualTo(MentorDispatchFence.Admission.ENDED);
+
+        assertThat(sent).hasValue(1);
+    }
+
+    /**
+     * A later claim reads again and appends its edges. Its send rests on that read only, so a row that an earlier read
+     * recorded and that has ended since does not end every later call.
+     */
+    @Test
+    void shouldCheckOnlyTheLatestReadAtTheSend() {
+        UUID earlierResult = earlierReview();
+        TeamAttemptLease lease = prepared();
+        recordRead(lease);
+        var sent = new AtomicInteger();
+        owner.update(
+                "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE workspace_id = ?"
+                        + " AND sequence_number = 2",
+                workspace);
+        assertThat(send(lease, 11L, sent))
+                .as("the earlier review ended")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+
+        assertThat(recordRead(lease).post().sources())
+                .noneMatch(source -> source.id().equals(earlierResult));
+
+        assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
+        assertThat(sent).hasValue(1);
+    }
+
+    private MentorReviewDispatch fence() {
+        return new MentorReviewDispatch(
                 callSourceRows,
                 personalAttempts,
+                mock(MentorWorkPlaceAttempts.class),
                 reviewRows,
                 mock(WorkPlaceCompositions.class),
                 onWork,
                 copies,
                 new TransactionTemplate(transactions),
+                Clock.systemUTC(),
                 attempts);
-        var sent = new AtomicInteger();
+    }
 
-        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
-                .isEqualTo(MentorDispatchFence.Admission.SENT);
-        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch(), 99L, 12L, sent::incrementAndGet))
-                .as("another model")
-                .isEqualTo(MentorDispatchFence.Admission.ENDED);
-        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, sent::incrementAndGet))
-                .as("another epoch")
-                .isEqualTo(MentorDispatchFence.Admission.ENDED);
-        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
-        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
-                .as("the team mentor turned off")
-                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+    private MentorDispatchFence.Admission send(TeamAttemptLease lease, long model, AtomicInteger sent) {
+        return fence().send(lease.attemptId(), lease.leaseEpoch(), model, 12L, sent::incrementAndGet);
+    }
 
-        assertThat(sent).hasValue(1);
+    /** Records what a read of the review finds as the attempt's basis, under the read's locks. */
+    private Outcome.TeamReviewed recordRead(TeamAttemptLease lease) {
+        var read = sealPost();
+        var edges = read.post().sources().stream()
+                .map(source -> new BasisEdge(
+                        BasisKind.valueOf(source.kind().name()),
+                        source.id().toString(),
+                        source.revision(),
+                        source.at()))
+                .toList();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(attempts.holdForRead(lease, List.of(review))).isInstanceOf(TeamReadHold.Held.class);
+            assertThat(attempts.recordBasis(lease, edges)).isTrue();
+        });
+        return read;
     }
 
     /** V40, V45: the version expired before the commit, so the attempt ends withheld and the team gets the line. */

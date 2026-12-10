@@ -432,6 +432,20 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
     Optional<Answers> answers(
             @Param("workspace") long workspace, @Param("team") UUID team, @Param("attempt") UUID attempt);
 
+    /** What the attempt's reads recorded, in order. */
+    @Query(value = """
+            SELECT kind, ref_id AS "refId" FROM mentor_attempt_basis_edge
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND attempt_id = :attempt
+            ORDER BY ordinal
+            """, nativeQuery = true)
+    List<Read> reads(@Param("workspace") long workspace, @Param("team") UUID team, @Param("attempt") UUID attempt);
+
+    interface Read {
+        String getKind();
+
+        String getRefId();
+    }
+
     interface Answers {
         UUID getRequest();
 

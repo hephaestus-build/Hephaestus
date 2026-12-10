@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -258,9 +259,10 @@ public class MentorTeamAttempts {
 
     /**
      * {@link MentorAttempts#currentReview} for a team's attempt, which the proxy names by its id and lease epoch: whether
-     * the lease at that epoch still holds it on the call's model and connection, and the team may still have the review
-     * answered. It takes {@link #holdForRead}'s locks, so a commit, a settings change or an erasure waits for the
-     * caller's send.
+     * the lease at that epoch still holds it on the call's model and connection, the team may still have the review
+     * answered, and what the call read is still read. A read ends its transaction before its call, so an erasure or a
+     * withdrawal in between shows only here and at the commit. It takes {@link #holdForRead}'s locks, so a commit, a
+     * settings change or an erasure waits for the caller's send.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean currentReview(
@@ -290,7 +292,29 @@ public class MentorTeamAttempts {
                 leaseEpoch,
                 token,
                 until);
-        return holdForRead(lease, List.of(review)) instanceof TeamReadHold.Held;
+        var read = latestRead(workspace, id, attemptId, review);
+        var rested = read.stream()
+                .filter(edge -> edge.kind() == BasisKind.REVIEW)
+                .map(edge -> UUID.fromString(edge.refId()))
+                .toList();
+        return !read.isEmpty()
+                && holdForRead(lease, rested) instanceof TeamReadHold.Held
+                && rules(MentorRequest.Kind.REVIEW) instanceof ReviewKindRules kind
+                && kind.readCurrent(team, review, read);
+    }
+
+    /**
+     * The rows of the attempt's latest read. Each claim reads again and appends its edges, and each read starts with the
+     * review that it answers, which its packet pins.
+     */
+    private List<BasisEdge> latestRead(long workspace, UUID team, UUID attemptId, UUID review) {
+        var read = new ArrayList<BasisEdge>();
+        for (var row : attempts.reads(workspace, team, attemptId)) {
+            var edge = new BasisEdge(BasisKind.valueOf(row.getKind()), row.getRefId(), null, null);
+            if (edge.kind() == BasisKind.REVIEW && edge.refId().equals(review.toString())) read.clear();
+            read.add(edge);
+        }
+        return read;
     }
 
     /**
