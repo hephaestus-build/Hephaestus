@@ -934,7 +934,7 @@ export const StreamingKeepsPlace = meta.story({
 		viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true }));
 		viewport.scrollTop = 0;
 		await waitFor(async () => {
-			await expect(jump).toHaveAttribute("data-active", "true");
+			await expect(jump).toHaveAttribute("data-visible");
 		});
 		for (let update = 0; update < 3; update += 1) {
 			await userEvent.click(canvas.getByRole("button", { name: "Next" }));
@@ -944,7 +944,7 @@ export const StreamingKeepsPlace = meta.story({
 		}
 		await userEvent.click(jump);
 		await waitFor(async () => {
-			await expect(jump).toHaveAttribute("data-active", "false");
+			await expect(jump).not.toHaveAttribute("data-visible");
 		});
 	},
 });
@@ -986,8 +986,7 @@ export const RemoteQuestionKeepsPlace = meta.story({
 		await expect(viewport.scrollTop).toBe(0);
 		await waitFor(async () => {
 			await expect(canvas.getByRole("button", { name: "Jump to latest" })).toHaveAttribute(
-				"data-active",
-				"true",
+				"data-visible",
 			);
 		});
 	},
@@ -1034,7 +1033,10 @@ function withMotionPreference(reduceMotion: boolean) {
 	};
 }
 
-/** Clicks Jump to latest and returns the behaviour of each scroll the click started. */
+/**
+ * Clicks Jump to latest and returns what the click started: the `scrollTo` behaviors, and the scroll
+ * offset of each frame that followed, until the view held still at the end.
+ */
 async function jumpToLatest({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) {
 	const viewport = canvas.getByRole("region", { name: "Your conversation" });
 	await waitFor(async () => {
@@ -1042,14 +1044,20 @@ async function jumpToLatest({ canvas, userEvent }: Pick<StoryContext, "canvas" |
 	});
 	const jump = canvas.getByRole("button", { name: "Jump to latest" });
 	await waitFor(async () => {
-		await expect(jump).toHaveAttribute("data-active", "true");
+		await expect(jump).toHaveAttribute("data-visible");
 	});
 	const before = scrollTo?.mock.calls.length ?? 0;
+	const start = viewport.scrollTop;
 	await userEvent.click(jump);
+	const offsets = [viewport.scrollTop];
+	for (let frame = 0; frame < 60 && distanceFromEnd(viewport) > 1; frame += 1) {
+		await nextFrame();
+		offsets.push(viewport.scrollTop);
+	}
 	const behaviors = (scrollTo?.mock.calls ?? [])
 		.slice(before)
 		.map(([options]) => (isRecord(options) ? options.behavior : undefined));
-	return { viewport, behaviors };
+	return { viewport, behaviors, start, offsets };
 }
 
 const distanceFromEnd = (viewport: HTMLElement) =>
@@ -1060,8 +1068,9 @@ export const JumpToLatestGlides = meta.story({
 	beforeEach: withMotionPreference(false),
 	decorators: SHORT_VIEW,
 	play: async (context) => {
-		const { viewport, behaviors } = await jumpToLatest(context);
-		await expect(behaviors[0]).toBe("smooth");
+		const { viewport, start, offsets } = await jumpToLatest(context);
+		// UI SDK eases there a frame at a time. Some frame lies on the way, neither where the view started nor at the end.
+		await expect(offsets.some((top) => top > start + 1 && top < viewport.scrollTop - 1)).toBe(true);
 		await waitFor(async () => {
 			await expect(distanceFromEnd(viewport)).toBeLessThanOrEqual(1);
 		});
@@ -1073,9 +1082,10 @@ export const JumpToLatestUnderReducedMotion = meta.story({
 	beforeEach: withMotionPreference(true),
 	decorators: SHORT_VIEW,
 	play: async (context) => {
-		const { viewport, behaviors } = await jumpToLatest(context);
+		const { viewport, behaviors, offsets } = await jumpToLatest(context);
 		await expect(behaviors[0]).toBe("instant");
 		await expect(behaviors).not.toContain("smooth");
+		await expect(offsets).toHaveLength(1);
 		await expect(distanceFromEnd(viewport)).toBeLessThanOrEqual(1);
 	},
 });
@@ -1100,14 +1110,14 @@ export const ComposerGrowth = meta.story({
 			await expect(atEnd(), "distance from the end after Jump to latest").toBeLessThanOrEqual(1);
 			// The view follows a growing composer only once the scroller knows it is at the end, which it
 			// learns after the scroll lands. The jump button reads the same state.
-			await expect(jump).toHaveAttribute("data-active", "false");
+			await expect(jump).not.toHaveAttribute("data-visible");
 		});
 		// The scroller's state at each attempt, so a failure says why the view did not follow (#5377).
 		const composerBefore = composer.getBoundingClientRect().height;
 		const state = () =>
 			[
-				`scrollable=${viewport.dataset.scrollable ?? "none"}`,
-				`jump active=${jump.dataset.active ?? "none"}`,
+				`at end=${Object.hasOwn(viewport.dataset, "atEnd") ? "yes" : "no"}`,
+				`jump visible=${jump.dataset.visible === undefined ? "no" : "yes"}`,
 				`composer ${composerBefore}px -> ${composer.getBoundingClientRect().height}px`,
 				`scrollTop=${viewport.scrollTop} scrollHeight=${viewport.scrollHeight} clientHeight=${viewport.clientHeight}`,
 				`focus=${document.activeElement === composer ? "composer" : (document.activeElement?.tagName ?? "none")}`,

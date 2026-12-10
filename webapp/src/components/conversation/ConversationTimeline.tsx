@@ -234,7 +234,7 @@ function JumpTo({
 		// from a query update commit, and run this effect, before that callback, which would undo the
 		// jump.
 		const frame = requestAnimationFrame(() => {
-			scrollToMessage(messageId, { align: "start" });
+			scrollToMessage(messageId);
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [messageId, loaded, firstPageRead, scrollToMessage]);
@@ -534,7 +534,7 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	const firstDay = first !== undefined && first.kind !== "live" ? first.day : undefined;
 
 	return (
-		<MessageScrollerProvider defaultScrollPosition="last-anchor" scrollPreviousItemPeek={64}>
+		<MessageScrollerProvider anchorPeek={64}>
 			<div className="flex h-full min-h-0 flex-col">
 				<MessageScroller className="flex-1">
 					<MessageScrollerViewport aria-label={label}>
