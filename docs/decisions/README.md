@@ -79,7 +79,7 @@ To read the numbers, titles and statuses as one table, run `vp run report:decisi
 - [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) amends ADR 0123's Slack detail levels and DM fallback.
 - [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) amends ADR 0110's scopes and its grant guard.
 - [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends ADR 0110's data contract with workspace aggregates and a consented explanation of one review.
-- [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) would amend ADR 0130 and ADR 0157: later work with no recorded help, and the help mode as the person's choice (proposed).
+- [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) amends ADR 0130 and ADR 0157: later work with no recorded help, and the help mode as the person's choice.
 - [ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md) amends ADR 0092's build-time vulnerability verdict on a `main` push.
 - [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md) amends ADR 0048 for installed clients without a redirect.
 - [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) replaces ADR 0083 decisions 5 and 9–11 with authorization for each purpose. Its amendment of 2026-12-06 stays proposed.

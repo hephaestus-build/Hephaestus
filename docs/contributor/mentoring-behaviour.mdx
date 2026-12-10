@@ -155,18 +155,18 @@ Hephaestus retired the weekly digest on 2026-12-09, before check-ins send. Once 
 | G2 | The person can link a lesson to a goal, or remove the link. | ADR 0132 |
 | G3 | "Bring me one useful next step about this goal" turns on the goal follow-up for that goal, in that workspace. | ADR 0133 |
 | G4 | A goal follow-up comes at most once a day for each goal, and only in waking hours. | ADR 0133 |
-| G5 | A goal can carry its own help preference. It applies to help on that goal, and a direct request in a turn still wins. | ADR 0130, ADR 0173 (proposed) |
+| G5 | A goal can carry its own help preference. It applies to help on that goal, and a direct request in a turn still wins. | ADR 0130, ADR 0173 |
 | G6 | A goal belongs to the account, so it needs no transfer to another workspace. A turn reads it only through the typed read. | ADR 0157 |
 | G7 | A goal follow-up is a check-in, so K10 applies to it. | ADR 0149 |
-| G8 | A dated goal follow-up with no later work in view still comes. Its notice stays neutral. The turn that the person opens can ask, and an answer is a self-report. | ADR 0173 (proposed) |
-| G9 | A goal meets a workspace through that workspace's practices. Hephaestus matches them on request and stores no match. | ADR 0173 (proposed) |
+| G8 | A dated goal follow-up with no later work in view still comes. Its notice stays neutral. The turn that the person opens can ask, and an answer is a self-report. | ADR 0173 |
+| G9 | A goal meets a workspace through that workspace's practices. Hephaestus matches them on request and stores no match. | ADR 0173 |
 
 ### Growth and fading
 
 Growth counts pieces of work, from sealed observations. Only Met and Not met count.
 An import never counts in a total, and a self-report never does either ([assessment records](./practice-review-glossary.mdx#assessment-records)).
 In software engineering, help fades after three reviewed pieces of later work that meet the practice (ADR 0130, ADR 0173).
-Fading counts only later work with no help from Hephaestus recorded before its review ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md), proposed).
+Fading counts only later work with no help from Hephaestus recorded before its review ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md)).
 Help on request never fades.
 
 A person whose later work is out of view can still change help with a goal's own help preference (G5) or the help style.
@@ -204,7 +204,7 @@ The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) def
 | Help mode: the default or stepped back | The person, when they accept the step-back offer. **Undo** and the offer to go back reverse it. |
 | A goal's own help preference | The person, on the goal |
 
-The help mode is not a ladder, and growth never sets it. In each turn, Hephaestus picks the form of support within these preferences (ADR 0173, proposed).
+The help mode is not a ladder, and growth never sets it. In each turn, Hephaestus picks the form of support within these preferences (ADR 0173).
 The UI shows each preference in words, never as a level.
 
 ## Explanations, disagreement and referral
