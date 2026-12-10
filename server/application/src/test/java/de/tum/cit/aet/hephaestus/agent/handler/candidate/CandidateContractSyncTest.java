@@ -47,7 +47,8 @@ class CandidateContractSyncTest extends BaseUnitTest {
                                 && value != CandidateRefusal.UNDECLARED_SOURCE_CITED
                                 && value != CandidateRefusal.UNFINISHED_RUN_CITED
                                 && value != CandidateRefusal.CITATION_ELEMENT_UNRESOLVED
-                                && value != CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE)
+                                && value != CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE
+                                && value != CandidateRefusal.CLAIM_ON_UNREAD_WORDS)
                         .map(CandidateRefusal::wireValue)
                         .toList());
     }

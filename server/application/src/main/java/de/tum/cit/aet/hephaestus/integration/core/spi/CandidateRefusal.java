@@ -25,7 +25,8 @@ public enum CandidateRefusal {
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
     UNFINISHED_RUN_CITED("unfinished_run_cited"),
     CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
-    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture");
+    MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture"),
+    CLAIM_ON_UNREAD_WORDS("claim_on_unread_words");
 
     private final String wireValue;
 

@@ -541,11 +541,13 @@ Capture puts `LeftOutWords.MARKER` in place of their words.
 The source is then `AVAILABLE` and `PARTIAL`, with the limitation `WORDS_LEFT_OUT`.
 
 `SourceCaptureState.Available.readsAsComplete` treats a source with no other limitation as complete.
-Readiness and applicability use it, so the left-out words are no gap in the evidence.
+Readiness, applicability and searched absences use it, so the left-out words are no gap in the evidence.
 The problem lineage probe does not.
+
 Admission refuses a citation that quotes the marker.
-It also refuses a Met that speaks for the whole of such a source, because that Met covers the unread words too.
-A Met about only the cited messages is admitted.
+It also refuses a Met or a Not met that speaks for the whole of such a source (`CLAIM_ON_UNREAD_WORDS`).
+Such a claim covers the unread words too.
+A result about only the cited messages is admitted.
 
 When the refusal covers the item itself, such as a Slack channel that has not allowed it, preparation withholds every open practice.
 The reason names no person and says nothing about the work or its evidence.
@@ -786,12 +788,13 @@ A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
 A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
+Left-out words have their own rule, `claim_on_unread_words`, which also refuses a Not met.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `met_on_incomplete_capture` and `claim_on_unread_words`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.

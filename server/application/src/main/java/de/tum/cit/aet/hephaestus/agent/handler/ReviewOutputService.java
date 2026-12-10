@@ -64,7 +64,8 @@ public class ReviewOutputService {
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
-            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
+            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE,
+            CandidateRefusal.CLAIM_ON_UNREAD_WORDS);
 
     private final ReviewJobAssignments assignments;
     private final CandidateEvidenceVerifier verifier;
@@ -296,6 +297,8 @@ public class ReviewOutputService {
         }
         var incomplete = incompleteCapture(candidate, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
+        var unread = unreadWords(candidate, captured);
+        if (unread != null) refusals.add(new Refused(CandidateRefusal.CLAIM_ON_UNREAD_WORDS, unread));
         return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals));
     }
 
@@ -305,33 +308,56 @@ public class ReviewOutputService {
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
      * left out, or that the capture is partial, never how many, since the capture does not count them. A source that
-     * left out only words their authors refuse has no gap ({@link CapturedEvidence#gap}). A whole-scope Met still
-     * speaks for those unread words, so admission refuses it too ({@link CapturedEvidence#leftWordsOut}). A Not met, a
-     * Met bounded to what its citations show, and any result on a whole capture are unaffected.
+     * left out only words their authors refuse has no gap ({@link CapturedEvidence#gap}); {@link #unreadWords} decides
+     * that case. A Not met, a Met bounded to what its citations show, and any result on a whole capture are unaffected.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
         if (!candidate.outcome().isMet()) return null;
         var claim = WholeScopeClaims.claim(candidate);
         if (claim == null) return null;
+        var gaps = new ArrayList<String>();
+        for (var source : scope(candidate)) {
+            var gap = captured.gap(source);
+            if (gap != null) gaps.add(gap);
+        }
+        if (gaps.isEmpty()) return null;
+        return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
+                + "\", which speaks for all of what it judges or says something is absent, but its capture is"
+                + " incomplete: " + String.join("; ", gaps)
+                + ". Claim only what the cited elements show, or answer Could not determine";
+    }
+
+    /**
+     * Why a Met or a Not met speaks for words that the review did not read, or null. A source that left out only words
+     * their authors refuse has no gap, but a result that speaks for the whole of it ({@link WholeScopeClaims}) also
+     * speaks for those words: "every message is resolved" or "no reply answers the question" may be false there. A
+     * wrong claim about someone's work costs trust either way, so the outcome does not matter. A result bounded to what
+     * its citations show is unaffected. A Met whose source also has a gap gets that refusal from
+     * {@link #incompleteCapture} instead.
+     */
+    static @Nullable String unreadWords(Candidate candidate, CapturedEvidence captured) {
+        var outcome = candidate.outcome();
+        if (outcome != ResultOutcome.MET && outcome != ResultOutcome.NOT_MET) return null;
+        var claim = WholeScopeClaims.claim(candidate);
+        if (claim == null) return null;
+        var unread = scope(candidate).stream()
+                .filter(source -> captured.leftWordsOut(source) && !(outcome.isMet() && captured.gap(source) != null))
+                .map(SourceKind::value)
+                .toList();
+        if (unread.isEmpty()) return null;
+        return "The result says \"" + claim.marker() + "\" in \"" + claim.clause()
+                + "\", which speaks for all of what it judges or says something is absent, but the review did not read"
+                + " the words left out of " + String.join(", ", unread)
+                + ". Claim only what the cited elements show, or answer Could not determine";
+    }
+
+    /** The sources that a result cites or consulted. */
+    private static Set<SourceKind> scope(Candidate candidate) {
         var sources = new LinkedHashSet<SourceKind>();
         candidate.allCitations().forEach(citation -> sources.add(citation.sourceKind()));
         var search = candidate.search();
         if (search != null) sources.addAll(search.consulted());
-        var gaps = new ArrayList<String>();
-        var unread = new ArrayList<String>();
-        for (var source : sources) {
-            var gap = captured.gap(source);
-            if (gap != null) gaps.add(gap);
-            else if (captured.leftWordsOut(source)) unread.add(source.value());
-        }
-        if (gaps.isEmpty() && unread.isEmpty()) return null;
-        var why = new ArrayList<String>();
-        if (!gaps.isEmpty()) why.add("its capture is incomplete: " + String.join("; ", gaps));
-        if (!unread.isEmpty()) why.add("it did not read the words left out of " + String.join(", ", unread));
-        return "The Met says \"" + claim.marker() + "\" in \"" + claim.clause()
-                + "\", which speaks for all of what it judges or says something is absent, but "
-                + String.join(", and ", why)
-                + ". Claim only what the cited elements show, or answer Could not determine";
+        return sources;
     }
 
     public AdmissionReceipt seal(ReviewJob job, List<ResultCandidate> staged) {

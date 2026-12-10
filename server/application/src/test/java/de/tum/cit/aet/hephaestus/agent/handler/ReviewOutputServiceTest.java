@@ -1616,33 +1616,64 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .contains("scm.linked-work-items left out BODY_TRUNCATED.");
     }
 
+    /**
+     * A source that left out only the words of a refusing author has no gap, so nothing reads as missing evidence. A
+     * Met or a Not met that speaks for the whole of it also speaks for the unread words, so admission refuses it. A
+     * result about the messages it cites stays admitted, and a truncation is still a gap.
+     */
     @Test
-    void shouldRefuseAWholeScopeMetOverWordsLeftOutButAdmitAMetAboutWhatItRead() {
+    void shouldRefuseAWholeScopeResultOverWordsLeftOutButAdmitOneAboutWhatItRead() {
         var thread = new SourceKind("slack.conversation.thread");
         var wordsLeftOut = CapturedEvidence.of(
                 manifestOf(thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION)));
+        var truncated = CapturedEvidence.of(manifestOf(
+                thread, SourceCompleteness.PARTIAL, List.of(LeftOutWords.LIMITATION, "THREAD_TRUNCATED")));
+        var wholeMet = universalMet(thread, "Every message is resolved");
+        var wholeNotMet = notMet(thread, "No reply answers the question");
 
-        assertThat(wordsLeftOut.gap(thread))
-                .as("only the words of a refusing author are left out, so the capture has no gap")
+        assertThat(wordsLeftOut.gap(thread)).as("left-out words alone are no gap").isNull();
+        assertThat(ReviewOutputService.incompleteCapture(wholeMet, wordsLeftOut))
+                .as("no gap is named")
                 .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(
-                        universalMet(thread, "Every message is resolved"), wordsLeftOut))
-                .as("a universal speaks for the unread words too")
-                .contains("it did not read the words left out of slack.conversation.thread.")
-                .doesNotContain("incomplete");
-        assertThat(ReviewOutputService.incompleteCapture(
-                        universalMet(thread, "The record on line 1 is done"), wordsLeftOut))
+        assertThat(ReviewOutputService.unreadWords(wholeMet, wordsLeftOut))
+                .as("a whole-scope Met speaks for the unread words too")
+                .contains("the review did not read the words left out of slack.conversation.thread.");
+        assertThat(ReviewOutputService.unreadWords(universalMet(thread, "The record on line 1 is done"), wordsLeftOut))
                 .as("a Met bounded to its citation")
                 .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(
-                        universalMet(thread, "Every message is resolved"),
-                        CapturedEvidence.of(manifestOf(
-                                thread,
-                                SourceCompleteness.PARTIAL,
-                                List.of(LeftOutWords.LIMITATION, "THREAD_TRUNCATED")))))
+        assertThat(ReviewOutputService.unreadWords(wholeNotMet, wordsLeftOut))
+                .as("a whole-scope Not met says something is absent from words it did not read")
+                .contains("says \"No\"")
+                .contains("the words left out of slack.conversation.thread.");
+        var boundedNotMet = notMet(thread, "The question on line 1 is not answered");
+        assertThat(ReviewOutputService.unreadWords(boundedNotMet, wordsLeftOut))
+                .as("a Not met bounded to its citation")
+                .isNull();
+        assertThat(ReviewOutputService.incompleteCapture(wholeMet, truncated))
                 .as("a truncation is a gap")
                 .contains("its capture is incomplete: slack.conversation.thread left out "
                         + LeftOutWords.LIMITATION + ", THREAD_TRUNCATED.");
+        assertThat(ReviewOutputService.unreadWords(wholeMet, truncated))
+                .as("the gap already refuses the Met")
+                .isNull();
+        assertThat(ReviewOutputService.unreadWords(wholeNotMet, truncated))
+                .as("a gap does not refuse a Not met, but the unread words do")
+                .isNotNull();
+    }
+
+    private Candidate notMet(SourceKind source, String summary) {
+        return CandidateParser.parse(mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"%s",
+             "explanation":"The record on line 1 shows it.","citations":[],
+             "problems":[{"severity":"MAJOR","summary":"The question is open",
+               "explanation":"The record on line 1 asks a question.",
+               "citations":[{"sourceKind":"%s","sourcePath":"context/record.md",
+                 "path":"record.md","startLine":1,"endLine":1,"quote":"Done"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The question is in this thread."},
+               "nextStep":"Answer the question."}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],
+               "complete":true}}
+            """.formatted(summary, source.value())));
     }
 
     @Test
