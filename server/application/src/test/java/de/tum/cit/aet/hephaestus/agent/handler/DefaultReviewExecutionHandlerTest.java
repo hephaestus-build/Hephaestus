@@ -412,7 +412,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> handler.prepareInputs(job)).isInstanceOf(IllegalStateException.class);
 
-        assertThat(recordedDecisions(job)).isEmpty();
+        verify(members, never()).capture(anyLong(), any(), any(), anyInt(), any());
         verify(files).abortPersonCapture(job);
     }
 
