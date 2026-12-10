@@ -114,8 +114,22 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
-    void shouldLockNoTeamForAnIssueReviewThatATeamReads() {
-        facts(new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null), ReviewOrigin.REQUEST, TEAM);
+    void shouldStayLegacyForAnIssueWhenTheGateIsClosedByDefault() {
+        var closed = new FeedbackProducerProperties();
+        var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+
+        var choice = selection(closed).choose(job, review(issue, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
+
+        assertThat(choice).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
+        verify(intake, never()).admit(any());
+    }
+
+    @Test
+    void shouldHoldNoTeamForAnIssueReview() {
+        // An issue never has a team audience, so this guards the early return before the workspace lock.
+        facts(new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null), ReviewOrigin.REQUEST, null);
 
         assertThat(hold()).isEqualTo(TeamHold.NONE);
         verify(workspaces, never()).holdActive(anyLong());
