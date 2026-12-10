@@ -57,6 +57,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -205,6 +206,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 repository(NEXT_PRIVATE_ID, NEXT_PRIVATE, true)));
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
         monitors.ensureAllInstallationRepositoriesCovered(OTHER_INSTALLATION, null, true);
+    }
+
+    @AfterEach
+    void clearConfiguredDestination() {
+        destinationRows.deleteById(ProductFeedbackDestination.SINGLETON);
     }
 
     private static InstallationRepository repository(long id, String name, boolean isPrivate) {
