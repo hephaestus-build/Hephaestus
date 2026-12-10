@@ -13,7 +13,7 @@ import type {
 /**
  * Clear the end of a team project's work
  *
- * A version submitted from now on ends at the course end's keep-until or 365 days after its submission, whichever is earlier. Without a course end, it ends 365 days after its submission. Stored ends stay as they are.
+ * A version submitted from now on ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission. Stored ends stay as they are.
  */
 export const clearTeamProjectWorkEndMutation = (
 	options?: Partial<Options<ClearTeamProjectWorkEndData>>,

@@ -13,7 +13,7 @@ import type {
 /**
  * Set the end of a team project's work
  *
- * A version submitted from now on ends at the earlier of the keep-untils of this end and of the workspace's course end, or 365 days after its submission if that is earlier. A stored version of the project that ends after this end's keep-until moves to it. A stored end never moves later. After the keep period was shortened, this can shorten a stored version although the end date moved later. Other team projects keep their stored ends.
+ * A version submitted from now on ends at the earlier of the keep-untils of this end and of the workspace's default project end, or 365 days after its submission if that is earlier. A stored version of the project that ends after this end's keep-until moves to it. A stored end never moves later. After the keep period was shortened, this can shorten a stored version although the end date moved later. Other team projects keep their stored ends.
  */
 export const setTeamProjectWorkEndMutation = (
 	options?: Partial<Options<SetTeamProjectWorkEndData>>,
