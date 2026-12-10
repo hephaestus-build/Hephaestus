@@ -24,6 +24,7 @@ Four designs that keep per-revision retention failed review: each row delete rea
 - A withdrawn revision never shows again, in the product or in an export.
 - An erasure removes a person's feedback at once and completely.
 - Retention adds no new model to delivery, repair, threads or audiences.
+- No text outlives a bound that an operator can state.
 
 ## Considered options
 
@@ -43,7 +44,11 @@ Four designs that keep per-revision retention failed review: each row delete rea
    It rechecks the lineage after the lock, and it skips the lineage when the rows changed.
 4. **Custody holds the whole lineage.**
    A lineage waits while any of its rows has an unresolved provider copy, or a send or thread action that has not ended.
-5. **An erasure stays immediate.**
+5. **A lineage closes to quiet edits once its oldest revision passes the cutoff.**
+   A review may then not quietly edit any revision of it, and posts new feedback instead, which starts a new lineage.
+   The one place that decides a quiet edit enforces this: the edit check of result admission (`ResultAdmissionService.java:448`) and the edit check of `FeedbackRepairService.java:207`.
+   So the oldest revision's text is kept for at most one retention period plus the edit window, and the edit window is at most one retention period.
+6. **An erasure stays immediate.**
    An erasure that selects any revision selects its whole lineage at once, whatever the dates.
    The erasure's custody check and resume cover every row of the lineage (#6157).
 
@@ -51,12 +56,14 @@ Four designs that keep per-revision retention failed review: each row delete rea
 
 - Good: a withdrawal stays in force for as long as any revision of its comment exists.
 - Good: a delete never leaves a revision whose chain is cut.
-- Bad: an older revision lives as long as the newest revision of its lineage, which can be longer than its own period.
+- An edited feedback is kept until its newest revision passes the retention period.
+  Once its oldest revision passes it, Hephaestus no longer edits it and posts new feedback instead.
+- Bad: an older revision lives as long as the newest revision of its lineage, at most two retention periods.
 
 ## Confirmation
 
 Not enforced. The retention change (#5263) and the erasure change (#6157) each add the tests that fail when a lineage is deleted in parts.
-Until then, review checks a diff against rules 2 to 5.
+Until then, review checks a diff against rules 2 to 6.
 
 ## Revisit trigger
 
