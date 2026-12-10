@@ -98,6 +98,17 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 team,
                 student);
+        String registrationId = "team-lock-" + UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
+                                       client_secret, scopes, enabled, seeded_from_env)
+            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
+            """, registrationId, "https://example.invalid/" + registrationId);
+        jdbc.update("""
+            INSERT INTO project_team_placement(id, workspace_id, team_id, provider_registration_id, identifier,
+                                                applied_at, applied_account_id)
+            VALUES (gen_random_uuid(), ?, ?, ?, 'sample-001', now(), ?)
+            """, workspace, team, registrationId, student);
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
                         + " RETURNING id",
@@ -128,7 +139,14 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"team_item_version", "project_team_member", "team_decision", "membership"})
+    @ValueSource(
+            strings = {
+                "team_item_version",
+                "project_team_member",
+                "project_team_placement",
+                "team_decision",
+                "membership"
+            })
     void shouldReportABusyWorkspaceRowAndEraseOnceItIsFree(String name) throws Exception {
         PersonDataContributor store = store(name);
         var person = new PersonScope(student, List.of(), List.of());

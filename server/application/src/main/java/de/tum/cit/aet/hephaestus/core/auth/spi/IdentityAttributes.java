@@ -10,4 +10,9 @@ public interface IdentityAttributes {
 
     /** At most {@code limit} account IDs with an active identity that holds the normalized value for this registration. */
     List<Long> holdersOf(String providerRegistrationId, String normalizedValue, int limit);
+
+    /** The account's stored identifiers and their login registrations for person export and erasure. */
+    List<StoredIdentifier> storedIdentifiers(long accountId);
+
+    record StoredIdentifier(String providerRegistrationId, String identifier) {}
 }

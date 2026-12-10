@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,6 +55,23 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
                 .map(registration -> identityRepository.findIdentifierHolders(
                         registration.providerId(), registration.loginProviderId(), normalizedValue, limit))
                 .orElseGet(List::of);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StoredIdentifier> storedIdentifiers(long accountId) {
+        var issuers = new LinkedHashMap<Long, String>();
+        var oidc = LoginProvider.ProviderType.OIDC;
+        for (long providerId : identityRepository.findProviderIds(accountId)) {
+            if (!oidc.name().equals(providerRegistry.providerTypeName(providerId))) continue;
+            String issuer = providerRegistry.providerServerUrl(providerId);
+            if (issuer != null) issuers.put(providerId, issuer);
+        }
+        if (issuers.isEmpty()) return List.of();
+        return List.copyOf(identityRepository.findStoredIdentifiers(
+                accountId,
+                issuers.keySet().toArray(Long[]::new),
+                issuers.values().toArray(String[]::new)));
     }
 
     private record OidcRegistration(long loginProviderId, long providerId) {}
