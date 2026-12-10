@@ -401,6 +401,67 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(sendsOf(ready)).containsExactly("POST:PENDING");
     }
 
+    @Test
+    void shouldAdmitThePrivateFeedbackOfAnIssueReviewWhenCommentsOnTheWorkAreOff() {
+        // An item's kind is immutable, so the issue is its own item with its own review.
+        itemKind = "scm.issue";
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',42,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT))));
+        jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
+        var result = result();
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(page, result);
+        var conversation = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        bind(conversation, result);
+        when(authorization.permitsForNewDelivery(
+                        eq(workspace.getId()), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(result.getId()));
+
+        prepare(page);
+        prepare(conversation);
+
+        assertThat(deliveryOf(page)).isEqualTo("READY:-");
+        assertThat(deliveryOf(conversation)).isEqualTo("READY:-");
+        assertThat(storedCompositionCheck(page).allowed()).isTrue();
+        assertThat(storedCompositionCheck(page).facts().deliveryEnabled()).isTrue();
+        assertThat(storedCompositionCheck(conversation).allowed()).isTrue();
+        assertThat(storedCompositionCheck(conversation).facts().deliveryEnabled()).isTrue();
+    }
+
+    @Test
+    void shouldPostNoCopyOnThePullRequestAndKeepItsPrivateFeedbackWhenCommentsOnTheWorkAreOff() {
+        var result = result();
+        supportOnWorkFeedback(result);
+        var onWork = Objects.requireNonNull(supportedFeedback);
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(page, result);
+        var conversation = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
+        bind(conversation, result);
+        jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
+
+        prepare(onWork);
+        prepare(page);
+        prepare(conversation);
+
+        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:DELIVERY_OFF");
+        assertThat(sendsOf(onWork)).isEmpty();
+        assertThat(storedCompositionCheck(onWork).facts().deliveryEnabled()).isFalse();
+        assertThat(deliveryOf(page)).isEqualTo("READY:-");
+        assertThat(deliveryOf(conversation)).isEqualTo("READY:-");
+        assertThat(storedCompositionCheck(page).allowed()).isTrue();
+        assertThat(storedCompositionCheck(conversation).allowed()).isTrue();
+    }
+
+    /** The composition check that preparation stored on the piece's row. */
+    private FeedbackCheck storedCompositionCheck(Feedback row) {
+        var checks = feedback.findById(row.getId()).orElseThrow().getChecks();
+        return Objects.requireNonNull(checks.get(FeedbackCheckStage.COMPOSITION)).checks().getFirst();
+    }
+
     private void workState(Map<String, String> state) {
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, state, "v1"));
         when(authorization.permitsForNewDelivery(
@@ -440,7 +501,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 ensureMembership(workspace, persistUser("feedback-second"), Membership.WorkspaceRole.MEMBER)
                         .getAccountId());
         jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", secondRecipient);
-        var otherRecipient = feedback.saveAndFlush(copyOf(piece, reviewId, secondRecipient, workspace.getId(), itemId));
+        var optedOut = feedback.saveAndFlush(copyOf(admitted, reviewId, secondRecipient, workspace.getId(), itemId));
+        var optedOutPage = feedback.saveAndFlush(copyOf(piece, reviewId, secondRecipient, workspace.getId(), itemId));
         var denied = onWork(resultWithStateFilter("state", "open"));
         var elsewhereOwner = persistUser("feedback-elsewhere-owner");
         var elsewhere = createWorkspace(
@@ -475,7 +537,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         .map(Result::getId)
                         .filter(allowed::contains)
                         .collect(Collectors.toSet()));
-        var pieces = List.of(admitted, closedOnly, incorrect, fenced, denied, cancelled, otherRecipient, piece);
+        var pieces = List.of(admitted, closedOnly, incorrect, fenced, denied, cancelled, optedOut, optedOutPage, piece);
 
         var together = gate.evaluateAll(
                 workspace.getId(),
@@ -500,7 +562,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(checkOf(together, admitted).facts().writeStarted()).isFalse();
         assertThat(checkOf(together, cancelled).reason()).isEqualTo(FeedbackStopReason.REVIEW_CANCELLED);
         assertThat(checkOf(together, denied).reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
-        assertThat(checkOf(together, otherRecipient).reason()).isEqualTo(FeedbackStopReason.DELIVERY_OFF);
+        // Comments on the work stop only the copy on the work, never the developer's own page.
+        assertThat(checkOf(together, optedOut).reason()).isEqualTo(FeedbackStopReason.DELIVERY_OFF);
+        assertThat(checkOf(together, optedOutPage).reason()).isNotEqualTo(FeedbackStopReason.DELIVERY_OFF);
+        assertThat(checkOf(together, optedOutPage).facts().deliveryEnabled()).isTrue();
     }
 
     private Feedback onWork(Result result) {

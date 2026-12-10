@@ -163,7 +163,7 @@ class FeedbackCompositionContextServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = FeedbackStopReason.class,
-            names = {"DELIVERY_OFF", "NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
+            names = {"NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
     void shouldPreserveTheGateRefusalInsteadOfClaimingMissingEvidence(FeedbackStopReason reason) {
         var refusal = mock(FeedbackCheck.class);
         when(refusal.reason()).thenReturn(reason);
@@ -286,7 +286,7 @@ class FeedbackCompositionContextServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = FeedbackStopReason.class,
-            names = {"DELIVERY_OFF", "NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
+            names = {"NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
     void shouldKeepTheConversationGateRefusalWhenTheGateRefuses(FeedbackStopReason reason) {
         var refusal = mock(FeedbackCheck.class);
         when(refusal.reason()).thenReturn(reason);
