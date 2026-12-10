@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.util.Objects;
@@ -38,6 +40,7 @@ class ProxyRequestPolicy {
     private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
     private final MentorCallSources mentorCalls;
+    private final MentorReviewRouteAdapter teamRoutes;
 
     void validateTarget(String baseUrl) {
         egress.validate(baseUrl);
@@ -79,7 +82,8 @@ class ProxyRequestPolicy {
      * refused as a review's is, whatever else holds. A person's review call is sent on the workspace that the review
      * belongs to, on a model that the person's own AI choice permits there, as their review job's is. A work place's
      * call is sent on the review's workspace, on a model with a declared data-handling tier and no member's choice. A
-     * team's call has no runner yet and is refused. The attempt's dispatch fence decides again around the send.
+     * team's call is sent on the review's workspace, on the model that its review routes to. The attempt's dispatch
+     * fence decides again around the send.
      */
     private @Nullable ProxyRefusal mentorRefusal(ProxyRouting request) {
         var attempt = request.attempt();
@@ -87,10 +91,12 @@ class ProxyRequestPolicy {
         Long workspaceId = request.workspaceId();
         return switch (source) {
             case null -> ProxyRefusal.AI_CHOICE;
-            case MentorCallSources.Source.Team team ->
-                Objects.equals(workspaceId, team.workspaceId()) && !teamAi.permits(team.workspaceId(), team.reviewId())
-                        ? ProxyRefusal.TEAM_AI_NOT_PERMITTED
-                        : ProxyRefusal.AI_CHOICE;
+            case MentorCallSources.Source.Team team -> {
+                if (!Objects.equals(workspaceId, team.workspaceId())) yield ProxyRefusal.AI_CHOICE;
+                if (!teamAi.permits(team.workspaceId(), team.reviewId())) yield ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+                var scope = new ReviewScope.Team(team.workspaceId(), team.teamId());
+                yield teamRoutes.routesTeam(scope, model(request)) ? null : ProxyRefusal.AI_CHOICE;
+            }
             // A work place has no member to ask: only the workspace's own review models serve it.
             case MentorCallSources.Source.WorkPlace place -> {
                 if (workspaceId == null || !workspaceId.equals(place.workspaceId())) yield ProxyRefusal.AI_CHOICE;

@@ -297,6 +297,27 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(callSources.source(attempt, 1)).as("a lapsed lease").isEmpty();
     }
 
+    /**
+     * A team's call names no account, so its ledger row needs only the copy fence, and only while the lease holds the
+     * attempt.
+     */
+    @Test
+    void shouldHoldATeamCallsLedgerRowOnlyWhileItsLeaseHoldsTheAttempt() {
+        var review = request(team, "now() + interval '1 hour'");
+        UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        lease(attempt, "now() + interval '1 minute'", 1);
+        var tx = new TransactionTemplate(transactions);
+
+        assertThat(tx.execute(status -> callSources.holdForCall(attempt, 1))).isTrue();
+        assertThat(tx.execute(status -> callSources.holdForCall(attempt, 2)))
+                .as("another epoch")
+                .isFalse();
+        owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
+        assertThat(tx.execute(status -> callSources.holdForCall(attempt, 1)))
+                .as("a lapsed lease")
+                .isFalse();
+    }
+
     /** A team holds at most two leases, and background work at most one of them, as a person does. */
     @Test
     void shouldLeaseAtMostTwoAttemptsPerTeamAndOneInTheBackground() {

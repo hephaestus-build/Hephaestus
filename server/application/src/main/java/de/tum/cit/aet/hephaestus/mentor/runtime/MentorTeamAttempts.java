@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -253,6 +254,43 @@ public class MentorTeamAttempts {
         return rules.authorityRefusal(request, attempt)
                 .<TeamReadHold>map(TeamReadHold.Refused::new)
                 .orElseGet(() -> new TeamReadHold.Held(members));
+    }
+
+    /**
+     * {@link MentorAttempts#currentReview} for a team's attempt, which the proxy names by its id and lease epoch: whether
+     * the lease at that epoch still holds it on the call's model and connection, and the team may still have the review
+     * answered. It takes {@link #holdForRead}'s locks, so a commit, a settings change or an erasure waits for the
+     * caller's send.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean currentReview(
+            ReviewScope.Team team, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
+        long workspace = team.workspaceId();
+        UUID id = team.teamId();
+        owners.ofTeamJob(workspace, id);
+        // Read before the locks: only what does not change while the claim of this epoch holds the attempt.
+        @Nullable
+        MentorAttempt held = attempts.attemptOf(workspace, id, attemptId).orElse(null);
+        var answers = attempts.answers(workspace, id, attemptId).orElse(null);
+        if (held == null || answers == null) return false;
+        @Nullable UUID token = held.getLeaseToken();
+        @Nullable Instant until = held.getLeasedUntil();
+        @Nullable UUID review = answers.getReview();
+        if (token == null
+                || until == null
+                || review == null
+                || !FrozenRoute.workspace(workspace, modelId, connectionId).equals(MentorAttempts.frozen(held)))
+            return false;
+        var lease = new TeamAttemptLease(
+                team,
+                attemptId,
+                answers.getRequest(),
+                held.getRequestVersion(),
+                held.getWorkClass(),
+                leaseEpoch,
+                token,
+                until);
+        return holdForRead(lease, List.of(review)) instanceof TeamReadHold.Held;
     }
 
     /**

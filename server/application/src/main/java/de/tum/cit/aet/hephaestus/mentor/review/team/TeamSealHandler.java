@@ -91,7 +91,7 @@ public class TeamSealHandler implements TeamReviewWork {
             switch (answer) {
                 case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> {
                     // A refusal that did not end the attempt leaves it to a later claim, as the personal runner does.
-                    @Nullable Refusal refusal = ended ? Refusal.ofCall(reason) : null;
+                    @Nullable Refusal refusal = ended ? callRefusal(reason) : null;
                     return refusal == null
                             ? new CommitResult.Lost()
                             : attempts.commit(lease, new Outcome.Failed(refusal));
@@ -108,6 +108,14 @@ public class TeamSealHandler implements TeamReviewWork {
             }
         }
         return attempts.commit(lease, new Outcome.Reviewed(decision(ReviewOutcome.ANSWER_INVALID)));
+    }
+
+    /**
+     * {@link Refusal#ofCall}, but for the proxy's {@code AI_CHOICE}: it refuses a team's call for the model that the call
+     * names, and no person's consent decides team work.
+     */
+    private static Refusal callRefusal(String rule) {
+        return rule.equals("AI_CHOICE") ? Refusal.NOT_ADMITTED : Refusal.ofCall(rule);
     }
 
     /** The runner's refusal for a reason that the read's authority check found. */

@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
+import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
@@ -487,7 +488,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 // A probe has no review, so it never asks the team AI rule, nor whose mentor attempt it is.
                 mock(TeamAiReviewCheck.class),
                 mock(ReviewJobLifecycleService.class),
-                mock(MentorCallSources.class));
+                mock(MentorCallSources.class),
+                mock(MentorReviewRouteAdapter.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {

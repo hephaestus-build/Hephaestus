@@ -146,10 +146,20 @@ class TeamSealHandlerTest {
         verify(attempts).commit(lease, new Outcome.Failed(Refusal.NOT_ADMITTED));
     }
 
-    /** A final limit or provider refusal ends a team's attempt as it ends a person's, never as a lost lease. */
+    /**
+     * A final refusal ends a team's attempt as it ends a person's, never as a lost lease. A team has no person's consent
+     * to change, so a refused model is not admitted.
+     */
     @ParameterizedTest
-    @CsvSource({"BUDGET, LIMITS_CHANGED", "STATUS_401, PROVIDER_UNAVAILABLE"})
-    void shouldEndWithTheRunnersRefusalForALimitOrTheProvider(String reason, Refusal refusal) {
+    @CsvSource({
+        "AI_CHOICE, NOT_ADMITTED",
+        "TEAM_AI_NOT_PERMITTED, AUTHORIZATION_CHANGED",
+        "WORK_SPENT, LIMITS_CHANGED",
+        "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED",
+        "BUDGET, LIMITS_CHANGED",
+        "STATUS_401, PROVIDER_UNAVAILABLE"
+    })
+    void shouldEndAFinalRefusalWithoutEverRecordingAConsentChange(String reason, Refusal refusal) {
         prepared();
         packet();
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));

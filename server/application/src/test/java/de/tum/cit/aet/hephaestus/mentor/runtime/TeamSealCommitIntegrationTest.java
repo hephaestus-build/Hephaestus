@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.mockito.Mockito.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -17,10 +18,12 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
@@ -43,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,6 +67,12 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorTeamAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorCallSourceRepository callSourceRows;
+
+    @Autowired
+    private MentorAttempts personalAttempts;
 
     @Autowired
     private MentorReviewRepository reviewRows;
@@ -237,6 +247,40 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("post_outcome", "WRITTEN");
         assertThat(feedback()).containsExactly("DELIVERED:null");
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+    }
+
+    /**
+     * A team's call leaves only while its lease holds the attempt on the call's model, and the team may still have the
+     * review answered.
+     */
+    @Test
+    void shouldSendATeamsCallOnlyWhileItsLeaseRouteAndAuthorityHold() {
+        TeamAttemptLease lease = prepared();
+        var fence = new MentorReviewDispatch(
+                callSourceRows,
+                personalAttempts,
+                reviewRows,
+                mock(WorkPlaceCompositions.class),
+                onWork,
+                copies,
+                new TransactionTemplate(transactions),
+                attempts);
+        var sent = new AtomicInteger();
+
+        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+                .isEqualTo(MentorDispatchFence.Admission.SENT);
+        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch(), 99L, 12L, sent::incrementAndGet))
+                .as("another model")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, sent::incrementAndGet))
+                .as("another epoch")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
+        assertThat(fence.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+                .as("the team mentor turned off")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+
+        assertThat(sent).hasValue(1);
     }
 
     /** V40, V45: the version expired before the commit, so the attempt ends withheld and the team gets the line. */

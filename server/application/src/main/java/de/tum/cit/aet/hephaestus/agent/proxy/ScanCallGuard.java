@@ -51,6 +51,9 @@ public class ScanCallGuard {
     /** How many model calls a mentor attempt makes in one lease epoch: its runner asks once per claim. */
     static final int MENTOR_CALLS_PER_EPOCH = 1;
 
+    /** A team's runner asks once, and once more when a reply fails its check. */
+    static final int TEAM_MENTOR_CALLS_PER_EPOCH = 2;
+
     /** How long a call waits before it asks again for the lease that its attempt's previous call holds. */
     static final Duration LEASE_POLL = Duration.ofMillis(200);
 
@@ -152,26 +155,43 @@ public class ScanCallGuard {
 
     /**
      * A mentor attempt's call has no review job: it answers the sealed review that its attempt's request names, a
-     * person's own review in this workspace. The workspace's budget and usage rules hold it as they hold the review's own
-     * calls: the ledger opens its row only under the workspace's cap ({@link ProxyCallLedger}), and the request policy
-     * checks the person's AI choice. This bound holds the runner, which asks once per lease epoch: the epoch's calls,
-     * counted from the same ledger rows, take at most {@link #WORK_MARGIN} times that.
+     * person's own or a team's review in this workspace. The workspace's budget and usage rules hold it as they hold the
+     * review's own calls: the ledger opens its row only under the workspace's cap ({@link ProxyCallLedger}), and the
+     * request policy checks who may call which model. This bound holds the runner: the lease epoch's calls, counted from
+     * the same ledger rows, take at most {@link #WORK_MARGIN} times what the runner asks.
      */
     private void requireWithinMentorWork(ProxyRouting route, long workspace) {
         var attempt = route.attempt();
-        // A lapsed lease or a team's attempt: the ownership check and the request policy refuse it with their own
-        // reason.
-        if (!(mentorCalls.source(attempt.sourceId(), attempt.number()).orElse(null)
-                instanceof MentorCallSources.Source.Personal personal)) return;
-        UUID review = personal.reviewId();
+        // A lapsed lease: the ownership check refuses it with its own reason.
+        var source = mentorCalls.source(attempt.sourceId(), attempt.number()).orElse(null);
+        if (source == null) return;
+        @Nullable UUID review;
+        @Nullable Long owning;
+        int perEpoch;
+        switch (source) {
+            case MentorCallSources.Source.Personal personal -> {
+                review = personal.reviewId();
+                owning = personal.workspaceId();
+                perEpoch = MENTOR_CALLS_PER_EPOCH;
+            }
+            case MentorCallSources.Source.Team team -> {
+                review = team.reviewId();
+                owning = team.workspaceId();
+                perEpoch = TEAM_MENTOR_CALLS_PER_EPOCH;
+            }
+            // This guard does not count a work place's calls: the request policy and the dispatch fence decide them.
+            case MentorCallSources.Source.WorkPlace _ -> {
+                return;
+            }
+        }
         if (review == null
-                || !Objects.equals(personal.workspaceId(), workspace)
+                || !Objects.equals(owning, workspace)
                 || reviews.find(workspace, review)
                         .filter(found -> found.kind() != ReviewKind.SCAN)
                         .isEmpty()) throw refused();
         if (usage.countAttemptCalls(
                         workspace, UsageSourceType.MENTOR_ATTEMPT.name(), attempt.sourceId(), attempt.number())
-                >= (long) WORK_MARGIN * MENTOR_CALLS_PER_EPOCH)
+                >= (long) WORK_MARGIN * perEpoch)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, ATTEMPT_WORK_SPENT);
     }
 
