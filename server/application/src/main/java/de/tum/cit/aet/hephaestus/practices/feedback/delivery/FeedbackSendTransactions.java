@@ -43,6 +43,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -377,7 +378,18 @@ public class FeedbackSendTransactions {
     }
 
     private void resolvePriorWrite(long workspaceId, ActionAttempt owner, List<FeedbackCopy> children) {
-        var prior = owner.payload().path("reconciles");
+        resolvePriorWrite(actions, workspaceId, owner.payload(), children);
+    }
+
+    /**
+     * Resolves the uncertain write that a send reconciles ({@code payload.reconciles}) once each of the feedback's
+     * started copies is known: found when one was found, absent when each read back absent. While a started copy is
+     * still unknown, the write stays unresolved and its lane stays blocked. A send that settles and a restore check
+     * that recovers the copies both resolve it here.
+     */
+    public static void resolvePriorWrite(
+            AgentActions actions, long workspaceId, JsonNode payload, List<FeedbackCopy> children) {
+        var prior = payload.path("reconciles");
         if (!prior.isString()) return;
         var started = children.stream()
                 .filter(copy -> copy.getWriteStartedAt() != null)

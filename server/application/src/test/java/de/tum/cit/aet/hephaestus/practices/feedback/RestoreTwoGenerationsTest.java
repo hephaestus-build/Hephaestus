@@ -154,12 +154,12 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
             jdbc.update("""
                 UPDATE agent_action SET next_attempt_at=now()+interval '1 hour'
                 WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
-                """, workspace.getId(), FeedbackSendQueue.lane(feedbackId));
+                """, workspace.getId(), executionLane(feedbackId));
         });
         var later = jdbc.queryForMap("""
                 SELECT payload ->> 'copyGeneration' AS generation, restore_outcome
                 FROM agent_action WHERE workspace_id=? AND lane_key=? AND state='ADMITTED'
-                """, workspace.getId(), FeedbackSendQueue.lane(feedbackId));
+                """, workspace.getId(), executionLane(feedbackId));
         assertThat(later).containsEntry("generation", "2").containsEntry("restore_outcome", null);
     }
 

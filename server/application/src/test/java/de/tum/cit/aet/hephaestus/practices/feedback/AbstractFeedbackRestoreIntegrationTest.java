@@ -97,10 +97,11 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     void clearFixtureBarrier() {
         var start = held;
         if (start != null) jdbc.update("DELETE FROM restore_barrier WHERE held_since=?", Timestamp.from(start));
+        // By owner: a send with a resolved target runs in its work-target lane, not the feedback's lane.
         jdbc.update("""
             DELETE FROM agent_action
-            WHERE workspace_id=? AND lane_key=?
-            """, workspace.getId(), FeedbackSendQueue.lane(feedbackId));
+            WHERE workspace_id=? AND starts_with(idempotency_key, ?)
+            """, workspace.getId(), FeedbackSendQueue.lane(feedbackId) + ":");
     }
 
     protected UUID enqueue(String providerTarget, int attempt, String key) {
@@ -173,7 +174,9 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 ActionKind.DELIVER_FEEDBACK,
                 Objects.requireNonNull((String) stored.get("idempotency_key")),
                 key,
-                mapper.createObjectNode().put("feedbackId", feedbackId.toString()),
+                // The action's own payload, as a restore check reads it: a reconciling send names its uncertain write.
+                mapper.readTree(Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT payload::text FROM agent_action WHERE id=?", String.class, id))),
                 null,
                 null,
                 Objects.requireNonNull(held));
@@ -221,10 +224,11 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 .when(restoreTargets)
                 .restoreTarget(workspace.getId(), itemId);
         prepare(note);
+        // By owner: the seal send runs in its work-target lane, not the feedback's lane.
         jdbc.update(
-                "DELETE FROM agent_action WHERE workspace_id=? AND lane_key=?",
+                "DELETE FROM agent_action WHERE workspace_id=? AND starts_with(idempotency_key, ?)",
                 workspace.getId(),
-                FeedbackSendQueue.lane(feedbackId));
+                FeedbackSendQueue.lane(feedbackId) + ":");
     }
 
     private ActionRequest request(int generation, FeedbackSendAction intent, String key, RestoreScope scope) {

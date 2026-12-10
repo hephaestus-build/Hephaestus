@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendStateMachine;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkCopyGenerations;
 import java.time.Clock;
 import java.util.Objects;
@@ -21,6 +23,7 @@ class FeedbackRestoreWrites {
     private final FeedbackCopyRepository copies;
     private final FeedbackOutcomes outcomes;
     private final RestoreCheckStore checks;
+    private final AgentActions actions;
     private final Clock clock;
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -34,7 +37,13 @@ class FeedbackRestoreWrites {
             generations.raiseFloor(workspaceId, floor.accountId(), floor.lane(), floor.generation());
         checks.recordTargetRead(workspaceId, evidence.target(), check.barrierHeldSince());
 
-        if (!evidence.recovered().isEmpty()) recoverPosted(row, evidence);
+        if (!evidence.recovered().isEmpty()) {
+            recoverPosted(row, evidence);
+            // A send that reconciles an uncertain write ends here, not in its own finish: the recovered copies resolve
+            // that write, or its work-target lane stays blocked for every later copy.
+            FeedbackSendTransactions.resolvePriorWrite(
+                    actions, workspaceId, check.payload(), copies.lockByFeedbackId(workspaceId, row.getId()));
+        }
         var adoption = evidence.adoption();
         if (adoption != null)
             generations.adoptAfterRestore(
