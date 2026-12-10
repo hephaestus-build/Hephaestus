@@ -123,7 +123,7 @@ public class ItemEventService {
     }
 
     /** Records an occasion that cannot be pinned now or identified for a later pin. */
-    public void recordUnavailable(
+    public void recordWithheld(
             ItemRef item,
             ItemEventName name,
             Instant occurredAt,

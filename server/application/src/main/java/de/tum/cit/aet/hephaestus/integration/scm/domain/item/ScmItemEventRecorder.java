@@ -215,7 +215,7 @@ public class ScmItemEventRecorder {
                             meters, "submission", unavailable.code().name());
                 if (fence == null) {
                     // A later read cannot prove it describes the original work without a fence.
-                    events.recordUnavailable(
+                    events.recordWithheld(
                             item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;
                 }
