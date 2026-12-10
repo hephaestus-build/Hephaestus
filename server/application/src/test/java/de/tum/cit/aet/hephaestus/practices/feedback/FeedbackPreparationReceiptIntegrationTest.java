@@ -491,10 +491,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
         assertThat(jdbc.queryForObject(
                         "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) AND a.expires_at < now()"
-                                + " FROM agent_action a, review r WHERE a.lane_key = ? AND r.id = ?",
+                                + " FROM agent_action a JOIN review r ON r.workspace_id = a.workspace_id"
+                                + " WHERE starts_with(a.idempotency_key, ?) AND r.id = ?",
                         Boolean.class,
                         OnWorkCopyDeadline.AFTER_SEAL.toSeconds(),
-                        "feedback:" + feedbackId,
+                        "feedback:" + feedbackId + ":",
                         reviewId))
                 .isTrue();
     }

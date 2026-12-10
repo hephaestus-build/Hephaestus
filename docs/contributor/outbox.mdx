@@ -73,7 +73,8 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
 | `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
 
-An ended action never changes, and it keeps no payload.
+An ended action keeps no payload.
+An uncertain write on the work can record its resolution once. Its original outcome stays in the row.
 Every ended action has a `stop_reason`.
 
 ## The lease and the fence
@@ -81,6 +82,9 @@ Every ended action has a `stop_reason`.
 The executor claims due lane heads with `FOR UPDATE SKIP LOCKED`.
 A lane head is an action with no executing action in its lane.
 An admitted action also waits for an earlier action of its lane that has not started.
+On a work target, a later post or edit also waits when an earlier write is uncertain.
+The readback that can settle that write can run ahead of pending posts and edits.
+Corrections and repair readbacks use the feedback lane `feedback:<feedback id>`.
 A reclaim does not wait, so a lane whose holder crashed does not stall.
 This holds for a kind that the replica knows (see [Rows from a newer build](#rows-from-a-newer-build)).
 The unique index `ux_agent_action_lane_executing` allows one executing action per lane, also when two replicas claim at the same moment.
@@ -160,9 +164,12 @@ Any other failure after the message reached the transport ends `UNCERTAIN`.
 
 ## Feedback on the work
 
-Each feedback has one lane, `feedback:<feedback id>`, and its newest action is the feedback's send.
+Posts and edits on the same work share a `work-target:<workspace>:<target>` lane.
+A feedback owns the actions whose idempotency keys start with `feedback:<feedback id>:`. Its newest action is its send.
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
-A new send cancels a send of the lane that has not started.
+A new send cancels only pending sends of that feedback.
+A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
+**Check delivery** is available in the feedback drawer when a queued removal still waits for proof of its own write. The check replaces that removal, runs ahead of pending posts and edits, and queues the removal again after proof.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.

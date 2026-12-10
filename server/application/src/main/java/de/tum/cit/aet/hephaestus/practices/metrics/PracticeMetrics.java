@@ -5,6 +5,7 @@ public final class PracticeMetrics {
     public static final String COPY_GUARDRAIL_CHECKS = "practice.copy.guardrail.checks";
     public static final String FEEDBACK_OLDEST_WAITING = "practice.feedback.oldest.waiting";
     public static final String FEEDBACK_SEND_ATTEMPTS = "practice.feedback.send.attempts";
+    public static final String FEEDBACK_MARK_RESTORE_WAITING = "practice.feedback.mark.restore.waiting";
     public static final String FEEDBACK_SEND_READBACK_LIMIT = "practice.feedback.send.readback.limit";
     public static final String FEEDBACK_SETTLED = "practice.feedback.settled";
     public static final String REVIEW_FIRST_DELIVERY = "practice.review.first.delivery";

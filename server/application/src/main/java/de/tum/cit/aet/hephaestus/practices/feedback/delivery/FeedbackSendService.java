@@ -79,6 +79,14 @@ public class FeedbackSendService {
             gate.syncSources(workspaceId, feedbackId);
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        if (owner.payload().hasNonNull("reconciles"))
+            attempt = new FeedbackSendTransactions.Attempt(
+                    attempt.feedback(),
+                    attempt.action(),
+                    attempt.copies().stream()
+                            .filter(copy -> copy.getState() != FeedbackCopyState.PLANNED)
+                            .toList(),
+                    attempt.attempts());
         // Readback deletes a package's leftover draft, a write that Silent Mode refuses. The send waits without
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT

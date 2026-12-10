@@ -277,6 +277,10 @@ class ActionStore {
         return actions.newestInLane(workspaceId, laneKey).map(ActionStore::lane);
     }
 
+    Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
+        return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
+    }
+
     private static LaneAction lane(AgentActionRepository.LaneRow row) {
         String reason = row.getStopReason();
         return new LaneAction(
@@ -296,6 +300,10 @@ class ActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancelPending(long workspaceId, String laneKey) {
         return actions.cancelPending(workspaceId, laneKey);
+    }
+
+    int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
+        return actions.cancelPendingWithKeyPrefix(workspaceId, prefix);
     }
 
     @Transactional(readOnly = true)

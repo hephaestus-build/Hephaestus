@@ -49,6 +49,8 @@ FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider 
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#repositoryReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under TeamAudience.feedbackShown
+FeedbackRepository#awaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery selects only the feedback ids waiting in its workspace; no content is served
+FeedbackRepository#countAwaitingMarkRestoration ALL_ROWS AGGREGATE_NO_TEXT the mark restoration gauge counts waiting feedback across the instance
 FeedbackRepository#developerOf ALL_ROWS NEVER_SERVED the send transaction reads the addressee of the piece it delivers; it serves no row
 FeedbackRepository#expiredConversationWorkspaces ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper finds workspaces with expired pieces; ids only
 FeedbackRepository#expiredIds ALL_ROWS NEVER_SERVED retention finds expired pieces to delete; ids only

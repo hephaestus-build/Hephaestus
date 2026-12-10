@@ -1185,6 +1185,7 @@ export const zFeedbackSend = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	awaitingWriteProof: z.boolean(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedbackId: z.uuid(),
 	lastError: z.string().nullable(),

@@ -118,6 +118,10 @@ public class AgentAction {
     private @Nullable String readbackRef;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "uncertainty_resolution", length = 16)
+    private @Nullable UncertaintyResolution uncertaintyResolution;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "stop_reason", length = 32)
     private @Nullable ActionStopReason stopReason;
 

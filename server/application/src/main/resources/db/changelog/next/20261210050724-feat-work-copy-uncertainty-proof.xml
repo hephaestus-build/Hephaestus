@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796387172192-1" author="hephaestus">
+        <comment>Keep the proof that allows the target lane to pass an uncertain work-copy action. The action's outcome and original dates remain immutable.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE agent_action ADD COLUMN uncertainty_resolution varchar(16);
+ALTER TABLE agent_action ADD CONSTRAINT ck_agent_action_uncertainty_resolution CHECK (
+ uncertainty_resolution IS NULL OR uncertainty_resolution IN ('FOUND','ABSENT','REFUSED','RECONCILED'));
+CREATE INDEX idx_agent_action_work_copy_unresolved ON agent_action(lane_key, ended_at)
+ WHERE state = 'UNCERTAIN' AND write_started_at IS NOT NULL AND uncertainty_resolution IS NULL
+ AND kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK');
+
+CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
+BEGIN
+ IF NEW.uncertainty_resolution IS DISTINCT FROM OLD.uncertainty_resolution THEN
+  IF OLD.state = 'UNCERTAIN' AND OLD.write_started_at IS NOT NULL
+     AND OLD.kind IN ('DELIVER_FEEDBACK','EDIT_FEEDBACK') AND starts_with(OLD.lane_key,'work-target:')
+     AND OLD.uncertainty_resolution IS NULL AND NEW.uncertainty_resolution IS NOT NULL
+     AND (to_jsonb(OLD) - 'uncertainty_resolution') = (to_jsonb(NEW) - 'uncertainty_resolution') THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'only an unresolved work copy accepts a resolution' USING ERRCODE='55000';
+ END IF;
+ IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.delivery_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.lane_key,OLD.idempotency_key,OLD.delivery_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at) THEN
+  RAISE EXCEPTION 'an action identity is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') THEN
+  RAISE EXCEPTION 'an ended action is immutable' USING ERRCODE='55000';
+ END IF;
+ IF NEW.state <> OLD.state AND NOT (
+    (OLD.state = 'PROPOSED' AND NEW.state IN ('ADMITTED','CANCELLED')) OR
+    (OLD.state = 'ADMITTED' AND NEW.state IN ('EXECUTING','CANCELLED')) OR
+    (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
+    (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'DONE') OR
+    (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false))) THEN
+  RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
+ END IF;
+ IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()
+    AND COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'a restore check cannot end an action under a live lease' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'DONE'
+    AND NOT COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'only a restore check ends an action that has not started' USING ERRCODE='23514';
+ END IF;
+ IF NEW.lease_epoch <> OLD.lease_epoch THEN
+  IF NEW.state <> 'EXECUTING' OR NEW.lease_epoch <> OLD.lease_epoch + 1 OR NEW.attempts <> OLD.attempts + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch and the next attempt' USING ERRCODE='23514';
+  END IF;
+  IF COALESCE(OLD.restore_outcome = 'PENDING', false) THEN
+   RAISE EXCEPTION 'a claim never takes an action that waits for its restore check' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp() THEN
+   RAISE EXCEPTION 'a live lease cannot be taken' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND OLD.kind IN ('EMAIL') THEN
+   RAISE EXCEPTION 'an at-most-once action whose write started is never taken again' USING ERRCODE='55000';
+  END IF;
+ ELSIF NEW.state = 'EXECUTING' AND OLD.state <> 'EXECUTING' THEN
+  RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE='23514';
+ END IF;
+ IF NEW.payload IS DISTINCT FROM OLD.payload AND NEW.payload IS NOT NULL AND NOT COALESCE((
+    OLD.kind = 'EMAIL' AND OLD.payload ->> 'kind' = 'ROLE_CHANGED' AND (
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
+  RAISE EXCEPTION 'an action payload changes only to erase role-notice identities' USING ERRCODE='55000';
+ END IF;
+ IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at AND NOT (
+    (OLD.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'EXECUTING' AND NEW.lease_epoch = OLD.lease_epoch) OR
+    (NEW.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'ADMITTED')) THEN
+  RAISE EXCEPTION 'a write fence is set under the lease and cleared only by a proven retry' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $_$;
+        ]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade backup before running a server that does not honor work-copy uncertainty proof.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

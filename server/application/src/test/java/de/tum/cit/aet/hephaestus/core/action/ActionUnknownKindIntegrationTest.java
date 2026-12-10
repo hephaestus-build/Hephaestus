@@ -177,7 +177,8 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             List<String> before = unknown.stream().map(outbox::snapshot).toList();
 
             var meters = new SimpleMeterRegistry();
-            sampler = new ActionBacklogSampler(outbox.repository(), adapters, meters);
+            sampler = new ActionBacklogSampler(
+                    outbox.repository(), new ActionUncertainty(outbox.repository()), adapters, meters);
             sampler.sample();
             assertThat(meters.get(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                             .counter()
@@ -257,7 +258,8 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             List<String> before = unknown.stream().map(outbox::snapshot).toList();
 
             var meters = new SimpleMeterRegistry();
-            sampler = new ActionBacklogSampler(outbox.repository(), adapters, meters);
+            sampler = new ActionBacklogSampler(
+                    outbox.repository(), new ActionUncertainty(outbox.repository()), adapters, meters);
             sampler.sample();
             assertThat(meters.get(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                             .counter()

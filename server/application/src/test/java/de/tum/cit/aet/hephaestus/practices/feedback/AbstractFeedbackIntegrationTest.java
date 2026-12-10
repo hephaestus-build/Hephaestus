@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultFixtures;
+import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -95,6 +97,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     @Autowired
     protected PlatformTransactionManager transactionManager;
 
+    @Autowired
+    protected PeopleRegistryService people;
+
     protected Workspace workspace;
     protected long developerId, itemId;
     protected UUID reviewId;
@@ -134,6 +139,21 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 Timestamp.from(AT));
     }
 
+    /** A second claimed developer, a member of the workspace. */
+    protected long anotherMember(String name) {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitHubProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        people.ensureHuman(identity, name);
+        long account = people.claim(identity);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                workspace.getId(),
+                account);
+        return account;
+    }
+
     protected Feedback piece(FeedbackDestination destination, FeedbackState state, @Nullable Instant deliveredAt) {
         return feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
@@ -154,6 +174,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason) {
+        return summary(parent, state, reason, "copy-" + FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0));
+    }
+
+    /** A summary whose shown states carry {@code externalRef} as their provider receipt. */
+    protected FeedbackCopy summary(
+            Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason, String externalRef) {
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
         boolean fenced = state == FeedbackCopyState.WRITE_STARTED
                 || state == FeedbackCopyState.POSTED
@@ -170,7 +196,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .writeKey(id.toString())
                 .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(fenced ? AT : null)
-                .externalRef(shown ? "copy-" + id : null)
+                .externalRef(shown ? externalRef : null)
                 .postedAt(shown ? AT : null)
                 .createdAt(AT)
                 .build());

@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,41 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackDeliveryIntegrationTest 
         assertThatThrownBy(() -> tx.execute(status -> generations.next(workspaceId, developerId, source.lane())))
                 .isInstanceOf(InvalidDataAccessApiUsageException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aGenerationTwoProviderDraftRaisesTheFloorToTwo() {
+        long workspaceId = workspace.getId();
+        var source = new WorkCopyDelivery(workspaceId, "github:123#31", developerId);
+        var draft = new DeliveryMarkers.Marker(
+                source.key(FeedbackSendAction.POST, List.of(), 2),
+                "pending-review",
+                null,
+                source.lane(),
+                2,
+                "summary",
+                null,
+                List.of(),
+                true);
+        var read = new DeliveryMarkers.Complete(List.of(draft));
+
+        for (var marker : read.markers()) {
+            generations.raiseFloor(
+                    workspaceId,
+                    developerId,
+                    Objects.requireNonNull(marker.lane()),
+                    Objects.requireNonNull(marker.gen()));
+        }
+
+        assertThat(jdbc.queryForObject("""
+                SELECT last_generation FROM work_copy_generation WHERE workspace_id = ? AND copy_lane = ?
+                """, Integer.class, workspaceId, source.lane()))
+                .isEqualTo(2);
+        prepare(false);
+        var posted = DeliveryKeys.workMarkerOf(
+                        Objects.requireNonNull(children().getFirst().getWriteMarker()))
+                .orElseThrow();
+        assertThat(posted.gen()).isEqualTo(3);
     }
 
     @Test

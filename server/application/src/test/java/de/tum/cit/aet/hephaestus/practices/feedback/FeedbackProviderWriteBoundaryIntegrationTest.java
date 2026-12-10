@@ -185,7 +185,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         assertThat(copy(noteId).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(provider.physical.get(summaryId)).isEqualTo(piece.getBody());
         // The send that ended after the withdrawal queued the correction of the copy it had just restored.
-        ActionTestSupport.due(jdbc, "feedback:" + piece.getId());
+        ActionTestSupport.due(jdbc, executionLane(piece.getId()));
         sender.send(workspace.getId(), piece.getId());
         assertThat(provider.corrected).containsExactly(summaryId, summaryId);
         assertThat(copy(summaryId).getState()).isEqualTo(FeedbackCopyState.RETRACTED);

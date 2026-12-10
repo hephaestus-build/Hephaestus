@@ -122,17 +122,22 @@ public class GitHubGraphQlClientProvider {
 
     /** Uses the same credential snapshot that admitted the commit identity read. */
     public HttpGraphQlClient forCredential(long scopeId, ActiveScm credential, ProviderReply.Exchange exchange) {
-        String token;
-        if (credential.config() instanceof ConnectionConfig.GitHubAppConfig app && app.installationId() != null) {
-            token = appTokens.getInstallationTokenDetails(app.installationId()).token();
-        } else if (credential.bearer() != null) {
-            token = credential.bearer().token();
-        } else {
-            throw new IllegalStateException("GitHub connection has no credential");
-        }
         var client = clientFactory.withBearerTokenAndAttribute(
-                baseClient, token, GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
+                baseClient, credentialToken(credential), GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
         return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
+    }
+
+    /** A restore read must not record a credential refusal. */
+    public HttpGraphQlClient forRestoreRead(ActiveScm credential) {
+        return withToken(credentialToken(credential));
+    }
+
+    private String credentialToken(ActiveScm credential) {
+        if (credential.config() instanceof ConnectionConfig.GitHubAppConfig app && app.installationId() != null) {
+            return appTokens.getInstallationTokenDetails(app.installationId()).token();
+        }
+        if (credential.bearer() != null) return credential.bearer().token();
+        throw new IllegalStateException("GitHub connection has no credential");
     }
 
     /**

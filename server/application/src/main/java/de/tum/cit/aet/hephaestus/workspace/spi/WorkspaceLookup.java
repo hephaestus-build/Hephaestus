@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace.spi;
 
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,9 @@ public interface WorkspaceLookup {
 
     /** The active workspaces. */
     List<Workspace> active();
+
+    /** Contexts for system work in active team workspaces. */
+    List<WorkspaceContext> activeContexts();
 
     Optional<Workspace> findBySlug(String slug);
 

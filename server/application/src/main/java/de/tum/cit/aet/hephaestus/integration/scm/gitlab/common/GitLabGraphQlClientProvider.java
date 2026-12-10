@@ -124,6 +124,16 @@ public class GitLabGraphQlClientProvider {
         return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
     }
 
+    /** A restore read uses the pinned token and origin without observing credential health. */
+    public HttpGraphQlClient forRestoreRead(ActiveScm credential) {
+        if (!(credential.config() instanceof ConnectionConfig.GitLabConfig config) || credential.bearer() == null)
+            throw new IllegalStateException("GitLab connection has no token");
+        return clientFactory.withBearerToken(
+                baseClient,
+                tokenService.serverUrlOf(config.serverUrl()) + GITLAB_GRAPHQL_PATH,
+                credential.bearer().token());
+    }
+
     /**
      * As {@link #forScope(Long)}, for a token and server URL the caller read together from one stored connection, so
      * the token is only ever sent to the server it was stored with. The scope still observes the credential's health.

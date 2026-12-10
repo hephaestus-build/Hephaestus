@@ -98,7 +98,10 @@ public class FeedbackReadService {
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
-        var activeSend = sends.current(workspaceId, id).map(FeedbackSendDTO::from).stream()
+        var activeSend = sends
+                .current(workspaceId, id)
+                .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                .stream()
                 .toList();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),

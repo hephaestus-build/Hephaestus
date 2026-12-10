@@ -316,6 +316,6 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     }
 
     private String lane() {
-        return "feedback:" + feedbackId;
+        return executionLane(feedbackId);
     }
 }

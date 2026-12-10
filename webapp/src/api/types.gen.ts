@@ -2590,6 +2590,7 @@ export type FeedbackResponseRequest = {
 export type FeedbackSend = {
 	action: FeedbackSendAction;
 	attemptCount: number;
+	awaitingWriteProof: boolean;
 	createdAt: Date;
 	feedbackId: string;
 	lastError: string | null;

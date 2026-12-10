@@ -687,7 +687,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(barrier.isUp()).isFalse();
 
         var meters = new SimpleMeterRegistry();
-        var sampler = new ActionBacklogSampler(repository, adapters(), meters);
+        var sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters(), meters);
         sampler.sample();
 
         assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)

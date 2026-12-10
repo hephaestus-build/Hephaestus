@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.UncertaintyResolution;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
@@ -353,8 +354,27 @@ public class FeedbackSendTransactions {
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
-        project(row, children, unresolved);
+        if (!unresolved) resolvePriorWrite(workspaceId, owner, children);
+        project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
+    }
+
+    private void resolvePriorWrite(long workspaceId, ActionAttempt owner, List<FeedbackCopy> children) {
+        var prior = owner.payload().path("reconciles");
+        if (!prior.isString()) return;
+        var started = children.stream()
+                .filter(copy -> copy.getWriteStartedAt() != null)
+                .toList();
+        if (started.isEmpty()
+                || started.stream()
+                        .anyMatch(copy ->
+                                copy.getExternalRef() == null && copy.getReadback() != FeedbackCopyReadback.ABSENT))
+            return;
+        boolean found = started.stream().anyMatch(copy -> copy.getExternalRef() != null);
+        actions.resolveUncertainty(
+                workspaceId,
+                UUID.fromString(prior.asString()),
+                found ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -405,16 +425,24 @@ public class FeedbackSendTransactions {
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
-        if (state != ActionState.DONE) project(row.get(), children, unresolved);
-        if (!unresolved && asksForCorrection(row.get(), copies.lockByFeedbackId(workspaceId, feedbackId)))
+        if (state != ActionState.DONE) project(row.get(), children, unresolved, true);
+        if (unresolved) return;
+        var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
+        if (asksForCorrection(row.get(), settled)) {
             sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
+        } else if (state == ActionState.DONE
+                && settled.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
+                && !visibility.withdrawn(workspaceId, feedbackId)) {
+            sendQueue.follow(row.get(), FeedbackSendAction.POST);
+        }
     }
 
-    private void project(Feedback row, List<FeedbackCopy> children, boolean unresolved) {
+    private void project(Feedback row, List<FeedbackCopy> children, boolean unresolved, boolean failPlanned) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        // A finished send leaves no copy planned: nothing sends it later, and a retry needs it failed.
-        boolean failed = !unresolved
+        // A finished recheck can hand planned copies to a later send. Other sends settle the copies they owned.
+        boolean failed = failPlanned
+                && !unresolved
                 && !visibility.withdrawn(workspaceId, feedbackId)
                 && copies.failUnstarted(workspaceId, feedbackId) > 0;
         var projection = FeedbackSendStateMachine.project(
@@ -460,7 +488,7 @@ public class FeedbackSendTransactions {
             }
             return;
         }
-        copies.failUnstarted(workspaceId, feedbackId);
+        if (!owner.payload().hasNonNull("reconciles")) copies.failUnstarted(workspaceId, feedbackId);
         for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
             if (copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 copies.recordError(
@@ -526,6 +554,6 @@ public class FeedbackSendTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void refuseTarget(long workspaceId, UUID feedbackId, ActionAttempt owner, FeedbackStopReason reason) {
         var row = store.lock(workspaceId, feedbackId);
-        if (owns(owner)) store.withhold(row, reason);
+        if (owns(owner) && !owner.payload().hasNonNull("reconciles")) store.withhold(row, reason);
     }
 }

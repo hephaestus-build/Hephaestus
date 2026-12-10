@@ -210,7 +210,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             ActionTestSupport.runLane(
                     executor,
                     jdbc,
-                    "feedback:" + feedbackId,
+                    executionLane(feedbackId),
                     new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions));
         }
     }
@@ -275,13 +275,16 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected void due() {
-        ActionTestSupport.due(jdbc, "feedback:" + feedbackId);
+        ActionTestSupport.due(jdbc, executionLane(feedbackId));
     }
 
     /** Claims the feedback's due send, as a process that then stops at any point would. */
     protected ActionAttempt claimSend(UUID id) {
-        return ActionTestSupport.claimLane(jdbc, mapper, "feedback:" + id, context)
+        var attempt = ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context)
                 .orElseThrow();
+        // Writes on one work share a lane, so its head can belong to another feedback.
+        assertThat(attempt.idempotencyKey()).startsWith("feedback:" + id + ":");
+        return attempt;
     }
 
     /** The claimed send of a feedback, claimed on first use. */
@@ -311,7 +314,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** Ends the lease of the feedback's running send, as if its process stopped. */
     protected void expireClaim() {
-        ActionTestSupport.expireLease(jdbc, "feedback:" + feedbackId);
+        ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
+    }
+
+    protected String executionLane(UUID id) {
+        return ActionTestSupport.laneOf(jdbc, workspace.getId(), "feedback:" + id + ":")
+                .orElse("feedback:" + id);
     }
 
     /** Queues a send that is due now, as an earlier release left it. */

@@ -39,6 +39,35 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               CAST(CAST(:decodable AS jsonb) ->> kind AS jsonpath), '{}', true)
             """;
 
+    String UNRESOLVED_WORK_WRITE = """
+            state = 'UNCERTAIN' AND write_started_at IS NOT NULL AND uncertainty_resolution IS NULL
+            AND starts_with(lane_key, 'work-target:') AND kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+            """;
+
+    String LANE_AVAILABLE = """
+        NOT EXISTS (
+          SELECT 1 FROM agent_action b
+          WHERE b.lane_key = candidate.lane_key AND b.id <> candidate.id
+            AND (b.state = 'EXECUTING'
+              OR (candidate.state = 'ADMITTED' AND b.id < candidate.id AND (
+                (b.state IN ('PROPOSED', 'ADMITTED') AND NOT EXISTS (
+                  SELECT 1 FROM agent_action proof
+                   WHERE proof.workspace_id = candidate.workspace_id AND proof.lane_key = candidate.lane_key
+                     AND proof.id::text = candidate.payload->>'reconciles'
+                     AND proof.state = 'UNCERTAIN' AND proof.write_started_at IS NOT NULL
+                     AND proof.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+                     AND proof.uncertainty_resolution IS NULL))
+                OR (b.state = 'UNCERTAIN' AND b.write_started_at IS NOT NULL
+                  AND b.uncertainty_resolution IS NULL AND starts_with(b.lane_key, 'work-target:')
+                  AND b.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+                  AND b.id::text IS DISTINCT FROM candidate.payload->>'reconciles')))))
+        AND NOT EXISTS (
+          SELECT 1 FROM agent_action blocked
+          WHERE candidate.kind = 'RETRACT_FEEDBACK' AND blocked.workspace_id = candidate.workspace_id
+            AND blocked.id = CAST(candidate.payload->>'waitsForProofOf' AS uuid)
+            AND blocked.state = 'UNCERTAIN' AND blocked.uncertainty_resolution IS NULL)
+        """;
+
     String CLAIMED = """
             SELECT a.id AS "id", a.workspace_id AS "workspaceId", a.kind AS "kind", a.idempotency_key AS "idempotencyKey",
             a.delivery_key AS "deliveryKey",
@@ -166,20 +195,18 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(
             value = """
             WITH a AS (
-              UPDATE agent_action c
-                 SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
+              UPDATE agent_action candidate
+                 SET state = 'EXECUTING', lease_epoch = candidate.lease_epoch + 1, attempts = candidate.attempts + 1,
                      leased_until = clock_timestamp() + make_interval(secs => :lease), updated_at = clock_timestamp()
-               WHERE c.id = :id AND c.state = 'ADMITTED' AND\s""" + DECODABLE + """
+               WHERE candidate.id = :id AND candidate.state = 'ADMITTED' AND\s""" + DECODABLE + """
                  AND\s""" + MaintenanceBarrier.LIFTED + """
                  AND\s""" + RestoreBarrier.DOWN + """
-                 AND c.restore_outcome IS DISTINCT FROM 'PENDING'
-                 AND c.next_attempt_at <= clock_timestamp()
-                 AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
-                 AND NOT EXISTS (
-                   SELECT 1 FROM agent_action b
-                    WHERE b.lane_key = c.lane_key AND b.id <> c.id
-                      AND (b.state = 'EXECUTING' OR (b.id < c.id AND b.state IN ('PROPOSED', 'ADMITTED'))))
-              RETURNING c.*)
+                 AND candidate.restore_outcome IS DISTINCT FROM 'PENDING'
+                 AND candidate.next_attempt_at <= clock_timestamp()
+                 AND (candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp())
+                 AND\s""" + LANE_AVAILABLE
+                    + """
+              RETURNING candidate.*)
             """ + CLAIMED
                     + " FROM a",
             nativeQuery = true)
@@ -246,6 +273,49 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<LaneRow> newestInLane(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
 
+    @Query(value = LANE + """
+              FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
+             ORDER BY created_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<LaneRow> newestWithKeyPrefix(long workspaceId, String prefix);
+
+    @Query(value = """
+            SELECT id FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
+            AND\s""" + UNRESOLVED_WORK_WRITE + """
+            ORDER BY id LIMIT 1
+            """, nativeQuery = true)
+    Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix);
+
+    interface BlockedWorkLanes {
+        long getLanes();
+
+        long getOldestBlockedSeconds();
+    }
+
+    @WorkspaceAgnostic("Counts blocked work-copy lanes across the instance without names or content")
+    @Query(value = """
+        WITH uncertain AS (SELECT id, workspace_id, lane_key, ended_at FROM agent_action
+            WHERE \
+        """ + UNRESOLVED_WORK_WRITE + """
+        )
+        SELECT COUNT(DISTINCT u.lane_key) AS lanes,
+          COALESCE(FLOOR(EXTRACT(EPOCH FROM clock_timestamp() - MIN(u.ended_at))), 0)::bigint AS "oldestBlockedSeconds"
+        FROM uncertain u WHERE EXISTS (
+            SELECT 1 FROM agent_action waiting
+            WHERE waiting.workspace_id = u.workspace_id AND waiting.lane_key = u.lane_key
+              AND waiting.id > u.id AND waiting.state = 'ADMITTED' AND waiting.next_attempt_at <= clock_timestamp()
+              AND (waiting.expires_at IS NULL OR waiting.expires_at > clock_timestamp())
+              AND waiting.restore_outcome IS DISTINCT FROM 'PENDING'
+              AND waiting.kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK') AND jsonb_exists(waiting.payload, 'copyLane'))
+        """, nativeQuery = true)
+    Optional<BlockedWorkLanes> blockedWorkLanes();
+
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET uncertainty_resolution = :resolution
+            WHERE workspace_id = :workspaceId AND id = :id AND\s""" + UNRESOLVED_WORK_WRITE, nativeQuery = true)
+    int resolveUncertainty(long workspaceId, UUID id, String resolution);
+
     /** The actions of a workspace under these keys. */
     @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND idempotency_key IN (:keys)
@@ -261,6 +331,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                AND restore_outcome IS DISTINCT FROM 'PENDING'
             """, nativeQuery = true)
     int cancelPending(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
+
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+                   ended_at = clock_timestamp(), updated_at = clock_timestamp()
+             WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
+               AND state IN ('PROPOSED', 'ADMITTED') AND restore_outcome IS DISTINCT FROM 'PENDING'
+            """, nativeQuery = true)
+    int cancelPendingWithKeyPrefix(long workspaceId, String prefix);
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")
@@ -359,26 +438,23 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(
             value = """
             WITH due AS (
-              SELECT d.id FROM agent_action d
+              SELECT candidate.id FROM agent_action candidate
                WHERE\s""" + DECODABLE + """
                  AND\s""" + MaintenanceBarrier.LIFTED + """
                  AND\s""" + RestoreBarrier.DOWN + """
-                 AND d.restore_outcome IS DISTINCT FROM 'PENDING'
-                 AND ((d.state = 'ADMITTED' AND d.next_attempt_at <= clock_timestamp()
-                       AND (d.expires_at IS NULL OR d.expires_at > clock_timestamp()))
-                   OR (d.state = 'EXECUTING' AND d.leased_until <= clock_timestamp()
-                       AND d.attempts < d.max_attempts
-                       AND (d.write_started_at IS NULL OR d.kind NOT IN (:atMostOnce))
-                       AND (d.write_started_at IS NOT NULL OR d.expires_at IS NULL
-                         OR d.expires_at > clock_timestamp())))
-                 AND NOT EXISTS (
-                   SELECT 1 FROM agent_action b
-                    WHERE b.lane_key = d.lane_key AND b.id <> d.id
-                      AND (b.state = 'EXECUTING'
-                        OR (d.state = 'ADMITTED' AND b.id < d.id AND b.state IN ('PROPOSED', 'ADMITTED'))))
-               ORDER BY d.next_attempt_at, d.id
+                 AND candidate.restore_outcome IS DISTINCT FROM 'PENDING'
+                 AND ((candidate.state = 'ADMITTED' AND candidate.next_attempt_at <= clock_timestamp()
+                       AND (candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp()))
+                   OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
+                       AND candidate.attempts < candidate.max_attempts
+                       AND (candidate.write_started_at IS NULL OR candidate.kind NOT IN (:atMostOnce))
+                       AND (candidate.write_started_at IS NOT NULL OR candidate.expires_at IS NULL
+                         OR candidate.expires_at > clock_timestamp())))
+                 AND\s""" + LANE_AVAILABLE
+                    + """
+               ORDER BY candidate.next_attempt_at, candidate.id
                LIMIT :limit
-               FOR UPDATE OF d SKIP LOCKED),
+               FOR UPDATE OF candidate SKIP LOCKED),
             a AS (
               UPDATE agent_action c
                  SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
@@ -589,6 +665,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
                AND kind IN (:kinds) AND kind <> 'SLACK_POST'
+               AND NOT (""" + UNRESOLVED_WORK_WRITE + """
+               )
             """, nativeQuery = true)
     int deleteEndedBefore(@Param("days") int retentionDays, @Param("kinds") Collection<String> kinds);
 

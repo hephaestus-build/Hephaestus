@@ -159,6 +159,16 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     boolean isMonitored(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
 
+    @Query("""
+        SELECT r.nameWithOwner FROM Repository r
+        WHERE r.nativeId = :nativeId AND r.provider.id = :providerId AND EXISTS (
+            SELECT 1 FROM RepositoryToMonitor m
+            WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
+        )
+        """)
+    List<String> findMonitoredPaths(long workspaceId, long nativeId, long providerId);
+
     /** Whether any workspace still holds this exact source as an active repository item, monitored or stopped. */
     @WorkspaceAgnostic("Shared source rows outlive one workspace while another workspace still indexes them")
     @Query(value = """

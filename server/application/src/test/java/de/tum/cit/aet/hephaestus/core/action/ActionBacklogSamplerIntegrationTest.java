@@ -37,7 +37,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     void createSampler() {
         // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
         // state, for the meter's lifetime, as the Spring singleton does.
-        sampler = new ActionBacklogSampler(repository, adapters, meters);
+        sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters, meters);
     }
 
     @Test
