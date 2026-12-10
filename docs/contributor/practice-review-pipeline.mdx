@@ -1172,10 +1172,20 @@ The seal takes the account's write fence, rereads the account under it, and hold
 So a leave, a hide, a status change or a preference change commits after the seal or refuses the event.
 A deletion of the review deletes its event. A Slack disconnect deletes provider events only.
 
-Accepted design, not built: for `WORK_PLACE`, the mentor will also decide ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
-An eligible reference will go to the mentor's inbox for the work place, and it will name no account.
-The mentor will decide a fix on the work or silence. It will read only the scoped handoff, and no personal context.
-Nothing will start the work-place composer without that decision. No code acts on a `WORK_PLACE` pin yet.
+For `WORK_PLACE`, the mentor also decides ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
+The seal writes one `REVIEW_SEALED` event to the mentor's inbox for the work place, with IDs only.
+The work place is the reviewed item of the workspace. The event names the workspace and the item, and no account or team.
+
+Row-level security shows the event only to a transaction that binds that workspace and item (`OwnerScope.ofWorkPlaceJob`).
+A transaction binds one owner: an account, a team or a work place.
+A deletion of the review deletes the event, and so does a workspace purge. A person's erasure does not touch it, because it names no person.
+
+If the review already has an event for another owner or another admission, the inbox refuses the reference.
+The job then records `EVENT_MISMATCH` as its producer reason, and nothing reaches the work.
+
+No seal starts the work-place composer. `WorkPlaceDecisionArchitectureTest` keeps the seal and result admission away from it.
+Only the mentor's decision starts it, and only the mentor's commit submits a work copy.
+The mentor's decision on a work place's event is not built yet. Until it is, the event waits, and nothing reaches the work.
 
 Two settings select the mentor, and both are off by default:
 

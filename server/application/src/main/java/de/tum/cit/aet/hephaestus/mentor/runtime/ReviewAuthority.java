@@ -40,6 +40,11 @@ class ReviewAuthority {
             case ReviewScope.Personal(long account) -> personal(account, review);
             // The team's mentor has no authority check yet, so a team review is never admitted here.
             case ReviewScope.Team ignored -> Optional.of(Reason.TEAM_NOT_ADMITTED);
+            // A work place has no person to ask: only the pin of this event's own job admits it.
+            case ReviewScope.WorkPlace ignored ->
+                seals.sealedFor(review, FeedbackProducer.WORK_PLACE)
+                        ? Optional.empty()
+                        : Optional.of(Reason.EVENT_MISMATCH);
         };
     }
 

@@ -27,5 +27,8 @@ public interface MentorCallSources {
                 @Nullable UUID reviewId) implements Source {}
 
         record Team(long workspaceId, UUID teamId, UUID reviewId) implements Source {}
+
+        /** A work place's attempt: it names no person, only the workspace and the review it answers. */
+        record WorkPlace(long workspaceId, UUID reviewId) implements Source {}
     }
 }

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -79,6 +80,8 @@ class FeedbackProducerSelectionTest {
         properties.setMentorWorkspaceIds(Set.of(job.getWorkspaceId()));
         when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
         when(intake.admit(any())).thenReturn(new MentorReviewIntake.Outcome.Admitted(UUID.randomUUID()));
+        when(intake.admitWorkPlace(any()))
+                .thenReturn(new MentorReviewIntake.WorkPlaceAdmission.Admitted(UUID.randomUUID()));
         when(teamAi.permitsTeamWork(anyLong())).thenReturn(true);
     }
 
@@ -166,6 +169,23 @@ class FeedbackProducerSelectionTest {
         assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
                 .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.SEVERAL_AUTHORS));
         verify(intake, never()).admit(any());
+        // Each seal writes the reference for the reviewed item's work place, with no account.
+        verify(intake, times(2))
+                .admitWorkPlace(argThat(review -> review.workPlaceId() == PULL_REQUEST.itemId()
+                        && review.workspaceId() == job.getWorkspaceId()
+                        && review.reviewId().equals(job.getReviewId())
+                        && review.jobId().equals(job.getId())
+                        && review.admissionDigest().equals("d")));
+    }
+
+    @Test
+    void shouldRecordTheStopReasonWhenTheWorkPlacesInboxRefusesTheReference() {
+        assigned(assignment(null, AboutRole.AUTHOR));
+        when(intake.admitWorkPlace(any())).thenReturn(new MentorReviewIntake.WorkPlaceAdmission.Mismatched());
+
+        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
+                .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH));
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.WORK_PLACE);
     }
 
     @Test
@@ -200,6 +220,8 @@ class FeedbackProducerSelectionTest {
                     .as(refusal.name())
                     .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.valueOf(refusal.name())));
         }
+        // An event of the review for another owner would refuse the work place's reference too, so none is written.
+        verify(intake, times(MentorReviewIntake.Refusal.values().length - 1)).admitWorkPlace(any());
     }
 
     // The team rule (RV1-DESIGN.md T2 to T8, T14 to T16, with the 11-30 amendment: the workspace's team AI rule

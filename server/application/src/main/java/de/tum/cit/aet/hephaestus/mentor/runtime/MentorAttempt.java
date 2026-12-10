@@ -51,7 +51,10 @@ import org.jspecify.annotations.Nullable;
             @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"),
             @Index(name = "idx_mentor_attempt_request", columnList = "account_id, request_id, owner_kind"),
             @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at")
+            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at"),
+            @Index(
+                    name = "idx_mentor_attempt_work_place_request",
+                    columnList = "work_place_id, workspace_id, request_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -65,7 +68,7 @@ public class MentorAttempt {
     @Id
     private UUID id;
 
-    /** The request's account, copied at insert. Only a team's review attempt has none. */
+    /** The request's account, copied at insert. Only a team's or a work place's review attempt has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
@@ -75,6 +78,9 @@ public class MentorAttempt {
 
     /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
     private @Nullable UUID teamId;
+
+    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
+    private @Nullable Long workPlaceId;
 
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;

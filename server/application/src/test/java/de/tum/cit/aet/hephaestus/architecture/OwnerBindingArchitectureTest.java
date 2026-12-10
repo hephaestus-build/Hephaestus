@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import java.util.List;
+import java.util.Set;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.TestComponent;
@@ -30,7 +31,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
                         || type.isMetaAnnotatedWith(Controller.class))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && (access.getName().equals("ofJob") || access.getName().equals("ofTeamJob")))
+                        && Set.of("ofJob", "ofTeamJob", "ofWorkPlaceJob").contains(access.getName()))
                 .map(access -> access.getDescription())
                 .toList();
     }

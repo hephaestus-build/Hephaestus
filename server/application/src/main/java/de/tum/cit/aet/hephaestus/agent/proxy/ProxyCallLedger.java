@@ -308,6 +308,7 @@ class ProxyCallLedger {
             UUID review = switch (source) {
                 case MentorCallSources.Source.Personal personal -> personal.reviewId();
                 case MentorCallSources.Source.Team team -> team.reviewId();
+                case MentorCallSources.Source.WorkPlace place -> place.reviewId();
             };
             var charge = admission.admitRoute(new LlmModelResolver.ConnectionRef(
                     routing.connectionScope(), routing.connectionId(), routing.modelId(), workspaceId));

@@ -30,8 +30,8 @@ class MentorCallSourceReads implements MentorCallSources {
             case PERSONAL ->
                 fence.holdForAccountWrite(
                         Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"));
-            // No team attempt's call is admitted.
-            case TEAM -> false;
+            // No team attempt's call is admitted, and no work place's yet.
+            case TEAM, WORK_PLACE -> false;
         };
     }
 
@@ -49,6 +49,10 @@ class MentorCallSourceReads implements MentorCallSources {
                         Objects.requireNonNull(row.getWorkspaceId(), "A team attempt names its workspace"),
                         Objects.requireNonNull(row.getTeamId(), "A team attempt names its team"),
                         Objects.requireNonNull(row.getReviewId(), "A team attempt answers a review"));
+            case WORK_PLACE ->
+                new Source.WorkPlace(
+                        Objects.requireNonNull(row.getWorkspaceId(), "A work place's attempt names its workspace"),
+                        Objects.requireNonNull(row.getReviewId(), "A work place's attempt answers a review"));
         });
     }
 }

@@ -40,13 +40,34 @@ public class OwnerScope {
         requireTransaction();
         String scope =
                 jdbc.queryForObject("""
-            SELECT CASE WHEN public.current_owner_account() IS NULL AND COALESCE(public.current_owner_workspace(), ?) = ?
+            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_work_place() IS NULL
+                            AND COALESCE(public.current_owner_workspace(), ?) = ?
                             AND COALESCE(public.current_owner_team(), CAST(? AS uuid)) = CAST(? AS uuid)
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true)
                             || pg_catalog.set_config('hephaestus.owner_team', ?, true) END
             """, String.class, workspace, workspace, team, team, workspace, team.toString());
         if (scope == null) {
             throw new IllegalStateException("Team owner scope could not be set.");
+        }
+    }
+
+    /**
+     * The owner is the work place of a workspace, the reviewed item of a sealed review (ADR 0160, amendment of
+     * 2026-12-08), from the stored job or an admitted maintenance operation. A work place worker never binds an account
+     * or a team, so only the work place's own rows open, and no person's or team's row does.
+     */
+    public void ofWorkPlaceJob(long workspace, long workPlace) {
+        requireTransaction();
+        String scope = jdbc.queryForObject(
+                """
+            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_team() IS NULL
+                            AND COALESCE(public.current_owner_workspace(), ?) = ?
+                            AND COALESCE(public.current_owner_work_place(), ?) = ?
+                        THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true)
+                            || pg_catalog.set_config('hephaestus.owner_work_place', ?::text, true) END
+            """, String.class, workspace, workspace, workPlace, workPlace, workspace, workPlace);
+        if (scope == null) {
+            throw new IllegalStateException("Work place owner scope could not be set.");
         }
     }
 
@@ -60,6 +81,7 @@ public class OwnerScope {
         requireTransaction();
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN COALESCE(public.current_owner_account(), ?) = ? AND public.current_owner_team() IS NULL
+                            AND public.current_owner_work_place() IS NULL
                         THEN pg_catalog.set_config('hephaestus.owner_account', ?::text, true) END
             """, String.class, account, account, account);
         if (scope == null) {

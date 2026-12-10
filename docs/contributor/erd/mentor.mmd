@@ -49,6 +49,7 @@ erDiagram
         BIGINT route_price_id
         INTEGER route_context_window_tokens
         INTEGER route_max_output_tokens
+        BIGINT work_place_id FK
     }
 
     MentorAttemptBasi {
@@ -176,6 +177,7 @@ erDiagram
         VARCHAR(64) admission_digest
         VARCHAR(16) owner_kind FK "NOT NULL"
         UUID team_id FK
+        BIGINT work_place_id FK
     }
 
     MentorMessage {
@@ -244,6 +246,7 @@ erDiagram
         VARCHAR(32) advice_outcome
         VARCHAR(32) contact_outcome
         VARCHAR(32) post_outcome
+        BIGINT work_place_id UK
     }
 
     MentorSource {
@@ -283,6 +286,7 @@ erDiagram
     %% One-to-Many relationships
     MentorRequest ||--o{ MentorAttempt : account_id
     MentorRequest ||--o{ MentorAttempt : team_id
+    MentorRequest ||--o{ MentorAttempt : work_place_id
     ProjectTeam ||--o{ MentorAttempt : has
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
@@ -295,6 +299,7 @@ erDiagram
     ProjectTeam ||--o{ MentorEffect : has
     MentorRequest ||--o{ MentorEvent : account_id
     MentorRequest ||--o{ MentorEvent : team_id
+    MentorRequest ||--o{ MentorEvent : work_place_id
     MentorSource ||--o{ MentorEvent : account_id
     MentorSource ||--o{ MentorEvent : team_id
     ProjectTeam ||--o{ MentorEvent : has
