@@ -14,8 +14,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * How long erasures wait for Slack to answer their reply deletes (#5447 C1), and what keeps a delete waiting. One
- * aggregate read per scrape window; no request, workspace or reply enters a label.
+ * How long erasures wait for Slack to answer their reply deletes (#5447 C1), what keeps a delete waiting, and how long
+ * the oldest request has waited for the copy fence. One aggregate read per scrape window; no request, workspace or
+ * reply enters a label.
  */
 @Component
 @ConditionalOnServerRole
@@ -38,6 +39,9 @@ class PersonDataErasureWaitMetrics {
         Gauge.builder(CoreMetrics.PERSON_DATA_ERASURE_WAITING_OLDEST, this, owner -> owner.sample("oldest"))
                 .description("Seconds since the oldest waiting erasure started to wait; 0 when none waits")
                 .register(meters);
+        Gauge.builder(CoreMetrics.PERSON_DATA_COPY_FENCE_WAITING_OLDEST, this, owner -> owner.sample("fence"))
+                .description("Seconds since the oldest request for the copy fence started to wait; 0 when none waits")
+                .register(meters);
         for (String code : BLOCKING_CODES)
             Gauge.builder(
                             CoreMetrics.PERSON_DATA_SLACK_REPLY_DELETES_BLOCKED,
@@ -57,6 +61,14 @@ class PersonDataErasureWaitMetrics {
                     """, rs -> {
                 values.put("waiting", rs.getDouble(1));
                 values.put("oldest", rs.getDouble(2));
+            });
+            // A capture or an erasure waits for the other side for seconds; a wait that does not end is a defect.
+            jdbc.query("""
+                    SELECT COALESCE(EXTRACT(EPOCH FROM clock_timestamp()-min(waitstart)),0) FROM pg_locks
+                    WHERE locktype='advisory' AND classid=2165 AND objid=1 AND objsubid=2 AND NOT granted
+                      AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                    """, rs -> {
+                values.put("fence", rs.getDouble(1));
             });
             jdbc.query(
                     "SELECT last_code, count(*) FROM person_data_reply_deletion WHERE outcome IS NULL"
