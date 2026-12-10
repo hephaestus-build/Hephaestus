@@ -371,10 +371,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);
         participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
 
-        ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, OPTED_OUT_USER, "must stay absent");
+        // Sent after the opt-in, so only the erasure control can refuse it.
+        String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
+        ingestService.ingestChannelMessage(TEAM, CHANNEL, later, null, OPTED_OUT_USER, "must stay absent");
         ingestService.ingestChannelMessage(TEAM, CHANNEL, "200.1", null, ALLOWED_USER, "unrelated person");
 
-        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, later))
                 .isFalse();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();

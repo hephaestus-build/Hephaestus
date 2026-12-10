@@ -269,7 +269,11 @@ public class SlackChannelHistorySyncService {
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 ingested += routeThroughIngest(channel, message) ? 1 : 0;
-                if (properties.repliesEnabled() && hasReplyGap(workspaceId, channelId, message)) {
+                // In the first window the stored thread proves nothing: a live reply that arrives after Slack answered
+                // this page can make the counts match while an older reply is still unread.
+                if (properties.repliesEnabled()
+                        && hasReplies(message)
+                        && (firstWindow || hasReplyGap(workspaceId, channelId, message))) {
                     ReplySync replySync = syncReplies(
                             workspaceId, channel, message, floor, repliesBudget, repliesBudgetExhausted, cancelled);
                     ingested += replySync.ingested();
@@ -342,13 +346,16 @@ public class SlackChannelHistorySyncService {
         return true;
     }
 
+    private static boolean hasReplies(Message parent) {
+        String latestReply = parent.getLatestReply();
+        Integer replyCount = parent.getReplyCount();
+        return (latestReply != null && !latestReply.isBlank()) || (replyCount != null && replyCount > 0);
+    }
+
     /** Reply-gap detector: the parent claims more/nearer replies than our thread aggregate has seen. */
     private boolean hasReplyGap(long workspaceId, String channelId, Message parent) {
         String latestReply = parent.getLatestReply();
         Integer replyCount = parent.getReplyCount();
-        if ((latestReply == null || latestReply.isBlank()) && (replyCount == null || replyCount == 0)) {
-            return false;
-        }
         SlackThread thread = threadRepository
                 .findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, channelId, parent.getTs())
                 .orElse(null);

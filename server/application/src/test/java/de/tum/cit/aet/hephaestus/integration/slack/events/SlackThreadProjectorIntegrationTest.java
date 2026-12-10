@@ -421,5 +421,12 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(projector.threadPayload(ws, "C1", "200.0").path("truncated").asBoolean())
                 .isFalse();
+
+        // A completed first window that left nothing unread closes the gap.
+        jdbc.update("UPDATE slack_monitored_channel SET last_history_synced_ts = '300.0' WHERE workspace_id = ?", ws);
+        channels.closeFirstHistoryWindow(ws, "C1", "300.0", null);
+
+        assertThat(projector.threadPayload(ws, "C1", "100.0").path("truncated").asBoolean())
+                .isFalse();
     }
 }

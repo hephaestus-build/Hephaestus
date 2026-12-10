@@ -19,7 +19,7 @@ public class SlackWorkspacePurgeAdapter implements WorkspacePurgeContributor {
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
         contentEraser.eraseWorkspace(workspaceId);
-        // The opt-outs that a disconnect keeps end with the workspace.
+        // The choices that a disconnect keeps end with the workspace.
         var _ = participantConsent.deleteByWorkspaceId(workspaceId);
     }
 
