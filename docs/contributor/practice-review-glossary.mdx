@@ -111,6 +111,20 @@ In product text, name the concrete item kind.
 Write “212 files,” not “212 items.”
 Work is a plain word with no identifier or separate taxonomy.
 
+**Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
+It holds the version, review state, roles and work record as Hephaestus stored them at that moment.
+It also keeps the native identity of each person it names.
+
+An event review of that event reads only this record.
+It never reads the current work in its place.
+The record expires at a fixed time after the event is recorded.
+Expiry, erasure and removal of the item replace it with a statement of why it is gone.
+
+`OCCASION_EVIDENCE_UNAVAILABLE` marks a withheld item event for which Hephaestus has no usable record of the original work.
+The source could not read a version or a fence, or the retained occasion evidence is missing, expired, erased or too large to keep.
+The same name is the source capture code that causes it.
+It is not `EVIDENCE_TOO_LARGE`: there the record exists, and it is too large for a review.
+
 ### Origins
 
 | Value    | Started by      | Meaning                                                               |
@@ -316,20 +330,6 @@ The assignment is withheld and has no result pointer.
 
 `LEGACY_REVIEW_UNBOUND` marks a withheld item event from a release that keyed submitted reviews by the pull request head.
 The event stays on its pull request with its original name, revision and times. It names no review, so it cannot start one.
-
-**Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
-It holds the version, review state, roles and work record as Hephaestus stored them at that moment.
-It also keeps the native identity of each person it names.
-
-An event review of that event reads only this record.
-It never reads the current work in its place.
-The record expires at a fixed time after the event is recorded.
-Expiry, erasure and removal of the item replace it with a statement of why it is gone.
-
-`OCCASION_EVIDENCE_UNAVAILABLE` marks a withheld item event for which Hephaestus has no usable record of the original work.
-The source could not read a version or a fence, or the retained occasion evidence is missing, expired, erased or too large to keep.
-The same name is the source capture code that causes it.
-It is not `EVIDENCE_TOO_LARGE`: there the record exists, and it is too large for a review.
 
 ## Runtime terms
 
