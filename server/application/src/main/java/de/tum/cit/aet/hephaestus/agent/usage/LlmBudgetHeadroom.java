@@ -52,6 +52,17 @@ public record LlmBudgetHeadroom(
                 || (purse != UsageFundingSource.INSTANCE && passes(workspaceSpentUsd, workspaceBudgetUsd, boundUsd));
     }
 
+    /** This headroom once calls of the given open bounds have ended at no cost: what they hold only while they run. */
+    public LlmBudgetHeadroom withoutOpenCalls(BigDecimal instanceOpenUsd, BigDecimal ownProviderOpenUsd) {
+        return new LlmBudgetHeadroom(
+                instanceSpentUsd == null ? null : instanceSpentUsd.subtract(instanceOpenUsd),
+                instanceBudgetUsd,
+                instanceHasUnpricedSpend,
+                workspaceSpentUsd == null ? null : workspaceSpentUsd.subtract(ownProviderOpenUsd),
+                workspaceBudgetUsd,
+                workspaceHasUnpricedSpend);
+    }
+
     private static boolean passes(@Nullable BigDecimal spentUsd, @Nullable BigDecimal budgetUsd, BigDecimal boundUsd) {
         return spentUsd != null
                 && budgetUsd != null

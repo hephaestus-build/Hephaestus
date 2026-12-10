@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,12 +25,16 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The mentor's in-process model call: what it bills, what it sends, and what it reads back. */
@@ -141,6 +146,48 @@ class MentorReviewCallAdapterTest {
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("CAPACITY", false));
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.NoCall());
+    }
+
+    /**
+     * A refusal that a later claim would meet again ends the attempt with its rule: the budget, a policy, a provider's
+     * client error. Capacity, a timeout, a rate limit and a server error pass, so a later claim asks again.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "429, BUDGET, BUDGET, true",
+        "429, BUDGET_HELD, BUDGET_HELD, false",
+        "403, AI_CHOICE, AI_CHOICE, true",
+        "403, WORK_TIME, WORK_TIME, true",
+        "409, TEAM_AI_NOT_PERMITTED, TEAM_AI_NOT_PERMITTED, true",
+        "503, CAPACITY, CAPACITY, false",
+        "429, CALLS_IN_FLIGHT, CALLS_IN_FLIGHT, false",
+        "503, CONTEXT_BUSY, CONTEXT_BUSY, false",
+        "400, , STATUS_400, true",
+        "401, , STATUS_401, true",
+        "408, , STATUS_408, false",
+        "429, , STATUS_429, false",
+        "502, , STATUS_502, false",
+        "503, , STATUS_503, false"
+    })
+    void shouldEndTheAttemptOnlyForARefusalThatALaterClaimWouldMeetAgain(
+            int status, @Nullable String rule, String reason, boolean ended) {
+        assertThat(MentorReviewCallAdapter.refused(status, rule))
+                .isEqualTo(new ReviewModelCalls.Answer.Refused(reason, ended));
+    }
+
+    /** The call guard's refusal comes as an exception: it ends the attempt with the guard's reason, not the runner. */
+    @Test
+    void shouldEndTheAttemptWhenTheCallGuardRefuses() {
+        routed(LlmApiProtocol.OPENAI_COMPLETIONS, false);
+        doThrow(new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "no review"))
+                .doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, ScanCallGuard.ATTEMPT_WORK_SPENT))
+                .when(proxy)
+                .serve(any(), any(), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.ask(call()))
+                .isEqualTo(new ReviewModelCalls.Answer.Refused(MentorReviewCallAdapter.REVIEW_UNAVAILABLE, true));
+        assertThat(gateway.ask(call()))
+                .isEqualTo(new ReviewModelCalls.Answer.Refused(MentorReviewCallAdapter.WORK_SPENT, true));
     }
 
     private void routed(LlmApiProtocol protocol, boolean forced) {

@@ -484,7 +484,7 @@ class LlmProxyService {
         if (accounting.refuseForBudget(routing)) {
             return refusal(
                     spendingRefusal,
-                    ProxyRefusal.BUDGET,
+                    accounting.budgetRefusal(routing),
                     ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
         }
 
@@ -556,7 +556,7 @@ class LlmProxyService {
             if (accounting.refuseForBudget(routing)) {
                 return refusal(
                         spendingRefusal,
-                        ProxyRefusal.BUDGET,
+                        accounting.budgetRefusal(routing),
                         ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
             }
             LlmConnectionHealth.Permit permit = health.acquire(routing.connectionScope(), routing.connectionId());

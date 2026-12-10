@@ -1083,6 +1083,33 @@ The gate stays closed in production until a release opens it. That release needs
 
 Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still start the legacy composition.
 
+### The mentor's review call
+
+The mentor's review runner makes one model call for each claim of a review attempt.
+The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
+The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
+The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
+It refuses a call when the ledger already has two calls for the attempt's lease epoch.
+
+The runner puts each refusal into one of two groups:
+
+- A final refusal ends the attempt at once, and the request settles with its reason.
+  Examples are a spent budget, the call bound, a changed AI choice and removed work.
+  A client error from the provider is final too, and ends the request with `PROVIDER_UNAVAILABLE`.
+  A spent budget or the call bound ends the request `FAILED` with `LIMIT_REACHED`.
+  A changed AI choice ends it with `CONSENT_CHANGED`.
+  Work that the guard no longer admits ends it with `AUTHORIZATION_CHANGED`, as the request's own authority check does.
+  The counter keeps the guard's refusal apart as `review_unavailable`, so that the alert sees a defect in the guard.
+- A passing refusal commits nothing. Examples are no capacity, a timeout, a rate limit and a server error.
+  A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
+  The lease lapses, and a later claim calls again.
+  After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
+
+`mentor_review_call_refused_total` counts each refusal by its group and result ([Metrics](/admin/metrics)).
+Its `limits_changed` value is the end reason `LIMIT_REACHED`.
+`HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
+The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
+
 ### Team review at seal
 
 A seal of team work takes `TEAM` only when all of these are true. The first that fails gives `OBSERVATIONS` with its reason:

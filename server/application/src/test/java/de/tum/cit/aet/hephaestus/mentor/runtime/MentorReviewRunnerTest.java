@@ -30,7 +30,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -283,25 +285,62 @@ class MentorReviewRunnerTest {
     }
 
     /**
-     * A refusal that ended the attempt's right to call ends it as R2 § 2.3 maps it; a passing refusal, such as the
-     * provider's or the pool's, commits nothing, so a later claim calls again.
+     * A final refusal ends the attempt as R2 § 2.3 maps it, so its request settles on this claim: a spent budget or
+     * epoch as a limit, a review that the guard no longer admits as a changed authorization, a provider's client error
+     * as the provider's. A passing refusal, such as the provider's or the pool's, commits nothing, so a later claim
+     * calls again. Each refusal is counted by what it became, except the guard's, which keeps its own value.
      */
     @ParameterizedTest
     @CsvSource({
-        "AI_CHOICE, true, CONSENT_CHANGED",
-        "TEAM_AI_NOT_PERMITTED, true, AUTHORIZATION_CHANGED",
-        "ROUTE_CHANGED, true, NOT_ADMITTED",
-        "ATTEMPT_ENDED, true, STALE_ATTEMPT",
-        "CAPACITY, false, ",
-        "STATUS_502, false, "
+        "AI_CHOICE, true, CONSENT_CHANGED, consent_changed",
+        "TEAM_AI_NOT_PERMITTED, true, AUTHORIZATION_CHANGED, authorization_changed",
+        "AUTHORITY_CHANGED, true, AUTHORIZATION_CHANGED, authorization_changed",
+        "ROUTE_CHANGED, true, NOT_ADMITTED, not_admitted",
+        "BUDGET, true, LIMITS_CHANGED, limits_changed",
+        "REVIEW_UNAVAILABLE, true, AUTHORIZATION_CHANGED, review_unavailable",
+        "WORK_SPENT, true, LIMITS_CHANGED, limits_changed",
+        "STATUS_400, true, PROVIDER_UNAVAILABLE, provider_unavailable",
+        "ATTEMPT_ENDED, true, STALE_ATTEMPT, stale_attempt",
+        "WORK_TIME, true, STALE_ATTEMPT, stale_attempt",
+        "CAPACITY, false, , passing",
+        "BUDGET_HELD, false, , passing",
+        "STATUS_502, false, , passing"
     })
-    void shouldEndTheAttemptOnlyForARefusalThatEndedIt(String reason, boolean ended, @Nullable Refusal refusal) {
+    void shouldEndTheAttemptOnlyForARefusalThatEndedIt(
+            String reason, boolean ended, @Nullable Refusal refusal, String tag) {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
 
         runner.run(ACCOUNT);
 
         if (refusal == null) verify(attempts, never()).commit(any(), any());
         else verify(attempts).commit(lease, new Outcome.Failed(refusal));
+        assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
+                        .tag("refusal", tag)
+                        .counter()
+                        .count())
+                .isOne();
+    }
+
+    /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
+    @Test
+    void shouldRegisterEveryRefusalAtZeroWhenItStarts() {
+        runner.registerRefusals();
+
+        var tags = new TreeSet<String>();
+        for (var counter : meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters()) {
+            assertThat(counter.count()).isZero();
+            tags.add(Objects.requireNonNull(counter.getId().getTag("refusal")));
+        }
+        assertThat(tags)
+                .containsExactlyInAnyOrder(
+                        "passing",
+                        "consent_changed",
+                        "authorization_changed",
+                        "not_admitted",
+                        "limits_changed",
+                        "stale_attempt",
+                        "provider_unavailable",
+                        "review_unavailable");
     }
 
     /**

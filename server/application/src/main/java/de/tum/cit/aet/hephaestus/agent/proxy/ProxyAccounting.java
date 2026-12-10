@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -72,6 +73,18 @@ public class ProxyAccounting {
         return fundingSource == UsageFundingSource.WORKSPACE
                 ? "Own-provider budget reached. Paused until an admin raises the cap or the month rolls over."
                 : "Shared-model budget reached. Paused until an admin raises the budget or the month rolls over.";
+    }
+
+    /**
+     * The rule that refuses a call over the budget ({@link #refuseForBudget}). The mentor ends its request on
+     * {@link ProxyRefusal#BUDGET}, so a mentor call that only the workspace's open calls keep out is
+     * {@link ProxyRefusal#BUDGET_HELD} and is asked again on the next claim.
+     */
+    ProxyRefusal budgetRefusal(ProxyRouting routing) {
+        return routing.attempt().sourceType() == UsageSourceType.MENTOR_ATTEMPT
+                        && !budgetGate.refusesOnceSettled(routing, null)
+                ? ProxyRefusal.BUDGET_HELD
+                : ProxyRefusal.BUDGET;
     }
 
     /** A call whose upper bound did not fit under its payer's monthly cap ({@link ProxyBudgetGate#refusesHold}). */

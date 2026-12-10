@@ -184,6 +184,10 @@ public class MentorAttempt {
         BASIS_CHANGED,
         CONSENT_CHANGED,
         TEMPORARY,
-        NOT_ADMITTED
+        NOT_ADMITTED,
+        /** The workspace's budget or the call bound refused the model call. */
+        LIMIT_REACHED,
+        /** The provider refused the model call with a final client error, such as a revoked key. */
+        PROVIDER_UNAVAILABLE
     }
 }
