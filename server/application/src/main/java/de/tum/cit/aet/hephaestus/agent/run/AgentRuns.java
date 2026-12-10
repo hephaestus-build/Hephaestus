@@ -131,7 +131,8 @@ public class AgentRuns {
                 0,
                 null,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -155,6 +156,7 @@ public class AgentRuns {
                 0,
                 startWithin,
                 Duration.ZERO,
+                null,
                 null);
     }
 
@@ -186,7 +188,8 @@ public class AgentRuns {
                 previous.getAttempt() + (charge == Charge.SPEND ? 1 : 0),
                 startWithin(previous, startWithin),
                 delay,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -215,7 +218,8 @@ public class AgentRuns {
                 previous.getAttempt(),
                 startWithin,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -245,7 +249,8 @@ public class AgentRuns {
                 previous.getAttempt() + (again ? 1 : 0),
                 again ? startWithin(previous, startWithin) : startWithin,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -295,7 +300,15 @@ public class AgentRuns {
                 previous.getAttempt(),
                 startWithin(previous, startWithin),
                 delay,
-                executionWindow);
+                executionWindow,
+                previous.getKind() == AgentRunKind.REVIEW_COMPOSE ? previous.getStartedAt() : null);
+    }
+
+    /** A change to public history ends the current plan. The same lease can now start a new one. */
+    @Transactional
+    public void restartCompositionPlan(AgentRunFence fence) {
+        if (runs.restartCompositionPlan(fence.runId(), fence.workspaceId(), fence.epoch()) != 1)
+            throw new StaleRunException(fence);
     }
 
     /** The successor's start bound: the one given, or else the ended run's. */
@@ -324,8 +337,9 @@ public class AgentRuns {
             int spent,
             @Nullable Duration startWithin,
             Duration delay,
-            @Nullable Duration executionWindow) {
-        return saveQueued(new AgentRun(
+            @Nullable Duration executionWindow,
+            @Nullable Instant firstClaim) {
+        var run = new AgentRun(
                 UUID.randomUUID(),
                 workspaceId,
                 kind,
@@ -337,7 +351,9 @@ public class AgentRuns {
                 runs.databaseClock(),
                 startWithin,
                 delay,
-                executionWindow));
+                executionWindow);
+        run.inheritFirstClaim(firstClaim);
+        return saveQueued(run);
     }
 
     private AgentRunRef saveQueued(AgentRun run) {

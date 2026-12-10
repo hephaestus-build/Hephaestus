@@ -243,11 +243,20 @@ public class ReviewCompositionContinuation {
     }
 
     /**
-     * Ends what an ended attempt kept for its composition: a repair whose retries are spent stops, a pending repair
-     * resumes and keeps the inputs, and otherwise the inputs go unless their tool trace is still read.
+     * Releases what an ended attempt kept for its composition. An unconfirmed or provider-unavailable composition
+     * cannot resume. After other outcomes a pending repair may resume, and a readable tool trace retains the inputs.
      */
     @Transactional
     public void forget(ReviewJob job) {
+        var output = job.getOutput();
+        if (job.compositionUnrecorded()
+                || (output != null
+                        && RefusalOutcome.PROVIDER_UNAVAILABLE
+                                .name()
+                                .equals(output.path("outcome").asString()))) {
+            bases.deleteForJob(job.getWorkspaceId(), job.getId());
+            return;
+        }
         // A stopped repair is not pending; reading it again here would see the row from before the stop's update.
         if (job.spentAttempts() > capacity.reviewRetries())
             repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");

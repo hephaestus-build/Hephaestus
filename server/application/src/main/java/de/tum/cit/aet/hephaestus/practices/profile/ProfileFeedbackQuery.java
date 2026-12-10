@@ -59,19 +59,19 @@ public class ProfileFeedbackQuery {
         var recent =
                 readable.stream().filter(f -> !withdrawn.contains(f.getId())).toList();
         var ids = recent.stream().map(Feedback::getId).toList();
-        var raw = feedbackEvidence.visibleEvidence(ws, ids);
-        var changed = feedbackEvidence.practiceChangedAt(raw);
+        var shown = feedbackEvidence.cardEvidence(ws, recent);
+        var changed = feedbackEvidence.practiceChangedAt(shown);
         var viewById = new HashMap<UUID, ResultView>();
         // The changes name the evidence's work and practice; none asks whether its sources are current.
         views.viewsOnDemand(
                         ws,
-                        raw.values().stream()
+                        shown.values().stream()
                                 .flatMap(List::stream)
                                 .map(Result::facts)
                                 .toList())
                 .forEach(view -> viewById.putIfAbsent(view.result().id(), view));
         var projected = new LinkedHashMap<UUID, List<ResultView>>();
-        raw.forEach((id, r) -> projected.put(
+        shown.forEach((id, r) -> projected.put(
                 id,
                 r.stream()
                         .map(row -> Objects.requireNonNull(viewById.get(row.getId())))
@@ -90,8 +90,8 @@ public class ProfileFeedbackQuery {
                 recent,
                 at,
                 projected,
-                feedbackEvidence.workResolutions(ws, recent, raw, changed, window.until()),
-                feedbackEvidence.workResolutions(ws, recent, raw, changed, window.since()),
+                feedbackEvidence.workResolutions(ws, recent, shown, changed, window.until()),
+                feedbackEvidence.workResolutions(ws, recent, shown, changed, window.since()),
                 addressed,
                 changed);
     }

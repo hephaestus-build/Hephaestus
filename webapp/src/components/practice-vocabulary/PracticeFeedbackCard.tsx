@@ -28,7 +28,6 @@ import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
 import {
-	DISAGREEMENT_READ_PERIOD,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
@@ -240,7 +239,7 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Tell workspace admins what is wrong in this feedback.",
+	description: "Say that this feedback is wrong. Only you see your answer.",
 } as const;
 
 /**
@@ -657,9 +656,7 @@ export function PracticeFeedbackCard({
 						key="disagreement"
 						name="Why you disagree"
 						label="What is wrong in this feedback?"
-						placeholder="One or two sentences on what is wrong"
-						required
-						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it. Your disagreement does not close the card.`}
+						placeholder="Optional: a note to yourself"
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}

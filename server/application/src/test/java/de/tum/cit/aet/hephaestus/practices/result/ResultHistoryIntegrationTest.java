@@ -780,7 +780,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     private void assertFilteredClaim(Result recorded, Currentness state, boolean included) {
         var filter = new ResultQueryFilter(
-                null, recorded.getItemId(), null, null, null, null, null, null, state, null, null, null, null, null);
+                null, recorded.getItemId(), null, null, null, null, null, null, state, null, null, null, null);
         var page = read.list(recorded.getWorkspaceId(), filter, ResultSort.NEWEST, false, PageRequest.of(0, 1));
         assertThat(page.getTotalElements()).isEqualTo(included ? 1 : 0);
         assertThat(page.getContent())
