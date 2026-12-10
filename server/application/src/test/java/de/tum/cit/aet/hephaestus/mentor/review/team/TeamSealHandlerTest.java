@@ -331,6 +331,24 @@ class TeamSealHandlerTest {
                 .isEqualTo(1);
     }
 
+    /** A commit that ends the attempt withheld settles the request, but no post and no revisit came of the reply. */
+    @Test
+    void shouldCountNoPostAndNoRevisitWhenTheCommitEndsWithheld() {
+        prepared();
+        packet(List.of(dueDecision()));
+        when(calls.ask(any())).thenReturn(valid());
+        var withheld = new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED);
+        when(attempts.commit(eq(lease), any())).thenReturn(withheld);
+
+        assertThat(handler.run(lease)).isEqualTo(withheld);
+
+        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
+                        .count())
+                .isZero();
+        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
+                .isZero();
+    }
+
     /**
      * V53: a second call that fails without ending the attempt (a provider error, a rate limit, a budget that open calls
      * hold, an answer too large) does not discard the accepted first reply. It is posted, and its missing revisit is counted.

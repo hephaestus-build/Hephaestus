@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
@@ -150,7 +151,7 @@ public class TeamSealHandler implements TeamReviewWork {
         var committed = counted(
                 ReviewOutcome.WRITTEN,
                 attempts.commit(lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post)));
-        if (committed instanceof CommitResult.Settled) {
+        if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
                 meters.counter(
                                 MentorMetrics.REVISIT_REFUSED,
@@ -169,12 +170,19 @@ public class TeamSealHandler implements TeamReviewWork {
                 .count();
     }
 
-    /** Counts what became of the post once the commit settled the request; a lost lease counts nothing. */
+    /**
+     * Counts what became of the post once the commit answered the request. A lost lease counts nothing, and neither does
+     * a commit that ended withheld, because the team then gets the fixed line and no post.
+     */
     private CommitResult counted(ReviewOutcome outcome, CommitResult committed) {
-        if (committed instanceof CommitResult.Settled) {
+        if (answered(committed)) {
             meters.counter(MentorMetrics.TEAM_POST, "outcome", outcome.name()).increment();
         }
         return committed;
+    }
+
+    private static boolean answered(CommitResult committed) {
+        return committed instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
     }
 
     /**
