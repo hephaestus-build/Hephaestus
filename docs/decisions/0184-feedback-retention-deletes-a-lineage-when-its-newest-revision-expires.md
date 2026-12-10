@@ -30,7 +30,7 @@ Four designs that keep per-revision retention failed review: each row delete rea
 
 1. **Per-revision retention (as before).** Rejected: visibility and delivery belong to the chain, so a row deleted alone breaks the revisions that stay.
 2. **Redact each revision at its own date, and model the lineage in every subsystem.** Rejected: the redacted rows stay actionable, and delivery, repair, threads, audiences and erasure would each need a lineage model.
-3. **Retain the lineage as one unit.** Chosen. GitHub keeps a comment's edit history for as long as the comment exists, and deletes it with the comment.
+3. **Retain the lineage as one unit.** Chosen. GitHub keeps a comment's edit history with the comment, not by the age of each edit.
 
 ## Decision
 
@@ -46,8 +46,14 @@ Four designs that keep per-revision retention failed review: each row delete rea
    A lineage waits while any of its rows has an unresolved provider copy, or a send or thread action that has not ended.
 5. **A lineage closes to quiet edits once its oldest revision passes the cutoff.**
    A review may then not quietly edit any revision of it, and posts new feedback instead, which starts a new lineage.
-   The one place that decides a quiet edit enforces this: the edit check of result admission (`ResultAdmissionService.java:448`) and the edit check of `FeedbackRepairService.java:207`.
+   Three points enforce it:
+   - the edit check of result admission (`ResultAdmissionService.java:448`);
+   - the edit check of `FeedbackRepairService.java:207`;
+   - send admission (`FeedbackSendTransactions.java:147`), which refuses an unsent edit into a closed lineage, so that edit falls back to new feedback.
+
+   A replay of an edit that was already accepted is no new edit, and rule 5 does not refuse it.
    So the oldest revision's text is kept for at most one retention period plus the edit window, and the edit window is at most one retention period.
+   A custody hold (rule 4) is outside this bound: deleting then would lose track of a copy outside Hephaestus.
 6. **An erasure stays immediate.**
    An erasure that selects any revision selects its whole lineage at once, whatever the dates.
    The erasure's custody check and resume cover every row of the lineage (#6157).
@@ -59,6 +65,7 @@ Four designs that keep per-revision retention failed review: each row delete rea
 - An edited feedback is kept until its newest revision passes the retention period.
   Once its oldest revision passes it, Hephaestus no longer edits it and posts new feedback instead.
 - Bad: an older revision lives as long as the newest revision of its lineage, at most two retention periods.
+- Bad: an erasure removes the whole lineage, also later revisions that rest on other results.
 
 ## Confirmation
 
@@ -71,5 +78,5 @@ A lineage grows so long that the older revisions hold text much past the configu
 
 ## Sources
 
-- [GitHub Docs, Tracking changes in a comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment): a comment's edit history stays with the comment until someone deletes a revision or the comment.
+- [GitHub Docs, Tracking changes in a comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment): a comment's edit history is kept with the comment.
 - #5263, #6157, and their design reviews.
