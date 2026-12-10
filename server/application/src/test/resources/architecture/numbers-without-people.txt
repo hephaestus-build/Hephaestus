@@ -315,6 +315,7 @@ ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
 ReviewBatchDTO.submittedCount
+ReviewBatchSkipCountDTO.count
 ReviewBucketDTO.feedback
 ReviewBucketDTO.results
 ReviewBucketDTO.reviews
