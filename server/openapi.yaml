@@ -17150,11 +17150,6 @@ paths:
         schema:
           type: boolean
       - in: query
-        name: disagreed
-        required: false
-        schema:
-          type: boolean
-      - in: query
         name: from
         required: false
         schema:
@@ -17378,11 +17373,6 @@ paths:
           type: boolean
       - in: query
         name: accepted
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: disagreed
         required: false
         schema:
           type: boolean
@@ -25248,26 +25238,6 @@ components:
       required:
       - displayName
       - id
-    FeedbackAnswer:
-      type: object
-      description: "Not sent: a staff feedback read says nothing of the developer's\
-        \ answer"
-      properties:
-        comment:
-          type:
-          - string
-          - "null"
-          description: "Only for a disagreement, and only for 30 days after the developer\
-            \ gave it"
-        createdAt:
-          type: string
-          format: date-time
-        resolution:
-          $ref: "#/components/schemas/FeedbackResolution"
-      required:
-      - comment
-      - createdAt
-      - resolution
     FeedbackBasis:
       type: object
       properties:
@@ -25580,30 +25550,6 @@ components:
       - ON_WORK
       - PRACTICE_PAGE
       - CONVERSATION
-    FeedbackDisagreement:
-      type: object
-      description: "A developer's current disagreement with feedback, as a workspace\
-        \ admin reads it on a result."
-      properties:
-        comment:
-          type:
-          - string
-          - "null"
-          description: "The developer's explanation, only for 30 days after they gave\
-            \ it (ADR 0125)"
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
-        feedbackId:
-          type: string
-          format: uuid
-        respondedAt:
-          type: string
-          format: date-time
-      required:
-      - comment
-      - destination
-      - feedbackId
-      - respondedAt
     FeedbackFilter:
       type: string
       enum:
@@ -25847,7 +25793,8 @@ components:
       properties:
         comment:
           type: string
-          description: Optional explanation; required when resolution is DISAGREE.
+          description: "Optional note. Only the recipient reads it, a disagreement's\
+            \ included."
           maxLength: 2000
           minLength: 0
         resolution:
@@ -34227,13 +34174,6 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -34283,7 +34223,6 @@ components:
       - createdAt
       - deliveredAt
       - destination
-      - disagreedAt
       - id
       - item
       - location
@@ -34335,14 +34274,6 @@ components:
     ReviewFeedbackDetail:
       type: object
       properties:
-        answer:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackAnswer"
-            description: "Always null: a staff feedback read says nothing of the developer's\
-              \ answer (ADR 0125)"
-          - type: "null"
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         basis:
           type: array
           items:
@@ -34385,13 +34316,6 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -34439,7 +34363,6 @@ components:
         withdrawn:
           type: boolean
       required:
-      - answer
       - basis
       - body
       - bodyPreview
@@ -34452,7 +34375,6 @@ components:
       - decisions
       - deliveredAt
       - destination
-      - disagreedAt
       - id
       - item
       - location
@@ -35122,11 +35044,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         endLine:
           type:
           - "null"
@@ -35194,7 +35111,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - disagreedAt
       - endLine
       - evidenceHidden
       - group
@@ -35250,11 +35166,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         endLine:
           type:
           - "null"
@@ -35326,7 +35237,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - disagreedAt
       - endLine
       - evidenceHidden
       - group
@@ -35697,10 +35607,6 @@ components:
           - type: "null"
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreements:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDisagreement"
         endReason:
           anyOf:
           - $ref: "#/components/schemas/ResultEndReason"
@@ -35798,7 +35704,6 @@ components:
       - capturedAt
       - coverage
       - currentness
-      - disagreements
       - endReason
       - endedAt
       - evidence

@@ -491,7 +491,7 @@ class MentorReviewRunnerTest {
         assertThat(runner.run(ACCOUNT)).isOne();
 
         verifyNoInteractions(calls);
-        verify(workPlaces, never()).check(any(), any(), any());
+        verify(workPlaces, never()).call(any(), any(), any(), any(), any());
         var outcome = committed();
         assertThat(outcome.decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, ReviewOutcome.NO_CHECK_IN, null));

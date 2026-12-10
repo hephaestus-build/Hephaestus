@@ -1741,7 +1741,9 @@ A response transaction can start before the cutoff and commit after the plan's f
 If the database wrote the response before the cutoff, a later read can see it. This window is normally milliseconds.
 If the developer answers during composition, that plan can send the point once more, within the copy deadline on the work.
 A later repair or recomposition uses a new cutoff.
-The work-place composer must apply the same problem exclusion before its prompt can ship.
+
+The work-place composer leaves out answered problems in the same way, with one cutoff for its prompt and its check.
+If the developer answered every point, the review is quiet and makes no model call.
 
 The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
 A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.

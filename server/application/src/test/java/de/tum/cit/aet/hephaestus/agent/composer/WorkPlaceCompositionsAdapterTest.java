@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
+import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
@@ -165,7 +166,8 @@ class WorkPlaceCompositionsAdapterTest {
         var rows = sealedPullRequest(Set.of(DROPPED_FAILURE));
         var prompt = open(adapter.prompt(SEALED));
 
-        var check = adapter.check(SEALED, prompt, MAPPER.writeValueAsString(raisingBoth()));
+        var check = adapter.call(
+                PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), MAPPER.writeValueAsString(raisingBoth()));
 
         assertThat(check).isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
         verify(jobs, times(1)).databaseClock();

@@ -2904,9 +2904,6 @@ const reviewFeedbackSchemaResponseTransformer = (data: any) => {
 	if (data.deliveredAt) {
 		data.deliveredAt = new Date(data.deliveredAt);
 	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
-	}
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
@@ -2922,11 +2919,6 @@ export const listReviewFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewFeedbackResponse> => {
 	data = offsetPageDtoReviewFeedbackSchemaResponseTransformer(data);
-	return data;
-};
-
-const feedbackAnswerSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
 	return data;
 };
 
@@ -2972,9 +2964,6 @@ const feedbackSendSchemaResponseTransformer = (data: any) => {
 };
 
 const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
-	if (data.answer) {
-		data.answer = feedbackAnswerSchemaResponseTransformer(data.answer);
-	}
 	data.basis = data.basis.map((item: any) => feedbackBasisSchemaResponseTransformer(item));
 	data.checks = data.checks.map((item: any) => feedbackCheckSchemaResponseTransformer(item));
 	data.copies = data.copies.map((item: any) => feedbackCopySchemaResponseTransformer(item));
@@ -2984,9 +2973,6 @@ const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
 	);
 	if (data.deliveredAt) {
 		data.deliveredAt = new Date(data.deliveredAt);
-	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
 	}
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
@@ -3091,9 +3077,6 @@ const reviewProblemSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
-	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
@@ -3120,9 +3103,6 @@ const reviewProblemDetailSchemaResponseTransformer = (data: any) => {
 	}
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
-	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
 	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
@@ -3189,11 +3169,6 @@ export const listReviewResultsResponseTransformer = async (
 	return data;
 };
 
-const feedbackDisagreementSchemaResponseTransformer = (data: any) => {
-	data.respondedAt = new Date(data.respondedAt);
-	return data;
-};
-
 const resultMarkSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.removedAt) {
@@ -3209,9 +3184,6 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	data.disagreements = data.disagreements.map((item: any) =>
-		feedbackDisagreementSchemaResponseTransformer(item),
-	);
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
