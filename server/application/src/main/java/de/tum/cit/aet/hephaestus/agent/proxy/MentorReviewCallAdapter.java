@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.proxy;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -79,7 +81,11 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 // A model with no limit is refused by the proxy, as a sandbox's call is.
                 ProxyRouting.outputLimitOf(
                         routed.model().contextWindow(), routed.model().maxOutputTokens()));
-        var body = body(protocol, call.prompt(), routed.model().forcedToolChoice());
+        var body = body(
+                protocol,
+                call.prompt(),
+                routed.model().forcedToolChoice(),
+                routed.model().reasoningEffort());
         var previous = MDC.getCopyOfContextMap();
         try {
             // The pass may run on a thread that served another owner's work: this call names only its own.
@@ -175,11 +181,18 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
     }
 
     /**
-     * One request: the system and input text, the one tool, and a forced choice of it where the model supports one.
-     * The proxy sets the upstream model and caps the output at the route's limit.
+     * One request: the system and input text, the one tool, a forced choice of it where the model supports one, and
+     * the model's reasoning effort where it has one. The effort goes on the OpenAI protocols only, as a composition's
+     * does. The proxy sets the upstream model and caps the output at the route's limit.
      */
-    ObjectNode body(LlmApiProtocol protocol, WorkPlaceCompositions.Prompt prompt, boolean forced) {
+    ObjectNode body(
+            LlmApiProtocol protocol,
+            WorkPlaceCompositions.Prompt prompt,
+            boolean forced,
+            @Nullable ReasoningEffort reasoningEffort) {
         var body = mapper.createObjectNode().put("model", "mentor");
+        @Nullable
+        String effort = reasoningEffort == null ? null : reasoningEffort.name().toLowerCase(Locale.ROOT);
         JsonNode parameters = mapper.readTree(prompt.toolParameters());
         var tool =
                 mapper.createObjectNode().put("name", prompt.toolName()).put("description", prompt.toolDescription());
@@ -199,6 +212,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 if (forced)
                     body.putObject("tool_choice").put("type", "function").put("name", prompt.toolName());
                 else body.put("tool_choice", "auto");
+                if (effort != null) body.putObject("reasoning").put("effort", effort);
             }
             case OPENAI_COMPLETIONS -> {
                 body.put("store", false);
@@ -214,6 +228,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                             .putObject("function")
                             .put("name", prompt.toolName());
                 else body.put("tool_choice", "auto");
+                if (effort != null) body.put("reasoning_effort", effort);
             }
         }
         return body;
