@@ -50,6 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MentorTeamAttempts {
     private final MentorTeamAttemptRepository attempts;
+    private final MentorTeamOwnerRepository teamOwners;
     private final WorkspaceLocks workspaces;
     private final PersonDataCopyFence copies;
     private final OwnerScope owners;
@@ -94,7 +95,7 @@ public class MentorTeamAttempts {
         if (limit <= 0 || !held(team)) return List.of();
         long workspace = team.workspaceId();
         UUID id = team.teamId();
-        if (attempts.lockOwnerOrSkip(workspace, id).isEmpty()) return List.of();
+        if (teamOwners.lockOrSkip(workspace, id).isEmpty()) return List.of();
         var live = attempts.liveLeases(workspace, id);
         long room = Math.min(limit, MentorAttempts.OWNER_LEASES - live.getTotal());
         if (workClass == WorkClass.BACKGROUND)
@@ -195,7 +196,7 @@ public class MentorTeamAttempts {
         if (limit <= 0 || !held(team)) return 0;
         long workspace = team.workspaceId();
         UUID id = team.teamId();
-        if (attempts.lockOwnerOrSkip(workspace, id).isEmpty()) return 0;
+        if (teamOwners.lockOrSkip(workspace, id).isEmpty()) return 0;
         int settled = 0;
         for (var candidate : attempts.overdue(workspace, id, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
             UUID request = candidate.getRequest();

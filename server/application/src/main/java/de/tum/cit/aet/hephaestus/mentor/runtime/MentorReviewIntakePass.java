@@ -56,7 +56,6 @@ public class MentorReviewIntakePass {
     private final ReviewKeyLock reviews;
     private final WorkspaceLocks workspaces;
     private final MentorTeamOwnerRepository teamOwners;
-    private final MentorTeamAttemptRepository teamRows;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -106,7 +105,7 @@ public class MentorReviewIntakePass {
             return 0;
         owners.ofTeamJob(workspace, id);
         var _ = teamOwners.upsert(workspace, id);
-        if (teamRows.lockOwnerOrSkip(workspace, id).isEmpty()) return 0;
+        if (teamOwners.lockOrSkip(workspace, id).isEmpty()) return 0;
         return take(team, rows.lockPendingTeamOrSkip(workspace, id, LIFETIME_SECONDS, limit), null);
     }
 

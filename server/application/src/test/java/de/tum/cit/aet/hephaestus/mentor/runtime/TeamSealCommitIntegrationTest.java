@@ -74,6 +74,9 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     private MentorTeamAttemptRepository attemptRows;
 
     @Autowired
+    private MentorTeamOwnerRepository teamOwners;
+
+    @Autowired
     private MentorReviewSealedIntake intake;
 
     @Autowired
@@ -229,6 +232,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         var rules = new ReviewKindRules(reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
         attempts = new MentorTeamAttempts(
                 attemptRows,
+                teamOwners,
                 workspaceLocks,
                 copies,
                 owners,

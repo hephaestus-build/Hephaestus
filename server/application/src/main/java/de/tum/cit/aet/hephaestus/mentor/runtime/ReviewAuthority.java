@@ -30,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The team scope needs the team to stand, the workspace's team mentor on, the team AI rule ({@link
  * TeamAiReviewCheck}, the review job's one read) permitting the review, and the review still pinned to the team
  * producer by this event's own job. It reads no member's AI choice: team AI is the course's rule. The caller already
- * holds the workspace row and the team's members (positions -1 and 7T), so these values hold until it commits.
+ * holds the workspace row (position -1) and this check holds the team's row, so these values hold until the caller
+ * commits. The check holds no member row: a caller that needs the team's members holds them itself.
  */
 @Component
 @ConditionalOnServerRole

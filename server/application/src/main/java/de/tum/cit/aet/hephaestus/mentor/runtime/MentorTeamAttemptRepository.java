@@ -30,13 +30,6 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("afterTeam") UUID afterTeam,
             @Param("limit") int limit);
 
-    /** The team's serialization row, or nothing while another transition holds it. */
-    @Query(value = """
-            SELECT team_id FROM mentor_team_owner WHERE workspace_id = :workspace AND team_id = :team
-            FOR UPDATE SKIP LOCKED
-            """, nativeQuery = true)
-    Optional<UUID> lockOwnerOrSkip(@Param("workspace") long workspace, @Param("team") UUID team);
-
     /** The team's leases that still run; the owner row is held, so no other claim of the team changes them. */
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE work_class = 'BACKGROUND') AS background

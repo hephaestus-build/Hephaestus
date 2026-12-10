@@ -250,6 +250,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, review.request(), attempt, seen -> {
             var pass = new MentorTeamAttempts(
                     MentorAttemptLeaseWait.watched(MentorTeamAttemptRepository.class, attemptRows, seen),
+                    teamOwners,
                     workspaceLocks,
                     copies,
                     owners,

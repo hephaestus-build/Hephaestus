@@ -29,6 +29,7 @@ class MentorTeamAttemptsBasisTest {
     private final MentorAttemptBasisRecorder basis = mock(MentorAttemptBasisRecorder.class);
     private final MentorTeamAttempts teamAttempts = new MentorTeamAttempts(
             attempts,
+            mock(MentorTeamOwnerRepository.class),
             mock(WorkspaceLocks.class),
             mock(PersonDataCopyFence.class),
             mock(OwnerScope.class),

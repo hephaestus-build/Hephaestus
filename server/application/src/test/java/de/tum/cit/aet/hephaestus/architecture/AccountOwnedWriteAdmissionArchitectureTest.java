@@ -77,7 +77,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final Pattern MENTOR_DML = Pattern.compile(
             "\\b(?:insert into|update|merge into|delete from|truncate(?: table)?) (?:only )?"
                     + "(?:\"?public\"?\\s*\\.\\s*)?\"?mentor_"
-                    + "(?:attempt|attempt_basis|attempt_basis_edge|effect|event|owner|request|source)\"?(?![\\w$])",
+                    + "(?:attempt|attempt_basis|attempt_basis_edge|effect|event|owner|request|source|team_owner)"
+                    + "\"?(?![\\w$])",
             Pattern.CASE_INSENSITIVE);
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
     private static final String MENTOR_EVENT_REPOSITORY =
@@ -90,6 +91,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository";
     private static final String MENTOR_WORK_PLACE_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository";
+    private static final String MENTOR_TEAM_OWNER_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository";
     private static final String MENTOR_EFFECTS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects";
     private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
@@ -189,14 +192,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in eight repositories, and only each one's own writer calls it, with the owner bound: a provider
+     * Mentor DML lives in nine repositories, and only each one's own writers call it, with the owner bound: a provider
      * event through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
      * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
      * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
      * inside a read that holds them; a project team's leases and control through {@link MentorTeamAttempts}, after
-     * its workspace and with the team bound in place of an account; a work place's requests, leases and control
-     * through {@code MentorWorkPlaceAttempts}, with the work place bound; and effect intents through
-     * {@code MentorEffects}, inside intake and the commit.
+     * its workspace and with the team bound in place of an account; a team's ordering row through those two team
+     * paths; a work place's requests, leases and control through {@code MentorWorkPlaceAttempts}, with the work place
+     * bound; and effect intents through {@code MentorEffects}, inside intake and the commit.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -210,7 +213,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "src/main/java",
                         MentorTeamAttemptRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_WORK_PLACE_REPOSITORY.replace('.', '/') + ".java"));
+                Path.of("src/main/java", MENTOR_WORK_PLACE_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of("src/main/java", MENTOR_TEAM_OWNER_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -282,6 +286,15 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .map(call -> call.getDescription()))
                 .as("Write a work place's requests and attempts through MentorWorkPlaceAttempts")
                 .isEmpty();
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_TEAM_OWNER_REPOSITORY))
+                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorTeamAttempts.class)
+                                && !call.getOriginOwner().isEquivalentTo(MentorReviewIntakePass.class))
+                        .map(call -> call.getDescription()))
+                .as("Write and lock a team's ordering row through the team's intake and attempts")
+                .isEmpty();
+        teamBound(classes.get(MentorReviewIntakePass.class).getMethod("admit", ReviewScope.Team.class, int.class));
         var teamAttempts = classes.get(MentorTeamAttempts.class);
         teamBound(teamAttempts.getMethod("held", ReviewScope.Team.class));
         teamBound(teamAttempts.getMethod("renew", TeamAttemptLease.class, Duration.class));

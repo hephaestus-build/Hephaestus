@@ -163,6 +163,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi, sealCommit);
         attempts = new MentorTeamAttempts(
                 attemptRows,
+                teamOwners,
                 workspaceLocks,
                 copies,
                 owners,
