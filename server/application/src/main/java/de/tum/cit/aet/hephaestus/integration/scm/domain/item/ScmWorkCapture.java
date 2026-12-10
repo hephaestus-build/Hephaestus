@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.IssueContentSource;
@@ -20,9 +22,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRe
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -79,6 +86,30 @@ public class ScmWorkCapture {
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
+    }
+
+    /**
+     * {@code labels} as a model may read them: a capture would leave out the words of a person who refuses, and a
+     * review is titled after its pull request, whose title is the words of the pull request's author.
+     */
+    Map<Long, ItemLabel> modelLabels(Map<Long, ItemLabel> labels, Collection<ItemRef> refs) {
+        var readable = new HashMap<>(labels);
+        var titledReviews = refs.stream()
+                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                        && ref.sourceId() != null
+                        && readable.containsKey(ref.itemId()))
+                .toList();
+        var reviews = workLookup.reviewsWithPullRequestAuthor(titledReviews.stream()
+                .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                .collect(Collectors.toSet()));
+        for (var ref : titledReviews) {
+            var pull = Objects.requireNonNull(reviews.get(Objects.requireNonNull(ref.sourceId())))
+                    .getPullRequest();
+            var author = pull == null ? null : pull.getAuthor();
+            if (author == null || !contributors.mayRead(ScmCaptureConsent.Contributor.of(author)))
+                readable.computeIfPresent(ref.itemId(), (id, label) -> label.withoutTitle());
+        }
+        return Map.copyOf(readable);
     }
 
     /**

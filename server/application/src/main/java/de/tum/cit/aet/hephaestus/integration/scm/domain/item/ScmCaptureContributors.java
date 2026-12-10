@@ -113,6 +113,11 @@ public class ScmCaptureContributors {
         consent.requireNamed(retained);
     }
 
+    /** Whether AI may read this person's words outside a capture; see {@link ScmCaptureConsent#mayRead}. */
+    boolean mayRead(ScmCaptureConsent.Contributor contributor) {
+        return consent.mayRead(contributor);
+    }
+
     /** Whether the words of this retained person may be captured, decided by the identity the occasion kept. */
     boolean admits(ScmCaptureConsent.Contributor retained) {
         return consent.admits(retained);

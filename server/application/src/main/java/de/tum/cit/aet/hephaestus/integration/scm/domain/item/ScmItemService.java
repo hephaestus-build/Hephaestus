@@ -91,7 +91,6 @@ public class ScmItemService implements ItemSource {
     private final ScmWorkCapture workCapture;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmItemTransactions transactions;
-    private final ScmCaptureConsent consent;
     private final Clock clock;
 
     @Override
@@ -106,28 +105,12 @@ public class ScmItemService implements ItemSource {
         return items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList());
     }
 
-    /** A review is titled after its pull request, and that title is the words of the pull request's author. */
+    /** The labels of {@link #labels}, without the words that {@link ScmWorkCapture#modelLabels} leaves out. */
     @Transactional(readOnly = true)
     @Override
     public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
         items.requireAll(workspaceId, refs);
-        var labels = new HashMap<>(items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()));
-        var titledReviews = refs.stream()
-                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                        && ref.sourceId() != null
-                        && labels.containsKey(ref.itemId()))
-                .toList();
-        var reviews = workLookup.reviewsWithPullRequestAuthor(titledReviews.stream()
-                .map(ref -> Objects.requireNonNull(ref.sourceId()))
-                .collect(Collectors.toSet()));
-        for (var ref : titledReviews) {
-            var pull = Objects.requireNonNull(reviews.get(Objects.requireNonNull(ref.sourceId())))
-                    .getPullRequest();
-            var author = pull == null ? null : pull.getAuthor();
-            if (author == null || !consent.mayRead(ScmCaptureConsent.Contributor.of(author)))
-                labels.computeIfPresent(ref.itemId(), (id, label) -> label.withoutTitle());
-        }
-        return Map.copyOf(labels);
+        return workCapture.modelLabels(items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
     }
 
     /** Syncs the mirror that a repository or a file reads with no transaction, then pins in a short one. */
