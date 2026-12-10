@@ -425,14 +425,13 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     /** An ended personal grant is no refusal: the answer from the default list commits, and its effect is written. */
     @Test
     void shouldCommitTheAnswerAndWriteItsTerminalEffectWhenThePersonalGrantEnded() {
-        UUID request = ask(message());
+        String message = message();
+        UUID request = ask(message);
         grantEnded = true;
 
         assertThat(answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(effect("request:" + request + ":terminal"))
-                .containsEntry("kind", "ANSWER")
-                .containsEntry("outcome", null);
+        assertThat(effect(answerKey(message))).containsEntry("kind", "ANSWER").containsEntry("outcome", null);
     }
 
     @Test
