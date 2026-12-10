@@ -541,6 +541,7 @@ jobs:
               # The startup check of the image: a change to it runs it.
               - 'scripts/server-image-startup.ts'
               - 'scripts/lib/buildpack-descriptor.ts'
+              - 'scripts/lib/postgres-container.ts'
               - 'scripts/lib/prometheus-text.ts'
               - 'scripts/kubernetes-chart-render-support.ts'
               - 'server/application/src/main/**'
@@ -692,6 +693,7 @@ jobs:
               - 'scripts/lib/database-migration.ts'
               - 'scripts/lib/database-roles.ts'
               - 'scripts/lib/env.ts'
+              - 'scripts/lib/postgres-container.ts'
               - 'scripts/lib/process.ts'
               - 'scripts/lib/restore-probe.ts'
               - '.github/actions/postgres-image/**'
@@ -708,6 +710,7 @@ jobs:
               - 'scripts/lib/cutover-seeds.ts'
               - 'scripts/lib/database-roles.ts'
               - 'scripts/lib/migration-guide.ts'
+              - 'scripts/lib/postgres-container.ts'
               - 'scripts/lib/previous-release.ts'
               - 'scripts/lib/upgrade-floor.ts'
               - 'server/application/src/main/resources/db/master.xml'
