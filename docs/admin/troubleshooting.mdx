@@ -95,7 +95,7 @@ With database metrics turned on, `HephaestusPostgresDown` fires after 5 minutes.
 4. If a line says `recovery is paused`, restore with `recovery_target_action=promote`.
 5. For another error, keep the server stopped.
    Do not edit the files of the data directory.
-6. Do not run the previous release on this volume as it is, because the rebuild can be partly done.
+6. Do not start the previous server on this volume, because the rebuild can be partly done.
    Restore the backup that you took before the upgrade:
    - With a backup repository, [recover the live installation](./backup-restore#recover-the-live-installation) with the previous chart.
    - With a logical archive, [restore the final logical archive](./upgrade#restore-the-final-logical-archive).

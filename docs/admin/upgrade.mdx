@@ -779,15 +779,21 @@ kubectl --namespace "$namespace" exec "statefulset/$release-postgresql" -c postg
 
 Each row shows the same value in `recorded` and `actual`.
 
-For an external PostgreSQL, run the same query after you upgrade the operating system of its host.
-For each database whose two values differ, stop its clients, connect to it, and run:
+An external PostgreSQL needs the same work after you upgrade the operating system of its host.
+The query above does not show a changed named collation, so rebuild every database that accepts connections.
+Stop its clients, connect to it with `psql`, and run these commands.
+Replace `<database>` with its name.
 
 ```sql
 REINDEX DATABASE;
+SELECT format('ALTER COLLATION %s REFRESH VERSION', oid::regcollation) FROM pg_collation
+WHERE collprovider <> 'd' AND collversion IS DISTINCT FROM pg_collation_actual_version(oid)
+  AND collencoding IN (-1, pg_char_to_encoding(getdatabaseencoding())) \gexec
 ALTER DATABASE <database> REFRESH COLLATION VERSION;
 ```
 
-If you use named collations, also run `ALTER COLLATION <name> REFRESH VERSION` for each one that PostgreSQL reports.
+Do not refresh a version before the `REINDEX` of that database.
+A refresh removes the warning, and it does not rebuild an index.
 
 ## Change a volume size
 
@@ -884,6 +890,11 @@ Removal of a stale lock does not repair a failed migration.
 
 On a pull-based one-host install, follow [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover) instead.
 It adds the steps of the reconciler to this procedure.
+
+If the failed release [rebuilds indexes](#index-rebuild), the data volume can be partly rebuilt.
+The rollback of step 6 starts the previous PostgreSQL on that volume.
+Use that PostgreSQL only to restore.
+Do not start the server or a migration before the restore passes.
 
 Set `release` to the affected Helm release.
 Set `namespace` to its namespace.
