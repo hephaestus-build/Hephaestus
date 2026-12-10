@@ -204,7 +204,7 @@ That is not a choice the person made.
 
 For `MENTOR`, the AI choice must now be explicit: it is set, and it is not `NO_AI`.
 An author with no AI choice gets `WORK_PLACE`, the same as an author who chose `NO_AI`.
-The other three conditions stay.
+The other three conditions stay. *Replaced by the [update of 2026-12-10](#update--2026-12-10-comments-on-the-work-do-not-decide-the-mentor).*
 
 Staging uses the same rule.
 Its synthetic accounts set their AI choice, so the staging proof checks the production rule.
@@ -326,6 +326,7 @@ At seal, the author now consents when all of these hold:
 The same conditions apply each time the mentor acts on the review.
 The mentor's fix on the work still goes through the feedback gate (decision 3).
 If the author turned off **Comments on your work**, the gate withholds that copy with the reason `DELIVERY_OFF`.
+Private pieces that the old rule withheld as `DELIVERY_OFF` stay withheld, and Hephaestus does not send them again.
 
 The reason of the first update of 2026-11-27 still holds.
 `REVIEW_COMPOSE` writes private practice-page feedback on the same basis, so private advice does not widen processing.

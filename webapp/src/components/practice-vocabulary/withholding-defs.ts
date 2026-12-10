@@ -144,7 +144,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its results and private feedback stay.",
 	WORK_COPY_OFF: "Posting on the work is off here, so no copy went to the work.",
 	NO_AI: "The developer has not agreed to practice feedback.",
-	DELIVERY_OFF: "The developer turned this kind of delivery off.",
+	DELIVERY_OFF: "The developer turned off Comments on your work.",
 	PERSON_SUPPRESSED: "Feedback to this person is turned off in this workspace.",
 	RECIPIENT_UNAVAILABLE: "The developer could not receive feedback.",
 	REACTED_DISAGREE: "The developer disagreed with feedback like this before.",

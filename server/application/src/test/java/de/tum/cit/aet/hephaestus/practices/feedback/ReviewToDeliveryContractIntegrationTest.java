@@ -1648,7 +1648,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldPinTheMentorWhenTheAuthorTurnedOffCommentsOnTheWork() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            // The toggle governs only the copy on the work, which the feedback gate checks, so the advice still flows.
+            // The toggle governs only the copy on the work, which the feedback gate checks. The seal still pins MENTOR.
             jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", review.developerId());
             withMentorSelected(review, () -> seal(review));
             assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");

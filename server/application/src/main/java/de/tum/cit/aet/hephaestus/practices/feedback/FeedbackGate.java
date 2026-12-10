@@ -226,7 +226,8 @@ public class FeedbackGate {
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()
-                && (feedback.getDestination() != FeedbackDestination.ON_WORK || policy.get().getDeliveryEnabled())
+                && (feedback.getDestination() != FeedbackDestination.ON_WORK
+                        || policy.get().getDeliveryEnabled())
                 && !reads.accountSuppressed(feedback.getDeveloperId());
         boolean approvalCurrent = !checkApproval || !requiresApproval(feedback);
         if (checkApproval && !approvalCurrent) {

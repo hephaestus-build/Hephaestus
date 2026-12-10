@@ -429,7 +429,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(storedCompositionCheck(page).allowed()).isTrue();
         assertThat(storedCompositionCheck(page).facts().deliveryEnabled()).isTrue();
         assertThat(storedCompositionCheck(conversation).allowed()).isTrue();
-        assertThat(storedCompositionCheck(conversation).facts().deliveryEnabled()).isTrue();
+        assertThat(storedCompositionCheck(conversation).facts().deliveryEnabled())
+                .isTrue();
     }
 
     @Test
@@ -459,7 +460,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** The composition check that preparation stored on the piece's row. */
     private FeedbackCheck storedCompositionCheck(Feedback row) {
         var checks = feedback.findById(row.getId()).orElseThrow().getChecks();
-        return Objects.requireNonNull(checks.get(FeedbackCheckStage.COMPOSITION)).checks().getFirst();
+        return Objects.requireNonNull(checks.get(FeedbackCheckStage.COMPOSITION))
+                .checks()
+                .getFirst();
     }
 
     private void workState(Map<String, String> state) {
@@ -562,9 +565,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(checkOf(together, admitted).facts().writeStarted()).isFalse();
         assertThat(checkOf(together, cancelled).reason()).isEqualTo(FeedbackStopReason.REVIEW_CANCELLED);
         assertThat(checkOf(together, denied).reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
-        // Comments on the work stop only the copy on the work, never the developer's own page.
+        // Comments on the work stop only the copy on the work, never the developer's own page. The page copy has no
+        // basis, so the gate passes the setting and stops it for its evidence.
         assertThat(checkOf(together, optedOut).reason()).isEqualTo(FeedbackStopReason.DELIVERY_OFF);
-        assertThat(checkOf(together, optedOutPage).reason()).isNotEqualTo(FeedbackStopReason.DELIVERY_OFF);
+        assertThat(checkOf(together, optedOutPage).reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
         assertThat(checkOf(together, optedOutPage).facts().deliveryEnabled()).isTrue();
     }
 

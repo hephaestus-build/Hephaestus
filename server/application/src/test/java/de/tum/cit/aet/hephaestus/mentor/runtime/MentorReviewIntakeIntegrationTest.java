@@ -281,7 +281,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(intake.admit(account, LIMIT)).isOne();
 
-        assertThat(row("mentor_event", event)).containsEntry("disposition", "OPENED").containsEntry("reason", null);
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", "OPENED")
+                .containsEntry("reason", null);
         assertThat(requests(review)).hasSize(1);
     }
 
