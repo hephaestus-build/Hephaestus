@@ -1,0 +1,43 @@
+package de.tum.cit.aet.hephaestus.core.privacy;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** What a fact about a removed repository may name: a stopped project's native ID comes with its item. */
+class PrivacyJournalRepositoryRemovalReferencesTest extends BaseUnitTest {
+
+    private static final PrivacyJournalKind KIND = PrivacyJournalKind.REPOSITORY_REMOVED;
+
+    @Test
+    void shouldAdmitAStoppedProjectWithOrWithoutItsNativeIdAndTheOtherShapes() {
+        for (Map<String, Object> references : List.<Map<String, Object>>of(
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L),
+                // A fact that an earlier release recorded has no native ID.
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L),
+                Map.of("workspaceId", 3L, "monitorId", 7L))) {
+            assertThatCode(() -> PrivacyJournalReferences.validate(KIND, references))
+                    .as(references.toString())
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    void shouldRefuseANativeIdThatIsNotAPositiveNumberOrHasNoItem() {
+        for (Map<String, Object> references : List.<Map<String, Object>>of(
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 0L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", "6"),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "nativeId", 6L),
+                Map.of("workspaceId", 3L, "monitorId", 7L, "nativeId", 6L))) {
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, references))
+                    .as(references.toString())
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+}

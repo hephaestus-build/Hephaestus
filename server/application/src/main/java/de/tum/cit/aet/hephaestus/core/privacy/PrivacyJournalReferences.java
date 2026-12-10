@@ -69,6 +69,7 @@ final class PrivacyJournalReferences {
             "messageId",
             "repositoryId",
             "monitorId",
+            "nativeId",
             "consentId",
             "endsOnDay",
             "keepUntilDay");
@@ -88,7 +89,8 @@ final class PrivacyJournalReferences {
             "rowKey",
             "value",
             "slackTeamId",
-            "slackUserId");
+            "slackUserId",
+            "endedBy");
 
     private PrivacyJournalReferences() {}
 
@@ -187,13 +189,19 @@ final class PrivacyJournalReferences {
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
-            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
+            // A fact that an earlier release recorded has no nativeId; recovery cannot stop a project that the restore
+            // lacks.
+            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
+            // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
+            case MEMBERSHIP_ENDED -> Set.of("endedBy");
             case TEAM_WORK_END_CHANGED -> Set.of("endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
+        // The native ID of a stopped project comes with its item: a removal of kept work or of a monitor has none.
+        if (refs.containsKey("nativeId") && !refs.containsKey("itemId")) return false;
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
     }
@@ -269,6 +277,7 @@ final class PrivacyJournalReferences {
                         };
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
+            case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             // This release applies a workspace's end only. A team project's end comes with its storage and stops
             // recovery here rather than apply as a change of the whole workspace.
             case "endScope" -> "WORKSPACE".equals(value);
@@ -281,6 +290,7 @@ final class PrivacyJournalReferences {
                     "messageId",
                     "repositoryId",
                     "monitorId",
+                    "nativeId",
                     "consentId",
                     "endsOnDay",
                     "keepUntilDay" -> positiveLong(value);

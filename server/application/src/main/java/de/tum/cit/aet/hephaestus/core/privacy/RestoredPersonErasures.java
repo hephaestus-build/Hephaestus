@@ -73,18 +73,6 @@ class RestoredPersonErasures {
                 Long.toString(accountId)));
     }
 
-    /** The restored account that links the native identity, if any. */
-    @Nullable
-    Long linkedAccount(PersonIdentity identity) {
-        return jdbc.queryForList("""
-                        SELECT account_id FROM identity
-                        WHERE provider_id = ? AND provider_user_key = ? AND team_key = COALESCE(?, '')
-                        """, Long.class, identity.providerId(), identity.subject(), identity.teamId()).stream()
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
-    }
-
     /**
      * Admits the erasure of the account again: the identity hold, the request, the account in {@code DELETING} and every
      * token revoked. An unfinished request of the account is reused, and a stopped one resumes as {@link #resume} says.

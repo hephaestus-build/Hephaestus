@@ -33,9 +33,17 @@ class RecoveryOrderTest {
     }
 
     @Test
-    void shouldGiveNoStepToAKindThatMainCannotReplayYet() {
+    void shouldReplayTheRemainingKindsInTheirStepOrder() {
         assertThat(RecoveryOrder.STEPS)
-                .doesNotContain(PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN, PrivacyJournalKind.REPOSITORY_REMOVED)
+                .containsSubsequence(
+                        PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
+                        PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
+                        PrivacyJournalKind.REPOSITORY_REMOVED,
+                        PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.CONSENT_WITHDRAWN,
+                        PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
+                        PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
+                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED)
                 .doesNotHaveDuplicates();
     }
 

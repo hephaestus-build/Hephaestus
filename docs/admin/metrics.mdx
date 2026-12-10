@@ -431,11 +431,15 @@ A person's erasure deletes the Slack replies of Hephaestus that it lists, throug
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
 | `person_data_copy_fence_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest request for the person data copy fence started to wait. 0 when no request waits |
+| `hephaestus_privacy_recovery_releases_without_disclosure_total` | Counter | none | Research releases that an erasure recovery replayed with no disclosure in the restored database. Only the `erasure-recovery` profile counts them |
 
 `outcome` is `deleted`, `already_gone`, `not_confirmed_gone`, `not_deletable`, `transient`, `delete_retry_exhausted`, or `not_configured`.
 `code` is a Slack error code from a fixed list, `none`, or `other`.
 `code` on the blocked gauge is `credential_key_missing`, `credential_unreadable`, `no_active_slack_connection`, or `silent_mode_engaged`.
 No metric has a person, request, workspace or message label.
+
+A count above 0 after a recovery means that the research steward still owes removals.
+The runbook is [The recovery completes with unknown releases](./erasure-recovery#the-recovery-completes-with-unknown-releases).
 
 `HephaestusPersonErasureStuck` reports a wait longer than the delete retry allows.
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.

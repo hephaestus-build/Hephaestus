@@ -31,10 +31,14 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRepositoryRemovals;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
@@ -260,16 +264,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(output).contains("MANIFEST_INVALID");
     }
 
+    /** A kind with no writer has no step, and a fact of it stops recovery before any step runs. */
     @ParameterizedTest
-    @ValueSource(strings = {"SLACK_PARTICIPANT_WITHDRAWN", "REPOSITORY_REMOVED"})
+    @ValueSource(strings = {"SCOPE_ERASED", "GROWTH_DELETED"})
     void shouldStopBeforeAnyStepWhenAReplayedFactHasNoStep(String kind, CapturedOutput output) throws Exception {
-        long account = account("Not reapplied");
         Workspace purged = workspace("recovery-step-missing");
-        String refs = kind.equals("SLACK_PARTICIPANT_WITHDRAWN")
-                ? ("{\"workspaceId\":%d,\"slackTeamId\":\"T1\",\"slackUserId\":\"U%d\",\"scope\":\"MONITORED_CHANNELS\","
-                                + "\"decidedAt\":\"2026-01-02T00:00:00Z\"}")
-                        .formatted(purged.getId(), account)
-                : "{\"workspaceId\":%d,\"monitorId\":7}".formatted(purged.getId());
+        String refs = kind.equals("SCOPE_ERASED")
+                ? "{\"workspaceId\":%d,\"scopeId\":7}".formatted(purged.getId())
+                : "{\"growthPointId\":7}";
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}},
@@ -1260,6 +1262,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         long person = account("Person who deleted their account");
         long other = account("Person who still links the identity");
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         jdbc.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
@@ -1272,7 +1278,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                   {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
-                """.formatted(person, person, subject)));
+                """.formatted(administratorId, person, subject)));
         assertThat(output).contains("IDENTITY_INVALID");
         assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
     }
@@ -2371,6 +2377,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),
                                 beans.getBean(RestoredPersonalContextGrants.class)),
+                        new RecoveryWorkspaceSteps(
+                                beans.getBean(RestoredWorkspacePurges.class),
+                                beans.getBean(RestoredSlackParticipants.class),
+                                beans.getBean(RestoredRepositoryRemovals.class),
+                                beans.getBean(RestoredMemberships.class)),
+                        new RecoveryResearchSteps(
+                                beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                         new RecoveryJournal(
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
