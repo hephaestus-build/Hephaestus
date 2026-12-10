@@ -84,6 +84,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class ReviewOutputServiceTest extends BaseUnitTest {
@@ -663,6 +664,114 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 CandidateRefusal.SOURCE_UNAVAILABLE,
                 "The result names " + DIFF.value() + " as consulted, but its capture left part of it out, "
                         + "so it cannot show that something is absent");
+    }
+
+    /** The sources that a result names as consulted decide, whatever its outcome and its words. */
+    @ParameterizedTest
+    @EnumSource(
+            value = ResultOutcome.class,
+            names = {"MET", "NOT_MET", "DOES_NOT_APPLY"})
+    void shouldWithholdAnyOutcomeThatNamesAsConsultedASourceCapturedLessThanWhole(ResultOutcome outcome) {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("CHANGED_FILE_NOT_CAPTURED"));
+
+        prepare(
+                        job,
+                        pr50ErrorHandling(
+                                List.of(searched(PR50_HEAD)),
+                                candidate -> consultingTheDiff(absenceOutcome(candidate, outcome))))
+                .record(job);
+
+        assertWithheld(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result names " + DIFF.value() + " as consulted, but its capture left part of it out, "
+                        + "so it cannot show that something is absent");
+    }
+
+    /** Left-out words are no gap, but a result that names their source as consulted speaks for them too. */
+    @ParameterizedTest
+    @EnumSource(
+            value = ResultOutcome.class,
+            names = {"MET", "NOT_MET", "DOES_NOT_APPLY"})
+    void shouldWithholdAnyOutcomeThatNamesAsConsultedASourceWithWordsLeftOut(ResultOutcome outcome) {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of(LeftOutWords.LIMITATION));
+
+        prepare(
+                        job,
+                        pr50ErrorHandling(
+                                List.of(searched(PR50_HEAD)),
+                                candidate -> consultingTheDiff(absenceOutcome(candidate, outcome))))
+                .record(job);
+
+        assertWithheld(
+                CandidateRefusal.CLAIM_ON_UNREAD_WORDS,
+                "The result names " + DIFF.value() + " as consulted, but the review did not read the words left out"
+                        + " of it, so it cannot show that something is absent. Claim only what the cited elements"
+                        + " show, or answer Could not determine");
+    }
+
+    /** A scan's practice names its consulted sources as an item's does, so the same rule holds. */
+    @Test
+    void shouldWithholdAScanResultThatNamesAsConsultedASourceCapturedLessThanWhole() {
+        pr50Capture(SourceCompleteness.COMPLETE, List.of("CHANGED_FILE_NOT_CAPTURED"));
+        var original = RuntimeReviewTestData.assignment(5L, null);
+        var pinned = original.practice();
+        var d = pinned.definition();
+        var definition = new PracticeDefinition(
+                d.name(),
+                d.reviewOn(),
+                d.appliesWhen(),
+                d.about(),
+                d.reads(),
+                d.reviewedBy(),
+                d.criteria(),
+                d.script(),
+                new ScanDefinition(
+                        new ItemKind("scm.file"),
+                        List.of("**/*.java"),
+                        List.of(),
+                        List.of(),
+                        new PracticeReads("3.1.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED)))),
+                d.lineNotes(),
+                d.guidance());
+        var assignment = new ReviewAssignmentSnapshot(
+                original.id(),
+                original.item(),
+                original.version(),
+                original.developerId(),
+                original.practiceSlug(),
+                new PinnedPractice(
+                        pinned.practiceId(),
+                        pinned.practiceVersionId(),
+                        definition,
+                        pinned.reviewDigest(),
+                        pinned.method(),
+                        PracticeLevel.MEMBER));
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
+
+        prepare(
+                        job,
+                        pr50ErrorHandling(List.of(searched(PR50_HEAD)), candidate -> {
+                            ((ObjectNode) candidate.path("evidence").path("search"))
+                                    .set("consulted", mapper.valueToTree(List.of(DIFF.value())));
+                            return candidate;
+                        }))
+                .record(job);
+
+        assertWithheld(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result names " + DIFF.value() + " as consulted, but its capture left part of it out, "
+                        + "so it cannot show that something is absent");
+    }
+
+    /** Names the diff as consulted, also when the result rules the practice out. */
+    private ObjectNode consultingTheDiff(ObjectNode candidate) {
+        var evidence = candidate.path("evidence");
+        var consulted = evidence.has("inapplicability")
+                ? (ArrayNode) evidence.path("inapplicability").path("consulted")
+                : (ArrayNode) evidence.path("search").path("consulted");
+        if (!consulted.toString().contains(DIFF.value())) consulted.add(DIFF.value());
+        return candidate;
     }
 
     @ParameterizedTest

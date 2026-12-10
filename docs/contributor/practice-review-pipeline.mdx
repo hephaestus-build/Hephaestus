@@ -541,11 +541,12 @@ Capture puts `LeftOutWords.MARKER` in place of their words.
 The source is then `AVAILABLE` and `PARTIAL`, with the limitation `WORDS_LEFT_OUT`.
 
 `SourceCaptureState.Available.readsAsComplete` treats a source with no other limitation as complete.
-Readiness, applicability and searched absences use it, so the left-out words are no gap in the evidence.
+Readiness and applicability use it, so the left-out words are no gap in the evidence.
 The problem lineage probe does not.
 
 Admission refuses a citation that quotes the marker.
-It also refuses a Met or a Not met that speaks for the whole of such a source (`CLAIM_ON_UNREAD_WORDS`).
+It also refuses a result that names such a source as consulted (`CLAIM_ON_UNREAD_WORDS`).
+A Met or a Not met whose words speak for the whole of such a source is refused the same way.
 Such a claim covers the unread words too.
 A result about only the cited messages is admitted.
 
@@ -760,7 +761,13 @@ Session diagnostics retain all observed reads.
 Candidate omissions and failure counts describe only gaps in the sources needed by that result.
 
 A result that names a source as consulted for an absence needs that source captured whole.
+This holds for every outcome but Could not determine, and for item and scan practices.
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
+A consulted source with left-out words is withheld as `claim_on_unread_words`.
+The consulted sources decide, not the words of the result.
+
+The checkout is the exception, because the sandbox searches the checkout itself.
+That search can run to the end when the staged diff or tree left files out, so the checkout rules below decide it.
 
 In an item review that reads a checkout, a result that says the repository lacks something needs a search of the whole checkout.
 Otherwise admission withholds it as `consulted_source_unread`.

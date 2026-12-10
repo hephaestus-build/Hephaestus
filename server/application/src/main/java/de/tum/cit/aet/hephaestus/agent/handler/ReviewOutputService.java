@@ -290,15 +290,16 @@ public class ReviewOutputService {
             verified = verifier.verifyCandidate(job, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
             requireDeclaredSources(assignment, verified);
-            // A file's search covers its assigned file, whose complete read the check above requires.
-            if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
+            requireSearchedAbsence(level, candidate, captured, searchedAsCaptured);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
         }
         var incomplete = incompleteCapture(candidate, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
         var unread = unreadWords(candidate, captured);
-        if (unread != null) refusals.add(new Refused(CandidateRefusal.CLAIM_ON_UNREAD_WORDS, unread));
+        if (unread != null
+                && refusals.stream().noneMatch(refused -> refused.reason() == CandidateRefusal.CLAIM_ON_UNREAD_WORDS))
+            refusals.add(new Refused(CandidateRefusal.CLAIM_ON_UNREAD_WORDS, unread));
         return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals));
     }
 
@@ -418,18 +419,28 @@ public class ReviewOutputService {
     }
 
     /**
-     * Refuses a result that says a checkout lacks something: it names the checkout as searched, or its words say the
-     * repository beyond its citations lacks something ({@link AbsenceClaims}), and its receipts hold no search of the
-     * whole checkout that ran to the end, captured complete at the searched commit, or none that names what it says is
-     * absent. A complete read of one file is a
-     * complete source of that file, not of the checkout (ADR 0064 § Absence). Every other source is staged as captured
-     * in the job folder, so one whose capture names a gap cannot be named as consulted either. A checkout that the capture did not hold whole is a capture limit, so no search could support
-     * the claim. A could-not-determine result says nothing about the work. A command in the sandbox can change the
-     * sandbox's checkout, so a search counts only when the digest of the bytes it searched equals the digest of the
-     * captured checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
+     * Refuses a result whose consulted sources were not read whole, at every practice level and for every outcome but
+     * Could not determine. A result names as consulted ({@code search.consulted}, {@code inapplicability.consulted})
+     * the sources that it says something is absent from, so it speaks for all of each. A source that is staged as
+     * captured and names a gap cannot show an absence ({@code SOURCE_UNAVAILABLE}). One that left out words their
+     * authors refuse cannot either, because the review did not read those words ({@code CLAIM_ON_UNREAD_WORDS}). The
+     * result's wording does not decide this, only the sources that it names.
+     *
+     * <p>In an item review, it also refuses a result that says a checkout lacks something: it names the checkout as
+     * searched, or its words say the repository beyond its citations lacks something ({@link AbsenceClaims}), and its
+     * receipts hold no search of the whole checkout that ran to the end, captured complete at the searched commit, or
+     * none that names what it says is absent. A complete read of one file is a complete source of that file, not of
+     * the checkout (ADR 0064 § Absence). A scan's search covers its assigned file, whose complete read
+     * {@link #hasCompleteAssignedRead} requires. A checkout that the capture did not hold whole is a capture limit, so
+     * no search could support the claim. A could-not-determine result says nothing about the work. A command in the
+     * sandbox can change the sandbox's checkout, so a search counts only when the digest of the bytes it searched
+     * equals the digest of the captured checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
      */
     private void requireSearchedAbsence(
-            Candidate candidate, CapturedEvidence captured, Predicate<ReadReceipt> searchedAsCaptured) {
+            PracticeLevel level,
+            Candidate candidate,
+            CapturedEvidence captured,
+            Predicate<ReadReceipt> searchedAsCaptured) {
         if (candidate.outcome() == ResultOutcome.COULD_NOT_DETERMINE
                 || !(candidate.coverage() instanceof HostCoverage host)) return;
         var consulted = new ArrayList<SourceKind>();
@@ -442,16 +453,25 @@ public class ReviewOutputService {
         var checkouts = captured.listedSources().stream()
                 .filter(kind -> catalogs.requireSource(kind).authority() == SourceAuthority.UPSTREAM_SNAPSHOT)
                 .toList();
-        // The checkout has its own rule below: a search of it can still run to the end.
-        var cut = consulted.stream()
-                .filter(kind -> !checkouts.contains(kind) && captured.leftPartOut(kind))
-                .findFirst();
+        // A checkout is not judged by its staged capture: the sandbox searches the checkout itself, and that search
+        // can still run to the end when the staged diff or tree left files out. The item-review rule below decides it.
+        var staged = consulted.stream().filter(kind -> !checkouts.contains(kind)).toList();
+        var cut = staged.stream().filter(captured::leftPartOut).findFirst();
         if (cut.isPresent())
             throw new CandidateEvidenceVerifier.Unverified(
                     CandidateRefusal.SOURCE_UNAVAILABLE,
                     "The result names " + cut.get().value() + " as consulted, but its capture left part of it out, "
                             + "so it cannot show that something is absent",
                     null);
+        var unread = staged.stream().filter(captured::leftWordsOut).findFirst();
+        if (unread.isPresent())
+            throw new CandidateEvidenceVerifier.Unverified(
+                    CandidateRefusal.CLAIM_ON_UNREAD_WORDS,
+                    "The result names " + unread.get().value() + " as consulted, but the review did not read the words"
+                            + " left out of it, so it cannot show that something is absent. Claim only what the cited"
+                            + " elements show, or answer Could not determine",
+                    null);
+        if (level != PracticeLevel.ITEM) return;
         var named = consulted.stream().filter(checkouts::contains).findFirst().orElse(null);
         if (named == null && (checkouts.isEmpty() || !claimed)) return;
         var searchable = named == null ? checkouts : List.of(named);
