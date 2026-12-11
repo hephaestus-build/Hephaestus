@@ -10,6 +10,10 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
 
 /**
  * A team decision's note, stored as sent: it holds a character that a reader sees, and nothing that storage refuses or
@@ -35,6 +39,9 @@ public @interface TeamDecisionNote {
         // Unicode space, so only the server needs this check.
         private static final String PATTERN_SPACES = " \t\n\u000B\f\r";
 
+        // The Braille blank and the Hangul fillers.
+        private static final String BLANK_FILLERS = "\u2800\u115F\u1160\u3164\uFFA0";
+
         @Override
         public boolean isValid(@Nullable String note, ConstraintValidatorContext context) {
             // A missing note is the member's choice, and a note of these spaces only is the pattern's to refuse.
@@ -43,15 +50,32 @@ public @interface TeamDecisionNote {
                     && note.codePoints().anyMatch(Validator::visible);
         }
 
+        private static boolean variationSelector(int codePoint) {
+            return (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0xE0100 && codePoint <= 0xE01EF);
+        }
+
         private static boolean unstorable(int codePoint) {
             return codePoint == 0 || Character.getType(codePoint) == Character.SURROGATE;
         }
 
-        // A space, a control character or a format character, such as a zero-width space, shows nothing alone.
+        // A space, a control character or a format character, such as a zero-width space, shows nothing alone. So do a
+        // variation selector and the blank fillers, which Unicode counts as letters or symbols.
         private static boolean visible(int codePoint) {
             if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) return false;
+            if (BLANK_FILLERS.indexOf(codePoint) >= 0 || variationSelector(codePoint)) return false;
             int type = Character.getType(codePoint);
             return type != Character.CONTROL && type != Character.FORMAT && type != Character.SURROGATE;
+        }
+    }
+
+    /** Reads a note only from a JSON string: Jackson would otherwise store {@code true} or {@code 123} as text. */
+    class Text extends ValueDeserializer<String> {
+
+        @Override
+        public String deserialize(JsonParser parser, DeserializationContext context) {
+            if (parser.currentToken() != JsonToken.VALUE_STRING)
+                return context.reportInputMismatch(String.class, "A note is a JSON string.");
+            return parser.getString();
         }
     }
 }

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Schema(
         description = "A member's decision about one problem of the team's work. The note is the member's own words,"
@@ -23,6 +24,7 @@ public record RecordTeamDecisionRequestDTO(
         @Size(max = TeamDecision.MAX_NOTE_LENGTH, message = "Write at most 2000 characters.")
         @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*", message = "Write a note, or leave it out.")
         @TeamDecisionNote
+        @JsonDeserialize(using = TeamDecisionNote.Text.class)
         @Nullable
         String note,
 
