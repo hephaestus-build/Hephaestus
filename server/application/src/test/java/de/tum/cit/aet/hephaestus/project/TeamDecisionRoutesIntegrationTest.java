@@ -510,8 +510,20 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "\\u200B", "\\u200D\\u200D", "\\uFEFF", "\\u001C", "\\uD800", "a\\uD800b", "\\u2800", "\\u115F",
-                "\\u1160", "\\u3164", "\\uFFA0", "\\uFE0F", "\\uFE0E\\uFE0F", "\\uDB40\\uDD00"
+                "\\u200B",
+                "\\u200D\\u200D",
+                "\\uFEFF",
+                "\\u001C",
+                "\\uD800",
+                "a\\uD800b",
+                "\\u2800",
+                "\\u115F",
+                "\\u1160",
+                "\\u3164",
+                "\\uFFA0",
+                "\\uFE0F",
+                "\\uFE0E\\uFE0F",
+                "\\uDB40\\uDD00"
             })
     void shouldRefuseANoteThatShowsNothingOrThatStorageWouldChange(String escapedNote) {
         refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":\"" + escapedNote + "\"}")
