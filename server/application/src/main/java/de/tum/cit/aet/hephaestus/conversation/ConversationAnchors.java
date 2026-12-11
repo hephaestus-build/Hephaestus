@@ -259,8 +259,7 @@ public class ConversationAnchors {
         var observations = kept == null ? Map.<UUID, AssessmentPort.TeamObservation>of() : kept.observations();
         Anchor first = anchors.getFirst();
         List<Checked> checked = new ArrayList<>();
-        checked.add(new Checked(
-                Kind.WORK_ITEM, first, kept != null, kept == null ? null : kept.title(), null, null));
+        checked.add(new Checked(Kind.WORK_ITEM, first, kept != null, kept == null ? null : kept.title(), null, null));
         for (Anchor anchor : anchors.subList(1, anchors.size())) {
             switch (anchor.kind()) {
                 case ELEMENT -> {
