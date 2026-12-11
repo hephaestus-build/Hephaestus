@@ -6,6 +6,7 @@ import { zProblemDetail } from "@/api/zod.gen";
 
 import {
 	PROBLEM_TYPE_SLUGS,
+	isProblemType,
 	problemDetailOf,
 	problemStatusOf,
 	stepUpChallengeOf,
@@ -29,6 +30,16 @@ describe("the generated problem contract", () => {
 });
 
 describe("the problem types the SPA branches on", () => {
+	it.each([
+		"account-not-active",
+		"attempt-limit",
+		"concurrent-modification",
+		"pairing-unavailable",
+	] as const)("recognizes the pairing problem %s by its full type", (slug) => {
+		expect(isProblemType({ type: problemType(slug) }, slug)).toBe(true);
+		expect(isProblemType({ type: slug }, slug)).toBe(false);
+	});
+
 	it("are each a type that the API description lists", () => {
 		const start = spec.indexOf("\n    ProblemType:\n");
 		expect(start).toBeGreaterThan(-1);

@@ -12,6 +12,7 @@ import {
 	JOIN_ARRIVAL,
 	MCP_REQUEST,
 	seedJoinLink,
+	PAIRING_REQUEST,
 	TEAM_PROJECT_ID,
 	TEAM_REVIEW_ID,
 } from "@/test/confirm-sweep-fixtures";
@@ -50,6 +51,7 @@ export const ACCOUNT_ROUTES = {
 		heading: "Join a team project",
 		seed: seedJoinLink,
 	},
+	"/_authenticated/pair": { url: `/pair?request=${PAIRING_REQUEST}`, heading: "Connect an editor" },
 	"/_authenticated/verify-passkey": {
 		url: "/verify-passkey",
 		heading: "Confirm with your passkey",

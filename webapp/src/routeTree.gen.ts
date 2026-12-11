@@ -22,6 +22,7 @@ import { Route as UsageRouteImport } from './routes/usage'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
 import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
+import { Route as AuthenticatedPairRouteImport } from './routes/_authenticated/pair'
 import { Route as AuthenticatedProductFeedbackRouteImport } from './routes/_authenticated/product-feedback'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedVerifyPasskeyRouteImport } from './routes/_authenticated/verify-passkey'
@@ -156,6 +157,11 @@ const AuthenticatedIntegrationsRoute =
 const AuthenticatedOurWorkRoute = AuthenticatedOurWorkRouteImport.update({
   id: '/our-work',
   path: '/our-work',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPairRoute = AuthenticatedPairRouteImport.update({
+  id: '/pair',
+  path: '/pair',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedProductFeedbackRoute =
@@ -588,6 +594,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRouteWithChildren
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
+  '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
@@ -671,6 +678,7 @@ export interface FileRoutesByTo {
   '/usage': typeof UsageRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
+  '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
@@ -750,6 +758,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
   '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
+  '/_authenticated/pair': typeof AuthenticatedPairRoute
   '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
@@ -836,6 +845,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/integrations'
     | '/our-work'
+    | '/pair'
     | '/product-feedback'
     | '/settings'
     | '/verify-passkey'
@@ -919,6 +929,7 @@ export interface FileRouteTypes {
     | '/usage'
     | '/integrations'
     | '/our-work'
+    | '/pair'
     | '/product-feedback'
     | '/settings'
     | '/verify-passkey'
@@ -997,6 +1008,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/integrations'
     | '/_authenticated/our-work'
+    | '/_authenticated/pair'
     | '/_authenticated/product-feedback'
     | '/_authenticated/settings'
     | '/_authenticated/verify-passkey'
@@ -1179,6 +1191,13 @@ declare module '@tanstack/react-router' {
       path: '/our-work'
       fullPath: '/our-work'
       preLoaderRoute: typeof AuthenticatedOurWorkRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/pair': {
+      id: '/_authenticated/pair'
+      path: '/pair'
+      fullPath: '/pair'
+      preLoaderRoute: typeof AuthenticatedPairRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/product-feedback': {
@@ -1922,6 +1941,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
   AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
+  AuthenticatedPairRoute: typeof AuthenticatedPairRoute
   AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedVerifyPasskeyRoute: typeof AuthenticatedVerifyPasskeyRoute
@@ -1937,6 +1957,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
   AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
+  AuthenticatedPairRoute: AuthenticatedPairRoute,
   AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedVerifyPasskeyRoute: AuthenticatedVerifyPasskeyRoute,

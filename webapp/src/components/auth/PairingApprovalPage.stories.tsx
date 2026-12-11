@@ -159,11 +159,17 @@ export const AccountNotActive = meta.story({
 /** 429 after too many wrong codes, with the time from `Retry-After`. */
 export const AttemptLimit = meta.story({
 	args: {
-		state: { ...ready, refusal: { reason: "ATTEMPT_LIMIT", retryAt: minutesAfter(10) } },
+		state: {
+			...ready,
+			answerDisabled: true,
+			refusal: { reason: "ATTEMPT_LIMIT", retryAt: minutesAfter(10) },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Too many wrong codes")).toBeVisible();
 		await expect(canvas.getByText(/^Try again after /u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Decline" })).toBeDisabled();
 	},
 });
 
@@ -173,6 +179,23 @@ export const RateLimited = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Too many requests")).toBeVisible();
 		await expect(canvas.getByText("Try again later.")).toBeVisible();
+	},
+});
+
+const approveChangedRequest = fn();
+
+export const RequestChanged = meta.story({
+	args: {
+		state: { ...ready, refusal: { reason: "REQUEST_CHANGED" }, onApprove: approveChangedRequest },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("This request changed")).toBeVisible();
+		await expect(canvas.getByText("Pick the code again.")).toBeVisible();
+		const approve = canvas.getByRole("button", { name: "Approve" });
+		await expect(approve).toBeDisabled();
+		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
+		await userEvent.click(approve);
+		await expect(approveChangedRequest).toHaveBeenCalledWith("LMNPQRST");
 	},
 });
 
@@ -197,6 +220,7 @@ export const Loading = meta.story({
 });
 
 const onRetry = fn();
+const onRetryDuringBackoff = fn();
 
 /** Error: the request could not be read. */
 export const LoadError = meta.story({
@@ -214,15 +238,18 @@ export const LoadErrorWithRetryAt = meta.story({
 	args: {
 		state: {
 			step: "error",
-			error: new Error("Too many requests"),
+			error: { status: 429 },
 			pending: false,
-			onRetry,
+			onRetry: onRetryDuringBackoff,
 			retryAt: minutesAfter(2),
+			retryDisabled: true,
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load this request")).toBeVisible();
 		await expect(canvas.getByText(/^Try again after /u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeDisabled();
+		await expect(onRetryDuringBackoff).not.toHaveBeenCalled();
 	},
 });
 

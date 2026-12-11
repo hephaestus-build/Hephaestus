@@ -27,6 +27,7 @@ export type PairingAnswerRefusal =
 	| "ACCOUNT_NOT_ACTIVE"
 	| "ATTEMPT_LIMIT"
 	| "RATE_LIMITED"
+	| "REQUEST_CHANGED"
 	| "FAILED";
 
 export type PairingApprovalState =
@@ -34,13 +35,21 @@ export type PairingApprovalState =
 	| { step: "no-request" }
 	| { step: "loading" }
 	/** `retryAt` is the time that `Retry-After` of a 429 names. */
-	| { step: "error"; error: unknown; pending: boolean; onRetry: () => void; retryAt?: Date }
+	| {
+			step: "error";
+			error: unknown;
+			pending: boolean;
+			onRetry: () => void;
+			retryAt?: Date;
+			retryDisabled?: boolean;
+	  }
 	/** No pending request has this id: it ended, expired, was answered, or the pick was wrong. */
 	| { step: "unavailable" }
 	| {
 			step: "request";
 			request: PairingRequestView;
 			pending?: "approve" | "refuse";
+			answerDisabled?: boolean;
 			refusal?: { reason: PairingAnswerRefusal; retryAt?: Date };
 			onApprove: (userCode: string) => void;
 			onRefuse: () => void;
@@ -106,13 +115,6 @@ function NoLongerAvailable() {
 	);
 }
 
-function TryAgainAfter({ retryAt }: { retryAt: Date }) {
-	const now = useNow();
-	return retryAt.getTime() > now ? (
-		<p className="text-sm text-muted-foreground">Try again after {formatTime(retryAt)}.</p>
-	) : null;
-}
-
 function Step({ state }: PairingApprovalPageProps) {
 	switch (state.step) {
 		case "no-request": {
@@ -133,9 +135,14 @@ function Step({ state }: PairingApprovalPageProps) {
 						error={state.error}
 						title="We could not load this request"
 						pending={state.pending}
+						retryDisabled={state.retryDisabled}
 						onRetry={state.onRetry}
 					/>
-					{state.retryAt !== undefined && <TryAgainAfter retryAt={state.retryAt} />}
+					{state.retryAt !== undefined && state.retryDisabled === true && (
+						<p className="text-sm text-muted-foreground">
+							Try again after {formatTime(state.retryAt)}.
+						</p>
+					)}
 				</div>
 			);
 		}
@@ -183,6 +190,9 @@ function refusalNotice(
 		case "RATE_LIMITED": {
 			return { title: "Too many requests", text: later };
 		}
+		case "REQUEST_CHANGED": {
+			return { title: "This request changed", text: "Pick the code again." };
+		}
 		case "FAILED": {
 			return { title: "We could not send your answer", text: "Try again." };
 		}
@@ -192,6 +202,7 @@ function refusalNotice(
 function RequestStep({
 	request,
 	pending,
+	answerDisabled,
 	refusal,
 	onApprove,
 	onRefuse,
@@ -199,7 +210,7 @@ function RequestStep({
 	const id = useId();
 	const now = useNow();
 	const [userCode, setUserCode] = useState<string | null>(null);
-	const busy = pending !== undefined;
+	const busy = pending !== undefined || answerDisabled === true;
 	if (now >= request.expiresAt.getTime()) {
 		return <NoLongerAvailable />;
 	}
