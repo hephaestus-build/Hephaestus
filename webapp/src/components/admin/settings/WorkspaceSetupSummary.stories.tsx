@@ -213,7 +213,7 @@ export const MixedFeedbackModes = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Automatic for 2 practices, off for 1 practice and on request for 6 practices.",
+				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Copies on the work are on.",
 			),
 		).toBeVisible();
 	},
