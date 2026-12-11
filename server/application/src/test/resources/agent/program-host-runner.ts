@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
 	appendFileSync,
@@ -325,8 +326,11 @@ export interface RunnerExit {
 }
 
 // Run in a child process so the test process can keep answering proxy requests.
-/** The credential that `runRunner` gives the runner. */
-export const RUNNER_CREDENTIAL = "job-token";
+/**
+ * The credential that `runRunner` gives the runner. It is unique to each test process: a test that searches every
+ * process environment on the host for it must not find a value that another run on the same host holds.
+ */
+export const RUNNER_CREDENTIAL = `job-token-${randomUUID()}`;
 
 export async function runRunner(
 	cwd: string,

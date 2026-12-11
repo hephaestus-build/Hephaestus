@@ -61,9 +61,9 @@ void test("a review's bash command gets only the tool environment, even where it
 		exit.stderr.includes("tool.called phase=review practice=0 tool=bash"),
 		"the runner called bash",
 	);
-	// The runner holds the harness's credential, `job-token`, as a review runner holds its own.
+	// The runner holds the harness's credential, as a review runner holds its own.
 	assertToolEnvironment(readFileSync(path.join(cwd, "tool-environment.txt"), "utf8"), [
-		"job-token",
+		RUNNER_CREDENTIAL,
 		"sandbox-token-sentinel",
 		"api-key-sentinel",
 	]);
