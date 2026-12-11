@@ -272,3 +272,25 @@ Hephaestus posts no summary on a GitHub or GitLab issue, as decision 3 requires.
 The Mentor will produce private feedback for an issue.
 A summary that Hephaestus already posted on an issue stays on the provider.
 Staff can still edit, retract, restore and erase it.
+
+## Update — 2026-12-10: issue reviews keep their private feedback
+
+This update replaces three statements of the update of 2026-12-09.
+The other sentences of that update stay.
+
+- LEGACY no longer composes feedback for an issue.
+- A review of an issue stores only its sealed observations.
+- The Mentor will produce private feedback for an issue.
+
+LEGACY composes the feedback of an issue review (`scm.issue`) again, as it does for a Slack thread or an Outline document.
+An issue review gets feedback on the practice page and in conversation.
+LEGACY owns this feedback. The seal never gives an issue review to the Mentor.
+
+No release contained the update of 2026-12-09, so no release shipped the gap.
+An issue review that sealed while that update ran on `main` or staging keeps its `OBSERVATIONS` pin.
+A new review request creates a new review, and its seal pins LEGACY.
+
+Decision 3 still holds. Hephaestus posts no copy on an issue.
+The issue declares no summary and no line note, so it supports no copy on the work.
+Thus, the composition request of an issue review contains no destination on the work.
+Preparation withholds a draft on the work for an issue with `RECIPIENT_UNAVAILABLE`.

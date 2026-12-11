@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.handler.composition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
@@ -84,6 +85,15 @@ class FeedbackCompositionInputsTest {
         assertThat(input.path("destinations").has("ON_WORK")).isFalse();
         assertThat(input.path("destinations").has("PRACTICE_PAGE")).isTrue();
         assertThat(input.path("destinations").has("CONVERSATION")).isTrue();
+        assertThat(input.path("onWorkCopyForms").isEmpty()).isTrue();
+        var thread = mapper.readTree(FeedbackCompositionInputs.request(
+                        ReviewKind.ITEM,
+                        ReviewOrigin.EVENT,
+                        EnumSet.allOf(FeedbackDestination.class),
+                        new ThreadItemDescriptor().copyCapabilities(),
+                        mapper)
+                .orElseThrow());
+        assertThat(input).as("an issue composes what a thread composes").isEqualTo(thread);
     }
 
     @Test

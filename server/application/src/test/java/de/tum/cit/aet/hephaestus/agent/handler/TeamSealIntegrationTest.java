@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -238,6 +239,20 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
             assertThat(pin(sealing)).isEqualTo("OBSERVATIONS");
             assertThat(teamFeedback(sealing)).isEmpty();
         }
+    }
+
+    /** A person's issue skips the team rule: LEGACY composes its private feedback, so its seal pins LEGACY. */
+    @Test
+    void shouldSealAPersonsIssueReviewOnLegacy() {
+        var issue = data.onOtherWork(course, new ItemKind("scm.issue"), 43L);
+        var pending = admissions.pending(issue, Instant.now(), null);
+        var sealing = new Sealing(pending.review().getId(), pending.jobId());
+
+        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+
+        assertThat(pin(sealing)).isEqualTo("LEGACY");
+        assertThat(teamFeedback(sealing)).isEmpty();
+        assertThat(events(sealing)).isZero();
     }
 
     @Test
