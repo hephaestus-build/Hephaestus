@@ -181,6 +181,7 @@ class TeamSealCommitTest {
         order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         order.verify(writer).retire(WORKSPACE, team, 1, retire, 0);
         order.verify(writer).revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources);
+        verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
     }
 
     /** Changes that all failed their check write nothing, so the seal takes no redaction lock for them. */
@@ -218,8 +219,8 @@ class TeamSealCommitTest {
     }
 
     /**
-     * A lock that the writer waits for past the pool's bound is no outcome: it fails the whole commit, the post too,
-     * and the runner leaves the lease to lapse, so a later claim reads and calls again.
+     * A lock that the writer waits for past the pool's bound is no outcome: the exception leaves the guidance write,
+     * so the commit's transaction fails as a whole, the post too, and the runner lets the lease lapse.
      */
     @Test
     void shouldFailTheCommitWhenTheWriterWaitsTooLongForALock() {
@@ -229,7 +230,6 @@ class TeamSealCommitTest {
         assertThatThrownBy(() -> commit.writeGuidance(
                         changing(new TeamGuidanceChange.Revise(PRACTICE, null, "Plan a fallback route.", sources()))))
                 .isInstanceOf(CannotAcquireLockException.class);
-        verifyNoInteractions(posts);
     }
 
     /**

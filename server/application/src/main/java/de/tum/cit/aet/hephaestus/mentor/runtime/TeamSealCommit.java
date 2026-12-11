@@ -162,8 +162,9 @@ class TeamSealCommit {
      * rows again and the thread last.
      *
      * <p>A change writes only over the revision that the call read, or over none: another revision current by now, or
-     * a {@link Receipt.Stale} receipt, is {@code VERSION_MOVED}, and this seal does not try again. A team that is gone is {@code
-     * OWNER_UNAVAILABLE}, another refusal {@code GATE_REFUSED}, a change that failed its check {@code TEXT_INVALID}.
+     * a {@link Receipt.Stale} receipt, is {@code VERSION_MOVED}, and this seal does not try again. A team that is gone
+     * is {@code OWNER_UNAVAILABLE}, another refusal {@code GATE_REFUSED}, a change that failed its check {@code
+     * TEXT_INVALID}.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ReviewOutcome writeGuidance(Outcome.TeamReviewed reviewed) {
