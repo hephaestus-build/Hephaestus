@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.OpenQuestion;

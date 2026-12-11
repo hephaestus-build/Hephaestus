@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
 import java.util.LinkedHashMap;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

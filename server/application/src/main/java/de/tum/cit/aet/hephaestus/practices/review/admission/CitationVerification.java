@@ -1,9 +1,6 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
-import de.tum.cit.aet.hephaestus.agent.handler.spi.JobDeliveryException;
-import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
-import java.nio.CharBuffer;
-import java.nio.charset.CharacterCodingException;
+import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -32,26 +29,14 @@ public final class CitationVerification {
         return true;
     }
 
-    static String quoteDigest(String quote) {
+    public static String quoteDigest(String quote) {
         String digest = utf8Digest(quote);
         if (digest == null) throw new JobDeliveryException("Citation quote is not valid Unicode");
         return digest;
     }
 
-    /** The digest of a quote as a candidate submitted it; null when it has no UTF-8 encoding. */
-    static @Nullable String quoteDigestOrNull(String quote) {
-        return utf8Digest(quote);
-    }
-
     /** Null for a quote with a lone surrogate, which has no UTF-8 encoding to digest. */
     private static @Nullable String utf8Digest(String quote) {
-        try {
-            var encoded = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(quote));
-            byte[] bytes = new byte[encoded.remaining()];
-            encoded.get(bytes);
-            return ProvenanceDigest.sha256Hex(bytes);
-        } catch (CharacterCodingException exception) {
-            return null;
-        }
+        return StandardCharsets.UTF_8.newEncoder().canEncode(quote) ? CanonicalDigest.sha256Hex(quote) : null;
     }
 }

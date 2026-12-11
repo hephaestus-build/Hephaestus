@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

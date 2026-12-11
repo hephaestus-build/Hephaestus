@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,12 +11,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.FolderSource;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.Candidate;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateParser;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
+import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.CitationCapabilities;
@@ -36,6 +32,8 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.evidence.capture.FolderSource;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationRefusal;
@@ -44,6 +42,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -72,13 +72,12 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     private static final String TEXT = "Before\nExact quote\nAfter\n";
     private static final String STATE =
             "{\"type\":\"state\",\"explanation\":\"The current file contains these words\"}";
-    private final ReviewJob job = new ReviewJob();
-    private final EvidenceFileReads files = mock(EvidenceFileReads.class);
+    private final ReviewEvidence files = mock(ReviewEvidence.class);
     private final ClasspathSourceCatalogRegistry catalogs = mock(ClasspathSourceCatalogRegistry.class);
     private final CitationVerifier domain = mock(CitationVerifier.class);
 
     private CandidateEvidenceVerifier verifier() {
-        job.setWorkspaceId(1);
+        lenient().when(files.workspaceId()).thenReturn(1L);
         var policy = mock(SourceContract.class);
         var catalog = mock(SourceCatalog.class);
         when(catalogs.current()).thenReturn(catalog);
@@ -90,12 +89,12 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
         lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
-        return new CandidateEvidenceVerifier(files, catalogs, List.of(domain));
+        return new CandidateEvidenceVerifier(catalogs, List.of(domain));
     }
 
     private CandidateEvidenceVerifier verifier(String text) {
         var verifier = verifier();
-        when(files.readText(eq(job), eq("context/body.txt"), any())).thenReturn(Optional.of(text));
+        when(files.readText(eq("context/body.txt"), any())).thenReturn(Optional.of(text));
         return verifier;
     }
 
@@ -177,7 +176,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     }
 
     private CandidateEvidenceVerifier diffVerifier() {
-        job.setWorkspaceId(1);
+        lenient().when(files.workspaceId()).thenReturn(1L);
         var policy = mock(SourceContract.class);
         var catalog = mock(SourceCatalog.class);
         when(catalogs.current()).thenReturn(catalog);
@@ -189,10 +188,10 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .thenReturn(true);
         when(domain.kinds()).thenReturn(Set.of(KIND));
         lenient().when(domain.verify(any())).thenReturn(CitationVerdict.refused(List.of()));
-        when(files.readText(job, README_TEXT, digest(README))).thenReturn(Optional.of(README));
-        when(files.readText(job, SMOKE_TEXT, digest(SMOKE))).thenReturn(Optional.of(SMOKE));
-        when(files.readText(job, RANGE_TEXT, digest(RANGE))).thenReturn(Optional.of(RANGE));
-        return new CandidateEvidenceVerifier(files, catalogs, List.of(domain));
+        when(files.readText(README_TEXT, digest(README))).thenReturn(Optional.of(README));
+        when(files.readText(SMOKE_TEXT, digest(SMOKE))).thenReturn(Optional.of(SMOKE));
+        when(files.readText(RANGE_TEXT, digest(RANGE))).thenReturn(Optional.of(RANGE));
+        return new CandidateEvidenceVerifier(catalogs, List.of(domain));
     }
 
     /** A change capture as the server stages it: the change record and several diff texts of one kind. */
@@ -258,7 +257,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
 
     private EvidenceCitation verifiedDiff(Candidate candidate, CapturedEvidence captured) {
         return diffVerifier()
-                .verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured)
+                .verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured)
                 .citations()
                 .getFirst();
     }
@@ -266,7 +265,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     private CandidateRefusal diffRefusal(Candidate candidate, CapturedEvidence captured) {
         var verifier = diffVerifier();
         try {
-            verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured);
+            verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured);
         } catch (CandidateEvidenceVerifier.Unverified failure) {
             return failure.refusal();
         }
@@ -285,8 +284,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
             assertThat(Objects.requireNonNull(stored.verification()).itemSha256())
                     .isEqualTo(digest(README));
         }
-        verify(files, atLeastOnce()).readText(job, README_TEXT, digest(README));
-        verify(files, never()).readText(eq(job), eq(SMOKE_TEXT), any());
+        verify(files, atLeastOnce()).readText(README_TEXT, digest(README));
+        verify(files, never()).readText(eq(SMOKE_TEXT), any());
     }
 
     @Test
@@ -328,7 +327,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         String part = "final class Part {}\n";
         String partText = "context/citable/new/src/a#part.java";
         String prefix = "a\n";
-        when(files.readText(job, partText, digest(part))).thenReturn(Optional.of(part));
+        when(files.readText(partText, digest(part))).thenReturn(Optional.of(part));
         var captured = changeCapture(
                 true,
                 digest(README),
@@ -344,7 +343,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
             assertThat(Objects.requireNonNull(stored.verification()).itemSha256())
                     .isEqualTo(digest(part));
         }
-        verify(files, never()).readText(eq(job), eq("src/a"), any());
+        verify(files, never()).readText(eq("src/a"), any());
     }
 
     @Test
@@ -381,10 +380,9 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void derivesLinesFromTheRegisteredTextBeforeDelegatingToTheDomain() {
         var verifier = verifier(TEXT);
-        when(files.verificationDirectory(job))
-                .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
+        when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
         var candidate = candidate();
-        var verified = verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured(true));
+        var verified = verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true));
         assertThat(verified.citations().getFirst().startLine()).isEqualTo(2);
         assertThat(verified.citations().getFirst().verification()).isNotNull();
         assertThat(candidate.citations().getFirst().startLine()).isEqualTo(999);
@@ -396,13 +394,12 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void shouldCarryTheElementThatTheDomainNamesOnTheAdmittedCitationOnly() {
         var verifier = verifier(TEXT);
-        when(files.verificationDirectory(job))
-                .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
+        when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
         var anchor = new ElementAnchor("version", "main", "1:1", "sticky", "Cup return");
         when(domain.verify(any())).thenReturn(new CitationVerdict(List.of(), Map.of(0, anchor)));
         var candidate = candidate();
 
-        var verified = verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured(true));
+        var verified = verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true));
 
         assertThat(verified.citations().getFirst().anchor()).isEqualTo(anchor);
         assertThat(verified.citations().getFirst().verification()).isNotNull();
@@ -422,7 +419,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
              "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
             """));
         assertThatThrownBy(
-                        () -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured(true)))
+                        () -> verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true)))
                 .isInstanceOf(CandidateEvidenceVerifier.Unverified.class)
                 .satisfies(failure -> assertThat(((CandidateEvidenceVerifier.Unverified) failure).refusal())
                         .isEqualTo(CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM));
@@ -441,7 +438,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 "startLine":999,"endLine":999,"quote":"After"},"note":"A separate example"},
              "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
             """));
-        var verified = verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate, captured(true));
+        var verified = verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true));
         assertThat(verified.problems().getFirst().citations().getFirst().startLine())
                 .isEqualTo(2);
         assertThat(Objects.requireNonNull(verified.example()).citation().startLine())
@@ -452,7 +449,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldRefuseAnUnregisteredQuoteBeforeReadingCapturedBytes() {
         var verifier = verifier();
         assertThatThrownBy(() ->
-                        verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate(), captured(false)))
+                        verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(false)))
                 .isInstanceOf(CandidateEvidenceVerifier.Unverified.class);
     }
 
@@ -475,7 +472,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 var candidate = CandidateParser.parse(raw);
                 if (fixture.path("expectedStartLine").isNull()) {
                     assertThatThrownBy(() -> verifier.verifyCandidate(
-                                    job,
+                                    files,
                                     assignment(),
                                     ReviewKind.ITEM,
                                     candidate,
@@ -483,7 +480,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                             .isInstanceOf(CandidateEvidenceVerifier.Unverified.class);
                 } else {
                     var verified = verifier.verifyCandidate(
-                            job,
+                            files,
                             assignment(),
                             ReviewKind.ITEM,
                             candidate,
@@ -499,21 +496,20 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnAmbiguousQuoteWhenCapturedTextRepeatsIt() {
         var verifier = verifier(TEXT + "Exact quote");
-        assertThatThrownBy(
-                        () -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
+        assertThatThrownBy(() ->
+                        verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
                 .isInstanceOf(CandidateEvidenceVerifier.Unverified.class);
     }
 
     @Test
     void keepsTheDomainsVersionRefusalDistinctFromGenericQuoteProof() {
         var verifier = verifier(TEXT);
-        when(files.verificationDirectory(job))
-                .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
+        when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
         when(domain.verify(any()))
                 .thenReturn(CitationVerdict.refused(List.of(new CitationRefusal(
                         0, CandidateRefusal.BASIS_REVISION_UNSUPPORTED, "Another pinned version"))));
-        assertThatThrownBy(
-                        () -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
+        assertThatThrownBy(() ->
+                        verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal ->
@@ -523,9 +519,9 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     @Test
     void shouldRecordSourceUnavailableWithoutClaimingTheQuoteIsFalse() {
         var verifier = verifier();
-        when(files.readText(eq(job), eq("context/body.txt"), any())).thenReturn(Optional.empty());
-        assertThatThrownBy(
-                        () -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
+        when(files.readText(eq("context/body.txt"), any())).thenReturn(Optional.empty());
+        assertThatThrownBy(() ->
+                        verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.SOURCE_UNAVAILABLE));
@@ -546,7 +542,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldNameAMissingStateWitnessWithoutCallingItAnotherVersion() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
-                        job,
+                        files,
                         RuntimeReviewTestData.atLevel(assignment(), PracticeLevel.MEMBER),
                         ReviewKind.SCAN,
                         problem(STATE),
@@ -560,7 +556,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldRefuseAStateClaimWhenNoCitationWitnessesItsAssignedFile() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
-                        job, fileAssignment("document/other"), ReviewKind.SCAN, problem(STATE), captured(true)))
+                        files, fileAssignment("document/other"), ReviewKind.SCAN, problem(STATE), captured(true)))
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_WITNESS_MISSING));
@@ -571,7 +567,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         var verifier = verifier(TEXT);
 
         var verified = verifier.verifyCandidate(
-                job, fileAssignment("document/body"), ReviewKind.SCAN, problem(STATE), captured(true));
+                files, fileAssignment("document/body"), ReviewKind.SCAN, problem(STATE), captured(true));
 
         assertThat(verified.problems())
                 .singleElement()
@@ -585,7 +581,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldAcceptAStateClaimOfTheItemItselfInAScanWhenItCitesTheItem() {
         var verifier = verifier(TEXT);
 
-        var verified = verifier.verifyCandidate(job, assignment(), ReviewKind.SCAN, problem(STATE), captured(true));
+        var verified = verifier.verifyCandidate(files, assignment(), ReviewKind.SCAN, problem(STATE), captured(true));
 
         assertThat(verified.problems())
                 .singleElement()
@@ -598,7 +594,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldRefuseAProblemOfTheItemItselfInAScanWhenItsBasisIsNotAState() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
-                        job,
+                        files,
                         assignment(),
                         ReviewKind.SCAN,
                         problem("{\"type\":\"introduced\",\"head\":0,\"explanation\":\"The change adds these words\"}"),
@@ -612,7 +608,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldRefuseAStateClaimWhenTheReviewIsNotAScan() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
-                        job, fileAssignment("document/body"), ReviewKind.ITEM, problem(STATE), captured(true)))
+                        files, fileAssignment("document/body"), ReviewKind.ITEM, problem(STATE), captured(true)))
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_STATE_UNSUPPORTED));
@@ -622,7 +618,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldRefuseAScanProblemWhenItsBasisIsNotAState() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
-                        job,
+                        files,
                         fileAssignment("document/body"),
                         ReviewKind.SCAN,
                         problem("{\"type\":\"introduced\",\"head\":0,\"explanation\":\"The change adds these words\"}"),
@@ -636,7 +632,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     void shouldNameAnUnverifiedDutyQuoteWithoutCallingItAnOutcomeMismatch() {
         var verifier = verifier(TEXT);
         assertThatThrownBy(() -> verifier.verifyCandidate(
-                        job,
+                        files,
                         RuntimeReviewTestData.assignment(5L, null),
                         ReviewKind.ITEM,
                         problem("{\"type\":\"duty\",\"criterionQuote\":\"Another required"
@@ -652,9 +648,9 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         var catalog = mock(SourceCatalog.class);
         when(catalogs.current()).thenReturn(catalog);
         when(catalog.source(SOURCE)).thenReturn(Optional.empty());
-        var verifier = new CandidateEvidenceVerifier(files, catalogs, List.of());
-        assertThatThrownBy(
-                        () -> verifier.verifyCandidate(job, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
+        var verifier = new CandidateEvidenceVerifier(catalogs, List.of());
+        assertThatThrownBy(() ->
+                        verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(true)))
                 .isInstanceOfSatisfying(
                         CandidateEvidenceVerifier.Unverified.class,
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));

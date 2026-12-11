@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -6,9 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceCapture;
@@ -19,10 +17,10 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe.Presence;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,8 +33,7 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
     private static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
     private static final String QUOTE = "if (user == null) return;";
 
-    private final ReviewJob job = TestEntities.reviewJob();
-    private final EvidenceFileReads files = mock(EvidenceFileReads.class);
+    private final ReviewEvidence files = mock(ReviewEvidence.class);
 
     private static EvidenceCitation cited(String path) {
         return new EvidenceCitation(
@@ -52,14 +49,14 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
             String staged = "context/citable/" + key.substring(0, 3) + "/" + path;
             citable.add(new CitableText(
                     DIFF.value(), path, side, side == CitationSide.OLD ? "base" : "head", staged, sha(staged)));
-            when(files.readText(eq(job), eq(staged), any())).thenReturn(Optional.of(content));
+            when(files.readText(eq(staged), any())).thenReturn(Optional.of(content));
         });
         // The capture of a change also stages its unified diff as a record, with no commit. Its removed lines hold
         // code that the change deletes, so it never counts as the work.
         String record = "context/citable-records/scm.pull-request.diff/change.json";
         citable.add(new CitableText(
                 DIFF.value(), "context/change.json#/diff", CitationSide.NEW, null, record, sha(record)));
-        when(files.readText(eq(job), eq(record), any())).thenReturn(Optional.of("-" + QUOTE + "\n+requireUser();"));
+        when(files.readText(eq(record), any())).thenReturn(Optional.of("-" + QUOTE + "\n+requireUser();"));
         var manifest = new JobFolderIndex(
                 new SourceContractVersion("3.1.0"),
                 "a".repeat(64),
@@ -76,7 +73,7 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 citable);
-        return new CapturedQuoteProbe(job, CapturedEvidence.of(manifest), files);
+        return new CapturedQuoteProbe(CapturedEvidence.of(manifest), files);
     }
 
     private static String sha(String path) {

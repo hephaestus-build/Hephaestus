@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,17 +15,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.Candidate;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateParser;
+import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.ReviewJobOutput;
+import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedResults;
-import de.tum.cit.aet.hephaestus.agent.handler.spi.ResultsRefusedException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
@@ -37,6 +35,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
@@ -46,6 +45,8 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
@@ -96,9 +97,10 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private final EvidenceFileReads files = mock(EvidenceFileReads.class);
     private final ClasspathSourceCatalogRegistry catalogs = mock(ClasspathSourceCatalogRegistry.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
+    private final ReviewEvidence attemptEvidence = new ReviewJobOutput.AttemptEvidence(job, files);
     private List<ResultCandidate> staged = List.of();
-    private final ReviewOutputService service =
-            new ReviewOutputService(assignments, verifier, results, mapper, files, catalogs, membership);
+    private final ReviewJobOutput service = new ReviewJobOutput(
+            assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
 
     @BeforeEach
     void setup() {
@@ -154,7 +156,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         doThrow(new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.QUOTE_UNVERIFIED, "The text was unavailable", null))
                 .when(verifier)
-                .verifyCandidate(eq(job), any(), eq(ReviewKind.ITEM), any(), any());
+                .verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any());
 
         var prepared = prepare(job, submission("clear-names", "docs:one"));
         verifyNoInteractions(membership, results);
@@ -271,7 +273,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
         when(files.registerReadReceipts(eq(job), any(), any(), eq(catalogs)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-        when(verifier.verifyCandidate(eq(job), any(), any(), any(), any()))
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
         when(files.capturedCheckoutDigest(eq(job), any())).thenReturn(Optional.of(CAPTURED_CHECKOUT));
     }
@@ -1024,7 +1026,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         doThrow(new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.SOURCE_UNAVAILABLE, "A warrant names a source that was not captured", null))
                 .when(verifier)
-                .verifyCandidate(eq(job), any(), eq(ReviewKind.ITEM), any(), any());
+                .verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any());
 
         prepare(job, pr50ErrorHandling(List.of(), candidate -> {
                     ((ObjectNode) candidate.path("evidence").path("search"))
@@ -1058,7 +1060,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @Test
     void shouldKeepTheWorkerAttemptFenceAroundTheProductWrite() {
         acceptReadReceipts();
-        when(verifier.verifyCandidate(eq(job), any(), eq(ReviewKind.ITEM), any(), any()))
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
         var prepared = prepare(job, submission("clear-names", "docs:one"));
         RuntimeJobTestData.attempt(job, 1);
@@ -1069,7 +1071,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @Test
     void shouldKeepAnAdmissiblePracticeWhenAnotherCandidateBreaksItsContract() {
         acceptReadReceipts();
-        when(verifier.verifyCandidate(eq(job), any(), eq(ReviewKind.ITEM), any(), any()))
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
         var first = RuntimeReviewTestData.assignment(5L, null);
         var second = new ReviewAssignmentSnapshot(
@@ -1114,7 +1116,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @Test
     void shouldAdmitACompletedPracticeWhenAnotherExhaustsItsRuntimeBudget() {
         acceptReadReceipts();
-        when(verifier.verifyCandidate(eq(job), any(), eq(ReviewKind.ITEM), any(), any()))
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
         var first = RuntimeReviewTestData.assignment(5L, null);
         var second = new ReviewAssignmentSnapshot(
@@ -1154,7 +1156,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @Test
     void shouldCarryAPracticeThatTheRuntimeDidNotReachBeforeItsDeadlineAsNotRun() {
         acceptReadReceipts();
-        when(verifier.verifyCandidate(eq(job), any(), eq(ReviewKind.ITEM), any(), any()))
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
         var first = RuntimeReviewTestData.assignment(5L, null);
         var second = new ReviewAssignmentSnapshot(
@@ -1308,7 +1310,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
         when(files.registerReadReceipts(eq(job), any(), any(), eq(catalogs)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-        when(verifier.verifyCandidate(eq(job), any(), any(), any(), any()))
+        when(verifier.verifyCandidate(eq(attemptEvidence), any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
     }
 
@@ -1543,7 +1545,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         doThrow(new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.QUOTE_UNVERIFIED, "The cited lines do not hold the quote", null))
                 .when(verifier)
-                .verifyCandidate(eq(job), any(), any(), any(), any());
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
         var request = submission("clear-names", "docs:one");
         ((ObjectNode) request.results().getFirst().candidate())
                 .put("summary", "Every interactive element has a visible text label");
@@ -1699,7 +1701,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                                 + "[12:1] lines 1-1, [12:2] lines 2-2, [12:3] lines 3-3 and 7 more",
                         null))
                 .when(verifier)
-                .verifyCandidate(eq(job), any(), any(), any(), any());
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
         var request = submitted(live("e79c4683-c91d-45d3-8cd6-382e9c4664d6"));
 
         var refusals = service.check(job, request);
@@ -1715,7 +1717,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         reset(verifier);
         doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.SOURCE_UNAVAILABLE, "Not captured", null))
                 .when(verifier)
-                .verifyCandidate(eq(job), any(), any(), any(), any());
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
         var bounded = live("e79c4683-c91d-45d3-8cd6-382e9c4664d6")
                 .put("summary", "The Button carries the visible text label Borrow")
                 .put("explanation", "The Button on line 8 reads Borrow on line 9.");

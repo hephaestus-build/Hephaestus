@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.CITATIONS_PER_PROBLEM;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.NEXT_STEP_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.PROBLEM_EXPLANATION_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.SUMMARY_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.CITATIONS_PER_PROBLEM;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.NEXT_STEP_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.PROBLEM_EXPLANATION_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.SUMMARY_CHARS;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;

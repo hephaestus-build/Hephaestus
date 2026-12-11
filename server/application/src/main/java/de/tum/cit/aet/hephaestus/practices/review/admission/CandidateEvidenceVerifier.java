@@ -1,10 +1,5 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
-import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.Candidate;
-import de.tum.cit.aet.hephaestus.agent.handler.spi.JobDeliveryException;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
@@ -18,6 +13,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.DutyBasis;
@@ -29,7 +26,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.practices.spi.WorsenedBasis;
 import java.io.Serial;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -39,14 +35,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
-class CandidateEvidenceVerifier {
-    private final EvidenceFileReads files;
+public class CandidateEvidenceVerifier {
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
 
-    CandidateEvidenceVerifier(
-            EvidenceFileReads files, ClasspathSourceCatalogRegistry catalogs, List<CitationVerifier> verifiers) {
-        this.files = files;
+    public CandidateEvidenceVerifier(ClasspathSourceCatalogRegistry catalogs, List<CitationVerifier> verifiers) {
         this.catalogs = catalogs;
         var byKind = new HashMap<ItemKind, CitationVerifier>();
         for (var verifier : verifiers) {
@@ -90,7 +83,7 @@ class CandidateEvidenceVerifier {
     }
 
     Candidate verifyCandidate(
-            ReviewJob job,
+            ReviewEvidence files,
             ReviewAssignmentSnapshot assignment,
             ReviewKind scope,
             Candidate candidate,
@@ -139,7 +132,7 @@ class CandidateEvidenceVerifier {
             String commit = citation.commit();
             var proof = captured.resolve(source, path, side, commit);
             String quote = citation.quote();
-            var text = files.readText(job, proof.stagedPath(), proof.sha256())
+            var text = files.readText(proof.stagedPath(), proof.sha256())
                     .orElseThrow(() -> new Unverified(
                             CandidateRefusal.SOURCE_UNAVAILABLE, "Captured source text is unavailable", citation));
             int start = atCoordinates(text, quote, citation.startLine(), citation.endLine());
@@ -167,9 +160,7 @@ class CandidateEvidenceVerifier {
                     lastLine,
                     quote,
                     new CitationProof(
-                            CitationVerificationStatus.VERIFIED,
-                            proof.sha256(),
-                            ProvenanceDigest.sha256Hex(quote.getBytes(StandardCharsets.UTF_8))),
+                            CitationVerificationStatus.VERIFIED, proof.sha256(), CanonicalDigest.sha256Hex(quote)),
                     null);
             verified.put(citation, annotated);
             locations.put(citation, new QuoteLocation(proof.stagedPath(), side, commit, firstLine, lastLine));
@@ -247,11 +238,11 @@ class CandidateEvidenceVerifier {
         if (verifier != null) {
             var version = assignment.version();
             var verdict = verifier.verify(new CitationCheck(
-                    job.getWorkspaceId(),
+                    files.workspaceId(),
                     assignment.item(),
                     version,
                     version.baseVersion() == null ? null : new ItemVersion(version.baseVersion(), null),
-                    files.verificationDirectory(job),
+                    files.verificationDirectory(),
                     checks,
                     bases));
             if (!verdict.refusals().isEmpty()) {

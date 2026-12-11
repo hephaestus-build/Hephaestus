@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;

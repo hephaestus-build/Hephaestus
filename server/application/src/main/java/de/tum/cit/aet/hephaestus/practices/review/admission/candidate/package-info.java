@@ -5,6 +5,6 @@
  * verifies every citation against the captured sources; the parser trusts nothing it reads.
  */
 @NullMarked
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
 import org.jspecify.annotations.NullMarked;

@@ -1,10 +1,10 @@
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.EXPLANATION_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.OPEN_QUESTIONS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.PROBLEMS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.RESULT_CITATIONS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.SUMMARY_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.EXPLANATION_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.OPEN_QUESTIONS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.PROBLEMS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.RESULT_CITATIONS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.SUMMARY_CHARS;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;

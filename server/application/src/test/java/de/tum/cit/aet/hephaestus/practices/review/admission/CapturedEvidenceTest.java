@@ -1,12 +1,9 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agent.context.FolderSource;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.agent.handler.spi.JobDeliveryException;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
@@ -16,6 +13,8 @@ import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.FolderSource;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -74,9 +73,7 @@ class CapturedEvidenceTest extends BaseUnitTest {
                 List.of());
         var capture = mapper.createObjectNode();
         capture.set("manifest", mapper.valueToTree(manifest));
-        var job = new ReviewJob();
-        job.setCapture(capture);
-        var evidence = CapturedEvidence.of(job, mapper);
+        var evidence = CapturedEvidence.of(capture, mapper);
         assertThat(evidence.contractVersion()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION);
         assertThat(evidence.availableSources()).containsExactly(CONTENT);
         assertThat(evidence.requireFile(CONTENT, "context/document.md"))
@@ -89,6 +86,6 @@ class CapturedEvidenceTest extends BaseUnitTest {
 
     @Test
     void refusesAnAttemptWithoutItsCapturedManifest() {
-        assertThatThrownBy(() -> CapturedEvidence.of(new ReviewJob(), mapper)).isInstanceOf(JobDeliveryException.class);
+        assertThatThrownBy(() -> CapturedEvidence.of(null, mapper)).isInstanceOf(JobDeliveryException.class);
     }
 }

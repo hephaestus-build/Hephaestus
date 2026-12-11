@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.feedback.text;
 
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.evidence.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.evidence.NumberWords;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
@@ -71,7 +70,7 @@ public final class FeedbackTextPolicy {
     private @Nullable Set<String> suppliedCounts;
 
     /** The policy of a composition from every admitted result: their cited quotes supply its links. */
-    FeedbackTextPolicy(List<AdmittedResultSnapshot> admitted) {
+    public FeedbackTextPolicy(List<AdmittedResultSnapshot> admitted) {
         this(() -> admitted.stream()
                 .flatMap(row -> Stream.concat(
                         row.candidate().evidence().citations().stream(),

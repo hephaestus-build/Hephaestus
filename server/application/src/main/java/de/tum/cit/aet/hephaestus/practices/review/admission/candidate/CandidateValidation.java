@@ -1,18 +1,18 @@
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.CONSULTED_SOURCES;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.EXAMPLE_NOTE_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.MAX_COUNT;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.OMISSIONS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.OMISSION_ITEMS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.OPEN_QUESTION_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.PATH_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.PROBLEM_EXPLANATION_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.QUOTE_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.RECEIPTS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.SUMMARY_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.VERSION_CHARS;
-import static de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits.WARRANT_FIELD_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.CONSULTED_SOURCES;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.EXAMPLE_NOTE_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.MAX_COUNT;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.OMISSIONS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.OMISSION_ITEMS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.OPEN_QUESTION_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.PATH_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.PROBLEM_EXPLANATION_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.QUOTE_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.RECEIPTS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.SUMMARY_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.VERSION_CHARS;
+import static de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits.WARRANT_FIELD_CHARS;
 
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.practices.spi.CoverageOmission;

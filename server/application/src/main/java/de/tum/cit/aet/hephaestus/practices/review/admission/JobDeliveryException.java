@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler.spi;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import java.io.Serial;
 

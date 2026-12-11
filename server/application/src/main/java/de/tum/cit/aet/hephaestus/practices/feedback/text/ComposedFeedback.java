@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler.composition;
+package de.tum.cit.aet.hephaestus.practices.feedback.text;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;

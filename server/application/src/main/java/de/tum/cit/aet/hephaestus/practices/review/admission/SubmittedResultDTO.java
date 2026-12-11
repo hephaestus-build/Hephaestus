@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.proxy.dto;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import java.util.List;

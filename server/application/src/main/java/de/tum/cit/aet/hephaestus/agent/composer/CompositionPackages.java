@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.CopySupport;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.QuietDecision;

@@ -1,7 +1,5 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
-import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
@@ -34,13 +32,11 @@ import java.util.stream.Collectors;
 final class CapturedQuoteProbe implements CapturedTextProbe {
     static final long SEARCH_BUDGET_CHARS = 16L * 1024 * 1024;
 
-    private final ReviewJob job;
     private final CapturedEvidence captured;
-    private final EvidenceFileReads files;
+    private final ReviewEvidence files;
     private long read;
 
-    CapturedQuoteProbe(ReviewJob job, CapturedEvidence captured, EvidenceFileReads files) {
-        this.job = job;
+    CapturedQuoteProbe(CapturedEvidence captured, ReviewEvidence files) {
         this.captured = captured;
         this.files = files;
     }
@@ -87,7 +83,7 @@ final class CapturedQuoteProbe implements CapturedTextProbe {
     /** A text past the budget, one the attempt no longer holds, or one that fails its digest is no text. */
     private Optional<String> read(CitableText text) {
         try {
-            var body = files.readText(job, text.stagedPath(), text.sha256());
+            var body = files.readText(text.stagedPath(), text.sha256());
             if (body.isEmpty()) return Optional.empty();
             read += body.orElseThrow().length();
             if (read > SEARCH_BUDGET_CHARS) return Optional.empty();

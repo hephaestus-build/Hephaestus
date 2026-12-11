@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -10,6 +13,9 @@ import com.tngtech.archunit.core.domain.JavaConstructor;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackLedgerRecorder;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import org.junit.jupiter.api.Test;
 
 class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
@@ -19,8 +25,9 @@ class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
                 .that()
                 .resideOutsideOfPackage("..practices..")
                 .should()
-                .dependOnClassesThat()
-                .resideInAPackage("..practices.feedback..")
+                .dependOnClassesThat(resideInAnyPackage("..practices.feedback..")
+                        .and(not(belongToAnyOf(
+                                ComposedFeedback.class, FeedbackTextPolicy.class, FeedbackTextRefusedException.class))))
                 .because("the runtime prepares and sends feedback through the frozen feedback ports")
                 .check(classes);
     }

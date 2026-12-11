@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -6,12 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.FolderSource;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateParser;
+import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchors;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
@@ -24,10 +20,13 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.evidence.capture.FolderSource;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -91,11 +90,11 @@ class PinnedInlineAnchorsTest {
                 List.of(),
                 List.of(new FolderSource(source, file)),
                 List.of(new CitableText(source.value(), path, CitationSide.NEW, commit, file.path(), digest))));
-        var files = mock(EvidenceFileReads.class);
-        var job = new ReviewJob();
-        job.setWorkspaceId(1);
-        when(files.readText(eq(job), eq(file.path()), any())).thenReturn(Optional.of(text));
-        when(files.verificationDirectory(job)).thenReturn(new EvidenceDirectory("inputs/", root));
+        var files = mock(ReviewEvidence.class);
+        when(files.workspaceId()).thenReturn(1L);
+
+        when(files.readText(eq(file.path()), any())).thenReturn(Optional.of(text));
+        when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", root));
         var assignment = new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(UUID.randomUUID(), 31, 2),
                 new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null),
@@ -124,8 +123,8 @@ class PinnedInlineAnchorsTest {
                 .put("failedReads", 0)
                 .put("complete", true)
                 .putArray("receipts");
-        var admitted = new CandidateEvidenceVerifier(files, catalogs, List.of(new ScmCitationVerifier(mapper)))
-                .verifyCandidate(job, assignment, ReviewKind.ITEM, CandidateParser.parse(raw), captured)
+        var admitted = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)))
+                .verifyCandidate(files, assignment, ReviewKind.ITEM, CandidateParser.parse(raw), captured)
                 .citations()
                 .getFirst();
         assertThat(admitted.verification()).isNotNull();

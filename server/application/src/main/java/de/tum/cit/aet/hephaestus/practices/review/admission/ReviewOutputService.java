@@ -1,24 +1,16 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
-import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.Candidate;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateParser;
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateRefusedException;
-import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedResults;
-import de.tum.cit.aet.hephaestus.agent.handler.spi.ResultsRefusedException;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
@@ -37,26 +29,32 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnServerRole
 public class ReviewOutputService {
+    /**
+     * The sources every review session reads through Git in its checkout: the change and the repository. A practice
+     * may cite them without declaring them (ADR 0069). The runner names the same kinds ({@code readableKinds} in
+     * {@code pi-declared-sources.ts}).
+     */
+    public static final Set<SourceKind> READ_THROUGH_GIT =
+            Set.of(new SourceKind("scm.pull-request.diff"), new SourceKind("scm.repository.tree"));
+
     /** The refusals that a correction can answer: what a session can fix by citing, searching or claiming again. */
     static final Set<CandidateRefusal> CORRECTABLE = Set.of(
             CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
@@ -66,48 +64,50 @@ public class ReviewOutputService {
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
             CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
 
-    private final ReviewJobAssignments assignments;
     private final CandidateEvidenceVerifier verifier;
     private final ResultStore results;
     private final ReviewAssignmentStore assignmentStore;
-    private final EvidenceFileReads files;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
 
     public ReviewOutputService(
-            ReviewJobAssignments assignments,
             CandidateEvidenceVerifier verifier,
             ResultStore results,
             ObjectMapper mapper,
-            EvidenceFileReads files,
             ClasspathSourceCatalogRegistry catalogs,
             ReviewAssignmentStore assignmentStore) {
-        this.assignments = assignments;
         this.verifier = verifier;
         this.results = results;
         this.mapper = mapper;
-        this.files = files;
         this.catalogs = catalogs;
         this.assignmentStore = assignmentStore;
     }
 
-    public PreparedResults prepareStage(
-            ReviewJob job, AdmissionRequestDTO submission, BiConsumer<ReviewJob, List<ResultCandidate>> record) {
-        var pinned = pinned(job, submission);
-        var review = assignments.review(job);
-        JsonNode originalCapture = Objects.requireNonNull(job.getCapture());
-        var manifest = mapper.treeToValue(originalCapture.path("manifest"), JobFolderIndex.class);
-        var receipts = submission.results().stream()
-                .flatMap(entry -> entry.readReceipts().stream())
-                .toList();
-        var resolvedManifest = manifest;
-        Predicate<ReadReceipt> searchedAsCaptured = search -> files.capturedCheckoutDigest(job, search)
+    /** The caller records the decision only after it has rechecked ownership of the attempt. */
+    @FunctionalInterface
+    public interface Prepared {
+        Recorded record(long workspaceId, UUID jobId);
+    }
+
+    public record Recorded(
+            JobFolderIndex manifest, List<ResultCandidate> admitted, List<WithheldAssignment> refusals) {}
+
+    public Prepared prepareStage(
+            ReviewEvidence files,
+            List<ReviewAssignmentSnapshot> assignments,
+            Supplier<ReviewKind> reviewKind,
+            List<SubmittedResultDTO> entries,
+            List<RuntimeNonResultDTO> nonResults) {
+        var pinned = pinned(assignments, entries, nonResults);
+        var kind = reviewKind.get();
+        var resolvedManifest =
+                mapper.treeToValue(Objects.requireNonNull(files.capture()).path("manifest"), JobFolderIndex.class);
+        Predicate<ReadReceipt> searchedAsCaptured = search -> files.capturedCheckoutDigest(search)
                 .filter(digest -> digest.equals(search.contentDigest()))
                 .isPresent();
         var admitted = new ArrayList<ResultCandidate>();
-        var withheld = new LinkedHashMap<String, AdmissionResponseDTO.Withheld>();
         var refusals = new ArrayList<WithheldAssignment>();
-        for (var entry : submission.results()) {
+        for (var entry : entries) {
             var assignment = Objects.requireNonNull(pinned.get(entry.practiceSlug()));
             Candidate candidate;
             try {
@@ -126,7 +126,7 @@ public class ReviewOutputService {
                 continue;
             }
             try {
-                resolvedManifest = files.registerReadReceipts(job, resolvedManifest, entry.readReceipts(), catalogs);
+                resolvedManifest = files.registerReadReceipts(resolvedManifest, entry.readReceipts(), catalogs);
             } catch (IllegalArgumentException | IllegalStateException refusal) {
                 refusals.add(new WithheldAssignment(
                         assignment,
@@ -134,7 +134,7 @@ public class ReviewOutputService {
                         Objects.requireNonNull(refusal.getMessage())));
                 continue;
             }
-            var assessed = assess(job, assignment, review.kind(), candidate, resolvedManifest, searchedAsCaptured);
+            var assessed = assess(files, assignment, kind, candidate, resolvedManifest, searchedAsCaptured);
             var verified = assessed.admitted();
             if (verified != null) admitted.add(result(assignment, verified));
             else {
@@ -142,43 +142,22 @@ public class ReviewOutputService {
                 refusals.add(new WithheldAssignment(assignment, first.reason(), first.message()));
             }
         }
-        int attempt = job.getAttempt();
-        UUID runId = job.getRunId();
-        JsonNode capture = Objects.requireNonNull(job.getCapture()).deepCopy();
         var retainedManifest = resolvedManifest;
-        return owned -> {
-            if (!job.getId().equals(owned.getId())
-                    || attempt != owned.getAttempt()
-                    || !runId.equals(owned.getRunId())
-                    || !capture.equals(owned.getCapture())) {
-                throw new ResultAdmissionService.StaleAttemptException();
-            }
+        return (workspaceId, jobId) -> {
             for (var refusal : refusals) {
-                assignmentStore.withhold(
-                        owned.getWorkspaceId(), refusal.assignment().id(), refusal.reason(), refusal.message());
-                var entry = new AdmissionResponseDTO.Withheld(
-                        refusal.assignment().practiceSlug(),
-                        Long.toString(refusal.assignment().item().itemId()),
-                        refusal.reason().wireValue());
-                withheld.put(entry.practiceSlug(), entry);
+                assignmentStore.withhold(workspaceId, refusal.assignment().id(), refusal.reason(), refusal.message());
             }
-            for (var nonResult : submission.nonResults()) {
+            for (var nonResult : nonResults) {
                 var assignment = Objects.requireNonNull(pinned.get(nonResult.practiceSlug()));
                 assignmentStore.fail(
-                        owned.getWorkspaceId(),
+                        workspaceId,
                         assignment.id(),
-                        owned.getId(),
+                        jobId,
                         ReviewWithholdings.unmeasured(nonResult.reason()),
                         "The runtime ended this practice without a result ("
                                 + nonResult.reason().name() + ").");
             }
-            ObjectNode retained = (ObjectNode) capture.deepCopy();
-            retained.set("manifest", mapper.valueToTree(retainedManifest));
-            retained.set("readReceipts", mapper.valueToTree(receipts));
-            retained.set("withheld", mapper.valueToTree(withheld.values()));
-            retained.set("nonResults", mapper.valueToTree(submission.nonResults()));
-            owned.setCapture(retained);
-            record.accept(owned, List.copyOf(admitted));
+            return new Recorded(retainedManifest, List.copyOf(admitted), List.copyOf(refusals));
         };
     }
 
@@ -189,10 +168,15 @@ public class ReviewOutputService {
      * claims more than an incomplete capture shows. It reads as staging reads and writes nothing. A refusal that no
      * correction answers is left for staging to record.
      */
-    public List<Refused> check(ReviewJob job, AdmissionRequestDTO submission) {
-        var pinned = pinned(job, submission);
-        if (submission.results().size() != 1) return List.of();
-        var entry = submission.results().getFirst();
+    public List<Refused> check(
+            ReviewEvidence files,
+            List<ReviewAssignmentSnapshot> assignments,
+            Supplier<ReviewKind> reviewKind,
+            List<SubmittedResultDTO> entries,
+            List<RuntimeNonResultDTO> nonResults) {
+        var pinned = pinned(assignments, entries, nonResults);
+        if (entries.size() != 1) return List.of();
+        var entry = entries.getFirst();
         var assignment = Objects.requireNonNull(pinned.get(entry.practiceSlug()));
         Candidate candidate;
         try {
@@ -204,23 +188,18 @@ public class ReviewOutputService {
         }
         if (candidate.coverage() instanceof HostCoverage host
                 && !host.receipts().equals(entry.readReceipts())) return List.of();
-        var capture = Objects.requireNonNull(job.getCapture());
+        var capture = Objects.requireNonNull(files.capture());
         JobFolderIndex manifest;
         try {
             manifest = files.registerReadReceipts(
-                    job,
-                    mapper.treeToValue(capture.path("manifest"), JobFolderIndex.class),
-                    entry.readReceipts(),
-                    catalogs);
+                    mapper.treeToValue(capture.path("manifest"), JobFolderIndex.class), entry.readReceipts(), catalogs);
         } catch (IllegalArgumentException | IllegalStateException refusal) {
             return List.of();
         }
-        Predicate<ReadReceipt> searchedAsCaptured = search -> files.capturedCheckoutDigest(job, search)
+        Predicate<ReadReceipt> searchedAsCaptured = search -> files.capturedCheckoutDigest(search)
                 .filter(digest -> digest.equals(search.contentDigest()))
                 .isPresent();
-        return assess(job, assignment, assignments.review(job).kind(), candidate, manifest, searchedAsCaptured)
-                .refusals()
-                .stream()
+        return assess(files, assignment, reviewKind.get(), candidate, manifest, searchedAsCaptured).refusals().stream()
                 .filter(refused -> CORRECTABLE.contains(refused.reason()))
                 .toList();
     }
@@ -231,14 +210,14 @@ public class ReviewOutputService {
     /** What admission makes of one parsed result: the verified result, or its refusals with the first decisive. */
     private record Assessed(@Nullable Candidate admitted, List<Refused> refusals) {}
 
-    private Map<String, ReviewAssignmentSnapshot> pinned(ReviewJob job, AdmissionRequestDTO submission) {
-        if (!job.getReviewId().equals(submission.reviewId())
-                || !job.getId().equals(submission.jobId())
-                || job.getAttempt() != submission.attempt()) throw new ResultAdmissionService.StaleAttemptException();
-        Map<String, ReviewAssignmentSnapshot> pinned = assignments.admissible(job).stream()
+    private static Map<String, ReviewAssignmentSnapshot> pinned(
+            List<ReviewAssignmentSnapshot> assignments,
+            List<SubmittedResultDTO> entries,
+            List<RuntimeNonResultDTO> nonResults) {
+        Map<String, ReviewAssignmentSnapshot> pinned = assignments.stream()
                 .collect(Collectors.toUnmodifiableMap(ReviewAssignmentSnapshot::practiceSlug, Function.identity()));
         var seen = new HashSet<String>();
-        for (var entry : submission.results()) {
+        for (var entry : entries) {
             if (!seen.add(entry.practiceSlug()))
                 throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
             var assignment = pinned.get(entry.practiceSlug());
@@ -250,7 +229,7 @@ public class ReviewOutputService {
                         "wrong_attribution", "The submitted item or version differs from the frozen assignment");
             }
         }
-        for (var nonResult : submission.nonResults()) {
+        for (var nonResult : nonResults) {
             if (!seen.add(nonResult.practiceSlug()))
                 throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
             if (!pinned.containsKey(nonResult.practiceSlug()))
@@ -265,7 +244,7 @@ public class ReviewOutputService {
      * check, and the completeness check follows them, so a correction learns of every refusal it can answer.
      */
     private Assessed assess(
-            ReviewJob job,
+            ReviewEvidence files,
             ReviewAssignmentSnapshot assignment,
             ReviewKind kind,
             Candidate candidate,
@@ -286,7 +265,7 @@ public class ReviewOutputService {
         var refusals = new ArrayList<Refused>();
         Candidate verified = null;
         try {
-            verified = verifier.verifyCandidate(job, assignment, kind, candidate, captured);
+            verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
             requireDeclaredSources(assignment, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
@@ -327,11 +306,16 @@ public class ReviewOutputService {
                 + ". Claim only what the cited elements show, or answer Could not determine";
     }
 
-    public AdmissionReceipt seal(ReviewJob job, List<ResultCandidate> staged) {
+    public AdmissionReceipt seal(
+            ReviewEvidence files,
+            UUID reviewId,
+            UUID jobId,
+            int attempt,
+            List<ReviewAssignmentSnapshot> assigned,
+            List<ResultCandidate> staged) {
+        var capture = Objects.requireNonNull(files.capture());
         var admitted = new ArrayList<>(staged);
-        var assigned = assignments.load(job);
-        var applicability =
-                Objects.requireNonNull(job.getCapture()).path("readiness").path("applicability");
+        var applicability = capture.path("readiness").path("applicability");
         for (var assignment : assigned) {
             var recorded = applicability.path(assignment.practiceSlug());
             if (!recorded.path("absent").asBoolean(false)) continue;
@@ -362,23 +346,17 @@ public class ReviewOutputService {
                     List.of()));
         }
         return results.admit(
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                job.getId(),
-                job.getAttempt(),
-                List.copyOf(admitted),
-                quoteProbe(job));
+                files.workspaceId(), reviewId, jobId, attempt, List.copyOf(admitted), quoteProbe(capture, files));
     }
 
     /**
      * Problem lineage asks whether an earlier problem's quoted text is still in this attempt's capture. An attempt
      * whose capture no longer reads as a whole manifest answers that it cannot say.
      */
-    private CapturedTextProbe quoteProbe(ReviewJob job) {
-        var capture = job.getCapture();
-        if (capture == null || !capture.path("manifest").isObject()) return CapturedTextProbe.NONE;
+    private CapturedTextProbe quoteProbe(JsonNode capture, ReviewEvidence files) {
+        if (!capture.path("manifest").isObject()) return CapturedTextProbe.NONE;
         try {
-            return new CapturedQuoteProbe(job, CapturedEvidence.of(job, mapper), files);
+            return new CapturedQuoteProbe(CapturedEvidence.of(capture, mapper), files);
         } catch (RuntimeException unreadable) {
             return CapturedTextProbe.NONE;
         }
@@ -487,13 +465,13 @@ public class ReviewOutputService {
      * Refuses a result that cites, or says it consulted, a source its practice does not declare: such a result rests
      * on evidence the practice never asked for. The session's opening and its read tools hold only declared sources,
      * but {@code bash} can read every captured file (ADR 0086 § Update 2026-11-14). Every session reads the sources
-     * of {@link SandboxLayout#READ_THROUGH_GIT} in its checkout. Capture-only Applies when sources do not grant runtime
+     * of {@link #READ_THROUGH_GIT} in its checkout. Capture-only Applies when sources do not grant runtime
      * reads. The server creates a proven Does not apply result separately, without a runtime candidate.
      */
     private void requireDeclaredSources(ReviewAssignmentSnapshot assignment, Candidate candidate) {
         var reads =
                 assignment.practice().definition().reads(assignment.practice().level());
-        var declared = new HashSet<SourceKind>(SandboxLayout.READ_THROUGH_GIT);
+        var declared = new HashSet<SourceKind>(READ_THROUGH_GIT);
         reads.sources().forEach(read -> declared.add(read.source()));
         var cited = new ArrayList<SourceKind>();
         candidate.allCitations().forEach(citation -> cited.add(citation.sourceKind()));
@@ -539,7 +517,7 @@ public class ReviewOutputService {
                                         && text.sha256().equals(receipt.contentDigest())));
     }
 
-    private record WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {}
+    public record WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {}
 
     private ResultCandidate result(ReviewAssignmentSnapshot assignment, Candidate candidate) {
         var problems = new ArrayList<ProblemCandidate>();

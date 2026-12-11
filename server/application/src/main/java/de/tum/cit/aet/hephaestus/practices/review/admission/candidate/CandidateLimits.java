@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agent.handler.candidate;
+package de.tum.cit.aet.hephaestus.practices.review.admission.candidate;
 
 /**
  * The bounds of a candidate, equal to {@code CANDIDATE_LIMITS} in {@code lib/contract.ts}

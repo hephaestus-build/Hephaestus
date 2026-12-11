@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.agent.handler;
+package de.tum.cit.aet.hephaestus.practices.review.admission;
 
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.Candidate;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.MatchResult;
