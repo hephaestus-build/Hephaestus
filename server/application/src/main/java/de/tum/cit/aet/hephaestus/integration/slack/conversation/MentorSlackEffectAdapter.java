@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
@@ -261,22 +262,21 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /**
-     * What the post tells a restore. An answer and a failure close the question that this request answers; the covered
-     * list is that one message until the conversation core freezes a larger batch.
+     * What the post tells a restore. Only an answer covers a message: the one question of its request, until the
+     * conversation core freezes a larger batch. A failure line answers nothing, so a restore answers the question again.
      */
-    private static SlackMessageService.Delivery delivery(EffectIntent intent) {
+    private static DeliveryKeys.SlackPayload delivery(EffectIntent intent) {
         var kind =
                 switch (intent.kind()) {
-                    case ANSWER -> SlackMessageService.Delivery.Kind.ANSWER;
-                    case RECEIPT -> SlackMessageService.Delivery.Kind.RECEIPT;
-                    case CONTINUATION -> SlackMessageService.Delivery.Kind.CONTINUATION;
-                    case TERMINAL_FAILURE -> SlackMessageService.Delivery.Kind.FAILURE;
-                    case RETENTION_NOTICE, UNPROMPTED_NOTICE -> SlackMessageService.Delivery.Kind.NOTIFY;
+                    case ANSWER -> DeliveryKeys.SlackKind.ANSWER;
+                    case RECEIPT -> DeliveryKeys.SlackKind.RECEIPT;
+                    case CONTINUATION -> DeliveryKeys.SlackKind.CONTINUATION;
+                    case TERMINAL_FAILURE -> DeliveryKeys.SlackKind.FAILURE;
+                    case RETENTION_NOTICE, UNPROMPTED_NOTICE -> DeliveryKeys.SlackKind.NOTIFY;
                     case RETRACT -> throw new IllegalStateException("A retraction posts nothing");
                 };
-        boolean closes = intent.kind() == EffectKind.ANSWER || intent.kind() == EffectKind.TERMINAL_FAILURE;
-        return new SlackMessageService.Delivery(
-                kind, intent.key(), closes ? List.of(intent.route().sourceTs()) : List.of());
+        return new DeliveryKeys.SlackPayload(
+                kind, intent.key(), kind.covers() ? List.of(intent.route().sourceTs()) : List.of(), null);
     }
 
     /**

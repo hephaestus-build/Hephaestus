@@ -14,6 +14,7 @@ import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.SlackConversation;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
@@ -33,7 +34,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
@@ -611,8 +611,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 assertThatThrownBy(() -> route.post(
                                 List.of(),
                                 "fixed notice",
-                                new SlackMessageService.Delivery(
-                                        SlackMessageService.Delivery.Kind.ANSWER, "opaque", List.of("100.000001")),
+                                new DeliveryKeys.SlackPayload(
+                                        DeliveryKeys.SlackKind.ANSWER, "opaque", List.of("100.000001"), null),
                                 () -> true))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
@@ -666,48 +666,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
         }
-    }
-
-    @Test
-    void shouldNameEachKindOnTheWireAndListCoversOnlyWhereItCloses() {
-        var kinds = SlackMessageService.Delivery.Kind.values();
-        var wire = List.of("answer", "receipt", "continuation", "failure", "notify");
-        for (int i = 0; i < kinds.length; i++) {
-            var covers = kinds[i] == SlackMessageService.Delivery.Kind.ANSWER
-                            || kinds[i] == SlackMessageService.Delivery.Kind.FAILURE
-                    ? List.of("100.000001")
-                    : List.<String>of();
-            var payload = new SlackMessageService.Delivery(kinds[i], "k", covers).payload();
-            assertThat(payload).containsEntry("v", 1).containsEntry("kind", wire.get(i)).containsEntry("key", "k");
-            assertThat(payload.containsKey("covers")).isEqualTo(!covers.isEmpty());
-        }
-        assertThat(kinds).hasSize(wire.size());
-    }
-
-    @Test
-    void shouldCloseQuestionsOnlyWithAnAnswerOrAFailure() {
-        var eleven = IntStream.rangeClosed(1, 11)
-                .mapToObj(i -> "100.00000" + i)
-                .toList();
-        for (var closing : List.of(
-                SlackMessageService.Delivery.Kind.ANSWER, SlackMessageService.Delivery.Kind.FAILURE)) {
-            assertThatThrownBy(() -> new SlackMessageService.Delivery(closing, "k", List.of()))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> new SlackMessageService.Delivery(closing, "k", eleven))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThat(new SlackMessageService.Delivery(closing, "k", List.of("100.000001")))
-                    .isNotNull();
-        }
-        for (var open : List.of(
-                SlackMessageService.Delivery.Kind.RECEIPT,
-                SlackMessageService.Delivery.Kind.CONTINUATION,
-                SlackMessageService.Delivery.Kind.NOTIFY)) {
-            assertThatThrownBy(() -> new SlackMessageService.Delivery(open, "k", List.of("100.000001")))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThat(new SlackMessageService.Delivery(open, "k", List.of())).isNotNull();
-        }
-        assertThatThrownBy(() -> new SlackMessageService.Delivery(SlackMessageService.Delivery.Kind.RECEIPT, " ", List.of()))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
