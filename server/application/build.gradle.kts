@@ -302,6 +302,7 @@ val testTiers =
 val reviewShardTests =
     listOf(
         "de.tum.cit.aet.hephaestus.practices.review.ReviewEndToEndIntegrationTest",
+        "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.core.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
         "de.tum.cit.aet.hephaestus.observability.ScrapeContractIntegrationTest",

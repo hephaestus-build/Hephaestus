@@ -1,0 +1,169 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/** Checks the map against the production declarations without starting Spring or a database. */
+@Tag("architecture")
+class PersonalDataInventoryArchTest {
+    static final Path REPOSITORY_ROOT = Path.of("../..");
+    private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
+    static final Path MAP = REPOSITORY_ROOT.resolve("docs/admin/dsms/personal-data-map.mdx");
+
+    private static final Pattern CODE_SPAN = Pattern.compile("`([^`]+)`");
+
+    private static final String GUIDE = "See docs/contributor/database-migration.mdx and " + MAP;
+
+    @Test
+    void shouldRejectAnExportCitationWithoutTheErasureOwner() {
+        String map = "| Store | Person export implementation | Person erasure implementation |\n"
+                + "|---|---|---|\n"
+                + "| `sample` | `Owner.java` | `Other.java` |\n";
+        assertThatThrownBy(() -> verifyCitations(map, Map.of("sample", "`Owner.java`")))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("sample")
+                .hasMessageContaining(GUIDE);
+    }
+
+    @Test
+    void everyCitedEvidenceFileExists() throws IOException {
+        List<String> missing = codeSpans().stream()
+                .filter(span -> span.endsWith(".java"))
+                .filter(span -> !Files.exists(REPOSITORY_ROOT.resolve(span)))
+                .toList();
+
+        assertThat(missing).as("Update the missing evidence paths. %s", GUIDE).isEmpty();
+    }
+
+    @Test
+    void everyPersonalStoreHasImplementedExportAndErasureCitations() throws IOException {
+        verifyCitations(Files.readString(MAP), storeOwners());
+    }
+
+    private static void verifyCitations(String map, Map<String, String> owners) {
+        List<String> inventory = implementationRows(map);
+        Set<String> documented = new TreeSet<>();
+        for (String row : inventory) {
+            String[] cells = row.split("\\|", -1);
+            assertThat(cells.length)
+                    .as("Supply the store, export and erasure columns for %s. %s", row, GUIDE)
+                    .isGreaterThanOrEqualTo(4);
+            for (String store : inventoryStores(row)) {
+                assertThat(documented.add(store))
+                        .as("Keep one inventory row per store for %s. %s", store, GUIDE)
+                        .isTrue();
+                String citation = owners.get(store);
+                assertThat(citation)
+                        .as("Declare the owner of %s with @PersonDataStores. %s", store, GUIDE)
+                        .isNotNull();
+                assertThat(cells[2])
+                        .as("Cite the export owner of %s. %s", store, GUIDE)
+                        .contains(citation);
+                assertThat(cells[3])
+                        .as("Cite the erasure owner of %s. %s", store, GUIDE)
+                        .contains(citation);
+            }
+        }
+        assertThat(documented)
+                .as("List every declared store in the implementation inventory. %s", GUIDE)
+                .containsExactlyInAnyOrderElementsOf(owners.keySet());
+    }
+
+    static Map<String, String> storeOwners() throws IOException {
+        Map<String, String> owners = new TreeMap<>();
+        for (Path source : productionSources()) {
+            if (!Files.readString(source).contains("@PersonDataStores")) continue;
+            Class<?> owner = sourceClass(source);
+            PersonDataStores declaration = owner.getDeclaredAnnotation(PersonDataStores.class);
+            assertThat(declaration)
+                    .as("Declare the stores on %s. %s", source, GUIDE)
+                    .isNotNull();
+            assertThat(PersonDataCatalog.class.isAssignableFrom(owner))
+                    .as("Implement PersonDataCatalog in %s. %s", source, GUIDE)
+                    .isTrue();
+            String citation = "`server/application/" + source.toString().replace('\\', '/') + "`";
+            for (String store : declaration.value()) {
+                assertThat(owners.putIfAbsent(store, citation))
+                        .as("Keep one contributor owner for %s. %s", store, GUIDE)
+                        .isNull();
+            }
+        }
+        return owners;
+    }
+
+    @Test
+    void proseAndImplementationCitationsDoNotDeclareStoreOwnership() {
+        String map = "| Store | Person export implementation | Person erasure implementation |\n"
+                + "|---|---|---|\n"
+                + "| `owned_store` | `Owner.java` mentions `unowned_store` | `Owner.java` |\n"
+                + "\n### Notes\n"
+                + "| `unowned_store` | `Owner.java` | `Owner.java` |\n";
+        assertThat(implementationRows(map)).hasSize(1);
+        assertThat(inventoryStores(implementationRows(map).getFirst())).containsExactly("owned_store");
+    }
+
+    private static List<String> implementationRows(String map) {
+        String header = "| Store | Person export implementation | Person erasure implementation |";
+        int start = map.indexOf(header);
+        assertThat(start)
+                .as("Restore the person-store implementation inventory. %s", GUIDE)
+                .isNotNegative();
+        return map.substring(start + header.length())
+                .stripLeading()
+                .lines()
+                .takeWhile(line -> line.startsWith("|"))
+                .filter(line -> line.startsWith("| `"))
+                .toList();
+    }
+
+    private static List<String> inventoryStores(String row) {
+        Matcher spans = CODE_SPAN.matcher(row.split("\\|", -1)[1]);
+        return spans.results().map(match -> match.group(1)).toList();
+    }
+
+    private static Class<?> sourceClass(Path source) {
+        String className = "de.tum.cit.aet.hephaestus."
+                + PRODUCTION_SOURCES
+                        .relativize(source)
+                        .toString()
+                        .replace('/', '.')
+                        .replace('\\', '.')
+                        .replace(".java", "");
+        try {
+            return Class.forName(className, false, PersonalDataInventoryArchTest.class.getClassLoader());
+        } catch (ClassNotFoundException exception) {
+            throw new IllegalStateException("Cannot inspect a production class", exception);
+        }
+    }
+
+    static Set<String> codeSpans() throws IOException {
+        Set<String> spans = new TreeSet<>();
+        Matcher matcher = CODE_SPAN.matcher(Files.readString(MAP));
+        while (matcher.find()) {
+            spans.add(matcher.group(1));
+        }
+        return spans;
+    }
+
+    private static List<Path> productionSources() throws IOException {
+        try (var paths = Files.walk(PRODUCTION_SOURCES)) {
+            return paths.filter(candidate -> candidate.toString().endsWith(".java"))
+                    .toList();
+        }
+    }
+}

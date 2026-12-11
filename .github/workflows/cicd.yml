@@ -842,6 +842,9 @@ jobs:
               - '.github/actions/restore-server-build/**'
               - '.github/actions/postgres-image/**'
             test-config:
+              # The architecture and integration tests compare store declarations and the schema with this map.
+              - 'docs/admin/dsms/personal-data-map.mdx'
+              - 'scripts/verify-server-test-selection.ts'
               - '.github/workflows/cicd.yml'
               - '.java-version'
               - '.github/workflows/ci-tests.yml'

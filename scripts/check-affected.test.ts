@@ -319,6 +319,16 @@ await test("selects the server and its image for the feedback writing guide that
 	}
 });
 
+await test("a change to the personal-data map selects the server tests that verify it", async () => {
+	const map = "docs/admin/dsms/personal-data-map.mdx";
+	assert.deepEqual(scopesFor([map]), ["docs", "server"]);
+	const globs = await filterGlobs("test-config");
+	assert.ok(
+		globs.includes(map),
+		"Add the personal-data map to test-config in cicd.yml (docs/contributor/ci-cd.mdx, Integration shards).",
+	);
+});
+
 await test("selects documentation changes", () => {
 	assert.deepEqual(scopesFor(["docs/contributor/example.mdx"]), ["docs"]);
 	assert.deepEqual(scopesFor(["docs/images/readme/example.png"]), ["docs", "webapp"]);
