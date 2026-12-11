@@ -266,15 +266,14 @@ class MentorSlackEffectAdapter implements ActionAdapter {
      * conversation core freezes a larger batch. A failure line answers nothing, so a restore answers the question again.
      */
     private static DeliveryKeys.SlackPayload delivery(EffectIntent intent) {
-        var kind =
-                switch (intent.kind()) {
-                    case ANSWER -> DeliveryKeys.SlackKind.ANSWER;
-                    case RECEIPT -> DeliveryKeys.SlackKind.RECEIPT;
-                    case CONTINUATION -> DeliveryKeys.SlackKind.CONTINUATION;
-                    case TERMINAL_FAILURE -> DeliveryKeys.SlackKind.FAILURE;
-                    case RETENTION_NOTICE, UNPROMPTED_NOTICE -> DeliveryKeys.SlackKind.NOTIFY;
-                    case RETRACT -> throw new IllegalStateException("A retraction posts nothing");
-                };
+        var kind = switch (intent.kind()) {
+            case ANSWER -> DeliveryKeys.SlackKind.ANSWER;
+            case RECEIPT -> DeliveryKeys.SlackKind.RECEIPT;
+            case CONTINUATION -> DeliveryKeys.SlackKind.CONTINUATION;
+            case TERMINAL_FAILURE -> DeliveryKeys.SlackKind.FAILURE;
+            case RETENTION_NOTICE, UNPROMPTED_NOTICE -> DeliveryKeys.SlackKind.NOTIFY;
+            case RETRACT -> throw new IllegalStateException("A retraction posts nothing");
+        };
         return new DeliveryKeys.SlackPayload(
                 kind, intent.key(), kind.covers() ? List.of(intent.route().sourceTs()) : List.of(), null);
     }

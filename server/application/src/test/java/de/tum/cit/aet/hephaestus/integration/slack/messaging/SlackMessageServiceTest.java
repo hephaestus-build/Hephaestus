@@ -27,6 +27,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -581,7 +583,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         case "/api/auth.test" -> json("{\"ok\":true,\"team_id\":\"T1\"}");
                         case "/api/chat.postMessage" -> {
                             posts.incrementAndGet();
-                            assertThat(bodyOf(request))
+                            assertThat(URLDecoder.decode(bodyOf(request), StandardCharsets.UTF_8))
                                     .contains(
                                             "channel=D1",
                                             "thread_ts=90.000001",
@@ -744,9 +746,9 @@ class SlackMessageServiceTest extends BaseUnitTest {
                             "fixed notice",
                             new DeliveryKeys.SlackPayload(DeliveryKeys.SlackKind.RECEIPT, "opaque", List.of(), null),
                             () -> {
-                        asked.incrementAndGet();
-                        return true;
-                    }))
+                                asked.incrementAndGet();
+                                return true;
+                            }))
                     .isInstanceOfSatisfying(
                             SlackSendException.class,
                             error -> assertThat(error.slackError()).isEqualTo("transport_failure"));

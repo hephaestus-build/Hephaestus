@@ -12,12 +12,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
@@ -152,13 +152,15 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         when(bound.observesAskerInDm()).thenReturn(true);
         when(bound.readPost(key, 3))
                 .thenReturn(new SlackMessageService.Matches(List.of(), ending == Ending.UNCONFIRMED));
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            boolean admitted = call.<BooleanSupplier>getArgument(3).getAsBoolean();
-            if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
-            if (ending == Ending.EXPIRED) throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
-            if (ending == Ending.REFUSED_BY_SLACK) throw new SlackSendException(WORKSPACE, "D1", "restricted_action");
-            return new SlackMessageService.Posted("D1", "101.000001");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    boolean admitted = call.<BooleanSupplier>getArgument(3).getAsBoolean();
+                    if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
+                    if (ending == Ending.EXPIRED) throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
+                    if (ending == Ending.REFUSED_BY_SLACK)
+                        throw new SlackSendException(WORKSPACE, "D1", "restricted_action");
+                    return new SlackMessageService.Posted("D1", "101.000001");
+                });
 
         assertThat(executor(runtime, bound).runNow(action)).isPresent();
 
@@ -172,7 +174,8 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                             case REFUSED_BY_THE_PROOF -> new EffectOutcome.Refused("STOPPED");
                             case REFUSED_BY_SLACK -> new EffectOutcome.Refused("REJECTED");
                         });
-        verify(bound, times(ending == Ending.UNCONFIRMED ? 0 : 1)).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
+        verify(bound, times(ending == Ending.UNCONFIRMED ? 0 : 1))
+                .post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
         verify(bound).readPost(anyString(), anyInt());
     }
 

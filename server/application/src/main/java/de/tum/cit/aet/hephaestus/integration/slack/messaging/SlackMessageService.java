@@ -270,7 +270,8 @@ public class SlackMessageService implements AutoCloseable {
             return request.build();
         }
 
-        public Posted post(List<LayoutBlock> blocks, String text, DeliveryKeys.SlackPayload delivery, BooleanSupplier admit) {
+        public Posted post(
+                List<LayoutBlock> blocks, String text, DeliveryKeys.SlackPayload delivery, BooleanSupplier admit) {
             if (!egressGuard.deliveryAllowed("slack.write")) {
                 throw new SlackSendException(target.workspaceId(), target.channelId(), "silent_mode_engaged");
             }

@@ -24,7 +24,6 @@ import com.slack.api.model.block.SectionBlock;
 import com.slack.api.model.block.composition.MarkdownTextObject;
 import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
-import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
@@ -165,26 +165,29 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         readyToPost();
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            var blocks = call.<List<?>>getArgument(0);
-            assertThat(blocks).hasSize(2);
-            assertThat(blocks.getFirst())
-                    .isInstanceOfSatisfying(
-                            MarkdownBlock.class,
-                            block -> assertThat(block.getText())
-                                    .isEqualTo("Slack may retain and export this DM, including Hephaestus replies."));
-            assertThat(blocks.getLast())
-                    .isInstanceOfSatisfying(
-                            SectionBlock.class,
-                            block -> assertThat(block.getText())
-                                    .isInstanceOfSatisfying(
-                                            MarkdownTextObject.class,
-                                            link -> assertThat(link.getText())
-                                                    .isEqualTo(
-                                                            "<https://app.example.test/settings#slack-dm-binding-42|Use my personal context in Slack DMs>")));
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
-            return new SlackMessageService.Posted("D1", "101.000001");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    var blocks = call.<List<?>>getArgument(0);
+                    assertThat(blocks).hasSize(2);
+                    assertThat(blocks.getFirst())
+                            .isInstanceOfSatisfying(
+                                    MarkdownBlock.class,
+                                    block -> assertThat(block.getText())
+                                            .isEqualTo(
+                                                    "Slack may retain and export this DM, including Hephaestus replies."));
+                    assertThat(blocks.getLast())
+                            .isInstanceOfSatisfying(
+                                    SectionBlock.class,
+                                    block -> assertThat(block.getText())
+                                            .isInstanceOfSatisfying(
+                                                    MarkdownTextObject.class,
+                                                    link -> assertThat(link.getText())
+                                                            .isEqualTo(
+                                                                    "<https://app.example.test/settings#slack-dm-binding-42|Use my personal context in Slack DMs>")));
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    return new SlackMessageService.Posted("D1", "101.000001");
+                });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Done("101.000001"));
         verify(runtime, times(2)).check(REF, OBSERVED);
@@ -195,10 +198,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED, new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
         readyToPost();
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
-            throw new SlackSendException(7L, "D1", "not_admitted");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                });
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.AUTHORIZATION_CHANGED));
@@ -232,10 +237,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var adapter = ready();
         when(runtime.check(REF, OBSERVED)).thenReturn(ALLOWED);
         readyToPost();
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
-            throw new SlackSendException(7L, "D1", "ratelimited", 12_345);
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    throw new SlackSendException(7L, "D1", "ratelimited", 12_345);
+                });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Retry(Duration.ofSeconds(13)));
     }
@@ -258,10 +265,12 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .thenReturn(ALLOWED)
                 .thenThrow(new CannotAcquireLockException("Workspace lifecycle holds the guard"));
         readyToPost();
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
-            throw new SlackSendException(7L, "D1", "not_admitted");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
     }
@@ -315,8 +324,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         var delivery = ArgumentCaptor.forClass(DeliveryKeys.SlackPayload.class);
         verify(bound).post(anyList(), anyString(), delivery.capture(), any());
         assertThat(delivery.getValue())
-                .isEqualTo(new DeliveryKeys.SlackPayload(
-                        wire, KEY, covers ? List.of(ROUTE.sourceTs()) : List.of(), null));
+                .isEqualTo(
+                        new DeliveryKeys.SlackPayload(wire, KEY, covers ? List.of(ROUTE.sourceTs()) : List.of(), null));
     }
 
     @Test
@@ -1278,17 +1287,21 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     private void delivers() {
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isTrue();
-            return new SlackMessageService.Posted("D1", "101.000001");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isTrue();
+                    return new SlackMessageService.Posted("D1", "101.000001");
+                });
     }
 
     private void refuseAtTheFence() {
-        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean()).isFalse();
-            throw new SlackSendException(7L, "D1", "not_admitted");
-        });
+        when(bound.post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any()))
+                .thenAnswer(call -> {
+                    assertThat(call.<BooleanSupplier>getArgument(3).getAsBoolean())
+                            .isFalse();
+                    throw new SlackSendException(7L, "D1", "not_admitted");
+                });
     }
 
     /** The blocks of the one admitted post under this notification text. */
