@@ -100,25 +100,28 @@ final class TeamSealGuidance {
     }
 
     /**
-     * The writer's sources for a revision, or null when a cited row is not the practice's in this packet. The earlier
-     * review's results of the practice join the cited ones, so its version is a source and ending it stales the
-     * revision (TEAM-PROOF 0a).
+     * The writer's sources for a revision, or null when a cited row is not the practice's in this packet or none is
+     * this review's own. The earlier review's results of the practice join the cited ones, so its version is a source
+     * and ending it stales the revision (TEAM-PROOF 0a).
      */
     private static TeamGuidanceWrites.@Nullable Sources sources(
             TeamSealPacket packet, long practiceId, Set<UUID> observations, Set<UUID> decisions) {
         var results = new ArrayList<TeamGuidanceWrites.ResultSource>();
         var matched = new HashSet<UUID>();
+        boolean ofThisReview = false;
         for (var read : packet.results()) {
             var result = read.row().result();
             if (result.candidate().practiceId() != practiceId) continue;
             boolean cited = observations.contains(result.id());
             if (cited) matched.add(result.id());
+            ofThisReview |= cited && !read.earlier();
             if (cited || read.earlier()) {
                 results.add(new TeamGuidanceWrites.ResultSource(
                         result.id(), null, read.row().versionId()));
             }
         }
-        if (!matched.equals(observations)) return null;
+        // The guidance rests on this review: an earlier review's observation alone is not one of it.
+        if (!ofThisReview || !matched.equals(observations)) return null;
         var known = packet.usable().stream()
                 .filter(decision -> decision.practiceId() == practiceId)
                 .map(TeamDecisionReads.Head::id)

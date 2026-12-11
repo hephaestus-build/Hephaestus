@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
 import java.time.Instant;
@@ -100,6 +101,53 @@ class TeamSealGuidanceTest {
         assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
                 .singleElement()
                 .isInstanceOf(TeamGuidanceChange.Invalid.class));
+    }
+
+    /**
+     * Guidance rests on an observation of this review: one that cites only the earlier review's reading of its practice
+     * is left out. Cited beside this review's, the earlier reading is a source too.
+     */
+    @Test
+    void shouldLeaveOutARevisionThatCitesOnlyTheEarlierReview() {
+        UUID earlier = UUID.randomUUID();
+        var withEarlier = TeamSealPacket.of(
+                mapper,
+                new TeamSealPacket.Input(
+                        41,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        SEALED,
+                        List.of(result(routes, NOT_MET, ResultOutcome.NOT_MET, "The route has no fallback", version,
+                                SEALED)),
+                        new PreviousTeamReview(
+                                UUID.randomUUID(),
+                                SEALED.minusSeconds(60),
+                                List.of(result(earlier, NOT_MET, ResultOutcome.NOT_MET, "The route had no fallback",
+                                        version, SEALED.minusSeconds(60)))),
+                        List.of(),
+                        Set.of(),
+                        List.of()));
+        String revise = "[{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan a fallback route.\","
+                + "\"observations\":[%s],\"decisions\":[]}]";
+
+        var alone = TeamSealReply.check(
+                mapper, reply(revise.formatted("\"" + earlier + "\"")), withEarlier, List.of(), MEMBERS);
+        var beside = TeamSealReply.check(
+                mapper,
+                reply(revise.formatted("\"" + routes + "\",\"" + earlier + "\"")),
+                withEarlier,
+                List.of(),
+                MEMBERS);
+
+        assertThat(alone).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
+                .singleElement()
+                .isInstanceOf(TeamGuidanceChange.Invalid.class));
+        assertThat(beside).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
+                .singleElement()
+                .isInstanceOfSatisfying(TeamGuidanceChange.Revise.class, change -> assertThat(change.sources()
+                                .results())
+                        .extracting(TeamGuidanceWrites.ResultSource::resultId)
+                        .containsExactlyInAnyOrder(routes, earlier)));
     }
 
     /** A retire is earned only when the review met the practice, and retires only the guidance that the call read. */
