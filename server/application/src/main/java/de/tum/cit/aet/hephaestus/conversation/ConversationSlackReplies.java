@@ -50,7 +50,8 @@ public class ConversationSlackReplies {
      * @param turnId the turn whose reply it is; {@code null} on a note of the retired weekly digest
      * @param reply where the reply goes; {@code null} on a note of the retired weekly digest
      */
-    public record Payload(UUID entryId, @Nullable UUID turnId, @Nullable ReplyRoute reply) {}
+    public record Payload(
+            UUID entryId, @Nullable UUID turnId, @Nullable ReplyRoute reply) {}
 
     public record ReplyRoute(
             String team, String channel, @Nullable String threadTs, String sourceTs, SlackKind kind) {}
