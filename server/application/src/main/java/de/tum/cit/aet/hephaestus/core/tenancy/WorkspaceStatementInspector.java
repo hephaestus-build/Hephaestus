@@ -23,7 +23,6 @@ import org.slf4j.LoggerFactory;
  * <p>Pipeline (cheapest checks first):
  * <ol>
  *   <li>Active bypass on the thread ({@code @WorkspaceAgnostic}) — pass</li>
- *   <li>Mode {@link TenancyEnforcement#OFF} — pass</li>
  *   <li>Caffeine cache hit on the literal SQL — return cached decision</li>
  *   <li>Recognize the statement form. Report a violation if the form is unknown or analysis fails.</li>
  *   <li>Word-boundary regex: {@code workspace_id} mentioned anywhere — pass, unless the statement reads a
@@ -147,10 +146,6 @@ public class WorkspaceStatementInspector implements StatementInspector {
     private static final Pattern QUALIFIED_COLUMN_SPLIT_PATTERN = Pattern.compile("\\s*\\.\\s*");
     private static final Pattern TUPLE_SPLIT_PATTERN = Pattern.compile("\\)\\s*,\\s*\\(");
 
-    /** A surrogate key column of a provider mirror: {@code id} or {@code <something>_id}. */
-    private static final Pattern SURROGATE_KEY_COLUMN =
-            Pattern.compile("^\"?(?:id|[A-Za-z_][A-Za-z0-9_]*_id)\"?$", Pattern.CASE_INSENSITIVE);
-
     /** A set operation that joins two SELECTs into one statement. */
     private static final Pattern SET_OPERATION_PATTERN =
             Pattern.compile("\\b(?:UNION|INTERSECT|EXCEPT)(?:\\s+(?:ALL|DISTINCT))?\\b", Pattern.CASE_INSENSITIVE);
@@ -192,18 +187,12 @@ public class WorkspaceStatementInspector implements StatementInspector {
      *       {@code FROM table alias … WHERE alias.id IN (?, …)}</li>
      * </ul>
      *
-     * <p>Safe by construction: the caller already had the surrogate key — or, in the batched form,
-     * every key in the bound array, each obtained the same way. {@code ANY(?)} takes a single array
-     * parameter, so the predicate stays pinned to those keys. Surrogate keys are
-     * opaque to URL inputs and only come into existence via a workspace-scoped path
-     * ({@code findByWorkspaceIdAndSlug} → {@code entity.getRelation()} → lazy fetch).
+     * <p>Authorization of the supplied keys belongs to the caller. The inspector checks only the key shape.
      *
      * <p>The check requires {@code SELECT … FROM <one-table> <alias>} (alias capture) and a
      * WHERE clause containing {@code <alias>.<key> = ?}, where the mapping metamodel names the key
-     * as the table's primary key or a mapped collection's key ({@link #keyedSelect}). The WHERE may contain
-     * additional conjunctive predicates (discriminators, soft-delete filters), but the
-     * shape stays anchored to the captured alias — leaking across workspaces would require
-     * dropping the alias-PK predicate entirely.
+     * or a provider lookup names a mirror key ({@link #keyedSelect}). The WHERE may contain
+     * additional conjunctive predicates such as discriminators and soft-delete filters.
      */
     private static final Pattern PK_ONLY_SELECT_PATTERN = Pattern.compile(
             // The statement's own first FROM: a subquery in the select list would put another table's alias there.
@@ -255,7 +244,6 @@ public class WorkspaceStatementInspector implements StatementInspector {
     private static final Pattern OR_TOKEN_PATTERN = Pattern.compile("\\bOR\\b", Pattern.CASE_INSENSITIVE);
 
     private final WorkspaceScopedTables scopedTables;
-    private final TenancyEnforcement mode;
     private final TenancyViolationReporter reporter;
     private final Counter parseFailureCounter;
 
@@ -263,12 +251,8 @@ public class WorkspaceStatementInspector implements StatementInspector {
             Caffeine.newBuilder().maximumSize(10_000).build();
 
     public WorkspaceStatementInspector(
-            WorkspaceScopedTables scopedTables,
-            TenancyEnforcement mode,
-            TenancyViolationReporter reporter,
-            Counter parseFailureCounter) {
+            WorkspaceScopedTables scopedTables, TenancyViolationReporter reporter, Counter parseFailureCounter) {
         this.scopedTables = scopedTables;
-        this.mode = mode;
         this.reporter = reporter;
         this.parseFailureCounter = parseFailureCounter;
     }
@@ -276,12 +260,11 @@ public class WorkspaceStatementInspector implements StatementInspector {
     @Override
     public @Nullable String inspect(@Nullable String sql) {
         if (sql == null || sql.isBlank()) return sql;
-        if (mode == TenancyEnforcement.OFF) return sql;
         if (TenancyBypass.isActive()) return sql;
 
         Decision decision = decisionCache.get(sql, this::analyze);
         if (decision != null && decision.violated()) {
-            reporter.report(sql, decision.unguardedTables(), mode);
+            reporter.report(sql, decision.unguardedTables());
         }
         return sql;
     }
@@ -455,16 +438,18 @@ public class WorkspaceStatementInspector implements StatementInspector {
         return level == 0 ? depth : null;
     }
 
-    /**
-     * True iff one {@code column = ?} pins {@code table} to rows its caller held. A provider mirror's rows are shared
-     * and keyed by their monitored scope (ADR 0077), so any surrogate key column pins them; a workspace-owned table
-     * needs a key that the mapping metamodel names ({@link WorkspaceScopedTables#isSingleKeyColumn}).
-     */
+    /** Sync reads also address shared objects by their provider or their parent in the mirror. */
     private boolean singleKey(String table, String column, boolean write) {
         String name = table.toLowerCase(Locale.ROOT);
-        if (WorkspaceScopedTables.MIRROR_TABLES.contains(name))
-            return SURROGATE_KEY_COLUMN.matcher(column).matches();
-        return scopedTables.isSingleKeyColumn(name, column, write);
+        if (scopedTables.isSingleKeyColumn(name, column, write)) return true;
+        if (write || !WorkspaceScopedTables.MIRROR_TABLES.contains(name)) return false;
+        return switch (column.toLowerCase(Locale.ROOT)) {
+            case "provider_id" -> true;
+            case "repository_id" -> name.equals("git_commit");
+            case "organization_id" -> name.equals("organization_membership");
+            case "pull_request_id" -> name.equals("commit_pull_request");
+            default -> false;
+        };
     }
 
     /** Every table {@code sql} names in a FROM list, JOIN, UPDATE or TABLE, as bare lowercase names. */

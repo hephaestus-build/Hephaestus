@@ -99,11 +99,6 @@ hephaestus:
     item-event-ledger:
         quiet-window: 0s
         pull-request-quiet-window: 0s
-    # Loud enforcement under test: any unguarded scoped-table query throws.
-    # Production runs in 'log' mode for the staging canary period; this override
-    # ensures tenancy bugs surface in CI rather than being masked.
-    tenancy:
-        enforcement: throw
     security:
         # 32-char (256-bit) AES key for CredentialBundleConverter under test.
         # Encrypted credential blobs only persist when a key is configured; without

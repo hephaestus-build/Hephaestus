@@ -4,8 +4,7 @@ import java.io.Serial;
 import java.util.Set;
 
 /**
- * Thrown by {@link WorkspaceStatementInspector} when enforcement mode is
- * {@link TenancyEnforcement#THROW} and a SQL statement against a workspace-scoped table
+ * Thrown by {@link WorkspaceStatementInspector} when a SQL statement against a workspace-scoped table
  * lacks a {@code workspace_id} predicate, or when the inspector cannot analyze the statement.
  *
  * <p>Maps to HTTP 500 (server bug — never 4xx). The exception message is sanitized for

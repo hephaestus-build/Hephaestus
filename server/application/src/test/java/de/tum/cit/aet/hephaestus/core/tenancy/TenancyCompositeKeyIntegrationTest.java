@@ -34,6 +34,15 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRecognizeMirrorCollectionsButNotUnrelatedForeignKeys() {
+        assertThat(scopedTables.isSingleKeyColumn("label", "repository_id", false))
+                .isTrue();
+        assertThat(scopedTables.isSingleKeyColumn("issue_blocking", "blocked_issue_id", true))
+                .isTrue();
+        assertThat(scopedTables.isSingleKeyColumn("issue", "author_id", true)).isFalse();
+    }
+
+    @Test
     void anEmbeddedIdAssociationReportsBothOfItsKeyColumns() {
         assertThat(scopedTables.primaryKeyColumns("repository_collaborator"))
                 .containsExactlyInAnyOrder("repository_id", "user_id");
@@ -45,7 +54,7 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
         String sql = "update repository_collaborator set permission=? where repository_id=? and \"user_id\"=?";
         TenancyViolationReporter reporter = mock(TenancyViolationReporter.class);
         WorkspaceStatementInspector inspector =
-                new WorkspaceStatementInspector(scopedTables, TenancyEnforcement.THROW, reporter, mock(Counter.class));
+                new WorkspaceStatementInspector(scopedTables, reporter, mock(Counter.class));
 
         inspector.inspect(sql);
 
@@ -56,17 +65,13 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
     void aWhereClauseThatIsNotTheKeyIsStillReported() {
         // The allowance is the whole key and nothing else. A non-key column alongside a key column
         // is the shape this rule must not accept, and the metamodel is what settles it.
-        //
-        // Note `WHERE repository_id = ?` on its own is NOT the case to test here: the pre-existing
-        // single-key rule already admits any `*_id = ?` predicate, which is how Hibernate's
-        // cascade-delete-by-parent-FK is allowed.
         String sql = "update repository_collaborator set permission=? where repository_id=? and permission=?";
         TenancyViolationReporter reporter = mock(TenancyViolationReporter.class);
         WorkspaceStatementInspector inspector =
-                new WorkspaceStatementInspector(scopedTables, TenancyEnforcement.LOG, reporter, mock(Counter.class));
+                new WorkspaceStatementInspector(scopedTables, reporter, mock(Counter.class));
 
         inspector.inspect(sql);
 
-        verify(reporter).report(sql, Set.of("repository_collaborator"), TenancyEnforcement.LOG);
+        verify(reporter).report(sql, Set.of("repository_collaborator"));
     }
 }
