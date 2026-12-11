@@ -6170,7 +6170,7 @@ export const zRecordTeamDecisionRequest = z.object({
 		.string()
 		.min(0)
 		.max(2000)
-		.regex(/(?s).*\S.*/)
+		.regex(/[\s\S]*\S[\s\S]*/)
 		.optional(),
 	problemId: z.uuid(),
 	state: zTeamDecisionState,

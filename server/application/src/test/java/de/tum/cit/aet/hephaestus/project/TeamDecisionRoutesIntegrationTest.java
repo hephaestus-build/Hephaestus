@@ -492,12 +492,18 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseANoteWithANullCharacter() {
-        refusesWithNoRecord(body("OPEN", "a\0b")).expectBody().jsonPath("$.errors.note").isNotEmpty();
+        refusesWithNoRecord(body("OPEN", "a\0b"))
+                .expectBody()
+                .jsonPath("$.errors.note")
+                .isNotEmpty();
     }
 
     @Test
     void shouldRefuseANoteOfUnicodeSpacesOnly() {
-        refusesWithNoRecord(body("OPEN", "\u2003\u2003")).expectBody().jsonPath("$.errors.note").isNotEmpty();
+        refusesWithNoRecord(body("OPEN", "\u2003\u2003"))
+                .expectBody()
+                .jsonPath("$.errors.note")
+                .isNotEmpty();
     }
 
     // --- Fixtures -----------------------------------------------------------------------------------------------

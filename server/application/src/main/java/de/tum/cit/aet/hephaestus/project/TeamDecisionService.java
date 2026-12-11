@@ -147,9 +147,7 @@ class TeamDecisionService {
 
     /** What a decision about the problem records, or not found when the account may not cite it now. */
     private Citation cite(long workspaceId, UUID teamId, UUID problemId, long accountId) {
-        return references
-                .cite(workspaceId, teamId, problemId, accountId)
-                .orElseThrow(() -> problemNotFound(problemId));
+        return references.cite(workspaceId, teamId, problemId, accountId).orElseThrow(() -> problemNotFound(problemId));
     }
 
     /**

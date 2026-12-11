@@ -39,8 +39,9 @@ public @interface TeamDecisionNote {
             // A missing note is the member's choice, and a note of these spaces only is the pattern's to refuse.
             if (note == null || note.chars().allMatch(c -> PATTERN_SPACES.indexOf(c) >= 0)) return true;
             return note.indexOf('\0') < 0
-                    && note.codePoints().anyMatch(codePoint -> !Character.isWhitespace(codePoint)
-                            && !Character.isSpaceChar(codePoint));
+                    && note.codePoints()
+                            .anyMatch(codePoint ->
+                                    !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint));
         }
     }
 }

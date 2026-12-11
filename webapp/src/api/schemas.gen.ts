@@ -12598,7 +12598,7 @@ export const RecordTeamDecisionRequestSchema = {
 			description: "The member's own words. Leave it out for no note",
 			maxLength: 2000,
 			minLength: 0,
-			pattern: "(?s).*\\S.*",
+			pattern: "[\\s\\S]*\\S[\\s\\S]*",
 		},
 		problemId: {
 			type: "string",
