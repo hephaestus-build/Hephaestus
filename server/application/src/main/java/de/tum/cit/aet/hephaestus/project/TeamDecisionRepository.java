@@ -27,8 +27,8 @@ public interface TeamDecisionRepository extends Repository<TeamDecision, UUID> {
         """)
     List<Current> findCurrentOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
-    /** Whether the team has a record with this id, current or superseded. */
-    boolean existsByIdAndWorkspaceIdAndTeamId(UUID id, long workspaceId, UUID teamId);
+    /** Whether the team has a record with this id in the chain of {@code rootId}, current or superseded. */
+    boolean existsByIdAndRootIdAndWorkspaceIdAndTeamId(UUID id, UUID rootId, long workspaceId, UUID teamId);
 
     /**
      * Serializes the decision writes of one team until the caller's transaction ends, so that a writer reads the team's

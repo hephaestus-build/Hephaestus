@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -21,7 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The routes through which a team project reads and records its decisions (ADR 0165 decision 8): who may read and
@@ -65,6 +70,9 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -181,15 +189,19 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseToSupersedeTheDecisionOfAnotherProblem() {
+    void shouldRefuseToSupersedeTheDecisionOfAnotherProblemAsForAnUnknownChain() {
         UUID other = problem(team, item, version, "key:problem-2");
         UUID aboutOther = recorded(author, other, "OPEN", NOTE, null);
+        String unknown = notFound(record(author, problem, "OPEN", "Not about that one", UUID.randomUUID()));
 
-        record(author, problem, "OPEN", "Not about that one", aboutOther)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody(Void.class);
-        assertThat(notesOfTeam()).doesNotContain("Not about that one");
+        // This problem has no decision yet.
+        assertThat(notFound(record(author, problem, "OPEN", "Not about that one", aboutOther)))
+                .isEqualTo(unknown);
+        // Reading again never turns the other problem's decision into this problem's.
+        recorded(author, problem, "OPEN", NOTE, null);
+        assertThat(notFound(record(author, problem, "DISMISSED", "Not about that one", aboutOther)))
+                .isEqualTo(unknown);
+        assertThat(notesOfTeam()).containsExactlyInAnyOrder(NOTE, NOTE).doesNotContain("Not about that one");
     }
 
     @Test
@@ -337,6 +349,75 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseASupersedeWhenAWithdrawalCommitsAfterTheCitationWasRead() throws Exception {
+        UUID first = recorded(author, problem, "OPEN", NOTE, null);
+        // The withdrawal holds the version, as the withdrawal route does, until the request waits for it.
+        var withdrawal = HeldTransaction.holdIn(transactions, jdbc, () -> end(version, "WITHDRAWN"));
+        var superseding = CompletableFuture.supplyAsync(
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the withdrawal", first)));
+
+        withdrawal.commitAfter(superseding);
+
+        assertThat(superseding.get(20, TimeUnit.SECONDS)).isEqualTo(404);
+        assertStillCurrent(first);
+    }
+
+    @Test
+    void shouldRefuseASupersedeWhenAnExpiryDateMovedBackCommitsAfterTheCitationWasRead() throws Exception {
+        UUID first = recorded(author, problem, "OPEN", NOTE, null);
+        var expiry = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update(
+                        "UPDATE team_item_version SET expires_at = now() - interval '1 second'"
+                                + " WHERE id = ? AND workspace_id = ?",
+                        version,
+                        ws()));
+        var superseding = CompletableFuture.supplyAsync(
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry", first)));
+
+        expiry.commitAfter(superseding);
+
+        assertThat(superseding.get(20, TimeUnit.SECONDS)).isEqualTo(404);
+        assertStillCurrent(first);
+    }
+
+    @Test
+    void shouldRefuseASupersedeWhoseVersionExpiresWhileTheRequestWaitsForTheVersion() throws Exception {
+        UUID first = recorded(author, problem, "OPEN", NOTE, null);
+        // The version is available when the citation is read. Nothing writes it when its expiry date passes.
+        jdbc.update(
+                "UPDATE team_item_version SET expires_at = clock_timestamp() + interval '3 seconds'"
+                        + " WHERE id = ? AND workspace_id = ?",
+                version,
+                ws());
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList(
+                        "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR NO KEY UPDATE",
+                        UUID.class,
+                        version,
+                        ws()));
+        var superseding = CompletableFuture.supplyAsync(
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry date", first)));
+
+        holder.commitAfter(
+                superseding,
+                () -> Awaitility.await()
+                        .atMost(20, TimeUnit.SECONDS)
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT expires_at <= clock_timestamp() FROM team_item_version"
+                                        + " WHERE id = ? AND workspace_id = ?",
+                                Boolean.class,
+                                version,
+                                ws()))));
+
+        assertThat(superseding.get(20, TimeUnit.SECONDS)).isEqualTo(404);
+        assertStillCurrent(first);
+    }
+
+    @Test
     void shouldSupersedeADecisionOnAnEndedVersionWithTheSameProblemOfALaterVersion() {
         UUID first = recorded(author, problem, "OPEN", NOTE, null);
         end(version, "WITHDRAWN");
@@ -399,6 +480,26 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         recorded(author, problem, "OPEN", "x".repeat(2000), null);
     }
 
+    @Test
+    void shouldRefuseAStateThatIsANumber() {
+        refusesWithNoRecord(body(1, null)).expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRefuseAStateThatIsANumberInAString() {
+        refusesWithNoRecord(body("1", null)).expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRefuseANoteWithANullCharacter() {
+        refusesWithNoRecord(body("OPEN", "a\0b")).expectBody().jsonPath("$.errors.note").isNotEmpty();
+    }
+
+    @Test
+    void shouldRefuseANoteOfUnicodeSpacesOnly() {
+        refusesWithNoRecord(body("OPEN", "\u2003\u2003")).expectBody().jsonPath("$.errors.note").isNotEmpty();
+    }
+
     // --- Fixtures -----------------------------------------------------------------------------------------------
 
     // A problem with the given identity of a team review of the observed version, linked to the team and sealed with
@@ -431,6 +532,31 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 ws());
     }
 
+    private Map<String, Object> body(Object state, @Nullable String note) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("problemId", problem);
+        body.put("state", state);
+        if (note != null) body.put("note", note);
+        return body;
+    }
+
+    private WebTestClient.ResponseSpec refusesWithNoRecord(Map<String, Object> body) {
+        var response = post(author, team, body);
+        response.expectStatus().isBadRequest();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_decision WHERE team_id = ?", Long.class, team))
+                .isZero();
+        return response;
+    }
+
+    // The current decision of the team is still the first one, and it no longer reads through its problem.
+    private void assertStillCurrent(UUID first) {
+        assertThat(notesOfTeam()).containsExactly(NOTE);
+        var body = list(author, null).expectStatus().isOk().expectBody();
+        body.jsonPath("$.length()").isEqualTo(1);
+        body.jsonPath("$[0].id").isEqualTo(first.toString());
+        body.jsonPath("$[0].problem").doesNotExist();
+    }
+
     private long account(Workspace workspace, WorkspaceRole role) {
         long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
@@ -460,6 +586,10 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isCreated()
                 .expectBody());
+    }
+
+    private static int statusOf(WebTestClient.ResponseSpec response) {
+        return response.expectBody().returnResult().getStatus().value();
     }
 
     private static UUID idOf(WebTestClient.BodyContentSpec body) {

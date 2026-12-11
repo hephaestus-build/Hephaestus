@@ -83,8 +83,11 @@ class TeamDecisionService {
      * later one names the current one. Another member's decision in between makes the request stale: the caller reads
      * again and decides again.
      *
-     * <p>Locks, in this order: the workspace, the account, the team's key, the member row, the team, then the team's
-     * decision writes. Each wait is bounded, and a busy lock fails the request as a conflict.
+     * <p>Locks, in this order, as {@code TeamVersionWithdrawals} takes them up to the version: the workspace, the
+     * account, the team's key, the member row, the team, then the team's decision writes, then the cited version
+     * ({@code FOR SHARE}, which a withdrawal's {@code FOR NO KEY UPDATE} conflicts with). The version is read again
+     * under that lock, so a version that a withdrawal or its expiry date ended since the citation was read is refused
+     * as an unavailable problem. Each wait is bounded, and a busy lock fails the request as a conflict.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TeamDecisionDTO record(long workspaceId, UUID teamId, RecordTeamDecisionRequestDTO request, long writer) {
@@ -96,6 +99,10 @@ class TeamDecisionService {
         if (!admitted) throw teamNotFound(teamId);
         decisions.holdTeamWrites(workspaceId, teamId);
         var cited = cite(workspaceId, teamId, request.problemId(), writer);
+        // The citation was read without a lock: the version stays as it is now until this transaction ends.
+        var version = new SubmittedVersions.Ref(cited.teamItemId(), cited.versionId());
+        if (versions.hold(workspaceId, version) != SubmittedVersions.State.AVAILABLE)
+            throw problemNotFound(request.problemId());
         var chain = chainOf(workspaceId, decisions.findCurrentOfTeam(workspaceId, teamId), cited);
         UUID id = UUID.randomUUID();
         UUID supersedes = request.supersedes();
@@ -105,10 +112,14 @@ class TeamDecisionService {
             root = id;
         } else if (chain.isPresent() && chain.get().id().equals(supersedes)) {
             root = chain.get().rootId();
-        } else if (decisions.existsByIdAndWorkspaceIdAndTeamId(supersedes, workspaceId, teamId)) {
-            // A record that a later one replaced already, or the current record of another problem.
+        } else if (chain.isPresent()
+                && decisions.existsByIdAndRootIdAndWorkspaceIdAndTeamId(
+                        supersedes, chain.get().rootId(), workspaceId, teamId)) {
+            // A record of this problem's chain that a later one replaced already: reading again helps.
             throw changedSinceShown();
         } else {
+            // No record of this problem: unknown, or a record of another problem, which reading again never turns
+            // into this one's.
             throw new EntityNotFoundException("team decision", supersedes.toString());
         }
         decisions.append(new TeamDecisionRepository.NewDecision(
@@ -138,7 +149,7 @@ class TeamDecisionService {
     private Citation cite(long workspaceId, UUID teamId, UUID problemId, long accountId) {
         return references
                 .cite(workspaceId, teamId, problemId, accountId)
-                .orElseThrow(() -> new EntityNotFoundException("problem", problemId.toString()));
+                .orElseThrow(() -> problemNotFound(problemId));
     }
 
     /**
@@ -207,6 +218,10 @@ class TeamDecisionService {
                 .findById(workspaceId)
                 .map(workspace -> workspace.features().teamMentorEnabled())
                 .orElse(false);
+    }
+
+    private static EntityNotFoundException problemNotFound(UUID problemId) {
+        return new EntityNotFoundException("problem", problemId.toString());
     }
 
     private static EntityNotFoundException teamNotFound(UUID teamId) {
