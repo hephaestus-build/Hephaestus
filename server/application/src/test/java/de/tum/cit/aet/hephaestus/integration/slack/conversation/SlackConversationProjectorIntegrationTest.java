@@ -444,8 +444,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(running, "Complete answer");
         changed(running);
 
-        when(slack.postAdmitted(anyLong(), any(), any()))
-                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D9", "200.1")));
+        var admitted = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            admitted.incrementAndGet();
+            return new SlackMessageService.Posted("D9", "200.1");
+        }));
         var pausedSummaries = mock(WorkspaceSummaryQuery.class);
         when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
             // The first attempt has read D9 and is preparing the reply before the write fence.
@@ -466,7 +469,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         String.class,
                         asked.question().getId()))
                 .isNull();
-        verify(slack).postAdmitted(anyLong(), argThat(post -> "D9".equals(post.channelId())), any());
+        // The fence refused the expired attempt, so no reply reached Slack.
+        assertThat(admitted).hasValue(0);
+        verify(slack, never()).postAdmitted(anyLong(), argThat(post -> "D10".equals(post.channelId())), any());
     }
 
     /** #5447: the post records the DM of its reply on the question when the write is admitted. */
