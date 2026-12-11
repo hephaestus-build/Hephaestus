@@ -154,13 +154,24 @@ public class FeedbackSendTransactions {
                 store.withhold(row, FeedbackStopReason.DELIVERY_UNCONFIRMED);
                 return false;
             }
-            // ADR 0184 rule 5: an edit decided before its lineage closed is not sent after. One whose write already
-            // started stays: the provider may hold it, and its receipt must record it.
-            if (copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId).stream()
-                            .allMatch(copy -> copy.getWriteStartedAt() == null && copy.getPostedAt() == null)
-                    && visibility.closedToEdits(workspaceId, previous.getId())) {
-                store.withhold(row, FeedbackStopReason.LINEAGE_CLOSED);
-                return false;
+            // ADR 0184 rule 5: no new write goes into a lineage that closed after the edit was decided, also not a
+            // retry after a write was proven absent. A write that started and was not proven absent may be on the
+            // provider, so its receipt is still recorded.
+            if (visibility.closedToEdits(workspaceId, previous.getId())) {
+                boolean live = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId).stream()
+                        .anyMatch(copy -> copy.getPostedAt() != null
+                                || (copy.getWriteStartedAt() != null
+                                        && copy.getReadback() != FeedbackCopyReadback.ABSENT));
+                if (!attempting.isEmpty() || !live) {
+                    for (UUID id : attempting) {
+                        copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.LINEAGE_CLOSED.name());
+                        if (evaluation != null)
+                            evaluation.record(new EvaluationObservations.Silence(
+                                    workspaceId, id, FeedbackStopReason.LINEAGE_CLOSED));
+                    }
+                    if (!live) store.withhold(row, FeedbackStopReason.LINEAGE_CLOSED);
+                    return false;
+                }
             }
         }
         var check = store.check(row, true);

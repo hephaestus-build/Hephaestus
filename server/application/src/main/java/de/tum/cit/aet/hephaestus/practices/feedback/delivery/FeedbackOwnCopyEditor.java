@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
@@ -39,6 +40,7 @@ public class FeedbackOwnCopyEditor {
     private final List<SummaryWriter> summaries;
     private final List<LineNoteWriter> notes;
     private final FeedbackSendTransactions transactions;
+    private final FeedbackVisibilityService visibility;
     private final Clock clock;
 
     public void edit(
@@ -56,6 +58,7 @@ public class FeedbackOwnCopyEditor {
                 .toList();
         if (matching.size() != 1) return;
         var reader = matching.getFirst();
+        boolean closed = visibility.closedToEdits(workspace, previous);
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
                 continue;
@@ -66,6 +69,13 @@ public class FeedbackOwnCopyEditor {
             if (prior.getExternalRef() == null || prior.getWriteMarker() == null || prior.getWriteKey() == null)
                 continue;
             boolean started = copy.getState() == FeedbackCopyState.WRITE_STARTED;
+            if (!started && closed) {
+                // ADR 0184 rule 5: the lineage closed, so no new write is due. Withhold for that reason before a
+                // provider read can withhold the copy as unconfirmed.
+                transactions.withholdCopies(
+                        workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.LINEAGE_CLOSED);
+                continue;
+            }
             var readAt = clock.instant();
             var proof = reader.read(
                     target,

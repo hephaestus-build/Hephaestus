@@ -233,7 +233,7 @@ public class FeedbackRepairService implements FeedbackRepair {
         // ADR 0184 rule 5: a replay of an accepted edit is no new edit, so only a new one meets the closed lineage.
         if (!replay && visibility.closedToEdits(proposal.workspaceId(), targetId))
             throw refused("This note's first version is past the retention period, so it is no longer edited."
-                    + " Post new feedback instead.");
+                    + " If this composition has not published, publish a new package without editOf; otherwise stop.");
         if (!replay
                 && root.map(row -> row.getComposition().path("edits").asInt(0)).orElse(0) >= MAX_EDITS)
             throw new FeedbackEditBudgetSpentException();
