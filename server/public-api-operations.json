@@ -1535,6 +1535,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /team-project-joins/{workspaceSlug}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /team-project-joins/{workspaceSlug}/preview",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /user/check-ins",
 		"access": "internal"
 	},
@@ -1760,14 +1768,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/team-projects/join-preview",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/team-projects/joins",
 		"access": "internal"
 	},
 	{
