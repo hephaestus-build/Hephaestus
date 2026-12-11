@@ -111,6 +111,51 @@
           "parts"
         ]
       }
+    },
+    "guidance": {
+      "type": "array",
+      "description": "At most one change of the team's lasting guidance for each practice that this review assessed. Leave it out or send [] when nothing should change.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "practice": {
+            "type": "integer"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "REVISE",
+              "RETIRE"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "RESOLVED",
+              "NO_LONGER_APPLIES"
+            ]
+          }
+        },
+        "required": [
+          "practice",
+          "change"
+        ]
+      }
     }
   },
   "required": [

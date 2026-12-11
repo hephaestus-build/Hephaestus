@@ -144,7 +144,8 @@ public class TeamSealHandler implements TeamReviewWork {
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(
                 ReviewOutcome.WRITTEN,
-                attempts.commit(lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post)));
+                attempts.commit(
+                        lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post, best.guidance())));
         if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
                 counts.increment(refusedRevisit(refused.reason()));
@@ -217,7 +218,10 @@ public class TeamSealHandler implements TeamReviewWork {
         };
     }
 
-    /** A team review records its advice and its post; it has no work comment and no contact. */
+    /**
+     * A team review records its advice and its post; it has no work comment and no contact. The advice is {@code
+     * NOT_RUN} here: the commit of a written post replaces it with what became of the reply's guidance changes.
+     */
     private static ReviewDecision decision(ReviewOutcome post) {
         return new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, post);
     }

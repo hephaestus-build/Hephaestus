@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -331,8 +332,37 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_request", request()))
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("post_outcome", "WRITTEN");
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "NOTHING_TO_SAY");
         assertThat(feedback()).containsExactly("DELIVERED:null");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+    }
+
+    /**
+     * RV3b2b: the commit writes the team's guidance from the same reply, under its locks and before the post, and the
+     * request records what became of it as its advice.
+     */
+    @Test
+    void shouldWriteTheTeamsGuidanceFromTheSealPostAndRecordItAsAdvice() {
+        TeamAttemptLease lease = prepared();
+        var plain = sealPost();
+        var read = reads.forTeam(workspace, team.teamId(), review).getFirst();
+        var change = new TeamGuidanceChange.Revise(
+                read.result().candidate().practiceId(),
+                null,
+                "Plan a fallback for each route.",
+                new TeamGuidanceWrites.Sources(
+                        List.of(new TeamGuidanceWrites.ResultSource(result, null, read.versionId())), List.of()));
+
+        assertThat(commit(lease, new Outcome.TeamReviewed(plain.decision(), plain.post(), List.of(change))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("post_outcome", "WRITTEN")
+                .containsEntry("advice_outcome", "WRITTEN");
+        assertThat(owner.queryForList(
+                        "SELECT text FROM team_advice_revision WHERE team_id = ?", String.class, team.teamId()))
+                .containsExactly("Plan a fallback for each route.");
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
     }
 
@@ -559,10 +589,10 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                         .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
                         .toList()));
         var reply = new TeamSealReply.Accepted(
-                "The route still has no fallback.", List.of(result), null, List.of(), List.of());
+                "The route still has no fallback.", List.of(result), null, List.of(), List.of(), List.of());
         var post = TeamSealPost.of(team, review, request(), packet, reply);
         return new Outcome.TeamReviewed(
-                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post);
+                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
     }
 
     private TeamAttemptLease prepared() {

@@ -1,0 +1,174 @@
+package de.tum.cit.aet.hephaestus.mentor.review.team;
+
+import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Accepted;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Reason;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply.Refused;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads.TeamGuidanceSince;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.ObjectMapper;
+
+/** The guidance changes of a seal post's reply (TEAM-GUIDANCE § 3.2; RV3b2b). */
+@Tag("unit")
+class TeamSealGuidanceTest {
+    private static final Instant SEALED = Instant.parse("2026-12-03T09:00:00Z");
+    private static final long NOT_MET = 3;
+    private static final long MET = 5;
+    private static final TeamSealReply.MemberNames MEMBERS =
+            new TeamSealReply.MemberNames(Set.of("Alex Morgan"), Set.of("alex-m"));
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final UUID version = UUID.randomUUID();
+    private final UUID routes = UUID.randomUUID();
+    private final UUID tests = UUID.randomUUID();
+    private final UUID revision = UUID.randomUUID();
+    private final TeamSealPacket packet = packet();
+
+    @Test
+    void shouldChangeNoGuidanceWithoutTheField() {
+        assertThat(check(reply(null)))
+                .isInstanceOfSatisfying(
+                        Accepted.class, accepted -> assertThat(accepted.guidance()).isEmpty());
+        assertThat(check(reply("[]")))
+                .isInstanceOfSatisfying(
+                        Accepted.class, accepted -> assertThat(accepted.guidance()).isEmpty());
+    }
+
+    /** A revise writes over the revision that the call read, from the cited result at the version it observed. */
+    @Test
+    void shouldReviseFromTheCitedResultOverTheRevisionThatTheCallRead() {
+        var checked = check(reply("[{\"practice\":" + NOT_MET + ",\"change\":\"REVISE\","
+                + "\"text\":\"Plan a fallback for each route.\",\"observations\":[\"" + routes + "\"],"
+                + "\"decisions\":[]}]"));
+
+        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
+                .containsExactly(new TeamGuidanceChange.Revise(
+                        NOT_MET,
+                        revision,
+                        "Plan a fallback for each route.",
+                        new TeamGuidanceWrites.Sources(
+                                List.of(new TeamGuidanceWrites.ResultSource(routes, null, version)), List.of()))));
+    }
+
+    /** A first revise of a practice without guidance reads none. */
+    @Test
+    void shouldReviseAPracticeWithoutGuidanceOverNone() {
+        var checked = check(reply("[{\"practice\":" + MET + ",\"change\":\"REVISE\",\"text\":\"Keep the tests.\","
+                + "\"observations\":[\"" + tests + "\"],\"decisions\":[]}]"));
+
+        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        TeamGuidanceChange.Revise.class, revise -> assertThat(revise.seen())
+                                .isNull()));
+    }
+
+    /**
+     * V55: the text of guidance names no member and grades nothing, and rests on an observation of its practice. A
+     * change that fails leaves the post standing, and the advice records it as {@code TEXT_INVALID}.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Alex Morgan plans routes.\",\"observations\":[\"ROUTES\"],\"decisions\":[]}",
+                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"The routes score low.\",\"observations\":[\"ROUTES\"],\"decisions\":[]}",
+                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"   \",\"observations\":[\"ROUTES\"],\"decisions\":[]}",
+                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan routes.\",\"observations\":[],\"decisions\":[]}",
+                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan routes.\",\"observations\":[\"TESTS\"],\"decisions\":[]}",
+                "{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan routes.\",\"observations\":[\"ROUTES\"],"
+                        + "\"decisions\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"]}",
+                "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}",
+                "{\"practice\":5,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}",
+                "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"NO_LONGER_APPLIES\"}"
+            })
+    void shouldLeaveOutAChangeThatFailsItsCheck(String entry) {
+        var checked = check(reply("[" + entry.replace("ROUTES", routes.toString()).replace("TESTS", tests.toString())
+                + "]"));
+
+        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
+                .singleElement()
+                .isInstanceOf(TeamGuidanceChange.Invalid.class));
+    }
+
+    /** A retire is earned only when the review met the practice, and retires only the guidance that the call read. */
+    @Test
+    void shouldRetireGuidanceOnAPracticeThatTheReviewMet() {
+        var packet = packet(List.of(guidance(MET)));
+
+        var checked = TeamSealReply.check(
+                mapper,
+                reply("[{\"practice\":" + MET + ",\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}]"),
+                packet,
+                List.of(),
+                MEMBERS);
+
+        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
+                .containsExactly(new TeamGuidanceChange.Retire(
+                        MET, revision, TeamGuidanceWrites.RetireReason.RESOLVED)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "[7]",
+                "[{\"practice\":99,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}]",
+                "[{\"practice\":3,\"change\":\"REWRITE\",\"text\":\"Plan routes.\"}]",
+                "[{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\",\"text\":\"Done.\"}]",
+                "[{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"PRACTICE_CHANGED\"}]",
+                "[{\"practice\":3,\"change\":\"REVISE\",\"text\":7,\"observations\":[],\"decisions\":[]}]",
+                "[{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"},"
+                        + "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\"}]"
+            })
+    void shouldRefuseGuidanceOfAnotherShapeAsMalformed(String guidance) {
+        assertThat(check(reply(guidance))).isEqualTo(new Refused(Reason.MALFORMED));
+    }
+
+    private TeamSealReply.Checked check(String output) {
+        return TeamSealReply.check(mapper, output, packet, List.of(), MEMBERS);
+    }
+
+    /** A reply that cites the routes result, with {@code guidance} as given, or without the field when null. */
+    private String reply(String guidance) {
+        return "{\"body\":\"The route has no fallback.\",\"citations\":[\"" + routes + "\"],\"choice\":null,"
+                + "\"revisits\":[]" + (guidance == null ? "" : ",\"guidance\":" + guidance) + "}";
+    }
+
+    private TeamGuidanceSince guidance(long practice) {
+        return new TeamGuidanceSince(UUID.randomUUID(), revision, practice, "Plan routes.", SEALED, SEALED);
+    }
+
+    private TeamSealPacket packet() {
+        return packet(List.of(guidance(NOT_MET)));
+    }
+
+    private TeamSealPacket packet(List<TeamGuidanceSince> guidance) {
+        return TeamSealPacket.of(
+                mapper,
+                new TeamSealPacket.Input(
+                        41,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        SEALED,
+                        List.of(
+                                result(routes, NOT_MET, ResultOutcome.NOT_MET, "The route has no fallback", version,
+                                        SEALED),
+                                result(tests, MET, ResultOutcome.MET, "The tests cover each route", version, SEALED)),
+                        null,
+                        List.of(),
+                        Set.of(),
+                        guidance));
+    }
+}

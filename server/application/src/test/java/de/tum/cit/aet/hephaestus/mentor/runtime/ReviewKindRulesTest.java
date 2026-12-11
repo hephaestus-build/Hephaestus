@@ -44,7 +44,7 @@ class ReviewKindRulesTest {
                 new TeamPost.Composed("The route has no fallback.", null, List.of()),
                 List.of(new TeamPost.Source(
                         0, TeamMessageSourceKind.RESULT, UUID.randomUUID(), "1", Instant.EPOCH, true, null)));
-        var outcome = new Outcome.TeamReviewed(new ReviewDecision(null, null, null, ReviewOutcome.WRITTEN), post);
+        var outcome = new Outcome.TeamReviewed(new ReviewDecision(null, null, null, ReviewOutcome.WRITTEN), post, List.of());
 
         assertThatThrownBy(() -> rules.basisCurrent(mock(MentorRequest.class), mock(MentorAttempt.class), outcome))
                 .isInstanceOf(IllegalArgumentException.class);

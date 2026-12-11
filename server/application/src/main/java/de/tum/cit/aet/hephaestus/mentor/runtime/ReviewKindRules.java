@@ -24,7 +24,8 @@ import org.springframework.stereotype.Component;
  * A sealed review's request (ADR 0160), owned by its author or by its work place: its owner must still be allowed to
  * act on the review, and its route comes from the workspace's review assignment. Its commit holds the review at position 4 (RV3 § 4) and submits the checked
  * feedback for the work through {@link OnWorkFeedback}, inside the commit: a refused package rolls the whole commit
- * back. Advice and contact are not written in this layer.
+ * back. A team's seal post writes the team's guidance from the same reply; a person's advice and contact are not
+ * written in this layer.
  */
 @Component
 @ConditionalOnServerRole
@@ -119,6 +120,15 @@ class ReviewKindRules implements MentorRequestKindRules {
         throw new IllegalArgumentException("A review request ends with a review decision, not " + outcome);
     }
 
+    /**
+     * Writes the guidance changes of an answered seal post and returns its decision with what became of them, before
+     * the commit settles the request. See {@link TeamSealCommit#writeGuidance}.
+     */
+    ReviewDecision writeGuidance(Outcome.TeamReviewed reviewed) {
+        var decision = reviewed.decision();
+        return new ReviewDecision(decision.work(), seal.writeGuidance(reviewed), decision.contact(), decision.post());
+    }
+
     /** Whether what a team call read is still read, which the send fence asks before the call leaves. */
     boolean readCurrent(ReviewScope.Team team, UUID reviewId, List<BasisEdge> read) {
         return seal.readCurrent(team, reviewId, read);
@@ -154,7 +164,7 @@ class ReviewKindRules implements MentorRequestKindRules {
         @Nullable
         ReviewDecision decision = switch (outcome) {
             case Outcome.Reviewed(ReviewDecision d, List<FeedbackDraft> work) -> work.isEmpty() ? d : null;
-            case Outcome.TeamReviewed(ReviewDecision d, var ignored) -> d;
+            case Outcome.TeamReviewed(ReviewDecision d, var _, var _) -> d;
             default -> null;
         };
         return decision != null && decision.work() == null && decision.contact() == null && decision.post() != null;

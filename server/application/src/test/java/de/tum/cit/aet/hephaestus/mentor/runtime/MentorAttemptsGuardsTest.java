@@ -47,7 +47,7 @@ class MentorAttemptsGuardsTest {
                 new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY)),
                 new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.ANSWER_INVALID)),
                 new Outcome.TeamReviewed(
-                        new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post));
+                        new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of()));
     }
 
     @ParameterizedTest

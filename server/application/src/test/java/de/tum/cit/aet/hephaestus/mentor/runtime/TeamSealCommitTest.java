@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -20,17 +23,21 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites.Receipt;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
@@ -49,8 +56,10 @@ class TeamSealCommitTest {
     private final TeamDecisionReads decisions = mock(TeamDecisionReads.class);
     private final TeamGuidanceReads guidance = mock(TeamGuidanceReads.class);
     private final FeedbackModeQuery feedbackModes = mock(FeedbackModeQuery.class);
+    private final ResultHolds holds = mock(ResultHolds.class);
+    private final TeamGuidanceWrites writer = mock(TeamGuidanceWrites.class);
     private final TeamSealCommit commit =
-            new TeamSealCommit(reads, decisions, guidance, feedbackModes, feedback, posts);
+            new TeamSealCommit(reads, decisions, guidance, feedbackModes, feedback, posts, holds, writer);
 
     private final UUID team = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
@@ -110,6 +119,94 @@ class TeamSealCommitTest {
         assertThatThrownBy(() -> commit.committed(request, attempt, reviewed))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(feedback, posts);
+    }
+
+    /** A post without guidance changes writes no guidance and holds nothing more: the advice has nothing to say. */
+    @Test
+    void shouldSayNothingOfTheGuidanceWhenTheReplyChangesNone() {
+        assertThat(commit.writeGuidance(reviewed(requestId))).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        verifyNoInteractions(holds, writer);
+    }
+
+    /**
+     * TEAM-GUIDANCE § 3.2: the versions and results that the writes and the post rest on are held, versions first and
+     * then results, before the writer takes its own locks. A revision over the one the call read is written.
+     */
+    @Test
+    void shouldHoldTheSourcesThenReviseOverTheRevisionThatTheCallRead() {
+        UUID seen = UUID.randomUUID();
+        UUID version = UUID.randomUUID();
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(seen)));
+        when(writer.priorForTeam(WORKSPACE, team, PRACTICE))
+                .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 4, 2, seen)));
+        var sources = sources(version);
+        when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources))
+                .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 5));
+
+        var outcome = commit.writeGuidance(
+                changing(new TeamGuidanceChange.Revise(PRACTICE, seen, "Plan a fallback route.", sources)));
+
+        assertThat(outcome).isEqualTo(ReviewOutcome.WRITTEN);
+        var order = inOrder(holds, writer);
+        order.verify(holds)
+                .holdWithVersions(
+                        WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
+        order.verify(writer).revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources);
+    }
+
+    /** Another revision became current after the call read: the seal writes nothing over it and does not try again. */
+    @Test
+    void shouldWriteNothingWhenAnotherRevisionIsCurrentByNow() {
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(UUID.randomUUID())));
+
+        var outcome = commit.writeGuidance(changing(new TeamGuidanceChange.Revise(PRACTICE, UUID.randomUUID(), "Plan a fallback route.", sources())));
+
+        assertThat(outcome).isEqualTo(ReviewOutcome.VERSION_MOVED);
+        verify(writer, never()).revise(anyLong(), any(), anyLong(), any(), anyLong(), any());
+    }
+
+    /** A retired entry is not current: a revise that read none renews it at the entry's version. */
+    @Test
+    void shouldRenewRetiredGuidanceWhenTheCallReadNone() {
+        when(writer.priorForTeam(WORKSPACE, team, PRACTICE))
+                .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 7, 3, UUID.randomUUID())));
+        var sources = sources();
+        when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 7, sources))
+                .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 8));
+
+        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Revise(PRACTICE, null, "Plan a fallback route.", sources))))
+                .isEqualTo(ReviewOutcome.WRITTEN);
+    }
+
+    /**
+     * The strongest outcome of all changes wins: WRITTEN, OWNER_UNAVAILABLE, GATE_REFUSED, VERSION_MOVED, TEXT_INVALID,
+     * then NOTHING_TO_SAY.
+     */
+    @Test
+    void shouldRecordTheStrongestOutcomeOfTheChanges() {
+        UUID seen = UUID.randomUUID();
+        when(guidance.currentForTeam(WORKSPACE, team))
+                .thenReturn(List.of(guidance(seen, 1), guidance(seen, 2), guidance(seen, 3)));
+        when(writer.priorForTeam(eq(WORKSPACE), eq(team), anyLong()))
+                .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 1, 1, seen)));
+        var retire = TeamGuidanceWrites.RetireReason.RESOLVED;
+        when(writer.retire(WORKSPACE, team, 1, retire, 1)).thenReturn(new Receipt.Stale(2));
+        when(writer.retire(WORKSPACE, team, 2, retire, 1))
+                .thenReturn(new Receipt.Refused(TeamGuidanceWrites.Reason.SOURCE_UNAVAILABLE));
+        when(writer.retire(WORKSPACE, team, 3, retire, 1))
+                .thenReturn(new Receipt.Refused(TeamGuidanceWrites.Reason.TEAM_GONE));
+
+        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(4))))
+                .isEqualTo(ReviewOutcome.TEXT_INVALID);
+        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(4),
+                        new TeamGuidanceChange.Retire(1, seen, retire))))
+                .isEqualTo(ReviewOutcome.VERSION_MOVED);
+        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Retire(1, seen, retire),
+                        new TeamGuidanceChange.Retire(2, seen, retire))))
+                .isEqualTo(ReviewOutcome.GATE_REFUSED);
+        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Retire(2, seen, retire),
+                        new TeamGuidanceChange.Retire(3, seen, retire))))
+                .isEqualTo(ReviewOutcome.OWNER_UNAVAILABLE);
     }
 
     /** The commit holds the reviews behind the post at its position 4: the current one and the earlier one. */
@@ -280,6 +377,18 @@ class TeamSealCommitTest {
                 UUID.randomUUID(), revision, practice, "Plan routes.", SEALED, SEALED);
     }
 
+    private Outcome.TeamReviewed changing(TeamGuidanceChange... changes) {
+        var plain = reviewed(requestId);
+        return new Outcome.TeamReviewed(plain.decision(), plain.post(), List.of(changes));
+    }
+
+    private TeamGuidanceWrites.Sources sources(UUID... versions) {
+        var results = new ArrayList<TeamGuidanceWrites.ResultSource>();
+        for (UUID version : versions) results.add(new TeamGuidanceWrites.ResultSource(current, null, version));
+        if (results.isEmpty()) results.add(new TeamGuidanceWrites.ResultSource(current, null, UUID.randomUUID()));
+        return new TeamGuidanceWrites.Sources(results, List.of());
+    }
+
     private Outcome.TeamReviewed reviewed(UUID requestId, TeamPost.Source... more) {
         var sources = new ArrayList<>(List.of(
                 source(0, TeamMessageSourceKind.REVIEW, review, false),
@@ -295,7 +404,7 @@ class TeamSealCommitTest {
                 TeamMessageKind.REVIEW_FEEDBACK,
                 new TeamPost.Composed("The route has no fallback.", null, List.of()),
                 sources);
-        return new Outcome.TeamReviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY), post);
+        return new Outcome.TeamReviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY), post, List.of());
     }
 
     private static TeamPost.Source source(int ordinal, TeamMessageSourceKind kind, UUID id, boolean cited) {

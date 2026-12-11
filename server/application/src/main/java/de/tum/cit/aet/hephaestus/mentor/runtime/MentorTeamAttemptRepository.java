@@ -294,14 +294,16 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
 
     /**
      * Settles the live request that the caller holds with a commit's outcome: a team's review request records its
-     * decision's post code, or {@code NOT_RUN} when no decision names it.
+     * decision's post code, or {@code NOT_RUN} when no decision names it, and its decision's advice code: what became of
+     * the team's guidance, null when no decision names it.
      */
     @Modifying
     @Query(value = """
             UPDATE mentor_request
             SET state = :state, end_reason = :reason, settled_at = clock_timestamp(),
                 post_outcome = CASE WHEN kind = 'REVIEW'
-                    THEN COALESCE(CAST(:#{#d?.post()?.name()} AS varchar), 'NOT_RUN') END
+                    THEN COALESCE(CAST(:#{#d?.post()?.name()} AS varchar), 'NOT_RUN') END,
+                advice_outcome = CASE WHEN kind = 'REVIEW' THEN CAST(:#{#d?.advice()?.name()} AS varchar) END
             WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :request
                 AND state IN ('OPEN', 'RUNNING')
             """, nativeQuery = true)

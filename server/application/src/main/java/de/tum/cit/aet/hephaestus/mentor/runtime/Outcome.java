@@ -40,6 +40,13 @@ public sealed interface Outcome {
         }
     }
 
-    /** A team review's seal post, written in the commit's transaction with the decision. */
-    record TeamReviewed(ReviewDecision decision, TeamPost post) implements Outcome {}
+    /**
+     * A team review's seal post, written in the commit's transaction with the decision, and the changes of the team's
+     * guidance from the same reply, which the commit writes before the post.
+     */
+    record TeamReviewed(ReviewDecision decision, TeamPost post, List<TeamGuidanceChange> guidance) implements Outcome {
+        public TeamReviewed {
+            guidance = List.copyOf(guidance);
+        }
+    }
 }

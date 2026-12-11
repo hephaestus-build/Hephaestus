@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import java.util.Collection;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ResultHoldQuery implements ResultHolds {
 
     private final ResultRepository results;
+    private final SubmittedVersions versions;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -22,5 +24,17 @@ class ResultHoldQuery implements ResultHolds {
         if (resultIds.isEmpty() && problemIds.isEmpty()) return;
         results.shareOfTeamInIdOrder(
                 workspaceId, teamId, resultIds.toArray(UUID[]::new), problemIds.toArray(UUID[]::new));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdWithVersions(
+            long workspaceId,
+            UUID teamId,
+            Collection<UUID> versionIds,
+            Collection<UUID> resultIds,
+            Collection<UUID> problemIds) {
+        versions.holdAll(workspaceId, teamId, versionIds);
+        holdInIdOrder(workspaceId, teamId, resultIds, problemIds);
     }
 }

@@ -40,6 +40,8 @@ import tools.jackson.databind.node.ObjectNode;
  * @param usable the decisions whose version is still available, which the call read and which a revisit may revisit
  * @param unread the decisions whose version is still available but which the budget dropped: the call cannot revisit
  *     them, so the post leaves their revisit out
+ * @param guidance the revision of each practice's current guidance that the call read, by practice: a change of the
+ *     guidance writes only over it
  */
 public record TeamSealPacket(
         List<Item> items,
@@ -47,7 +49,8 @@ public record TeamSealPacket(
         List<ReadResult> results,
         List<TeamDecisionReads.Head> decisions,
         List<TeamDecisionReads.Head> usable,
-        List<TeamDecisionReads.Head> unread) {
+        List<TeamDecisionReads.Head> unread,
+        Map<Long, UUID> guidance) {
 
     /**
      * Rows of immutable records name a constant revision. Such a row changes only by a delete or a redaction, which
@@ -62,6 +65,7 @@ public record TeamSealPacket(
         decisions = List.copyOf(decisions);
         usable = List.copyOf(usable);
         unread = List.copyOf(unread);
+        guidance = Map.copyOf(guidance);
     }
 
     /** @param earlier whether the result is the previous review's */
@@ -135,7 +139,10 @@ public record TeamSealPacket(
                 usable.stream().filter(decision -> kept.contains(decision.id())).toList(),
                 usable.stream()
                         .filter(decision -> !kept.contains(decision.id()))
-                        .toList());
+                        .toList(),
+                guidance.entrySet().stream()
+                        .filter(read -> kept.contains(read.getValue()))
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
     }
 
     /** The most observations that the cause names as left out; it counts the rest. */
@@ -286,7 +293,9 @@ public record TeamSealPacket(
             builder.add(Section.COMMITMENTS, false, BasisKind.DECISION, decision.id(), decision.decidedAt(), text);
         }
         // The post rests on each revision it read, so a revision that goes or loses its text redacts the post.
+        var guidance = new LinkedHashMap<Long, UUID>();
         for (var revision : input.guidance()) {
+            guidance.put(revision.practiceId(), revision.revisionId());
             var text = mapper.createObjectNode()
                     .put("guidance", revision.revisionId().toString())
                     .put("practice", revision.practiceId())
@@ -295,7 +304,7 @@ public record TeamSealPacket(
                     Section.COMMITMENTS, false, BasisKind.ADVICE, revision.revisionId(), revision.writtenAt(), text);
         }
         return new TeamSealPacket(
-                builder.items, builder.sources(), builder.results, input.decisions(), usable, List.of());
+                builder.items, builder.sources(), builder.results, input.decisions(), usable, List.of(), guidance);
     }
 
     private static final class Builder {

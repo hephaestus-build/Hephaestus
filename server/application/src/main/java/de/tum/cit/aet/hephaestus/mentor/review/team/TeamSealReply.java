@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -28,6 +30,9 @@ public final class TeamSealReply {
     static final int MAX_CITATIONS = 8;
 
     private static final Set<String> FIELDS = Set.of("body", "citations", "choice", "revisits");
+
+    /** A reply may also change the team's guidance; without the field it changes none. */
+    private static final String GUIDANCE = "guidance";
 
     private static final Pattern UUID_TEXT =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -74,24 +79,28 @@ public final class TeamSealReply {
      * @param choice the one optional choice point, null for none
      * @param revisits the revisits that passed
      * @param refusedRevisits the due revisits that were missing or did not pass; another call may write them (V53)
+     * @param guidance the changes of the team's guidance, at most one for each practice that the review assessed
      */
     public record Accepted(
             String body,
             List<UUID> citations,
             @Nullable ChoicePoint choice,
             List<TeamSealLoop.Revisit> revisits,
-            List<TeamSealLoop.RevisitRefusal> refusedRevisits)
+            List<TeamSealLoop.RevisitRefusal> refusedRevisits,
+            List<TeamGuidanceChange> guidance)
             implements Checked {
         public Accepted {
             citations = List.copyOf(citations);
             revisits = List.copyOf(revisits);
             refusedRevisits = List.copyOf(refusedRevisits);
+            guidance = List.copyOf(guidance);
         }
 
         @Override
         public String toString() {
             return "TeamSealReply.Accepted[citations=" + citations.size() + ", choice=" + (choice != null)
-                    + ", revisits=" + revisits.size() + ", refusedRevisits=" + refusedRevisits.size() + "]";
+                    + ", revisits=" + revisits.size() + ", refusedRevisits=" + refusedRevisits.size() + ", guidance="
+                    + guidance.size() + "]";
         }
     }
 
@@ -128,9 +137,12 @@ public final class TeamSealReply {
         } catch (JacksonException notJson) {
             return new Refused(Reason.MALFORMED);
         }
-        if (!reply.isObject() || !FIELDS.equals(Set.copyOf(reply.propertyNames()))) {
-            return new Refused(Reason.MALFORMED);
-        }
+        if (!reply.isObject()) return new Refused(Reason.MALFORMED);
+        var fields = new HashSet<>(reply.propertyNames());
+        fields.remove(GUIDANCE);
+        if (!FIELDS.equals(fields)) return new Refused(Reason.MALFORMED);
+        var guidance = TeamSealGuidance.of(reply.get(GUIDANCE), packet, memberNames);
+        if (guidance == null) return new Refused(Reason.MALFORMED);
         var bodyNode = reply.get("body");
         var citationNodes = reply.get("citations");
         if (!bodyNode.isString()) return new Refused(Reason.MALFORMED);
@@ -152,7 +164,7 @@ public final class TeamSealReply {
         return switch (TeamSealLoop.revisits(reply.get("revisits"), packet, memberNames)) {
             case TeamSealLoop.RevisitsRefused(var reason) -> new Refused(reason);
             case TeamSealLoop.RevisitsOf(var read) ->
-                new Accepted(body, new ArrayList<>(cited), choice, read.revisits(), read.refused());
+                new Accepted(body, new ArrayList<>(cited), choice, read.revisits(), read.refused(), guidance);
         };
     }
 

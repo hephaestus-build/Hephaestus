@@ -11,10 +11,14 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceWrites.Receipt;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +26,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +47,20 @@ class TeamSealCommit {
     private final FeedbackModeQuery feedbackModes;
     private final TeamFeedbackPort feedback;
     private final TeamPlacePosts posts;
+    private final ResultHolds holds;
+    private final TeamGuidanceWrites writer;
+
+    /**
+     * The advice outcomes, weakest first. A seal with several changes records the strongest: one written change is
+     * written guidance, and a team that is gone outweighs every refusal of a single change.
+     */
+    private static final List<ReviewOutcome> ADVICE = List.of(
+            ReviewOutcome.NOTHING_TO_SAY,
+            ReviewOutcome.TEXT_INVALID,
+            ReviewOutcome.VERSION_MOVED,
+            ReviewOutcome.GATE_REFUSED,
+            ReviewOutcome.OWNER_UNAVAILABLE,
+            ReviewOutcome.WRITTEN);
 
     /** The reviews that the post rests on, which the commit holds at its position 4. */
     public List<UUID> reviews(Outcome.TeamReviewed reviewed) {
@@ -128,6 +148,96 @@ class TeamSealCommit {
         }
         var modes = feedbackModes.effectiveModes(workspace, practices);
         return practices.stream().allMatch(practice -> unasked(modes.getOrDefault(practice, FeedbackMode.OFF)));
+    }
+
+    /**
+     * Writes the guidance changes of the post's reply (TEAM-GUIDANCE § 3.2) and returns the strongest outcome: {@code
+     * NOTHING_TO_SAY} for no change. It runs after the commit's guards, under the commit's locks and before the post.
+     * It holds every version and result that the writes and the post rest on, shared and in id order, then writes each
+     * change; the writer then takes the team redaction lock and the entry row. The post takes the same rows again and
+     * the thread last.
+     *
+     * <p>A change writes only over the revision that the call read, or over none: another revision current by now, or
+     * a {@link Receipt.Stale} receipt, is {@code VERSION_MOVED}, and this seal does not try again. A team that is gone is {@code
+     * OWNER_UNAVAILABLE}, another refusal {@code GATE_REFUSED}, a change that failed its check {@code TEXT_INVALID}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReviewOutcome writeGuidance(Outcome.TeamReviewed reviewed) {
+        var changes = reviewed.guidance();
+        if (changes.isEmpty()) return ReviewOutcome.NOTHING_TO_SAY;
+        var post = reviewed.post();
+        long workspace = post.workspaceId();
+        UUID team = post.teamId();
+        var revisions = changes.stream()
+                .flatMap(change -> change instanceof TeamGuidanceChange.Revise revise
+                        ? Stream.of(revise.sources())
+                        : Stream.empty())
+                .toList();
+        var versions = new HashSet<>(ids(post, TeamMessageSourceKind.VERSION));
+        var results = new HashSet<>(ids(post, TeamMessageSourceKind.RESULT));
+        for (var sources : revisions) {
+            sources.results().forEach(source -> {
+                versions.add(source.versionId());
+                results.add(source.resultId());
+            });
+        }
+        holds.holdWithVersions(workspace, team, versions, results, ids(post, TeamMessageSourceKind.PROBLEM));
+        // Retired and stale guidance is not current: the call read none for its practice, and a revise renews it.
+        Map<Long, UUID> current = guidance.currentForTeam(workspace, team).stream()
+                .collect(Collectors.toMap(
+                        TeamGuidanceReads.TeamGuidanceSince::practiceId,
+                        TeamGuidanceReads.TeamGuidanceSince::revisionId));
+        ReviewOutcome strongest = ReviewOutcome.NOTHING_TO_SAY;
+        for (var change : changes.stream()
+                .sorted(Comparator.comparingLong(TeamGuidanceChange::practiceId))
+                .toList()) {
+            var written = write(workspace, team, change, current.get(change.practiceId()));
+            if (ADVICE.indexOf(written) > ADVICE.indexOf(strongest)) strongest = written;
+        }
+        return strongest;
+    }
+
+    /** @param current the practice's current revision, or null when it has none */
+    private ReviewOutcome write(long workspace, UUID team, TeamGuidanceChange change, @Nullable UUID current) {
+        Receipt receipt;
+        switch (change) {
+            case TeamGuidanceChange.Invalid _ -> {
+                return ReviewOutcome.TEXT_INVALID;
+            }
+            case TeamGuidanceChange.Revise revise -> {
+                if (!Objects.equals(current, revise.seen())) return ReviewOutcome.VERSION_MOVED;
+                receipt = writer.revise(
+                        workspace, team, revise.practiceId(), revise.text(), version(workspace, team, revise), revise.sources());
+            }
+            case TeamGuidanceChange.Retire retire -> {
+                if (!Objects.equals(current, retire.seen())) return ReviewOutcome.VERSION_MOVED;
+                receipt = writer.retire(
+                        workspace, team, retire.practiceId(), retire.reason(), version(workspace, team, retire));
+            }
+        }
+        return switch (receipt) {
+            case Receipt.Written _ -> ReviewOutcome.WRITTEN;
+            case Receipt.Stale _ -> ReviewOutcome.VERSION_MOVED;
+            case Receipt.Refused(TeamGuidanceWrites.Reason reason) ->
+                reason == TeamGuidanceWrites.Reason.TEAM_GONE
+                        ? ReviewOutcome.OWNER_UNAVAILABLE
+                        : ReviewOutcome.GATE_REFUSED;
+        };
+    }
+
+    /** The entry's version that the write expects: the writer checks it again under the entry's lock. */
+    private long version(long workspace, UUID team, TeamGuidanceChange change) {
+        return writer.priorForTeam(workspace, team, change.practiceId())
+                .map(TeamGuidanceWrites.Prior::version)
+                .orElse(0L);
+    }
+
+    private static List<UUID> ids(TeamPost post, TeamMessageSourceKind kind) {
+        return post.sources().stream()
+                .filter(source -> source.kind() == kind)
+                .map(TeamPost.Source::id)
+                .distinct()
+                .toList();
     }
 
     /**

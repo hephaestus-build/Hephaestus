@@ -377,7 +377,9 @@ public class MentorTeamAttempts {
      *
      * <p>Lock order: the workspace row shared, the copy fence shared, each current member's write fence by account id,
      * the team's owner row, the reviews the outcome rests on by {@code id::text}, the request, the attempt, the team's
-     * members and the team, then what the request kind takes, and the thread last.
+     * members and the team, then what the request kind takes, and the thread last. An answered seal post's kind takes,
+     * in this order: the source versions and then the source results shared in id order, the team redaction lock
+     * shared and each guidance entry row as the guidance writer takes them, the team feedback row, then the thread.
      */
     @Transactional
     public CommitResult commit(TeamAttemptLease lease, Outcome outcome) {
@@ -419,7 +421,11 @@ public class MentorTeamAttempts {
                     ? null
                     : switch (outcome) {
                         case Outcome.Reviewed(ReviewDecision d, var ignored) -> d;
-                        case Outcome.TeamReviewed(ReviewDecision d, var ignored) -> d;
+                        // The seal writes the team's guidance before it settles, so the request records what
+                        // became of it.
+                        case Outcome.TeamReviewed reviewed when rules instanceof ReviewKindRules review ->
+                            review.writeGuidance(reviewed);
+                        case Outcome.TeamReviewed(ReviewDecision d, var _, var _) -> d;
                         default -> null;
                     };
             MentorRequest.@Nullable EndReason reason = end.reason();
