@@ -48,9 +48,31 @@ conventions the drift gate reads are in `server/AGENTS.md` § Schema changes.
    without one. Keep the summary user-facing. The release notes flag the migration automatically.
 5. Commit the changelog, the changeset, and `docs/contributor/erd/`.
 
+## Table scope
+
+Declare each physical table in `TableScope`, including join tables and tables without an entity.
+`TableScopeIntegrationTest` compares the declarations with the migrated schema.
+The owner decides who can read a row. A link to a workspace or an account alone does not grant access.
+
+| Scope | Owner key |
+| --- | --- |
+| Instance | No tenant key. This includes shared provider mirrors. |
+| Workspace | `workspace_id` |
+| Audience | The workspace and the reader group, such as `team_id` |
+| Person | `account_id`, or `person_account_id` on saved feedback |
+
+A table with mixed scope declares the possible owners. Each row has one owner.
+For private work, use a random UUID. Copy the owner from the request through a composite foreign key.
+Each unique key must start with the owner columns or identify a fact that belongs to one scope.
+For example, one provider delivery has one identity.
+
+A reference from private work to shared data must cascade or clear on deletion.
+A uniqueness conflict or a refused deletion can reveal a private row even under row security.
+`TableScopeIntegrationTest` checks the keys of mixed tables against the migrated schema.
+
 ## Workspace column
 
-A new table carries a `NOT NULL workspace_id`. `WorkspaceTableColumnIntegrationTest` checks every table of the migrated schema.
+A new workspace table carries a `NOT NULL workspace_id`. `WorkspaceTableColumnIntegrationTest` checks every table of the migrated schema.
 
 Some referenced tables have `UNIQUE (id, workspace_id)`.
 A reference from a workspace table to such a table is a foreign key on both columns.
@@ -69,14 +91,14 @@ The provider mirror tables in `WorkspaceScopedTables.MIRROR_TABLES` have no `wor
 A read of a mirror table binds the workspace through the monitored scope ([ADR 0077](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md)).
 Add a mirror table only for a new provider object that more than one workspace can monitor.
 
-A mixed-scope table has a nullable workspace column and remains under SQL tenancy enforcement.
+Tables that mix instance and workspace rows have a nullable workspace column and remain under SQL tenancy enforcement.
 The test records each one in `MIXED_SCOPE_TABLES`, with its reason, and requires that the table remains scoped:
 
 - `provider_event`: a GitHub App installation event can arrive before its workspace exists.
   The installation queries use `@WorkspaceAgnostic`, with an explicit `workspace_id IS NOT DISTINCT FROM` predicate.
 - `config_audit_event`: the column is NULL only for a curated practice change, which belongs to the instance.
 - `product_feedback`: the column is NULL only for product feedback sent outside a workspace.
-- `llm_usage_event`: the column is NULL only for an instance product feedback draft or a synthetic instance model probe.
+- `llm_usage_event`: the column is NULL for an instance product feedback draft, an instance model probe or a personal conversation.
   `ck_llm_usage_event_scope` enforces this source and funding scope.
 
 ## Foreign keys across modules
