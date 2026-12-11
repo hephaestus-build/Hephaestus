@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -157,7 +158,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @Test
-    void exactCapturedNativeIdentityMustStillPermitProcessing() {
+    void shouldKeepAResultReadableWhenAQuotedPersonChoosesNoAiUntilThatPersonIsSuppressed() {
         var copy = new PersonCopyIdentity("GITHUB", "https://github.com", "native-7", null);
         when(people.providers())
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
@@ -171,10 +172,90 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         7, Account.Status.UNCLAIMED, "Person", AiChoice.NO_AI, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
-                .isFalse();
+                .isTrue();
         when(suppression.isSuppressed(8, "native-7", null)).thenReturn(true);
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
+    }
+
+    /** The account of a person another developer's result quotes, and whether AI processing may still read it. */
+    record QuotedCase(Account.Status status, @Nullable AiChoice choice, boolean permitted) {}
+
+    static Stream<QuotedCase> quotedCases() {
+        return Stream.of(
+                new QuotedCase(Account.Status.ACTIVE, AiChoice.CLOUD, true),
+                new QuotedCase(Account.Status.ACTIVE, AiChoice.NO_AI, true),
+                new QuotedCase(Account.Status.BLOCKED, AiChoice.CLOUD, true),
+                new QuotedCase(Account.Status.UNCLAIMED, null, true),
+                new QuotedCase(Account.Status.DELETING, AiChoice.CLOUD, false),
+                new QuotedCase(Account.Status.DELETED, AiChoice.CLOUD, false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("quotedCases")
+    void shouldReadAnotherDevelopersResultUnlessTheQuotedPersonIsBeingErased(QuotedCase quoted) {
+        var copy = quotedPerson(7);
+        account(7, quoted.status(), quoted.choice());
+        var theirs = resultBuilder(result).developerId(5L).build();
+
+        assertThat(authorization.authorized(theirs.facts(), receipt(List.of(copy)), purpose))
+                .isEqualTo(quoted.permitted());
+    }
+
+    @Test
+    void shouldRefuseAResultAboutADeveloperWhoChoseNoAiOrIsBlockedWhenItsCaptureCopiedTheirOwnWords() {
+        var own = quotedPerson(5);
+        var about = resultBuilder(result).developerId(5L).build();
+        account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
+        assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
+                .isTrue();
+
+        account(5, Account.Status.ACTIVE, AiChoice.NO_AI);
+        assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
+                .isFalse();
+
+        account(5, Account.Status.BLOCKED, AiChoice.CLOUD);
+        assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseTheHistoryOfADeveloperWhoChoseNoAiAlsoWhenTheQuotedPersonAllowsAi() {
+        var copy = quotedPerson(7);
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var read = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+        var history = resultBuilder(result)
+                .evidenceVersion((short) 0)
+                .developerId(5L)
+                .reviewId(job)
+                .build();
+        when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
+        when(source.permits(item, read)).thenReturn(true);
+        when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
+                .thenReturn(Optional.of(ReviewItem.builder()
+                        .resultId(history.getId())
+                        .jobId(job)
+                        .build()));
+        when(custody.find(1, List.of(job))).thenReturn(receipt(List.of(copy)));
+        account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
+        assertThat(authorization.permitsHistory(1, history.getId(), read)).isTrue();
+
+        account(5, Account.Status.ACTIVE, AiChoice.NO_AI);
+        assertThat(authorization.permitsHistory(1, history.getId(), read)).isFalse();
+    }
+
+    /** A copied identity that the resolver attributes to the account. */
+    private PersonCopyIdentity quotedPerson(long accountId) {
+        var subject = "native-" + accountId;
+        when(people.providers())
+                .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
+        when(people.accountFor(new PersonIdentity(8, subject, null))).thenReturn(Optional.of(accountId));
+        return new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+    }
+
+    private void account(long id, Account.Status status, @Nullable AiChoice choice) {
+        when(accounts.find(id))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(id, status, "Person", choice, null, true)));
     }
 
     @Test
@@ -575,7 +656,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                         .filter(row -> authorization.permits(1, row.getId(), purpose))
                         .map(Result::getId)
                         .collect(Collectors.toSet()))
-                .containsExactlyInAnyOrder(batch.permitted.getId(), batch.alsoPermitted.getId());
+                .containsExactlyInAnyOrder(
+                        batch.permitted.getId(),
+                        batch.alsoPermitted.getId(),
+                        batch.quotesNoAi.getId(),
+                        batch.quotesBlocked.getId());
         assertThat(checks).doesNotContainKey(batch.foreign.getId());
         assertThat(checks.entrySet().stream()
                         .filter(check -> check.getValue().permitted())
@@ -618,8 +703,12 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 row(2, new HistoryCustody(true, false, List.of(copy("native-7")), List.of(9L), List.of(suppressedJob)));
         final Result personSuppressed = row(2, custody(List.of(copy("native-8")), List.of()));
         final Result accountSuppressed = row(2, custody(List.of(copy("native-9")), List.of()));
-        final Result noAi = row(2, custody(List.of(copy("native-10")), List.of()));
-        final Result blocked = row(2, custody(List.of(copy("native-11")), List.of()));
+        final Result quotesNoAi = row(2, custody(List.of(copy("native-10")), List.of()));
+        final Result quotesBlocked = row(2, custody(List.of(copy("native-11")), List.of()));
+        final Result quotesErasing = row(2, custody(List.of(copy("native-12")), List.of()));
+        final Result aboutNoAi = resultBuilder(row(2, custody(List.of(copy("native-10")), List.of())))
+                .developerId(10L)
+                .build();
         final Result repositoryRemoved = row(2, custody(List.of(), List.of(10L)));
         final Result repositoryDoubled = row(2, custody(List.of(), List.of(11L)));
         final Result sourceRefused = row(20, custody(List.of(), List.of()));
@@ -652,6 +741,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             owner("native-9", 9, Account.Status.ACTIVE, AiChoice.CLOUD);
             owner("native-10", 10, Account.Status.ACTIVE, AiChoice.NO_AI);
             owner("native-11", 11, Account.Status.BLOCKED, AiChoice.CLOUD);
+            owner("native-12", 12, Account.Status.DELETING, AiChoice.CLOUD);
             Mockito.lenient()
                     .when(suppression.isSuppressed(8, "native-8", null))
                     .thenReturn(true);
@@ -688,8 +778,10 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                     jobSuppressed,
                     personSuppressed,
                     accountSuppressed,
-                    noAi,
-                    blocked,
+                    quotesNoAi,
+                    quotesBlocked,
+                    quotesErasing,
+                    aboutNoAi,
                     repositoryRemoved,
                     repositoryDoubled,
                     sourceRefused,
