@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CopyNoteDTO;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
@@ -22,9 +24,11 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -69,7 +73,7 @@ public class FeedbackCardService {
         var item = items.referenced(workspaceId, List.of(itemId)).get(itemId);
         if (item == null || !takesCopyOnWork(item.ref().kind())) throw unknown(feedbackId);
         return onWork(workspaceId, page.getReviewId(), developerId)
-                .flatMap(row -> current(row, itemId))
+                .flatMap(this::current)
                 .map(row -> card(row, item.reference(), developerId))
                 .orElseGet(() -> new FeedbackCardDTO.NoCopy(item.reference()));
     }
@@ -77,17 +81,26 @@ public class FeedbackCardService {
     /** The review's on-work feedback: its composed copy, or the one that composition withheld under its own ID. */
     private Optional<Feedback> onWork(long workspaceId, UUID reviewId, long developerId) {
         return feedback.findByIdAndWorkspaceId(FeedbackIds.onWork(workspaceId, reviewId, developerId), workspaceId)
-                .or(() -> feedback.findNewestOnWork(workspaceId, reviewId, developerId));
+                .or(() -> feedback.findNewestOnWork(
+                        workspaceId,
+                        reviewId,
+                        developerId,
+                        FeedbackStopReason.PERSON_ACTIONABLE.stream()
+                                .map(Enum::name)
+                                .toList()));
     }
 
     /**
      * The row whose copy the card reads (CARD-COMMANDS § 11 G4 and G6). A repair's edit replaces a posted copy in place,
      * and the card reads the newest edit. A newer send of the same work and person replaces a copy before its first
-     * write, and the card reads the newer on-work feedback; without one, the card has no copy.
+     * write, and the card reads the on-work feedback whose send did (G6); without one, the card has no copy.
      */
-    private Optional<Feedback> current(Feedback row, long itemId) {
+    private Optional<Feedback> current(Feedback row) {
         Feedback current = row;
+        // Each step goes to a higher generation, so no row comes back; the set ends the walk on any rows all the same.
+        Set<UUID> visited = new HashSet<>();
         while (current.getState() == FeedbackState.REPLACED) {
+            if (!visited.add(current.getId())) return Optional.empty();
             var replaced = current;
             var edit = feedback.findNewestEdit(replaced.getWorkspaceId(), replaced.getId());
             if (edit.isPresent()) {
@@ -95,8 +108,8 @@ public class FeedbackCardService {
             } else if (ownCopies(replaced).stream().anyMatch(copy -> copy.getPostedAt() != null)) {
                 return Optional.of(replaced);
             } else {
-                var newer = feedback.findNewerOnWork(
-                        replaced.getWorkspaceId(), itemId, replaced.getDeveloperId(), replaced.getCreatedAt());
+                var newer = feedback.findSuperseding(
+                        replaced.getWorkspaceId(), replaced.getId(), replaced.getDeveloperId());
                 if (newer.isEmpty()) return Optional.empty();
                 current = newer.get();
             }
@@ -126,18 +139,41 @@ public class FeedbackCardService {
                 .filter(Objects::nonNull)
                 .min(Comparator.naturalOrder());
         if (row.getState() == FeedbackState.UNCONFIRMED) {
-            boolean running = sends.current(row.getWorkspaceId(), row.getId())
-                    .filter(send -> send.getState() != FeedbackSendState.DONE)
-                    .isPresent();
             // The send projects UNCONFIRMED only from a fenced copy, so a write start is there.
             return new FeedbackCardDTO.WriteStarted(
-                    running ? "POSTING" : "READBACK_FAILED",
+                    running(row) ? "POSTING" : "READBACK_FAILED",
                     item,
                     started.orElseThrow(
                             () -> new IllegalStateException("Unconfirmed " + row.getId() + " has no write.")));
         }
-        if (!posted.isEmpty() || (row.getState() == FeedbackState.DELIVERED && row.getDeliveredAt() != null))
-            return posted(row, item, posted);
+        if (!posted.isEmpty()) return posted(row, item, posted);
+        // A restore of retracted copies: it posts while its send runs; once it ends, the withdrawal it undid stands.
+        // A send restores only a copy that rests on no result marked incorrect, the corrector's own rule.
+        if (own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED)) {
+            var incorrect = copies.incorrectCopyIds(row.getWorkspaceId(), row.getId());
+            var restore = sends.current(row.getWorkspaceId(), row.getId())
+                    .filter(send -> send.getState() != FeedbackSendState.DONE)
+                    .filter(send -> own.stream()
+                            .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
+                                    && !incorrect.contains(copy.getId())));
+            if (restore.isPresent()) {
+                // No copy records when a restore wrote. A send that was already running takes the restore over, so
+                // the card states the later of its queue time and the restore decision (G11).
+                Instant queued = restore.get().getCreatedAt();
+                Instant restoredAt = visibility
+                        .last(row.getWorkspaceId(), row.getId(), FeedbackDecisionAction.RESTORE)
+                        .map(FeedbackDecision::getDecidedAt)
+                        .filter(queued::isBefore)
+                        .orElse(queued);
+                return new FeedbackCardDTO.WriteStarted("POSTING", item, restoredAt);
+            }
+            return visibility
+                    .last(row.getWorkspaceId(), row.getId(), FeedbackDecisionAction.WITHDRAW)
+                    .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
+                    .<FeedbackCardDTO>map(decision ->
+                            new FeedbackCardDTO.Withdrawn(item, words(row, own), decision.getDecidedAt(), "PERSON"))
+                    .orElseGet(() -> hidden(row, item));
+        }
         FeedbackStopReason reason = row.getStopReason();
         return switch (row.getState()) {
             case READY ->
@@ -159,12 +195,19 @@ public class FeedbackCardService {
 
     /**
      * A state that stays with the admins: a proposal, an admin's or a policy's decision. The card states only whether
-     * a workspace admin approves this practice's feedback first (onboarding guideline 8).
+     * a workspace admin approves the copy first (onboarding guideline 8, G12).
      */
     private FeedbackCardDTO hidden(Feedback row, ItemRefDTO item) {
         return gate.requiresApproval(row)
                 ? new FeedbackCardDTO.ApprovalRequired(item)
                 : new FeedbackCardDTO.NoCopy(item);
+    }
+
+    /** Whether a send of the copy is pending or running. */
+    private boolean running(Feedback row) {
+        return sends.current(row.getWorkspaceId(), row.getId())
+                .filter(send -> send.getState() != FeedbackSendState.DONE)
+                .isPresent();
     }
 
     private List<FeedbackCopy> ownCopies(Feedback row) {
@@ -181,7 +224,7 @@ public class FeedbackCardService {
                         Objects.requireNonNull(copy.getPostedAt())))
                 .toList();
         // A partial post has no delivery time of its own; its earliest copy went on the work first. The caller passes a
-        // row with a posted copy or a delivery time.
+        // row with a posted copy.
         Instant postedAt = Stream.concat(
                         Stream.ofNullable(row.getDeliveredAt()),
                         refs.stream().map(OwnFeedbackCopyRefDTO::postedAt).sorted())

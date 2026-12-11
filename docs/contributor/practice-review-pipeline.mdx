@@ -1695,24 +1695,38 @@ The card records nothing, so a read of the card does not mark the feedback as re
 
 The card reads the on-work feedback of the same review and person.
 If composition withheld it, the card reads that row, which has its own ID.
+Of several such rows, the newest with a reason in `FeedbackStopReason.PERSON_ACTIONABLE` comes first.
 A `REPLACED` row is not the card's row when it has no posted copy:
 
 - A repair that edited a posted copy replaces it, so the card reads the newest edit.
 - A newer send of the same work and person replaces a copy before its first write.
-  The card then reads the newer on-work feedback, or it has no copy.
+  The card then reads the copy of the newest send in that copy lane. Without one, it has no copy.
+
+The newest send has the highest generation.
+Each copy's write marker records its lane and generation.
+So the pick does not depend on which review is newer.
+A withheld copy keeps the generation of an earlier send.
+So the card compares the highest generation of the replaced copies.
 
 `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
 
 1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person withdrew it.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
-3. Delivered feedback, or any posted copy, is `POSTED`. This includes a partial post.
-4. Then the feedback state decides: `STAGED`, `DEADLINE_PASSED` or `WITHHELD`.
+3. Any posted copy is `POSTED`. This includes a partial post.
+4. A restore of retracted copies is `POSTING` while its send runs.
+   The send restores only a copy whose result is not marked incorrect.
+   Its start time is the later of the time that its send was queued and the restore decision.
+   No copy records when a restore wrote.
+   After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
+5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 
 The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
 A copy that is withheld for a reason in `FeedbackStopReason.PERSON_ACTIONABLE` is shown, because the person's own command repairs it.
 A proposal, an admin's withdrawal and every other decision of an admin or a policy stay hidden.
-The card then says `APPROVAL_REQUIRED` when a workspace admin approves this practice's feedback first, and `NONE` otherwise.
+The card then says `APPROVAL_REQUIRED` when a workspace admin approves the copy first, and `NONE` otherwise.
+One copy on the work states the feedback of every practice of the review.
+So a practice that does not approve first still waits when another practice of the copy approves first.
 
 A `STAGED` card shows the deadline that its send stored, and only until the first write.
 An approved copy and the send of a repair have no deadline.

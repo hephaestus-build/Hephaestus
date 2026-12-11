@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import java.time.Instant;
@@ -39,6 +40,13 @@ public class FeedbackVisibilityService {
     public Optional<FeedbackDecisionRepository.Visibility> withdrawal(long workspaceId, UUID feedbackId) {
         return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
                 .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
+                .findFirst();
+    }
+
+    /** The newest decision of this kind on this feedback, also one that a later decision has undone since. */
+    public Optional<FeedbackDecision> last(long workspaceId, UUID feedbackId, FeedbackDecisionAction action) {
+        return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
+                .filter(decision -> decision.getAction() == action)
                 .findFirst();
     }
 
