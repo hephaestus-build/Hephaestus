@@ -12,9 +12,10 @@ import java.lang.annotation.Target;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A team decision's note, stored as sent: it holds a character that a reader sees, and no null character, which
- * PostgreSQL refuses in text. On the server the published pattern sees only ASCII spaces, so this checks the other
- * Unicode spaces and the null character, with the pattern's message, and the answer names each problem once.
+ * A team decision's note, stored as sent: it holds a character that a reader sees, and nothing that storage refuses or
+ * changes. PostgreSQL refuses a null character in text, and the driver turns a lone surrogate into a question mark. On
+ * the server the published pattern sees only ASCII spaces, so this checks the other spaces and the invisible
+ * characters, with the pattern's message, and the answer names each problem once.
  */
 @Documented
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
@@ -38,10 +39,19 @@ public @interface TeamDecisionNote {
         public boolean isValid(@Nullable String note, ConstraintValidatorContext context) {
             // A missing note is the member's choice, and a note of these spaces only is the pattern's to refuse.
             if (note == null || note.chars().allMatch(c -> PATTERN_SPACES.indexOf(c) >= 0)) return true;
-            return note.indexOf('\0') < 0
-                    && note.codePoints()
-                            .anyMatch(codePoint ->
-                                    !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint));
+            return note.codePoints().noneMatch(Validator::unstorable)
+                    && note.codePoints().anyMatch(Validator::visible);
+        }
+
+        private static boolean unstorable(int codePoint) {
+            return codePoint == 0 || Character.getType(codePoint) == Character.SURROGATE;
+        }
+
+        // A space, a control character or a format character, such as a zero-width space, shows nothing alone.
+        private static boolean visible(int codePoint) {
+            if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) return false;
+            int type = Character.getType(codePoint);
+            return type != Character.CONTROL && type != Character.FORMAT && type != Character.SURROGATE;
         }
     }
 }

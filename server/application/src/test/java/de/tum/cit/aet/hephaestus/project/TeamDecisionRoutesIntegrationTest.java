@@ -506,6 +506,23 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 .isNotEmpty();
     }
 
+    // The JSON escapes reach the server as sent: a client library might refuse to write a lone surrogate.
+    @ParameterizedTest
+    @ValueSource(strings = {"\\u200B", "\\u200D\\u200D", "\\uFEFF", "\\u001C", "\\uD800", "a\\uD800b"})
+    void shouldRefuseANoteThatShowsNothingOrThatStorageWouldChange(String escapedNote) {
+        refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":\"" + escapedNote + "\"}")
+                .expectBody()
+                .jsonPath("$.errors.note")
+                .isNotEmpty();
+    }
+
+    @Test
+    void shouldStoreANoteWithAVisibleCharacterBesideAFormatCharacterAsSent() {
+        String note = "\uD83D\uDC4D\u200D ok";
+        post(author, team, body("OPEN", note)).expectStatus().isCreated();
+        assertThat(notesOfTeam()).containsExactly(note);
+    }
+
     // --- Fixtures -----------------------------------------------------------------------------------------------
 
     // A problem with the given identity of a team review of the observed version, linked to the team and sealed with
@@ -546,7 +563,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         return body;
     }
 
-    private WebTestClient.ResponseSpec refusesWithNoRecord(Map<String, Object> body) {
+    private WebTestClient.ResponseSpec refusesWithNoRecord(Object body) {
         var response = post(author, team, body);
         response.expectStatus().isBadRequest();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_decision WHERE team_id = ?", Long.class, team))
@@ -620,7 +637,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         return post(writer, teamId, body);
     }
 
-    private WebTestClient.ResponseSpec post(long writer, UUID teamId, Map<String, Object> body) {
+    private WebTestClient.ResponseSpec post(long writer, UUID teamId, Object body) {
         return web.post()
                 .uri("/workspaces/{slug}/team-projects/{team}/decisions", course.getWorkspaceSlug(), teamId)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + writer))

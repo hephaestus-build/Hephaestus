@@ -134,6 +134,10 @@ class TeamDecisionService {
                 request.state().name(),
                 request.note(),
                 writer));
+        // The append dated the decision by the database clock after the check above, and an expiry date passes with no
+        // write. A version that is still available now was available at that date, because an end is permanent.
+        if (versions.hold(workspaceId, version) != SubmittedVersions.State.AVAILABLE)
+            throw problemNotFound(request.problemId());
         log.info(
                 "team.decision: recorded a decision: workspaceId={}, teamId={}, decisionId={}",
                 workspaceId,
