@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
@@ -59,8 +60,9 @@ class TeamSealCommitTest {
     private final FeedbackModeQuery feedbackModes = mock(FeedbackModeQuery.class);
     private final ResultHolds holds = mock(ResultHolds.class);
     private final TeamGuidanceWrites writer = mock(TeamGuidanceWrites.class);
+    private final TeamRedactionLock redaction = mock(TeamRedactionLock.class);
     private final TeamSealCommit commit =
-            new TeamSealCommit(reads, decisions, guidance, feedbackModes, feedback, posts, holds, writer);
+            new TeamSealCommit(reads, decisions, guidance, feedbackModes, feedback, posts, holds, writer, redaction);
 
     private final UUID team = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
@@ -126,7 +128,7 @@ class TeamSealCommitTest {
     @Test
     void shouldSayNothingOfTheGuidanceWhenTheReplyChangesNone() {
         assertThat(commit.writeGuidance(reviewed(requestId))).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
-        verifyNoInteractions(holds, writer);
+        verifyNoInteractions(holds, writer, redaction);
     }
 
     /**
@@ -148,11 +150,46 @@ class TeamSealCommitTest {
                 changing(new TeamGuidanceChange.Revise(PRACTICE, seen, "Plan a fallback route.", sources)));
 
         assertThat(outcome).isEqualTo(ReviewOutcome.WRITTEN);
-        var order = inOrder(holds, writer);
+        var order = inOrder(holds, redaction, writer);
         order.verify(holds)
                 .holdWithVersions(
                         WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
+        order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         order.verify(writer).revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources);
+    }
+
+    /**
+     * A retire takes its entry row and no redaction lock of its own. The seal takes the redaction lock before the
+     * first entry row, so a revise of a later practice, or the post, never takes it after an entry that a practice
+     * deletion waits for.
+     */
+    @Test
+    void shouldTakeTheRedactionLockBeforeARetiresEntryRow() {
+        UUID seen = UUID.randomUUID();
+        when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(seen, 1)));
+        when(writer.priorForTeam(eq(WORKSPACE), eq(team), anyLong())).thenReturn(Optional.empty());
+        var retire = TeamGuidanceWrites.RetireReason.RESOLVED;
+        when(writer.retire(WORKSPACE, team, 1, retire, 0)).thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
+        var sources = sources();
+        when(writer.revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources))
+                .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
+
+        commit.writeGuidance(changing(
+                new TeamGuidanceChange.Revise(2, null, "Plan a fallback route.", sources),
+                new TeamGuidanceChange.Retire(1, seen, retire)));
+
+        var order = inOrder(redaction, writer);
+        order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
+        order.verify(writer).retire(WORKSPACE, team, 1, retire, 0);
+        order.verify(writer).revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources);
+    }
+
+    /** Changes that all failed their check write nothing, so the seal takes no redaction lock for them. */
+    @Test
+    void shouldTakeNoRedactionLockWhenNoChangeCanWrite() {
+        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(PRACTICE))))
+                .isEqualTo(ReviewOutcome.TEXT_INVALID);
+        verifyNoInteractions(redaction, writer);
     }
 
     /** Another revision became current after the call read: the seal writes nothing over it and does not try again. */

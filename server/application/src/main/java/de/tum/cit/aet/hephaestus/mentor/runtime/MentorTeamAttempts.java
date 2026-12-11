@@ -379,7 +379,8 @@ public class MentorTeamAttempts {
      * the team's owner row, the reviews the outcome rests on by {@code id::text}, the request, the attempt, the team's
      * members and the team, then what the request kind takes, and the thread last. An answered seal post's kind takes,
      * in this order: the source versions and then the source results shared in id order, the team redaction lock
-     * shared and each guidance entry row as the guidance writer takes them, the team feedback row, then the thread.
+     * shared once before any guidance entry row, each entry row as the guidance writer takes it, the team feedback
+     * row, then the thread.
      */
     @Transactional
     public CommitResult commit(TeamAttemptLease lease, Outcome outcome) {

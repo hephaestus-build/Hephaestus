@@ -170,7 +170,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The purge holds that row first, so neither opens a request between the purge's lock passes.
 - The commit of a team's seal post writes the team's guidance after the commit's own locks and before the post.
   It holds the source versions and then the source results, shared and in id order.
-  Then the guidance writer takes the team redaction lock shared and each guidance entry row.
+  Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
+  A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
+  Then the guidance writer takes each entry row.
   The team feedback row and the discussion thread come last.
 - An erasure and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).

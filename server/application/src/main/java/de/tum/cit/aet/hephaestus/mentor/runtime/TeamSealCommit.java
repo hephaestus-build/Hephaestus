@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
@@ -49,6 +50,7 @@ class TeamSealCommit {
     private final TeamPlacePosts posts;
     private final ResultHolds holds;
     private final TeamGuidanceWrites writer;
+    private final TeamRedactionLock redaction;
 
     /**
      * The advice outcomes, weakest first. A seal with several changes records the strongest: one written change is
@@ -153,9 +155,11 @@ class TeamSealCommit {
     /**
      * Writes the guidance changes of the post's reply (TEAM-GUIDANCE § 3.2) and returns the strongest outcome: {@code
      * NOTHING_TO_SAY} for no change. It runs after the commit's guards, under the commit's locks and before the post.
-     * It holds every version and result that the writes and the post rest on, shared and in id order, then writes each
-     * change; the writer then takes the team redaction lock and the entry row. The post takes the same rows again and
-     * the thread last.
+     * It holds every version and result that the writes and the post rest on, shared and in id order, then takes the
+     * team redaction lock in shared mode once, before the first entry row: a retire takes no redaction lock of its own,
+     * and a later revise or the post's message sources would otherwise take it after an entry row that a practice
+     * deletion waits for. Then it writes each change, and the writer takes its entry row. The post takes the same
+     * rows again and the thread last.
      *
      * <p>A change writes only over the revision that the call read, or over none: another revision current by now, or
      * a {@link Receipt.Stale} receipt, is {@code VERSION_MOVED}, and this seal does not try again. A team that is gone is {@code
@@ -182,6 +186,9 @@ class TeamSealCommit {
             });
         }
         holds.holdWithVersions(workspace, team, versions, results, ids(post, TeamMessageSourceKind.PROBLEM));
+        if (changes.stream().anyMatch(change -> !(change instanceof TeamGuidanceChange.Invalid))) {
+            redaction.share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
+        }
         // Retired and stale guidance is not current: the call read none for its practice, and a revise renews it.
         Map<Long, UUID> current = guidance.currentForTeam(workspace, team).stream()
                 .collect(Collectors.toMap(
