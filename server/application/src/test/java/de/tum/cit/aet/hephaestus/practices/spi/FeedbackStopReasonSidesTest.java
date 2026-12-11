@@ -50,6 +50,8 @@ class FeedbackStopReasonSidesTest {
             FeedbackStopReason.OUTSIDE_CURRENT_SCOPE,
             FeedbackStopReason.APPROVAL_STALE,
             FeedbackStopReason.PRACTICE_REQUIRES_APPROVAL,
+            FeedbackStopReason.APPROVAL_RETIRED,
+            FeedbackStopReason.WORK_COPY_OFF,
             FeedbackStopReason.BACKFILL_QUIET,
             FeedbackStopReason.RESULT_MARKED_INCORRECT,
             FeedbackStopReason.REVIEWED_VERSION_CHANGED,
