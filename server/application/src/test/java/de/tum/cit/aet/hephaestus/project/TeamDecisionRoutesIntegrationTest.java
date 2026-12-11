@@ -43,7 +43,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     private static final Instant SEALED = Instant.now().minus(Duration.ofHours(1));
     private static final String IDENTITY = "key:problem-1";
     private static final String NOTE = "We keep the cup list on the board.";
-    private static final String CHANGED_SINCE_SHOWN = ProblemType.CHANGED_SINCE_SHOWN.uri().toString();
+    private static final String CHANGED_SINCE_SHOWN =
+            ProblemType.CHANGED_SINCE_SHOWN.uri().toString();
     // The first id of an answer is the decision's own: it is the record's first component.
     private static final Pattern ID = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"");
 
@@ -213,7 +214,9 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = WorkspaceRole.class, names = {"MEMBER", "ADMIN", "OWNER"})
+    @EnumSource(
+            value = WorkspaceRole.class,
+            names = {"MEMBER", "ADMIN", "OWNER"})
     void shouldAnswerEveryoneOutsideTheTeamAsForAnUnknownTeam(WorkspaceRole role) {
         recorded(author, problem, "OPEN", NOTE, null);
         long outsider = account(course, role);
@@ -226,7 +229,9 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = WorkspaceRole.class, names = {"ADMIN", "OWNER"})
+    @EnumSource(
+            value = WorkspaceRole.class,
+            names = {"ADMIN", "OWNER"})
     void shouldReadAndWriteForAnAdminOrOwnerWhoIsAMember(WorkspaceRole role) {
         UUID first = recorded(author, problem, "OPEN", NOTE, null);
         long staff = account(course, role);
@@ -323,7 +328,12 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 version,
                 ws());
 
-        list(author, null).expectStatus().isOk().expectBody().jsonPath("$[0].problem").doesNotExist();
+        list(author, null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].problem")
+                .doesNotExist();
     }
 
     @Test
@@ -445,8 +455,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
 
     // --- Requests -----------------------------------------------------------------------------------------------
 
-    private UUID recorded(
-            long writer, UUID problemId, String state, @Nullable String note, @Nullable UUID supersedes) {
+    private UUID recorded(long writer, UUID problemId, String state, @Nullable String note, @Nullable UUID supersedes) {
         return idOf(record(writer, problemId, state, note, supersedes)
                 .expectStatus()
                 .isCreated()
@@ -466,12 +475,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec record(
-            long writer,
-            UUID teamId,
-            UUID problemId,
-            String state,
-            @Nullable String note,
-            @Nullable UUID supersedes) {
+            long writer, UUID teamId, UUID problemId, String state, @Nullable String note, @Nullable UUID supersedes) {
         var body = new LinkedHashMap<String, Object>();
         body.put("problemId", problemId);
         body.put("state", state);

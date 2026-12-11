@@ -48,21 +48,25 @@ public interface TeamDecisionRepository extends Repository<TeamDecision, UUID> {
     @Query(value = """
         INSERT INTO team_decision(id, workspace_id, team_id, root_id, supersedes_id, version_id, practice_id,
           problem_identity, state, note, decided_by, decided_at)
-        VALUES (:id, :workspaceId, :teamId, :rootId, CAST(:supersedesId AS uuid), :versionId, :practiceId,
-          :problemIdentity, :state, CAST(:note AS text), :decidedBy, clock_timestamp())
+        VALUES (:#{#d.id()}, :#{#d.workspaceId()}, :#{#d.teamId()}, :#{#d.rootId()},
+          CAST(:#{#d.supersedesId()} AS uuid), :#{#d.versionId()}, :#{#d.practiceId()}, :#{#d.problemIdentity()},
+          :#{#d.state()}, CAST(:#{#d.note()} AS text), :#{#d.decidedBy()}, clock_timestamp())
         """, nativeQuery = true)
-    int append(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("rootId") UUID rootId,
-            @Param("supersedesId") @Nullable UUID supersedesId,
-            @Param("versionId") UUID versionId,
-            @Param("practiceId") long practiceId,
-            @Param("problemIdentity") String problemIdentity,
-            @Param("state") String state,
-            @Param("note") @Nullable String note,
-            @Param("decidedBy") long decidedBy);
+    int append(@Param("d") NewDecision d);
+
+    /** One record to append; {@code supersedesId} is null for the first record of a chain. */
+    record NewDecision(
+            UUID id,
+            long workspaceId,
+            UUID teamId,
+            UUID rootId,
+            @Nullable UUID supersedesId,
+            UUID versionId,
+            long practiceId,
+            String problemIdentity,
+            String state,
+            @Nullable String note,
+            long decidedBy) {}
 
     /**
      * The current record of one chain. {@code decidedBy} is null once an erasure removed the author; the port for other

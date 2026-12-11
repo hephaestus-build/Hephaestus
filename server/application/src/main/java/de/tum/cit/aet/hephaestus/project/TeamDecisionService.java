@@ -111,7 +111,7 @@ class TeamDecisionService {
         } else {
             throw new EntityNotFoundException("team decision", supersedes.toString());
         }
-        decisions.append(
+        decisions.append(new TeamDecisionRepository.NewDecision(
                 id,
                 workspaceId,
                 teamId,
@@ -122,9 +122,12 @@ class TeamDecisionService {
                 cited.problemIdentity(),
                 request.state().name(),
                 request.note(),
-                writer);
+                writer));
         log.info(
-                "team.decision: recorded a decision: workspaceId={}, teamId={}, decisionId={}", workspaceId, teamId, id);
+                "team.decision: recorded a decision: workspaceId={}, teamId={}, decisionId={}",
+                workspaceId,
+                teamId,
+                id);
         var recorded = decisions.findCurrentOfTeam(workspaceId, teamId).stream()
                 .filter(current -> current.id().equals(id))
                 .toList();
@@ -149,7 +152,8 @@ class TeamDecisionService {
                 .toList();
         if (candidates.isEmpty()) return Optional.empty();
         var items = versions.itemsOf(
-                workspaceId, candidates.stream().map(Current::versionId).distinct().toList());
+                workspaceId,
+                candidates.stream().map(Current::versionId).distinct().toList());
         return candidates.stream()
                 .filter(head -> Long.valueOf(cited.teamItemId()).equals(items.get(head.versionId())))
                 .findFirst();
