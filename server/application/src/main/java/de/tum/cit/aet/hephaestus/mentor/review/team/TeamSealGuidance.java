@@ -50,7 +50,8 @@ final class TeamSealGuidance {
             var row = assessed.get(practiceId);
             if (row == null || !practices.add(practiceId)) return null;
             var names = Set.copyOf(entry.propertyNames());
-            @Nullable TeamGuidanceChange change = switch (entry.path("change").asString("")) {
+            @Nullable
+            TeamGuidanceChange change = switch (entry.path("change").asString("")) {
                 case "REVISE" -> REVISE.equals(names) ? revise(entry, practiceId, packet, memberNames) : null;
                 case "RETIRE" -> RETIRE.equals(names) ? retire(entry, practiceId, row, packet) : null;
                 default -> null;

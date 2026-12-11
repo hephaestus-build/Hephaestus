@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,10 +42,12 @@ class TeamSealGuidanceTest {
     void shouldChangeNoGuidanceWithoutTheField() {
         assertThat(check(reply(null)))
                 .isInstanceOfSatisfying(
-                        Accepted.class, accepted -> assertThat(accepted.guidance()).isEmpty());
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance()).isEmpty());
         assertThat(check(reply("[]")))
                 .isInstanceOfSatisfying(
-                        Accepted.class, accepted -> assertThat(accepted.guidance()).isEmpty());
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance()).isEmpty());
     }
 
     /** A revise writes over the revision that the call read, from the cited result at the version it observed. */
@@ -54,13 +57,17 @@ class TeamSealGuidanceTest {
                 + "\"text\":\"Plan a fallback for each route.\",\"observations\":[\"" + routes + "\"],"
                 + "\"decisions\":[]}]"));
 
-        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
-                .containsExactly(new TeamGuidanceChange.Revise(
-                        NOT_MET,
-                        revision,
-                        "Plan a fallback for each route.",
-                        new TeamGuidanceWrites.Sources(
-                                List.of(new TeamGuidanceWrites.ResultSource(routes, null, version)), List.of()))));
+        assertThat(checked)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .containsExactly(new TeamGuidanceChange.Revise(
+                                        NOT_MET,
+                                        revision,
+                                        "Plan a fallback for each route.",
+                                        new TeamGuidanceWrites.Sources(
+                                                List.of(new TeamGuidanceWrites.ResultSource(routes, null, version)),
+                                                List.of()))));
     }
 
     /** A first revise of a practice without guidance reads none. */
@@ -69,11 +76,14 @@ class TeamSealGuidanceTest {
         var checked = check(reply("[{\"practice\":" + MET + ",\"change\":\"REVISE\",\"text\":\"Keep the tests.\","
                 + "\"observations\":[\"" + tests + "\"],\"decisions\":[]}]"));
 
-        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
-                .singleElement()
+        assertThat(checked)
                 .isInstanceOfSatisfying(
-                        TeamGuidanceChange.Revise.class, revise -> assertThat(revise.seen())
-                                .isNull()));
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .singleElement()
+                                .isInstanceOfSatisfying(
+                                        TeamGuidanceChange.Revise.class,
+                                        revise -> assertThat(revise.seen()).isNull()));
     }
 
     /**
@@ -95,12 +105,15 @@ class TeamSealGuidanceTest {
                 "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"NO_LONGER_APPLIES\"}"
             })
     void shouldLeaveOutAChangeThatFailsItsCheck(String entry) {
-        var checked = check(reply("[" + entry.replace("ROUTES", routes.toString()).replace("TESTS", tests.toString())
-                + "]"));
+        var checked =
+                check(reply("[" + entry.replace("ROUTES", routes.toString()).replace("TESTS", tests.toString()) + "]"));
 
-        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
-                .singleElement()
-                .isInstanceOf(TeamGuidanceChange.Invalid.class));
+        assertThat(checked)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .singleElement()
+                                .isInstanceOf(TeamGuidanceChange.Invalid.class));
     }
 
     /**
@@ -117,13 +130,18 @@ class TeamSealGuidanceTest {
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         SEALED,
-                        List.of(result(routes, NOT_MET, ResultOutcome.NOT_MET, "The route has no fallback", version,
-                                SEALED)),
+                        List.of(result(
+                                routes, NOT_MET, ResultOutcome.NOT_MET, "The route has no fallback", version, SEALED)),
                         new PreviousTeamReview(
                                 UUID.randomUUID(),
                                 SEALED.minusSeconds(60),
-                                List.of(result(earlier, NOT_MET, ResultOutcome.NOT_MET, "The route had no fallback",
-                                        version, SEALED.minusSeconds(60)))),
+                                List.of(result(
+                                        earlier,
+                                        NOT_MET,
+                                        ResultOutcome.NOT_MET,
+                                        "The route had no fallback",
+                                        version,
+                                        SEALED.minusSeconds(60)))),
                         List.of(),
                         Set.of(),
                         List.of()));
@@ -139,15 +157,22 @@ class TeamSealGuidanceTest {
                 List.of(),
                 MEMBERS);
 
-        assertThat(alone).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
-                .singleElement()
-                .isInstanceOf(TeamGuidanceChange.Invalid.class));
-        assertThat(beside).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
-                .singleElement()
-                .isInstanceOfSatisfying(TeamGuidanceChange.Revise.class, change -> assertThat(change.sources()
-                                .results())
-                        .extracting(TeamGuidanceWrites.ResultSource::resultId)
-                        .containsExactlyInAnyOrder(routes, earlier)));
+        assertThat(alone)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .singleElement()
+                                .isInstanceOf(TeamGuidanceChange.Invalid.class));
+        assertThat(beside)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .singleElement()
+                                .isInstanceOfSatisfying(
+                                        TeamGuidanceChange.Revise.class,
+                                        change -> assertThat(change.sources().results())
+                                                .extracting(TeamGuidanceWrites.ResultSource::resultId)
+                                                .containsExactlyInAnyOrder(routes, earlier)));
     }
 
     /** A retire is earned only when the review met the practice, and retires only the guidance that the call read. */
@@ -162,9 +187,12 @@ class TeamSealGuidanceTest {
                 List.of(),
                 MEMBERS);
 
-        assertThat(checked).isInstanceOfSatisfying(Accepted.class, accepted -> assertThat(accepted.guidance())
-                .containsExactly(new TeamGuidanceChange.Retire(
-                        MET, revision, TeamGuidanceWrites.RetireReason.RESOLVED)));
+        assertThat(checked)
+                .isInstanceOfSatisfying(
+                        Accepted.class,
+                        accepted -> assertThat(accepted.guidance())
+                                .containsExactly(new TeamGuidanceChange.Retire(
+                                        MET, revision, TeamGuidanceWrites.RetireReason.RESOLVED)));
     }
 
     @ParameterizedTest
@@ -189,7 +217,7 @@ class TeamSealGuidanceTest {
     }
 
     /** A reply that cites the routes result, with {@code guidance} as given, or without the field when null. */
-    private String reply(String guidance) {
+    private String reply(@Nullable String guidance) {
         return "{\"body\":\"The route has no fallback.\",\"citations\":[\"" + routes + "\"],\"choice\":null,"
                 + "\"revisits\":[]" + (guidance == null ? "" : ",\"guidance\":" + guidance) + "}";
     }
@@ -211,7 +239,12 @@ class TeamSealGuidanceTest {
                         UUID.randomUUID(),
                         SEALED,
                         List.of(
-                                result(routes, NOT_MET, ResultOutcome.NOT_MET, "The route has no fallback", version,
+                                result(
+                                        routes,
+                                        NOT_MET,
+                                        ResultOutcome.NOT_MET,
+                                        "The route has no fallback",
+                                        version,
                                         SEALED),
                                 result(tests, MET, ResultOutcome.MET, "The tests cover each route", version, SEALED)),
                         null,

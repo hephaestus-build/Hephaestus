@@ -214,7 +214,12 @@ class TeamSealCommit {
             case TeamGuidanceChange.Revise revise -> {
                 if (!Objects.equals(current, revise.seen())) return ReviewOutcome.VERSION_MOVED;
                 receipt = writer.revise(
-                        workspace, team, revise.practiceId(), revise.text(), version(workspace, team, revise), revise.sources());
+                        workspace,
+                        team,
+                        revise.practiceId(),
+                        revise.text(),
+                        version(workspace, team, revise),
+                        revise.sources());
             }
             case TeamGuidanceChange.Retire retire -> {
                 if (!Objects.equals(current, retire.seen())) return ReviewOutcome.VERSION_MOVED;

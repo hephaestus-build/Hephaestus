@@ -246,8 +246,8 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID)));
+                        new Outcome.Reviewed(new ReviewDecision(
+                                null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID)));
     }
 
     /** A slow call can outlast the lease: it is renewed after each call, before the retry and before the commit. */

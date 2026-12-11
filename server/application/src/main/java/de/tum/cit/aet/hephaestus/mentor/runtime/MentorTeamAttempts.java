@@ -424,8 +424,8 @@ public class MentorTeamAttempts {
                         case Outcome.Reviewed(ReviewDecision d, var ignored) -> d;
                         // The seal writes the team's guidance before it settles, so the request records what
                         // became of it.
-                        case Outcome.TeamReviewed reviewed when rules instanceof ReviewKindRules review ->
-                            review.writeGuidance(reviewed);
+                        case Outcome.TeamReviewed reviewed
+                        when rules instanceof ReviewKindRules review -> review.writeGuidance(reviewed);
                         case Outcome.TeamReviewed(ReviewDecision d, var _, var _) -> d;
                         default -> null;
                     };

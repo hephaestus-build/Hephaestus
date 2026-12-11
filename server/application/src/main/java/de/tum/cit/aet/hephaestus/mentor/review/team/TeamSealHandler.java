@@ -141,12 +141,8 @@ public class TeamSealHandler implements TeamReviewWork {
                     ReviewOutcome.ANSWER_INVALID,
                     attempts.commit(
                             lease,
-                            new Outcome.Reviewed(
-                                    new ReviewDecision(
-                                            null,
-                                            ReviewOutcome.ANSWER_INVALID,
-                                            null,
-                                            ReviewOutcome.ANSWER_INVALID))));
+                            new Outcome.Reviewed(new ReviewDecision(
+                                    null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID))));
         }
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(

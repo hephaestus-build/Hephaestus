@@ -151,9 +151,7 @@ class TeamSealCommitTest {
 
         assertThat(outcome).isEqualTo(ReviewOutcome.WRITTEN);
         var order = inOrder(holds, redaction, writer);
-        order.verify(holds)
-                .holdWithVersions(
-                        WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
+        order.verify(holds).holdWithVersions(WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
         order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         order.verify(writer).revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources);
     }
@@ -169,7 +167,8 @@ class TeamSealCommitTest {
         when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(seen, 1)));
         when(writer.priorForTeam(eq(WORKSPACE), eq(team), anyLong())).thenReturn(Optional.empty());
         var retire = TeamGuidanceWrites.RetireReason.RESOLVED;
-        when(writer.retire(WORKSPACE, team, 1, retire, 0)).thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
+        when(writer.retire(WORKSPACE, team, 1, retire, 0))
+                .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
         var sources = sources();
         when(writer.revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
@@ -197,7 +196,8 @@ class TeamSealCommitTest {
     void shouldWriteNothingWhenAnotherRevisionIsCurrentByNow() {
         when(guidance.currentForTeam(WORKSPACE, team)).thenReturn(List.of(guidance(UUID.randomUUID())));
 
-        var outcome = commit.writeGuidance(changing(new TeamGuidanceChange.Revise(PRACTICE, UUID.randomUUID(), "Plan a fallback route.", sources())));
+        var outcome = commit.writeGuidance(changing(
+                new TeamGuidanceChange.Revise(PRACTICE, UUID.randomUUID(), "Plan a fallback route.", sources())));
 
         assertThat(outcome).isEqualTo(ReviewOutcome.VERSION_MOVED);
         verify(writer, never()).revise(anyLong(), any(), anyLong(), any(), anyLong(), any());
@@ -212,7 +212,8 @@ class TeamSealCommitTest {
         when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 7, sources))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 8));
 
-        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Revise(PRACTICE, null, "Plan a fallback route.", sources))))
+        assertThat(commit.writeGuidance(
+                        changing(new TeamGuidanceChange.Revise(PRACTICE, null, "Plan a fallback route.", sources))))
                 .isEqualTo(ReviewOutcome.WRITTEN);
     }
 
@@ -251,13 +252,15 @@ class TeamSealCommitTest {
 
         assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(4))))
                 .isEqualTo(ReviewOutcome.TEXT_INVALID);
-        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Invalid(4),
-                        new TeamGuidanceChange.Retire(1, seen, retire))))
+        assertThat(commit.writeGuidance(
+                        changing(new TeamGuidanceChange.Invalid(4), new TeamGuidanceChange.Retire(1, seen, retire))))
                 .isEqualTo(ReviewOutcome.VERSION_MOVED);
-        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Retire(1, seen, retire),
+        assertThat(commit.writeGuidance(changing(
+                        new TeamGuidanceChange.Retire(1, seen, retire),
                         new TeamGuidanceChange.Retire(2, seen, retire))))
                 .isEqualTo(ReviewOutcome.GATE_REFUSED);
-        assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Retire(2, seen, retire),
+        assertThat(commit.writeGuidance(changing(
+                        new TeamGuidanceChange.Retire(2, seen, retire),
                         new TeamGuidanceChange.Retire(3, seen, retire))))
                 .isEqualTo(ReviewOutcome.OWNER_UNAVAILABLE);
     }
