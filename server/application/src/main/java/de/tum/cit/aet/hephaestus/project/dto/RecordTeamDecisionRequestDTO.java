@@ -21,7 +21,7 @@ public record RecordTeamDecisionRequestDTO(
 
         @Schema(description = "The member's own words. Leave it out for no note")
         @Size(max = TeamDecision.MAX_NOTE_LENGTH, message = "Write at most 2000 characters.")
-        @Pattern(regexp = "(?s).*\\S.*", message = "Write a note, or leave it out.")
+        @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*", message = "Write a note, or leave it out.")
         @Nullable
         String note,
 
