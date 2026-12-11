@@ -41,6 +41,10 @@ export const Connect = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Add provider" });
 		await expect(within(dialog).getByRole("button", { name: "Add provider" })).toBeEnabled();
+		await expect(within(dialog).getByRole("button", { name: "Add provider" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Adds this AI provider to this workspace.",
+		);
 	},
 });
 
@@ -49,6 +53,10 @@ export const Edit = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Edit provider" });
 		await expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeEnabled();
+		await expect(within(dialog).getByRole("button", { name: "Save changes" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves your changes to this AI provider.",
+		);
 	},
 });
 

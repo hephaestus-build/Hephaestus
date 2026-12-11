@@ -166,6 +166,8 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 				size="sm"
 				pending={pending}
 				aria-label={`Role of ${member.name}`}
+				// A role is a grant: ADR 0170 decision 4 keeps it from page tools.
+				data-agent-hidden
 			>
 				<SelectValue />
 			</SelectTrigger>
@@ -202,6 +204,8 @@ function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: Ro
 					variant="link"
 					size="inline"
 					aria-label={`Use ${providerLabel} role for ${member.name}`}
+					// A role is a grant: ADR 0170 decision 4 keeps it from page tools.
+					data-agent-hidden
 					onClick={() => onFollowProvider(member)}
 				>
 					Use {providerLabel} role
@@ -447,6 +451,7 @@ export function WorkspaceMembersTable({
 								<Button
 									variant="ghost"
 									size="icon-xs"
+									data-agent-confirm={`Hides or shows ${row.original.name} in workspace activity.`}
 									onClick={() =>
 										onToggleHidden(
 											row.original.membership.account.id,

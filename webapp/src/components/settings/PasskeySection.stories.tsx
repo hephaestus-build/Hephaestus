@@ -65,6 +65,11 @@ export const Enrolled = meta.story({
 			"aria-disabled",
 			"true",
 		);
+		// A passkey is a grant to sign in, so page tools never see its controls (ADR 0170 decision 4).
+		await expect(register).toHaveAttribute("data-agent-hidden");
+		await expect(canvas.getByRole("button", { name: "Remove Personal device" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		await userEvent.click(verify);
 		await expect(args.onVerify).toHaveBeenCalledOnce();
 	},
@@ -88,6 +93,9 @@ export const Verified = meta.story({
 		await expect(canvas.getByRole("button", { name: "Register passkey" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Remove Phone" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 	},
 });
 const lastPasskey = [{ id: "test-credential", label: "Personal device" }];

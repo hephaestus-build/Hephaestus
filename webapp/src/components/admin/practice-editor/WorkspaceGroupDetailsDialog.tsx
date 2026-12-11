@@ -146,6 +146,11 @@ function GroupDetailsForm({
 					type="submit"
 					className="min-w-20"
 					disabled={pending || trimmed.length === 0}
+					data-agent-confirm={
+						editing
+							? "Saves the name, icon and color of this practice group."
+							: "Creates this practice group in this workspace."
+					}
 				>
 					{submitLabel}
 				</Button>

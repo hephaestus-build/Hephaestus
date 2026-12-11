@@ -120,6 +120,12 @@ export const Setting = meta.story({
 		await expect(within(dialog).getByText("Protect its default branch")).toBeVisible();
 		// No setting is replaced, so nothing moves back to Hephaestus.
 		await expect(within(dialog).queryByText(/move back/u)).toBeNull();
+		await expect(
+			within(dialog).getByRole("button", { name: "Set practice repository" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Sets the repository where this workspace's practices are edited.",
+		);
 
 		await userEvent.click(within(dialog).getByRole("button", { name: "Set practice repository" }));
 		await expect(within(dialog).getByText("Choose a repository.")).toBeVisible();
@@ -160,6 +166,12 @@ export const Changing = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
 		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByRole("button", { name: "Change practice repository" }),
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Changes the repository where this workspace's practices are edited.",
+		);
 		await expect(within(dialog).getByRole("combobox", { name: "Repository" })).toHaveTextContent(
 			"acme/practices",
 		);

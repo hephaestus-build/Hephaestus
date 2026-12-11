@@ -117,6 +117,9 @@ export const Default = meta.story({
 			throw new Error("No linked account rendered a disconnect control");
 		}
 		await expect(firstTrigger).toBeEnabled();
+		// A linked account is a grant to sign in or to attribute work, so page tools never see its
+		// Disconnect (ADR 0170 decision 4).
+		await expect(firstTrigger).toHaveAttribute("data-agent-hidden");
 
 		// Drive the confirm flow: open the dialog, then confirm. The dialog renders in a portal,
 		// so query the whole document for its destructive "Disconnect" action.

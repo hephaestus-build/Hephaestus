@@ -434,6 +434,7 @@ function UnlinkControl({
 						aria-busy={isUnlinking}
 						aria-disabled={isUnlinking}
 						aria-label={isUnlinking ? `Disconnecting… ${name}` : `Disconnect ${name}`}
+						data-agent-hidden
 						className="shrink-0 hover:text-destructive"
 					>
 						<Unlink className="mr-1.5 size-3.5" aria-hidden="true" />

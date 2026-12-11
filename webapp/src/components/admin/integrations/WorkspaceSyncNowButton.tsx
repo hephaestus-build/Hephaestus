@@ -70,6 +70,11 @@ export function WorkspaceSyncNowButton({
 				focusableWhenDisabled={disabled}
 				variant="outline"
 				size="sm"
+				data-agent-confirm={
+					canRecover
+						? "Asks the server to run the sync that is stopping again."
+						: "Starts a sync of this connection now."
+				}
 				onClick={canRecover ? onRecover : onClick}
 			>
 				<RefreshCwIcon className="size-4" />

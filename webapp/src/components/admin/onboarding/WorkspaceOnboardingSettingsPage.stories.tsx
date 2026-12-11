@@ -219,6 +219,10 @@ export const ChoiceStillRequired = meta.story({
 export const EditAndDiscard = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
+		await expect(save).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves the onboarding settings of this workspace.",
+		);
 		const ask = canvas.getByRole("switch", { name: SWITCH });
 		await expect(ask).toHaveAccessibleDescription(/finish it later from Your AI choice/u);
 		await expectGenuinelyDisabled(save);

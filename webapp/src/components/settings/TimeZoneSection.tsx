@@ -87,6 +87,7 @@ export function TimeZoneSection({
 								variant="outline"
 								size="sm"
 								disabled={busy}
+								data-agent-confirm={`Saves ${suggestedTimeZone} as your time zone.`}
 								onClick={() => onChangeTimeZone(suggestedTimeZone)}
 							>
 								Use {suggestedTimeZone}

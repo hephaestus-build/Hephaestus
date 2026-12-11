@@ -53,6 +53,10 @@ export const Answered = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
+		// A change of the AI choice that a page tool made is a bad record (ADR 0170 decision 4).
+		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		const noAi = canvas.getByRole("radio", { name: NO_AI });
 		await userEvent.click(noAi);
 		await expect(noAi).toBeChecked();

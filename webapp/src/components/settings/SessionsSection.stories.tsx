@@ -34,6 +34,14 @@ export const Default = meta.story({
 		await expect(within(current).getByRole("button", { name: "Current session" })).toBeDisabled();
 		await expect(canvas.getByRole("listitem", { name: "MCP client" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Sign out 4 other sessions" })).toBeEnabled();
+		// A session is a grant to act as the person, so page tools never see its controls (ADR 0170
+		// decision 4).
+		await expect(canvas.getByRole("button", { name: "Sign out 4 other sessions" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
+		await expect(canvas.getByRole("button", { name: "Sign out Firefox on Linux" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 	},
 });
 

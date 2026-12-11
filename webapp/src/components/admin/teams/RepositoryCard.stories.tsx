@@ -1,3 +1,4 @@
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
@@ -49,5 +50,15 @@ export const Default = meta.story({
 		repository: repo,
 		team,
 		catalogLabels: catalog,
+	},
+});
+
+/** The eye button saves the choice at once, so it says what it does. */
+export const WithVisibilityToggle = meta.story({
+	args: { repository: repo, team, catalogLabels: catalog, onToggleVisibility: fn() },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", { name: "Hide org/repo from contributions" }),
+		).toHaveAttribute("data-agent-confirm", "Hides or shows org/repo in the activity of its team.");
 	},
 });

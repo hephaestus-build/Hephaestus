@@ -118,7 +118,12 @@ function DataExportRow({
 						Download
 					</Button>
 				) : (
-					<Button pending={isPreparing} variant="outline" onClick={onRequest}>
+					<Button
+						pending={isPreparing}
+						variant="outline"
+						data-agent-confirm="Starts an export of your personal data, which you can then download."
+						onClick={onRequest}
+					>
 						{isFailed ? "Request export again" : "Request export"}
 					</Button>
 				)}
@@ -221,7 +226,12 @@ function DeleteAccountRow({
 			>
 				<AlertDialogTrigger
 					render={
-						<Button variant="destructive" pending={deleting} className="mt-1 shrink-0">
+						<Button
+							variant="destructive"
+							pending={deleting}
+							className="mt-1 shrink-0"
+							data-agent-hidden
+						>
 							{deleting ? "Deleting…" : "Delete account"}
 						</Button>
 					}

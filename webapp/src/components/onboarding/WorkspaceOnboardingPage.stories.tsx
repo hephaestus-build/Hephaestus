@@ -157,6 +157,7 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toBe(radios[2]);
 		const submit = canvas.getByRole("button", { name: "Save AI choice" });
 		await expect(submit).toBeEnabled();
+		await expect(submit).toHaveAttribute("data-agent-hidden");
 		await expect(submit).toHaveAccessibleDescription("Choose an answer to continue.");
 		await expect(canvas.queryByRole("button", { name: "From your team" })).toBeNull();
 		const [first, second, third] = radios.map((radio) => radio.getBoundingClientRect());

@@ -146,7 +146,15 @@ function WorkspaceLlmConnectionFormDialogContent({
 				</DialogBody>
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-					<Button pending={pending} type="submit">
+					<Button
+						pending={pending}
+						type="submit"
+						data-agent-confirm={
+							isEdit
+								? "Saves your changes to this AI provider."
+								: "Adds this AI provider to this workspace."
+						}
+					>
 						{pending ? "Saving…" : submitLabel}
 					</Button>
 				</DialogFooter>

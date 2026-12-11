@@ -877,6 +877,7 @@ function AllSetByHandNote({
 				variant="link"
 				size="inline"
 				aria-label={`Reset them to follow it: the practices in ${name}, to ${setting}`}
+				data-agent-confirm={`Resets every practice in ${name} to follow ${setting}.`}
 				disabled={disabled}
 				onClick={onReset}
 			>
@@ -903,6 +904,7 @@ function DecisionNote({ follows, resetLabel, disabled, onClear }: DecisionNotePr
 						variant="link"
 						size="inline"
 						aria-label={resetLabel}
+						data-agent-confirm="Removes the feedback mode that is set here, so it follows the default again."
 						disabled={disabled}
 						onClick={onClear}
 					>

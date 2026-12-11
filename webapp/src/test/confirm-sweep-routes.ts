@@ -1,7 +1,9 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { COMPLETE_SCAN } from "@/components/admin/practice-scans/fixtures";
+import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
+import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
@@ -256,4 +258,61 @@ export function signedInPageIds(): string[] {
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
 	return pageIds(routeTree).filter((id) => id.startsWith("/_authenticated/"));
+}
+
+const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
+	ACCOUNT_ROUTES,
+	INSTANCE_ROUTES,
+	WORKSPACE_ADMIN_ROUTES,
+	GITLAB_WORKSPACE_ROUTES,
+	PRACTICE_ADMIN_ROUTES,
+	MEMBER_ROUTES,
+].flatMap((group) => Object.values<SweptRoute>(group));
+
+/** A page that `open_page` opens, at the link that its command produces. */
+export interface OpenablePage extends SweptRoute {
+	/** The command's id and label, which name the page in a failure. */
+	name: string;
+}
+
+/**
+ * Every page that `open_page` can open (ADR 0170 decision 7), for an instance admin who owns the
+ * workspace `acme` and for a member of it, at the link that each command produces, with its search.
+ * The heading comes from the sweep's own route tables, so a page lists its heading once.
+ */
+export function openablePageRoutes(): OpenablePage[] {
+	const router = createRouter({
+		...ROUTER_SEARCH,
+		routeTree,
+		context: { queryClient: testQueryClient(), auth: undefined },
+	});
+	const activeWorkspace = { workspaceSlug: "acme", practicesEnabled: true };
+	const roles = [
+		{ isAdmin: true, isOwner: true, isAppAdmin: true },
+		{ isAdmin: false, isOwner: false, isAppAdmin: false },
+	];
+	const pages = new Map<string, OpenablePage>();
+	for (const role of roles) {
+		const commands = commandList({
+			workspaces: [{ workspaceSlug: "acme", displayName: "Acme" }],
+			activeWorkspace,
+			showConversation: true,
+			...role,
+		});
+		for (const { id } of openablePages(commands, "acme")) {
+			const command = commands.find((each) => each.kind === "page" && each.id === id);
+			if (command?.kind !== "page") {
+				continue;
+			}
+			const { href, pathname } = router.buildLocation(command.link);
+			const swept = ALL_SWEPT_ROUTES.find(
+				({ url }) => new URL(url, "http://localhost").pathname === pathname,
+			);
+			if (swept === undefined) {
+				throw new Error(`${href}: the command "${id}" opens a page that no sweep group renders.`);
+			}
+			pages.set(href, { name: `${command.label} (${id})`, url: href, heading: swept.heading });
+		}
+	}
+	return [...pages.values()];
 }

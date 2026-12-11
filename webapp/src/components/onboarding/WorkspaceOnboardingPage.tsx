@@ -365,6 +365,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 											type="submit"
 											disabled={saving || !canSubmit}
 											aria-describedby={hasText(hint) ? `${id}-hint` : undefined}
+											data-agent-hidden
 										>
 											{saveLabel}
 										</Button>

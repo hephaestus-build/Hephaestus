@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -389,6 +390,141 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 	} finally {
 		server.events.removeListener("request:start", record);
 		restoreFrames();
+		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+	}
+}
+
+/**
+ * Controls whose press writes by their kind: a submit button and a button of a destructive variant.
+ * The press sweep also finds the buttons that write by what they do, so this is only a fast first pass
+ * that needs no press (it also names a submit that is disabled until the person edits).
+ */
+const CONSEQUENTIAL_CONTROLS = 'button[type="submit"], button[data-variant^="destructive"]';
+
+/** A search box submits a query, not a change. Page tools cannot reach `data-agent-hidden`. */
+const NOT_CONSEQUENTIAL_HERE = '[role="search"], [data-agent-hidden]';
+
+/** A button that only opens a closed place. The change sweep opens these and puts them back. */
+const PLACE_OPENERS =
+	'[role="tab"], [data-slot$="accordion-trigger"], [data-slot$="collapsible-trigger"]';
+
+/** What a person presses: a button with no other role, such as a switch or a combobox, or a `role="button"`. */
+const BUTTONS = 'button:not([role]), [role="button"]';
+
+function accessibleNameOf(control: HTMLElement): string {
+	const text = (control.getAttribute("aria-label") ?? control.textContent).trim();
+	return text || control.title || "(no name)";
+}
+
+function reachableControls(selector: string): HTMLElement[] {
+	return [...document.querySelectorAll<HTMLElement>(selector)].filter(
+		(control) => control.closest(NOT_CONSEQUENTIAL_HERE) === null,
+	);
+}
+
+/** The buttons that the press sweep presses, in page order: not disabled, not already named by kind. */
+function pressableButtons(): HTMLElement[] {
+	return reachableControls(BUTTONS).filter(
+		(button) =>
+			!button.matches(
+				`${CONSEQUENTIAL_CONTROLS}, ${PLACE_OPENERS}, :disabled, [aria-disabled="true"]`,
+			),
+	);
+}
+
+/** The same button in a fresh render of the page; a page that renders differently each time is a broken fixture. */
+function pressableAt(index: number): HTMLElement {
+	const button = pressableButtons()[index];
+	if (button === undefined) {
+		throw new Error(`A fresh render of the page has no pressable button at position ${index}.`);
+	}
+	return button;
+}
+
+/** The consequential controls that page tools can reach on a route, and those of them without a mark. */
+export interface ControlSweep {
+	/** Each consequential control that page tools can reach, by `<path>: "<name>"`. */
+	checked: string[];
+	/** Those of them with no `data-agent-confirm` on themselves or on an ancestor. */
+	unmarked: string[];
+}
+
+/** A page that has rendered and has no query or navigation left to wait for. */
+async function renderSettled({ url: path, heading }: SweptRoute) {
+	const rendered = renderRouteAtWithRouter(path);
+	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	await settle(rendered.queryClient, rendered.router);
+	return rendered;
+}
+
+/**
+ * Names each consequential control that page tools can reach on a route, and each of them that
+ * carries no `data-agent-confirm` on itself or on an ancestor (ADR 0170 decision 3). A control is
+ * consequential when it is a submit or destructive button, or when a press of it, in a fresh render of
+ * the page, sends a request other than `GET` or opens a confirmation (`role="alertdialog"`) whose
+ * confirm writes. A press that opens a plain dialog counts only through the submit and destructive
+ * buttons in it. The sweep over a change never finds these, since a press is refused before it reaches
+ * the control.
+ */
+export async function sweepControlsOn(route: SweptRoute): Promise<ControlSweep> {
+	const { url: path } = route;
+	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	const consequential: { name: string; marked: boolean }[] = [];
+	const named = (control: HTMLElement) => `${path}: "${accessibleNameOf(control)}"`;
+	const consider = (control: HTMLElement, name = named(control)) =>
+		consequential.push({ name, marked: control.closest("[data-agent-confirm]") !== null });
+	let writes = 0;
+	const record = ({ request }: { request: Request }) => {
+		writes += request.method === "GET" ? 0 : 1;
+	};
+	try {
+		await renderSettled(route);
+		for (const control of reachableControls(CONSEQUENTIAL_CONTROLS)) {
+			consider(control);
+		}
+		const pressable = pressableButtons().length;
+		cleanup();
+		for (let index = 0; index < pressable; index += 1) {
+			const { queryClient, router } = await renderSettled(route);
+			const button = pressableAt(index);
+			const name = named(button);
+			writes = 0;
+			const hrefBefore = router.state.location.href;
+			const dialogsBefore = new Set(document.querySelectorAll('[role="dialog"]'));
+			server.events.on("request:start", record);
+			try {
+				await userEvent.click(button);
+				await settle(queryClient, router);
+			} finally {
+				server.events.removeListener("request:start", record);
+			}
+			const confirmations = document.querySelectorAll('[role="alertdialog"]');
+			if (writes > 0 || confirmations.length > 0) {
+				consider(button, name);
+			}
+			// A plain dialog is a form or a view, and its own submit and destructive buttons write. A mark on
+			// the button that opens it already stops the page tools in front of the dialog.
+			// A press that goes to another page has that page's own sweep.
+			const stopped =
+				button.closest("[data-agent-confirm]") !== null ||
+				router.state.location.href !== hrefBefore;
+			const opened = [...document.querySelectorAll('[role="dialog"]')].filter(
+				(dialog) => !dialogsBefore.has(dialog) && !stopped,
+			);
+			for (const dialog of opened) {
+				for (const inner of dialog.querySelectorAll<HTMLElement>(CONSEQUENTIAL_CONTROLS)) {
+					consider(inner, `${name} > "${accessibleNameOf(inner)}"`);
+				}
+			}
+			cleanup();
+		}
+		return {
+			checked: consequential.map(({ name }) => name),
+			unmarked: consequential.filter(({ marked }) => !marked).map(({ name }) => name),
+		};
+	} finally {
+		cleanup();
 		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 	}
 }

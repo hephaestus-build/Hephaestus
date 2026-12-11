@@ -234,6 +234,7 @@ export function PasskeySection({
 								<Button
 									variant="outline"
 									aria-label={`Remove ${credential.label}`}
+									data-agent-hidden
 									disabled={unavailable || removal.heldBy !== undefined}
 									focusableWhenDisabled
 									className="aria-disabled:opacity-50"
@@ -293,6 +294,7 @@ export function PasskeySection({
 								? `${id}-register-hint`
 								: `${lockedReasonId} ${id}-register-hint`
 						}
+						data-agent-hidden
 						onClick={() => onRegister(label.trim())}
 					>
 						{pending && pendingAction === "register" ? "Registering passkey…" : "Register passkey"}
@@ -307,6 +309,7 @@ export function PasskeySection({
 								focusableWhenDisabled
 								className="aria-disabled:opacity-50"
 								aria-describedby={lockedReasonId}
+								data-agent-hidden
 								onClick={() =>
 									ask({
 										title: "Create new recovery codes?",
@@ -386,6 +389,7 @@ export function PasskeySection({
 						<Button
 							variant="outline"
 							disabled={pending || recoveryCode.trim().length === 0}
+							data-agent-hidden
 							onClick={() => {
 								ask({
 									title: "Start passkey recovery?",
