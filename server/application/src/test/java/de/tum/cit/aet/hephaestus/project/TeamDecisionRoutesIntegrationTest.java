@@ -44,7 +44,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     private static final String IDENTITY = "key:problem-1";
     private static final String NOTE = "We keep the cup list on the board.";
     private static final String CHANGED_SINCE_SHOWN = ProblemType.CHANGED_SINCE_SHOWN.uri().toString();
-    /* The first {@code id} of an answer is the decision's own: it is the record's first component. */
+    // The first id of an answer is the decision's own: it is the record's first component.
     private static final Pattern ID = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"");
 
     @Autowired
@@ -391,10 +391,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
 
     // --- Fixtures -----------------------------------------------------------------------------------------------
 
-    /*
-     * A problem with {@code identity} of a team review of {@code observed}, linked to the team and sealed with
-     * observations only: what a decision cites.
-     */
+    // A problem with the given identity of a team review of the observed version, linked to the team and sealed with
+    // observations only: what a decision cites.
     private UUID problem(UUID teamId, long itemId, UUID observed, String identity) {
         UUID result = teams.resultWithProblem(
                 scenario, "TEAM", teamId, "SUBMITTED_VERSION", itemId, observed.toString(), null, SEALED);
