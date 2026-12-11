@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.EffectOwn
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectIntent;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
@@ -165,7 +166,11 @@ public class MentorEffectProofs implements MentorEffectProof {
         @Nullable String notice = null;
         if (effect.getKind() == EffectKind.ANSWER) {
             long account = Objects.requireNonNull(effect.getAccountId());
-            notice = effects.shareNotice(account, MentorEffects.noticeKey(account, effect.getRouteConnectionId()))
+            // The route holds the binding and DM that intake keyed the notice by.
+            var binding = new Binding(
+                    effect.getWorkspaceId(), effect.getRouteConnectionId(), effect.getRouteTeamId());
+            notice = effects.shareNotice(
+                            account, MentorEffectKeys.noticeKey(account, binding, effect.getRouteChannelId()))
                     .orElse("ABSENT");
         }
         ScopeStamp stamp = stamp(effect);
@@ -242,6 +247,8 @@ public class MentorEffectProofs implements MentorEffectProof {
                 effects.settle(effect.getId(), ownerKind, "REFUSED", null, code(refusal.reason()));
             case EffectOutcome.Unconfirmed _ -> effects.settle(effect.getId(), ownerKind, "UNCONFIRMED", null, null);
             case EffectOutcome.Expired _ -> effects.settle(effect.getId(), ownerKind, "EXPIRED", null, null);
+            case EffectOutcome.FoundOnRestore found ->
+                effects.settle(effect.getId(), ownerKind, "DELIVERED", found.postTs(), null);
         };
         if (settled == 1 && effect.getKind() == EffectKind.RETENTION_NOTICE && recoverable(outcome)) {
             var _ = writer.rearmNotice(effect);
@@ -290,7 +297,7 @@ public class MentorEffectProofs implements MentorEffectProof {
             case EffectOutcome.Unconfirmed _, EffectOutcome.Expired _ -> true;
             case EffectOutcome.Refused refused ->
                 ActionStopReason.ATTEMPTS_EXHAUSTED.name().equals(refused.reason());
-            case EffectOutcome.Delivered _ -> false;
+            case EffectOutcome.Delivered _, EffectOutcome.FoundOnRestore _ -> false;
         };
     }
 

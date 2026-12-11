@@ -598,7 +598,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     }
 
     private String noticeKey() {
-        return "notice:" + account + ":" + binding;
+        return MentorEffectKeys.noticeKey(account, new Binding(workspace, binding, "T" + binding), "D" + binding);
     }
 
     private UUID notice() {
