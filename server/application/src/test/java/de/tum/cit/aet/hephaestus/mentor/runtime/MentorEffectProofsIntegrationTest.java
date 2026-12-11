@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
@@ -122,6 +123,12 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MentorEffectErasure erasure;
 
+    @Autowired
+    private ReplyCoverage coverage;
+
+    @Autowired
+    private ReplyCoverageRepository coverageRows;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -160,7 +167,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
-        effects = new MentorEffects(effectRows, actions, secrets, authorization);
+        effects = new MentorEffects(effectRows, actions, secrets, authorization, coverage, coverageRows, meters);
         var rules = new MessageKindRules(
                 authorization,
                 bases(),
