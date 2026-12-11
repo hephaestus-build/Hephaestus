@@ -426,8 +426,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(edited.get(1).getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
         assertThat(edited.get(1).getWriteStartedAt()).isNull();
         assertThat(provider.physical.get(note)).isEqualTo(posted);
-        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
-                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        // The edited summary is on the work, so the row is delivered; the withheld note carries the reason.
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
     /**
@@ -445,17 +445,16 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .pieces()
                 .getFirst()
                 .feedbackId();
-        provider.updateFailure = Failure.BEFORE_CREATE;
+        provider.duringWrite = () -> provider.physical.remove(original);
         transport.sender().send(workspace.getId(), revision);
-        assertThat(provider.updates).isEqualTo(1);
-        // Readback proved the write absent, and a retry made the copy writable again.
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'PLANNED', readback = 'ABSENT' WHERE workspace_id = ?"
-                        + " AND feedback_id = ? AND write_started_at IS NOT NULL",
-                workspace.getId(),
-                revision);
-        provider.updateFailure = Failure.NONE;
-        ActionTestSupport.due(jdbc, "feedback:" + revision);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getWriteStartedAt()).isNotNull();
+                    assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+                });
+        provider.physical.put(original, posted);
+        store.retry(workspace.getId(), revision, developerId);
         duringRead = () -> pastRetention(feedbackId);
 
         transport.sender().send(workspace.getId(), revision);
