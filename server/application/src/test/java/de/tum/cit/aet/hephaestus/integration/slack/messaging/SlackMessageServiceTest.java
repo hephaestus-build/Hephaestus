@@ -739,7 +739,11 @@ class SlackMessageServiceTest extends BaseUnitTest {
         var asked = new AtomicInteger();
         try (var local = serviceWithLocalSlack(config)) {
             var route = bind(local, null);
-            assertThatThrownBy(() -> route.post(List.of(), "fixed notice", "opaque", () -> {
+            assertThatThrownBy(() -> route.post(
+                            List.of(),
+                            "fixed notice",
+                            new DeliveryKeys.SlackPayload(DeliveryKeys.SlackKind.RECEIPT, "opaque", List.of(), null),
+                            () -> {
                         asked.incrementAndGet();
                         return true;
                     }))
