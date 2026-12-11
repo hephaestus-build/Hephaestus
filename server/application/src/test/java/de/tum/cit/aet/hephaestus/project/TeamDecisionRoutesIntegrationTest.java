@@ -44,7 +44,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
     private static final String IDENTITY = "key:problem-1";
     private static final String NOTE = "We keep the cup list on the board.";
     private static final String CHANGED_SINCE_SHOWN = ProblemType.CHANGED_SINCE_SHOWN.uri().toString();
-    /** The first {@code id} of an answer is the decision's own: it is the record's first component. */
+    /* The first {@code id} of an answer is the decision's own: it is the record's first component. */
     private static final Pattern ID = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"");
 
     @Autowired
@@ -391,7 +391,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
 
     // --- Fixtures -----------------------------------------------------------------------------------------------
 
-    /**
+    /*
      * A problem with {@code identity} of a team review of {@code observed}, linked to the team and sealed with
      * observations only: what a decision cites.
      */
@@ -506,7 +506,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
-    /** The 404 body with every id replaced, so that two answers differ only in what they say. */
+    /* The 404 body with every id replaced, so that two answers differ only in what they say. */
     private static String notFound(WebTestClient.ResponseSpec response) {
         byte[] body = Objects.requireNonNull(
                 response.expectStatus().isNotFound().expectBody().returnResult().getResponseBody());
