@@ -167,8 +167,7 @@ public class MentorEffectProofs implements MentorEffectProof {
         if (effect.getKind() == EffectKind.ANSWER) {
             long account = Objects.requireNonNull(effect.getAccountId());
             // The route holds the binding and DM that intake keyed the notice by.
-            var binding = new Binding(
-                    effect.getWorkspaceId(), effect.getRouteConnectionId(), effect.getRouteTeamId());
+            var binding = new Binding(effect.getWorkspaceId(), effect.getRouteConnectionId(), effect.getRouteTeamId());
             notice = effects.shareNotice(
                             account, MentorEffectKeys.noticeKey(account, binding, effect.getRouteChannelId()))
                     .orElse("ABSENT");

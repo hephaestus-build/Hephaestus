@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
+import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
@@ -217,20 +218,22 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnEffectThatAlreadyHasAnOutcome() {
-        UUID first = ask(message());
+        String message = message();
+        ask(message);
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
 
         assertThat(check(proofs(Duration.ZERO), notice())).isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
-        assertThat(check(proofs(Duration.ZERO), id("request:" + first + ":receipt")))
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
                 .as("the first question's receipt is written suppressed")
                 .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
     }
 
     @Test
     void shouldMakeAnAnswerWaitForTheDeliveredNoticeAndThenRenderItsCommittedText() {
-        UUID request = answered(ask(message()));
+        String message = message();
+        UUID request = answered(ask(message));
         answerText(request, "Use a guard clause.");
-        UUID answer = id("request:" + request + ":terminal");
+        UUID answer = id(answerKey(message));
 
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
 
@@ -247,10 +250,11 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAndCountAnAnswerWithoutItsCommittedTextAndNeverRenderIt() {
-        UUID request = answered(ask(message()));
+        String message = message();
+        answered(ask(message));
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
 
-        var proof = check(proofs(Duration.ZERO), id("request:" + request + ":terminal"));
+        var proof = check(proofs(Duration.ZERO), id(answerKey(message)));
 
         assertThat(proof).isEqualTo(new Proof.Refused(ProofRefusal.BASIS_INVALID));
         assertThat(meters.counter(MentorMetrics.ANSWER_TEXT_MISSING).count()).isEqualTo(1);
@@ -258,20 +262,22 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnAnswerWhoseAskerLostTheirAuthority() {
-        UUID request = answered(ask(message()));
+        String message = message();
+        UUID request = answered(ask(message));
         answerText(request, "Use a guard clause.");
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
         authorized = false;
 
-        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":terminal")))
+        assertThat(check(proofs(Duration.ZERO), id(answerKey(message))))
                 .isEqualTo(new Proof.Refused(ProofRefusal.AUTHORIZATION_CHANGED));
     }
 
     /** Each refusal that waits gives way to the deadline: only this answer ends a waiting effect in time. */
     @Test
     void shouldAnswerDeadlinePassedBeforeAnAnswerThatWaitsForItsNotice() {
-        UUID request = answered(ask(message()));
-        UUID answer = id("request:" + request + ":terminal");
+        String message = message();
+        answered(ask(message));
+        UUID answer = id(answerKey(message));
 
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
         assertThat(check(proofs(Duration.ofDays(2)), answer))
@@ -311,11 +317,10 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         answered(ask(message()));
         String message = message();
         UUID request = ask(message);
-        owner.update(
-                "UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", "request:" + request + ":receipt");
+        owner.update("UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", receiptKey(message));
         answered(request);
 
-        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":receipt")))
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
                 .isEqualTo(new Proof.Refused(ProofRefusal.SUPPRESSED));
     }
 
@@ -328,7 +333,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForObject("SELECT version FROM mentor_request WHERE id = ?", Integer.class, request))
                 .isEqualTo(2);
 
-        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":receipt")))
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
                 .isInstanceOfSatisfying(
                         Proof.Allowed.class,
                         allowed -> assertThat(allowed.render())
@@ -339,10 +344,10 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     void shouldFenceAReceiptAfterAStop() {
         answered(ask(message()));
         String message = message();
-        UUID request = ask(message);
+        ask(message);
         admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
 
-        assertThat(check(proofs(Duration.ZERO), id("request:" + request + ":receipt")))
+        assertThat(check(proofs(Duration.ZERO), id(receiptKey(message))))
                 .isEqualTo(new Proof.Refused(ProofRefusal.STOPPED));
     }
 
@@ -365,7 +370,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReArmAFailedNoticeWhileAnAnswerWaitsSoTheSecondQuestionIsStillAnswered() {
         answered(ask(message()));
-        UUID second = answered(ask(message()));
+        String message = message();
+        UUID second = answered(ask(message));
         answerText(second, "Name the variable after its unit.");
         UUID failed = notice();
         endAction(noticeKey());
@@ -380,7 +386,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                         """, Boolean.class, workspace, noticeKey()))
                 .as("waiting, after the re-arm delay")
                 .isTrue();
-        UUID answer = id("request:" + second + ":terminal");
+        UUID answer = id(answerKey(message));
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
 
         settle(rearmed, new EffectOutcome.Delivered("1700000001.000300"));
@@ -408,7 +414,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldReArmANoticeWhoseRetriesRanOutAndPostTheAnswerThatCommitsLater() {
-        UUID request = ask(message());
+        String message = message();
+        UUID request = ask(message);
         UUID failed = notice();
         endAction(noticeKey());
 
@@ -418,7 +425,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         assertThat(rearmed).isNotEqualTo(failed);
         answered(request);
         answerText(request, "Split the method at the loop.");
-        UUID answer = id("request:" + request + ":terminal");
+        UUID answer = id(answerKey(message));
         assertThat(check(proofs(Duration.ZERO), answer)).isEqualTo(new Proof.Refused(ProofRefusal.NOTICE_UNCONFIRMED));
 
         settle(rearmed, new EffectOutcome.Delivered("1700000001.000400"));
@@ -606,6 +613,27 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     private String noticeKey() {
         return MentorEffectKeys.noticeKey(account, new Binding(workspace, binding, "T" + binding), "D" + binding);
+    }
+
+    private Route route(String message) {
+        return new Route(
+                Transport.SLACK,
+                "T" + binding,
+                "D" + binding,
+                null,
+                message,
+                workspace,
+                binding,
+                account,
+                "U" + account);
+    }
+
+    private String receiptKey(String message) {
+        return MentorEffectKeys.receiptKey(route(message));
+    }
+
+    private String answerKey(String message) {
+        return MentorEffectKeys.terminalKey(EffectKind.ANSWER, route(message));
     }
 
     private UUID notice() {

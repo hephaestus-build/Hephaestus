@@ -112,6 +112,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             Set<String> singleJobExceptions = Set.of(
                     // One handler for each SCM event that is an activity fact, each writing that fact the same way.
                     "ActivityEventListener",
+                    // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
+                    // goes through it.
+                    "ActionStore",
                     // The one lease model of agent work: every transition a caller makes on agent_run goes through it
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.

@@ -45,6 +45,7 @@ class MentorEffectProofsTest {
     private final MentorEffectRepository effects = mock(MentorEffectRepository.class);
     private final MentorEffects writer = mock(MentorEffects.class);
     private final MentorAuthorization authorization = mock(MentorAuthorization.class);
+
     @SuppressWarnings("unchecked")
     private final ObjectProvider<MentorEvidenceBasis> bases = mock(ObjectProvider.class);
 
