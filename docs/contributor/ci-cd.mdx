@@ -1956,6 +1956,8 @@ Dependency and platform findings go to access-controlled code-scanning alerts, w
 Dependency and platform scans run only on the default branch.
 Select that branch for a manual rescan.
 An unavailable scan fails the scheduled job. It does not count as a clean scan.
+A failed dependency and platform scan opens or updates the issue "Scheduled security scan unavailable".
+The next passing scan closes that issue.
 
 The merge queue keeps the full vulnerability policy, including findings against unchanged dependencies.
 A daily rescan reduces the time before maintainers see new advisories. It does not guarantee an advisory arrives before a merge group.
