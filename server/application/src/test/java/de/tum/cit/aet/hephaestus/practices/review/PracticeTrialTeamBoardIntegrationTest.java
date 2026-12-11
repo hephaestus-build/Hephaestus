@@ -254,10 +254,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(ProblemDetail.class)
-                // Spring sets the instance to the request path, which contains the queried id.
+                // Spring sets the instance to the request path, which contains the queried id; each request has its id.
                 .value(body -> assertThat(body)
                         .usingRecursiveComparison()
-                        .ignoringFields("instance")
+                        .ignoringFields("instance", "properties.requestId")
                         .isEqualTo(unknown));
     }
 
