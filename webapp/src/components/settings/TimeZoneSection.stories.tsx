@@ -47,7 +47,12 @@ export const NoZoneSaved = meta.story({
 	args: { timeZone: undefined, suggestedTimeZone: "America/New_York" },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("button", { name: "Time zone" })).toHaveTextContent("UTC");
-		await userEvent.click(canvas.getByRole("button", { name: "Use America/New_York" }));
+		const use = canvas.getByRole("button", { name: "Use America/New_York" });
+		await expect(use).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves America/New_York as your time zone.",
+		);
+		await userEvent.click(use);
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("America/New_York");
 	},
 });
