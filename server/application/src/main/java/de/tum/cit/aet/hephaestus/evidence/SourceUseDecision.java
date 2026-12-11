@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.evidence;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
+// A decision does not expire. The shipped records still carry expiresAt, and the bytes of a published contract never
+// change (item-source-contract.mdx, Cut a contract version).
+@JsonIgnoreProperties("expiresAt")
 public record SourceUseDecision(
         String id,
         SourceKind sourceKind,
@@ -15,8 +19,7 @@ public record SourceUseDecision(
         ErasurePolicy erasurePolicy,
         Instant recordedAt,
         @Nullable String reviewer,
-        @Nullable Instant decidedAt,
-        @Nullable Instant expiresAt) {
+        @Nullable Instant decidedAt) {
     public SourceUseDecision {
         id = requireText(id, "id");
         Objects.requireNonNull(sourceKind, "sourceKind");
@@ -32,11 +35,8 @@ public record SourceUseDecision(
         if (reviewer != null && reviewer.isBlank()) {
             throw new IllegalArgumentException("reviewer must be null or non-blank");
         }
-        if (reviewer == null || decidedAt == null || expiresAt == null) {
+        if (reviewer == null || decidedAt == null) {
             throw new IllegalArgumentException("Source-use decision requires review metadata: " + id);
-        }
-        if (!expiresAt.isAfter(decidedAt)) {
-            throw new IllegalArgumentException("expiresAt must be after decidedAt: " + id);
         }
     }
 
@@ -50,8 +50,7 @@ public record SourceUseDecision(
         if (purpose != requestedPurpose || instant.isBefore(recordedAt)) {
             return false;
         }
-        return (!instant.isBefore(Objects.requireNonNull(decidedAt))
-                && instant.isBefore(Objects.requireNonNull(expiresAt)));
+        return !instant.isBefore(Objects.requireNonNull(decidedAt));
     }
 
     private static String requireText(String value, String field) {

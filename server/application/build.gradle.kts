@@ -679,7 +679,6 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.integration.slack.webhook",
                     "de.tum.cit.aet.hephaestus.evidence",
-                    "de.tum.cit.aet.hephaestus.evidence.internal",
                 )
             limit {
                 counter = "BRANCH"
