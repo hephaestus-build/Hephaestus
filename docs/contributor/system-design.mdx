@@ -207,7 +207,14 @@ These tests apply the module rules:
 | A mentoring module uses no source-control contract and no integration package except `integration.core`. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
 | Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. | `ProviderCouplingArchTest` |
-| A mentoring module reads the time only from the injected `Clock`. | `SystemClockArchTest` |
+| No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
+| An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
+| No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor` and `conversation`. Only `MentorEffects` hands effects to the outbox. `MentorEffectKeys` computes delivery keys. | `MentorCoreArchTest` |
+| No new table sets its own lease expiry. Use `agent_run`, the outbox or `provider_event`. | `RunModelArchTest` |
+| Only `ReviewJobService` creates a review job. Only the seal admits results, and only `ResultClaimWriter` writes a result row. | `PipelineArchTest` |
+| The core cannot depend directly on a provider adapter or its SDK. | `ExternalVendorImportAllowlistTest` |
+| Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
+| Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
 
 The rules for cross-module table and entity access allow no exception for mentoring.
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
@@ -216,6 +223,15 @@ The files in `server/application/src/test/resources/architecture/` list existing
 They cover SQL reads, entity uses, foreign keys, provider names, database clocks and direct JDBC access.
 `MentoringLogFieldArchitectureTest` also counts dependencies outside the approved packages and meter registrations outside constructors.
 A new violation fails the test. When you fix a violation, remove its entry or reduce its count.
+
+Mark each list with `# debt: shrink-only` on its first line.
+`vp run gate:architecture-debt` compares the total of each marked list with the pull request base.
+A higher total fails the check. A rename keeps the total.
+
+`node scripts/check-architecture-debt.ts --json` prints the total of each debt list.
+Two more counts give estimates and do not affect the check.
+`tables` counts distinct table names in mapping annotations.
+`core-provider-branches` counts code patterns that select a provider or item kind outside the adapters.
 
 ### Events between modules
 

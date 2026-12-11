@@ -1,0 +1,5 @@
+# debt: shrink-only
+# Classes that call a repository method which inserts a mentor event or request.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake

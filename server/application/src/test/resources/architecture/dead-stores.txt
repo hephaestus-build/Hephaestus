@@ -1,0 +1,16 @@
+# debt: shrink-only
+# Mapped entities without a detected constructor, factory call or SQL insert. Remove a line when a writer lands.
+de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignment
+de.tum.cit.aet.hephaestus.core.auth.domain.AccountFeature
+de.tum.cit.aet.hephaestus.core.privacy.PrivacyJournalBackupHorizonRow
+de.tum.cit.aet.hephaestus.core.release.ReleaseStart
+de.tum.cit.aet.hephaestus.mentor.contact.MentorContactSettings
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInOccurrence
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessage
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwner
+de.tum.cit.aet.hephaestus.practices.growth.GrowthPoint
+de.tum.cit.aet.hephaestus.project.HostGrant
+de.tum.cit.aet.hephaestus.project.ProjectTeamPlacement
+de.tum.cit.aet.hephaestus.project.RepositoryMapping
+de.tum.cit.aet.hephaestus.project.TeamDecision

@@ -1,0 +1,13 @@
+# debt: shrink-only
+# Types outside provider adapters with entry point or scheduler names. Remove a line when its type goes.
+de.tum.cit.aet.hephaestus.agent.scan.ScanDriver
+de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateFetchScheduler
+de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventIntake
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake
+de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress
+de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake
+de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake
+de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchDriver
+de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler
+de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler

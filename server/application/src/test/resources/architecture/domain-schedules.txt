@@ -1,0 +1,27 @@
+# debt: shrink-only
+# Domain methods with @Scheduled. Remove the entry when the method no longer schedules work.
+de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService.tick
+de.tum.cit.aet.hephaestus.agent.job.ReviewJobRetentionService.runRetention
+de.tum.cit.aet.hephaestus.agent.scan.ScanDriver.tick
+de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sampleDeadlineMargin
+de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweep
+de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweepCopies
+de.tum.cit.aet.hephaestus.conversation.support.SupportShareRetentionSweeper.sweep
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick
+de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionResultSweeper.sweep
+de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryFreshness.sample
+de.tum.cit.aet.hephaestus.practices.feedback.FeedbackMarkRecovery.reconsider
+de.tum.cit.aet.hephaestus.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep
+de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService.purge
+de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchDriver.tick
+de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler.tick
+de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler.tick
+de.tum.cit.aet.hephaestus.practices.usage.UsageReleaseJob.release
+de.tum.cit.aet.hephaestus.productfeedback.CleanupService.announceDue
+de.tum.cit.aet.hephaestus.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces
+de.tum.cit.aet.hephaestus.productfeedback.DestinationService.refreshSnapshot
+de.tum.cit.aet.hephaestus.productfeedback.FilingService.fileDue
+de.tum.cit.aet.hephaestus.productfeedback.FilingService.measureWaiting
+de.tum.cit.aet.hephaestus.productfeedback.FollowService.followDue
+de.tum.cit.aet.hephaestus.productfeedback.RoutingService.routeAnswered
