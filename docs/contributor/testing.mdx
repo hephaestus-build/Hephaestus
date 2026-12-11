@@ -47,6 +47,11 @@ A golden file or a snapshot pins bytes. Use one only for these subjects:
 For other subjects, assert the behavior that the golden shows.
 A golden that fails on every edit gives no signal, and the reviewer only regenerates it.
 
+GitHub and GitLab keep the markers of feedback that Hephaestus already posted.
+The synthetic notes in `server/application/src/test/resources/feedback/markers/` cover both formats.
+`PostedMarkerGoldenTest` checks the copy ID and delivery tag of an older note and the lane, generation, key and part of a versioned marker.
+When the format changes, add a note for the new format and keep the existing notes.
+
 ### Prompts and model behavior
 
 Deterministic tests protect the contract that the code depends on:

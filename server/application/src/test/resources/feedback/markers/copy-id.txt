@@ -1,0 +1,8 @@
+Check the empty list before reading its first element.
+
+<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://team.example/feedback/42).</sub>
+<sub>[Why you see this and how to stop it](https://app.example/settings#practice-feedback)</sub>
+
+<!-- hephaestus-feedback-copy:00000000-0000-5000-8000-000000000042 -->
+<!-- hephaestus-gitlab-placement=line-range -->
+<!-- hephaestus-diff-note-ck=00000000-0000-5000-8000-000000000042 -->

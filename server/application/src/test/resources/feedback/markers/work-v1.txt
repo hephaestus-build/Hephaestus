@@ -1,0 +1,8 @@
+Check the empty list before reading its first element.
+
+<!-- hephaestus-disclosure:1 -->
+<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://team.example/feedback/42).</sub>
+<sub>[Why you see this and how to stop it](https://app.example/settings#practice-feedback)</sub>
+
+<!-- hephaestus-gitlab-placement=line-range -->
+<!-- hephaestus:v1 lane=0123456789abcdef0123456789abcdef01234567 gen=12 key=work:v1:abcdef0123456789abcdef0123456789abcdef01 part=line-3 -->
