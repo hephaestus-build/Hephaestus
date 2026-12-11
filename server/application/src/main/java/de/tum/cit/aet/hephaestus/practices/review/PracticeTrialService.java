@@ -94,10 +94,11 @@ public class PracticeTrialService {
     }
 
     @Transactional(readOnly = true)
-    public TrialDTO get(long workspaceId, UUID trialId) {
+    public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
         var review = reviewRows
                 .findByIdAndWorkspaceId(trialId, workspaceId)
                 .filter(found -> found.getOrigin() == ReviewOrigin.TRIAL)
+                .filter(found -> Objects.equals(found.getRequestedById(), accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
         var assignment = assignments
                 .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, trialId)

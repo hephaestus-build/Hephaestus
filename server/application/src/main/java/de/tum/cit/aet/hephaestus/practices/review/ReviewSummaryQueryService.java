@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScriptQuery;
 import java.util.Collection;
@@ -86,9 +87,16 @@ public class ReviewSummaryQueryService {
      * The review, if the reader reads its content. A team review that the guard does not let the reader read reads as
      * unknown, as one of another workspace.
      */
-    public Review requireShown(long ws, UUID id) {
-        var review = require(ws, id);
+    public Review requireShown(long ws, UUID id, long accountId) {
+        var review = requireForRequester(ws, id, accountId);
         if (!pageReferences.shows(ws, review)) throw new EntityNotFoundException("Review", id.toString());
+        return review;
+    }
+
+    private Review requireForRequester(long ws, UUID id, long accountId) {
+        var review = require(ws, id);
+        if (review.getOrigin() == ReviewOrigin.TRIAL && !Objects.equals(review.getRequestedById(), accountId))
+            throw new EntityNotFoundException("Review", id.toString());
         return review;
     }
 
@@ -103,15 +111,30 @@ public class ReviewSummaryQueryService {
      */
     public Page<ReviewSummaryDTO> list(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
+        return list(workspaceId, filter, setupId, null, page);
+    }
+
+    /** A REST summary can include a script error that quotes the work a trial read. */
+    public Page<ReviewSummaryDTO> listForRequester(
+            long workspaceId, ReviewFilterParams filter, long accountId, Pageable page) {
+        return list(workspaceId, filter, null, accountId, page);
+    }
+
+    private Page<ReviewSummaryDTO> list(
+            long workspaceId,
+            ReviewFilterParams filter,
+            @Nullable UUID setupId,
+            @Nullable Long trialRequesterId,
+            Pageable page) {
         // The readable teams decide which rows sort and filter by their UTC day, and what a practice filter reads.
         var content = pageReferences.teamContent(workspaceId);
-        var found = reviews.search(workspaceId, filter, setupId, content, page);
+        var found = reviews.search(workspaceId, filter, setupId, trialRequesterId, content, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }
 
-    public long count(long workspaceId, ReviewFilterParams filter) {
-        return reviews.countMatching(workspaceId, filter, null, pageReferences.teamContent(workspaceId));
+    public long count(long workspaceId, ReviewFilterParams filter, long accountId) {
+        return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
     }
 
     public ReviewRefDTO ref(Review review) {
@@ -416,6 +439,10 @@ public class ReviewSummaryQueryService {
 
     public ReviewDetailDTO detail(long ws, UUID id) {
         return detail(ws, id, summary(require(ws, id)));
+    }
+
+    public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
+        return detail(ws, id, summary(requireForRequester(ws, id, accountId)));
     }
 
     /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */

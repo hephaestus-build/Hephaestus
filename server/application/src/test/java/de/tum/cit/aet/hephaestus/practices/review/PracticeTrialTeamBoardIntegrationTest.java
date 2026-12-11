@@ -45,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.ObjectMapper;
@@ -169,7 +170,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThat(teamReviews.findReadable(workspace(), trial, student)).isEmpty();
         // The admin who started it reads it as a trial.
-        assertThat(trials.get(workspace(), trial).id()).isEqualTo(trial);
+        assertThat(trials.get(
+                                workspace(),
+                                trial,
+                                Objects.requireNonNull(course.account().getId()))
+                        .id())
+                .isEqualTo(trial);
     }
 
     @Test
@@ -216,12 +222,95 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var hidden = read(ofFirst);
         assertThat(hidden.outcome()).isNull();
         assertThat(hidden.outcomeRemoved()).isTrue();
-        assertThat(trials.get(workspace(), ofFirst).outcome()).isNull();
+        assertThat(trials.get(
+                                workspace(),
+                                ofFirst,
+                                Objects.requireNonNull(course.account().getId()))
+                        .outcome())
+                .isNull();
         var kept = read(ofNewest);
         assertThat(kept.outcomeRemoved()).isFalse();
         assertThat(Objects.requireNonNull(kept.outcome()).citations())
                 .extracting(TrialCitationDTO::quote)
                 .containsExactly(QUOTE);
+    }
+
+    @Test
+    void shouldShowWhatATrialFoundOnlyToTheAdminWhoStartedIt() {
+        var version = submit(student, team, null);
+        UUID trial = completed(started(trialOf(board(version), null)));
+        var outcome = Objects.requireNonNull(read(trial).outcome());
+        assertThat(outcome.outcome()).isEqualTo(ResultOutcome.NOT_MET);
+        assertThat(outcome.citations()).extracting(TrialCitationDTO::quote).containsExactly(QUOTE);
+
+        String otherAdmin = "mock-jwt-member-" + admin();
+        var unknown = Objects.requireNonNull(readTrial(UUID.randomUUID(), otherAdmin)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+        readTrial(trial, otherAdmin)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                // Spring sets the instance to the request path, which contains the queried id.
+                .value(body -> assertThat(body)
+                        .usingRecursiveComparison()
+                        .ignoringFields("instance")
+                        .isEqualTo(unknown));
+    }
+
+    @Test
+    void shouldListATrialOnlyForTheAdminWhoStartedIt() {
+        var version = submit(student, team, null);
+        UUID trial = completed(started(trialOf(board(version), null)));
+        String reviews = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews";
+        String otherAdmin = "mock-jwt-member-" + admin();
+
+        http.get()
+                .uri(reviews + "?reviewId=" + trial)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(trial.toString());
+        http.get()
+                .uri(reviews + "?reviewId=" + trial)
+                .headers(h -> h.setBearerAuth(otherAdmin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        http.get()
+                .uri(reviews + "/tab-counts?reviewId=" + trial)
+                .headers(h -> h.setBearerAuth(otherAdmin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews")
+                .isEqualTo(0);
+        http.get()
+                .uri(reviews + "/" + trial)
+                .headers(h -> h.setBearerAuth(otherAdmin))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        http.post()
+                .uri(reviews + "/" + trial + "/cancel")
+                .headers(h -> h.setBearerAuth(otherAdmin))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     @Test
@@ -321,15 +410,19 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     private TrialDTO read(UUID trial) {
-        return Objects.requireNonNull(http.get()
-                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials/" + trial)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
-                .exchange()
+        return Objects.requireNonNull(readTrial(trial, ReviewIntegrationData.memberToken(course))
                 .expectStatus()
                 .isOk()
                 .expectBody(TrialDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec readTrial(UUID trial, String token) {
+        return http.get()
+                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials/" + trial)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange();
     }
 
     /** Ends the trial as admission does when it accepts a candidate that quotes the board. */

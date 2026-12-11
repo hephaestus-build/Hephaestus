@@ -263,7 +263,7 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   A case trial is a review with origin `TRIAL` and kind `CASE`.
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
-  A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-10).
+  A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-11).
 - **A case trial runs only on a synthetic case.**
   A synthetic case is invented work that names no person.
   A labeled case about real work (decision 12) cannot run as a case trial.
