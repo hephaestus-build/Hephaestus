@@ -1374,7 +1374,7 @@ The runner puts each refusal into one of two groups:
 - A final refusal ends the attempt at once, and the request settles with its reason.
   An attempt that lost its lease first stores nothing. A later claim calls again only if the request is still open.
   Examples are a spent budget, the call bound, a changed AI choice and removed work.
-  A client error from the provider is final too, and ends the request with `PROVIDER_UNAVAILABLE`.
+  A client error from the provider is final too, and ends the request with `PROVIDER_REFUSED`.
   A spent budget or the call bound ends the request `FAILED` with `LIMIT_REACHED`.
   A changed AI choice ends it with `CONSENT_CHANGED`.
   Work that the guard no longer admits ends it with `AUTHORIZATION_CHANGED`, as the request's own authority check does.

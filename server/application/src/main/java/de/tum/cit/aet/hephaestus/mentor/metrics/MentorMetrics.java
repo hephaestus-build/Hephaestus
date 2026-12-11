@@ -23,7 +23,7 @@ public final class MentorMetrics {
 
     /**
      * A review call that the model gateway refused, by {@code refusal}: the refusal that ended its attempt ({@code
-     * limits_changed}, {@code provider_unavailable}, …), or {@code passing} when a later claim calls again.
+     * limits_changed}, {@code provider_refused}, …), or {@code passing} when a later claim calls again.
      */
     public static final String REVIEW_CALL_REFUSED = "mentor.review.call.refused";
 
