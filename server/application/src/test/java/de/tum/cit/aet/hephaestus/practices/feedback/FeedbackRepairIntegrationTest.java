@@ -376,7 +376,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         .getState())
                 .isEqualTo(FeedbackCopyState.WRITE_STARTED);
         pastRetention(feedbackId);
-        ActionTestSupport.due(jdbc, "feedback:" + revision);
+        ActionTestSupport.due(jdbc, executionLane(revision));
         provider.updateFailure = Failure.NONE;
 
         transport.sender().send(workspace.getId(), revision);
