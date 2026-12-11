@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.spi;
+package de.tum.cit.aet.hephaestus.account.spi;
 
 import java.util.Collection;
 import java.util.Set;

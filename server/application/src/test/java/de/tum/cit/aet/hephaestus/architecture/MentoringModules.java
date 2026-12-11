@@ -6,17 +6,25 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The three domain modules of the conversation agent, lowest first (ADR 0138). Each may depend on the ones before it.
- * Only the runtime and the notification transports sit above all three, so no other module may depend on them.
+ * The domain modules of the Mentor, lowest first (ADR 0138). Each may depend on the ones before it. ADR 0138 planned
+ * {@code learning} and {@code mentoring}; the Mentor's records, threads, contact policy and check-ins landed in one
+ * {@code mentor} module. {@link ModulithVerificationTest} fails when a name here is not a module, so a rename cannot
+ * empty the rules that read this list.
+ *
+ * <p>Only the runtime, the notification transports and the provider adapters sit above them. An adapter calls the
+ * Mentor's ports, and the Mentor never names an adapter (ADR 0095). No other module may depend on them.
  */
 final class MentoringModules {
-    static final List<String> LAYERS = List.of("relationship", "learning", "mentoring");
+    static final List<String> LAYERS = List.of("relationship", "mentor");
 
-    /** The packages of the three modules, as ArchUnit package patterns. */
+    /** The packages of the modules, as ArchUnit package patterns. */
     static final String[] PACKAGES =
             LAYERS.stream().map(module -> BASE_PACKAGE + "." + module + "..").toArray(String[]::new);
 
     private static final Set<String> ABOVE = Set.of("agent", "notification");
+
+    /** The neutral integration kernel. Every other {@code integration.*} module is a provider adapter. */
+    private static final String INTEGRATION_KERNEL = "integration.core";
 
     private MentoringModules() {}
 
@@ -38,11 +46,15 @@ final class MentoringModules {
 
     /**
      * Whether {@code source} may depend on {@code target} by the layer order. A mentoring target is constrained, and a
-     * mentoring module never depends on the runtime that hosts its runs.
+     * mentoring module never depends on the runtime that hosts its runs or on a provider adapter.
      */
     static boolean mayDependOn(String source, String target) {
-        if (contains(source) && ABOVE.contains(target)) return false;
-        if (!contains(target) || source.equals(target) || ABOVE.contains(source)) return true;
+        if (contains(source) && above(target)) return false;
+        if (!contains(target) || source.equals(target) || above(source)) return true;
         return contains(source) && LAYERS.indexOf(source) > LAYERS.indexOf(target);
+    }
+
+    private static boolean above(String module) {
+        return ABOVE.contains(module) || (module.startsWith("integration.") && !module.equals(INTEGRATION_KERNEL));
     }
 }

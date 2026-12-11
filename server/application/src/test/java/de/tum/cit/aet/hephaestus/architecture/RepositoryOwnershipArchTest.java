@@ -71,7 +71,7 @@ class RepositoryOwnershipArchTest extends HephaestusArchitectureTest {
         var fixtures = List.of(classesWithTests.get(TwoUses.class), classesWithTests.get(OneUse.class));
         var acrossMentoring = new EntityUses();
         acrossMentoring.scan(
-                fixtures, type -> Optional.of(type.equals(AccountExport.class.getName()) ? "mentoring" : "practices"));
+                fixtures, type -> Optional.of(type.equals(AccountExport.class.getName()) ? "mentor" : "practices"));
         assertThat(acrossMentoring.mentoring)
                 .containsExactlyInAnyOrder(
                         TwoUses.class.getName() + " -> " + AccountExport.class.getName(),

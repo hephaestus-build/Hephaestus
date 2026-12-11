@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -105,6 +106,7 @@ class MentorEffects {
     private final ReplyCoverage coverage;
     private final ReplyCoverageRepository coverageRows;
     private final MeterRegistry meters;
+    private final Clock clock;
 
     /**
      * A notice that the mentor sends a person on its own, in a Slack DM on the binding. {@code nativeUserId} is the
@@ -342,7 +344,7 @@ class MentorEffects {
                 binding.teamId(),
                 notice.nativeUserId(),
                 null,
-                slackTs(Instant.now()),
+                slackTs(clock.instant()),
                 binding.workspaceId(),
                 binding.connectionId(),
                 notice.account(),
@@ -395,7 +397,7 @@ class MentorEffects {
     }
 
     private void retract(List<Candidate> candidates, OwnerKind owner, long account) {
-        Instant deadline = Instant.now().plus(ERASURE_DEADLINE);
+        Instant deadline = clock.instant().plus(ERASURE_DEADLINE);
         // A retract is dated when it is written, on the clock that a restore barrier is compared with. So one written
         // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. A future
         // check() of a RETRACT must invert FOUND: the post being absent means the retract is done.

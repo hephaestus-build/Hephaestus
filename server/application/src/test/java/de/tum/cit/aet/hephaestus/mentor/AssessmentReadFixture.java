@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring;
+package de.tum.cit.aet.hephaestus.mentor;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;

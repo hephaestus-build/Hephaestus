@@ -5,6 +5,8 @@
 @ApplicationModule(
         displayName = "Mentor",
         allowedDependencies = {
+            // The goal that a check-in follows up and that an answer read, by its id only.
+            "account::spi",
             "core",
             "core::action",
             "core::auth-spi",

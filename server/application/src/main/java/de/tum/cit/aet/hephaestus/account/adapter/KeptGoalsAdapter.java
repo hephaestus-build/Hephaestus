@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.account.adapter;
 
 import de.tum.cit.aet.hephaestus.account.PersonalGoals;
+import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.spi.KeptGoals;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;

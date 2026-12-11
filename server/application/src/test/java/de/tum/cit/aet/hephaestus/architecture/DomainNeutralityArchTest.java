@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -7,7 +10,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.core.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SourceControlContract;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmPullRequestItems;
@@ -22,6 +27,15 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> SOURCE_CONTROL_CONTRACTS = DescribedPredicate.describe(
             "source-control contracts of the shared integration kernel",
             type -> type.isAnnotatedWith(SourceControlContract.class));
+
+    /**
+     * Every integration package except the neutral kernel: provider adapters, provider families such as
+     * {@code integration.chat}, and host adapters such as {@code integration.figma}. Their vendor libraries too.
+     */
+    private static final DescribedPredicate<JavaClass> PROVIDER_CODE = resideInAnyPackage(
+                    BASE_PACKAGE + ".integration..", "org.kohsuke.github..", "org.gitlab4j..", "com.slack.api..")
+            .and(not(resideInAPackage(BASE_PACKAGE + ".integration.core..")))
+            .as("provider adapters, provider families and their vendor libraries");
 
     @Test
     void shouldKeepTheMentoringModulesFreeOfSourceControlAndProviderAdapters() {
@@ -43,25 +57,21 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
                 .anySatisfy(detail -> assertThat(detail).contains("UsesANewContract", "NewSourceControlContract"))
                 .anySatisfy(detail -> assertThat(detail).contains("UsesACheckout", "RepositoryCheckouts"))
                 .anySatisfy(detail -> assertThat(detail).contains("UsesAnAdapter", "ScmPullRequestItems"))
-                .noneSatisfy(detail -> assertThat(detail).contains("NeutralClass"));
+                .anySatisfy(detail -> assertThat(detail).contains("UsesAFamily", "ThreadEvents"))
+                .noneSatisfy(detail -> assertThat(detail).contains("NeutralClass"))
+                .noneSatisfy(detail -> assertThat(detail).contains("UsesTheKernel"));
     }
 
     private static ArchRule neutrality(DescribedPredicate<JavaClass> subjects) {
         return noClasses()
                 .that(subjects)
                 .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(
-                        BASE_PACKAGE + ".integration.scm..",
-                        BASE_PACKAGE + ".integration.slack..",
-                        BASE_PACKAGE + ".integration.outline..",
-                        "org.kohsuke.github..",
-                        "org.gitlab4j..",
-                        "com.slack.api..")
+                .dependOnClassesThat(PROVIDER_CODE)
                 .orShould()
                 .dependOnClassesThat(SOURCE_CONTROL_CONTRACTS)
-                .because("an adapter maps its provider onto the neutral ports, so a mentoring module names no provider")
-                .allowEmptyShould(true);
+                .because(
+                        "an adapter maps its provider onto the neutral ports of integration.core, so a mentoring module"
+                                + " names no provider and no provider family");
     }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.
@@ -92,6 +102,20 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
     private static final class UsesAnAdapter {
         Object items(ScmPullRequestItems items) {
             return items;
+        }
+    }
+
+    @SuppressWarnings("unused") // Read by ArchUnit only.
+    private static final class UsesAFamily {
+        Object events(ThreadEvents events) {
+            return events;
+        }
+    }
+
+    @SuppressWarnings("unused") // Read by ArchUnit only.
+    private static final class UsesTheKernel {
+        Object item(Item item) {
+            return item;
         }
     }
 
