@@ -191,6 +191,9 @@ class TeamSealCommit {
             redaction.share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         }
         // Retired and stale guidance is not current: the call read none for its practice, and a revise renews it.
+        // This read and each version() read are two statements, not one snapshot. The commit holds the team's owner
+        // row, so no other seal of this team writes between them. The writer checks the version again under the
+        // entry's lock, so a write from any other caller ends as Stale.
         Map<Long, UUID> current = guidance.currentForTeam(workspace, team).stream()
                 .collect(Collectors.toMap(
                         TeamGuidanceReads.TeamGuidanceSince::practiceId,
