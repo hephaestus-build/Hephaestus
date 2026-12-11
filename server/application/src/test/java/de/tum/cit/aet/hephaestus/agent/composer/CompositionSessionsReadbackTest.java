@@ -160,7 +160,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                 FeedbackPackage proposal = call.getArgument(1);
                 if (CLOSED.equals(proposal.editOf()))
                     throw new IllegalArgumentException(
-                            "This note's first version is past the retention period, so it is no longer edited. If this"
+                            "This note's first version is past the retention period or deleted, so it is no longer edited. If this"
                                     + " composition has not published, publish a new package without editOf;"
                                     + " otherwise stop.");
                 published.set(true);

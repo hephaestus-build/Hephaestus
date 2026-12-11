@@ -18,6 +18,8 @@ public final class FeedbackVisibilitySql {
     /**
      * The date of the oldest revision of f's quiet-edit lineage, walked as {@link #LATEST} walks it (ADR 0184 rule 5).
      * Correlates to the feedback row named f. A lineage closes to quiet edits once this date passes the retention cutoff.
+     * A revision whose predecessor was deleted, by retention or by an erasure, keeps {@code editOf} but loses
+     * {@code replaces_id}. Its lineage start is then unknown, so it is minus infinity and the lineage counts as closed.
      */
     public static final String LINEAGE_START = """
         WITH RECURSIVE ancestors AS (
@@ -26,6 +28,7 @@ public final class FeedbackVisibilitySql {
           SELECT prior.replaces_id,prior.destination,prior.composition,COALESCE(prior.delivered_at,prior.created_at)
           FROM ancestors a JOIN feedback prior ON prior.workspace_id=f.workspace_id AND prior.id=a.replaces_id
           WHERE a.destination='ON_WORK' AND a.composition->>'editOf'=a.replaces_id::text)
-        SELECT MIN(dated) FROM ancestors
+        SELECT CASE WHEN bool_or(destination='ON_WORK' AND composition->>'editOf' IS NOT NULL AND replaces_id IS NULL)
+          THEN CAST('-infinity' AS timestamptz) ELSE MIN(dated) END FROM ancestors
         """;
 }

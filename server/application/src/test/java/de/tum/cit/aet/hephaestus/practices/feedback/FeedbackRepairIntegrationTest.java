@@ -547,6 +547,38 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(visibility.closedToEdits(workspace.getId(), feedbackId)).isTrue();
     }
 
+    /**
+     * Retention or a person's erasure can delete a revision's predecessor. The revision keeps its {@code editOf}, but
+     * the foreign key clears {@code replaces_id}, so the lineage start is lost. The lineage then counts as closed, also
+     * while the revision itself is recent.
+     */
+    @Test
+    void shouldCloseALineageWhosePredecessorWasDeleted() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "cut")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(visibility.closedToEdits(workspace.getId(), revision)).isFalse();
+
+        // As retention or an erasure does: the predecessor's own rows go with it, and the foreign key cuts the chain.
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+        assertThat(jdbc.queryForObject(
+                        "SELECT replaces_id FROM feedback WHERE workspace_id = ? AND id = ?",
+                        UUID.class,
+                        workspace.getId(),
+                        revision))
+                .isNull();
+
+        assertThat(visibility.closedToEdits(workspace.getId(), revision)).isTrue();
+        assertThatThrownBy(() -> repairs.check(changed("Cover the timeout path."), revision, "after-cut"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+    }
+
     /** Moves the revision's dates one day past the retention cutoff that deletes feedback. */
     private void pastRetention(UUID id) {
         jdbc.update(

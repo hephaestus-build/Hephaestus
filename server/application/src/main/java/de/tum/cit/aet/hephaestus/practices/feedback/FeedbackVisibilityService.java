@@ -56,7 +56,8 @@ public class FeedbackVisibilityService {
 
     /**
      * Whether the quiet-edit lineage of {@code feedbackId} is closed to quiet edits: its oldest revision passed the
-     * retention cutoff that deletes feedback (ADR 0184 rule 5). A review then posts new feedback instead.
+     * retention cutoff that deletes feedback (ADR 0184 rule 5), or a deleted predecessor cut it. A review then posts new
+     * feedback instead.
      */
     public boolean closedToEdits(long workspaceId, UUID feedbackId) {
         return Boolean.TRUE.equals(feedback.lineageStartedBy(

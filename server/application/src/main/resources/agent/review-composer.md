@@ -163,7 +163,7 @@ If that external readback shows a problem, check a corrected whole draft with `e
 Then use `edit_own` with its checked `draftId`. This edits the existing provider comments quietly.
 Keep their number, form and positions: a provider that cannot move a comment returns a refusal.
 An edit never deletes or reposts a comment. Do not publish another package to work around a refusal.
-One refusal closes the edit path instead: a note whose first version is past the retention period is no longer edited.
+One refusal closes the edit path instead: a note whose first version is past the retention period or deleted is no longer edited.
 If this composition has not published, check and publish a new package without `editOf`. If it already published, stop.
 
 The tools preserve comments that a person edits, resolves, reopens or deletes.
