@@ -259,7 +259,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         UUID request = answered(ask(message));
         answerText(request, "Use a guard clause.");
         settle(notice(), new EffectOutcome.Delivered("1700000001.000100"));
-        UUID answer = id("request:" + request + ":terminal");
+        UUID answer = id(answerKey(message));
         assertThat(check(proofs(Duration.ZERO), answer)).isInstanceOf(Proof.Allowed.class);
 
         assertThat(admitDiverted(IngressKind.MESSAGE_EDITED, "d" + message, message, "1700000002.000100"))
