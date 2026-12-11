@@ -644,6 +644,13 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 	} satisfies ModelAssignment;
 }
 
+// `query` cuts its result at 100 entries, and the review settings page gives each practice a row of
+// controls. The sweep leaves out errors-carry-context, whose row only repeats the group of
+// thin-controllers and the mode of product-language, so that page fits and every kind of row stays.
+const sweptPractices = workspacePractices.filter(
+	(practice) => practice.slug !== "errors-carry-context",
+);
+
 const feedbackModes = {
 	defaultMode: "APPROVE_FIRST",
 	defaultModeChosen: true,
@@ -819,7 +826,7 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(workspacePractices)),
+		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
 		),
