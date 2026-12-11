@@ -96,9 +96,10 @@ public class ReviewSummaryController {
         // The native query orders the rows; the sort here keeps the page's sort metadata truthful.
         Sort.Direction direction = filter.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         PageRequest pageable = PageRequest.of(page, size, Sort.by(direction, "createdAt", "id"));
-        return ResponseEntity.ok(OffsetPageDTO.from(queryService.listForRequester(
+        return ResponseEntity.ok(OffsetPageDTO.from(queryService.list(
                 workspaceContext.id(),
                 filter.validated(),
+                null,
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 pageable)));
     }

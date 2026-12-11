@@ -88,39 +88,28 @@ public class ReviewSummaryQueryService {
      * unknown, as one of another workspace.
      */
     public Review requireShown(long ws, UUID id, long accountId) {
-        var review = requireForRequester(ws, id, accountId);
-        if (!pageReferences.shows(ws, review)) throw new EntityNotFoundException("Review", id.toString());
-        return review;
-    }
-
-    private Review requireForRequester(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (review.getOrigin() == ReviewOrigin.TRIAL && !Objects.equals(review.getRequestedById(), accountId))
+        if (isOtherAdminsTrial(review, accountId) || !pageReferences.shows(ws, review))
             throw new EntityNotFoundException("Review", id.toString());
         return review;
     }
 
-    public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, Pageable page) {
-        return list(workspaceId, filter, null, page);
+    /**
+     * A trial's summary and detail can quote the work it read (a script error), so only the admin who started it reads
+     * them; to anyone else the trial reads as unknown.
+     */
+    private static boolean isOtherAdminsTrial(Review review, long accountId) {
+        return review.getOrigin() == ReviewOrigin.TRIAL && !Objects.equals(review.getRequestedById(), accountId);
     }
 
     /**
      * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
      *
      * @param setupId the review setup whose history to list (ADR 0167 decision 4), or null for every review
+     * @param trialRequesterId the reader, whose own trials alone the page lists, or null for a projection that carries
+     *     no trial content
      */
     public Page<ReviewSummaryDTO> list(
-            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
-        return list(workspaceId, filter, setupId, null, page);
-    }
-
-    /** A REST summary can include a script error that quotes the work a trial read. */
-    public Page<ReviewSummaryDTO> listForRequester(
-            long workspaceId, ReviewFilterParams filter, long accountId, Pageable page) {
-        return list(workspaceId, filter, null, accountId, page);
-    }
-
-    private Page<ReviewSummaryDTO> list(
             long workspaceId,
             ReviewFilterParams filter,
             @Nullable UUID setupId,
@@ -442,7 +431,9 @@ public class ReviewSummaryQueryService {
     }
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
-        return detail(ws, id, summary(requireForRequester(ws, id, accountId)));
+        var review = require(ws, id);
+        if (isOtherAdminsTrial(review, accountId)) throw new EntityNotFoundException("Review", id.toString());
+        return detail(ws, id, summary(review));
     }
 
     /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */

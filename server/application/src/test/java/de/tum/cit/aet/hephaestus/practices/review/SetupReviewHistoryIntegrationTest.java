@@ -94,6 +94,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                         upstream.workspace().getId(),
                         new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null),
                         setup,
+                        null,
                         PageRequest.of(0, 20))
                 .getContent();
 
@@ -186,6 +187,8 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .list(
                         scan.workspaceId(),
                         new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null),
+                        null,
+                        null,
                         PageRequest.of(0, 1))
                 .getContent()
                 .getFirst();

@@ -124,9 +124,12 @@ class ListReviewsTool implements McpTool {
                 input.sort(),
                 input.queueState());
         Sort.Direction direction = input.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
+        // The rows carry no trial content (no outcome, report or script error), so every admin sees every trial's row.
         Page<ReviewSummaryDTO> found = reviews.list(
                 WorkspaceContextHolder.getContext().id(),
                 filter.validated(),
+                null,
+                null,
                 PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));
         return McpTools.result(
                 new Result(found.getContent().stream().map(ListReviewsTool::row).toList(), page, found.hasNext()));

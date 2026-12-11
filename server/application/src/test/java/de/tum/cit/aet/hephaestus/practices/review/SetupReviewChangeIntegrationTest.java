@@ -237,6 +237,8 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
                 .list(
                         scan.workspaceId(),
                         new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null),
+                        null,
+                        null,
                         PageRequest.of(0, 1))
                 .getContent()
                 .getFirst();
