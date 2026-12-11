@@ -2103,6 +2103,27 @@ tests:
         alertname: HephaestusWebhookRedeliveriesRequested
         exp_alerts: []
 
+  - name: a GitLab delivery failure warns for the observation window
+    interval: 1m
+    input_series:
+      - series: 'gitlab_webhook_delivery_failures_total{job="hephaestus",instance="server:9090",runtime_role="server"}'
+        values: "0 0 1 1x40"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusGitLabWebhookDeliveryFailed
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: HephaestusGitLabWebhookDeliveryFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: GitLab reports a failed webhook delivery
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 40m
+        alertname: HephaestusGitLabWebhookDeliveryFailed
+        exp_alerts: []
+
   - name: refused or unreadable redeliveries fire, a single refusal and successful redeliveries do not
     interval: 1m
     input_series:

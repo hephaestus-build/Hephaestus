@@ -10,7 +10,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.GroupInfo;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupResponse;
@@ -31,6 +33,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClient.RequestBodySpec;
 import org.springframework.web.reactive.function.client.WebClient.RequestBodyUriSpec;
@@ -71,6 +74,44 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     private void stubTokenService() {
         when(tokenService.resolveServerUrl(SCOPE_ID)).thenReturn(SERVER_URL);
         when(tokenService.getAccessToken(SCOPE_ID)).thenReturn(TOKEN);
+    }
+
+    @Test
+    void shouldClassifyTheLatestHookEventWithoutExposingTheRequestOrResponse() {
+        stubTokenService();
+        var client = new GitLabWebhookClient(
+                graphQlClientProvider,
+                tokenService,
+                () -> WebClient.builder().exchangeFunction(request -> {
+                    assertThat(request.url().getRawQuery()).isEqualTo("per_page=1");
+                    assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
+                            .isEqualTo("Bearer " + TOKEN);
+                    String body = switch (request.url().getPath()) {
+                        case "/api/v4/groups/42/hooks/11/events" -> """
+                            [{"response_status":"internal error","request_data":{"body":"private"}}]
+                            """;
+                        case "/api/v4/projects/8/hooks/12/events" -> """
+                            [{"response_status":"503","response_body":"certificate verify failed"}]
+                            """;
+                        case "/api/v4/projects/8/hooks/13/events" -> "[{\"response_status\":\"200\"}]";
+                        case "/api/v4/projects/8/hooks/14/events" -> """
+                            [{"response_status":202}]
+                            """;
+                        case "/api/v4/projects/8/hooks/15/events" -> "[]";
+                        case "/api/v4/projects/8/hooks/16/events" -> "[{}]";
+                        default -> throw new AssertionError(request.url().getPath());
+                    };
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                            .body(body)
+                            .build());
+                }));
+        assertThat(client.latestDelivery(1L, HookParent.GROUP, 42L, 11L)).isEqualTo(Delivery.CONNECTION_ERROR);
+        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 12L)).isEqualTo(Delivery.HTTP_ERROR);
+        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 13L)).isEqualTo(Delivery.SUCCESS);
+        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 14L)).isEqualTo(Delivery.SUCCESS);
+        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 15L)).isEqualTo(Delivery.NO_EVENTS);
+        assertThat(client.latestDelivery(1L, HookParent.PROJECT, 8L, 16L)).isEqualTo(Delivery.UNKNOWN);
     }
 
     @Nested

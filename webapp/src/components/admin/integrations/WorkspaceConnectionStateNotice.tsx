@@ -7,10 +7,18 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 
+import type { ConnectionDetail } from "@/api/types.gen";
 import { DocLink } from "@/components/common/DocLink";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 
 import type { ConnectionState } from "./sync-format";
+
+const WEBHOOK_FAILURE = {
+	CONNECTION_ERROR:
+		"GitLab could not complete the request. Check the latest webhook event in GitLab. Ask your instance operator to check the webhook address and certificate chain, then test the webhook again.",
+	HTTP_ERROR:
+		"The webhook endpoint returned an unsuccessful HTTP status. Check the status in the latest GitLab webhook event and ask your instance operator to check the receiver. Then test the webhook again.",
+} satisfies Record<NonNullable<ConnectionDetail["webhookFailure"]>, string>;
 
 interface StateCopy {
 	icon: React.ReactNode;
@@ -71,6 +79,7 @@ export interface WorkspaceConnectionStateNoticeProps {
 	 * a sync. Only GitLab reports it.
 	 */
 	webhookUnavailable?: boolean;
+	webhookFailure?: ConnectionDetail["webhookFailure"];
 	/** The integration as the admin knows it — "Slack", "GitHub", "Outline". */
 	displayName: string;
 	className?: string;
@@ -93,6 +102,7 @@ export function WorkspaceConnectionStateNotice({
 	credentialsUnreadableSince,
 	credentialRecovery = "The connection’s page says how to replace it",
 	webhookUnavailable = false,
+	webhookFailure,
 	displayName,
 	className,
 }: WorkspaceConnectionStateNoticeProps) {
@@ -114,6 +124,13 @@ export function WorkspaceConnectionStateNotice({
 					{copy.icon}
 					<AlertTitle>{copy.title}</AlertTitle>
 					<AlertDescription>{copy.describe(displayName)}</AlertDescription>
+				</Alert>
+			)}
+			{webhookFailure && !webhookUnavailable && connectionState === "ACTIVE" && (
+				<Alert variant="warning" className={credentialsUnreadableSince ? "mt-3" : undefined}>
+					<WebhookOffIcon />
+					<AlertTitle>GitLab reported a failed webhook delivery</AlertTitle>
+					<AlertDescription>{WEBHOOK_FAILURE[webhookFailure]}</AlertDescription>
 				</Alert>
 			)}
 			{webhookUnavailable && (

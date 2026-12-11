@@ -40,6 +40,21 @@ A workspace handles the events of one resource, such as a repository or a Slack 
 
 A transaction that commits after a `503` adds no event when the provider sends the delivery again.
 
+## Failed GitLab deliveries
+
+Every six hours, Hephaestus checks the latest event that GitLab recorded for each registered group or project hook.
+The workspace integration page shows a warning if a delivery failed.
+Check **Settings → Webhooks** in GitLab for the affected hook and test it after the repair.
+Keep certificate verification on.
+If GitLab does not give a reason for a connection failure, check the address and certificate from the GitLab network.
+
+GitLab can record only failed deliveries.
+In that case a warning can remain until the failure leaves the seven-day history.
+If the server cannot read the history, it keeps the previous warning.
+A check that finds no recent failures clears it.
+The server stores only the reason category.
+It does not copy event payloads or headers into the connection or log.
+
 ## Failed GitHub deliveries
 
 GitHub records a delivery as failed when the receiver answers with an error or takes longer than 10 seconds.
@@ -115,6 +130,7 @@ The server exports these meters on its private management listener.
 | `integration.consumer.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
 | `webhook.unhandled` | counter | Verified deliveries skipped because no handler reads them, by `provider` and `event_type`. Unknown event names count as `other`. | None |
 | `github.app.subscription.drift` | gauge | Count of the App's extra or missing event subscriptions, by `change`. Shows NaN until the first successful check and keeps the last result if a check fails. | `HephaestusGitHubAppSubscriptionDrift` |
+| `gitlab.webhook.delivery.failures` | counter | Connection checks that found a failure in the latest recorded event of at least one GitLab hook. | `HephaestusGitLabWebhookDeliveryFailed` |
 | `github.webhook.redelivery` | counter | Redelivery requests that GitHub accepted (`requested`) or refused (`refused`). Runs that could not read the deliveries (`unavailable`), only probed a failing receiver (`paused`), or stopped listing at a bound (`truncated`). | `HephaestusWebhookRedeliveryNotRunning` (`refused`, `unavailable`), `HephaestusWebhookRedeliveryTruncated` (`truncated`), `HephaestusWebhookRedeliveriesRequested` (`requested`) |
 | `github.webhook.redelivery.position.age` | gauge, seconds | How far back the stored position lies, as one server last read or wrote it. Use the lowest value of all servers. | `HephaestusWebhookRedeliveryPositionStale` |
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |

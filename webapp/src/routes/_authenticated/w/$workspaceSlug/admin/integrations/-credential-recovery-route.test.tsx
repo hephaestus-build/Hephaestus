@@ -253,6 +253,22 @@ describe("source-control credential recovery", () => {
 		},
 	);
 
+	it("shows the delivery failure separately from the token problem", async () => {
+		const { entry, detail } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		detail.webhookFailure = "CONNECTION_ERROR";
+		detail.attentionProblem = "CREDENTIAL_REVOKED";
+		renderRouteAt("/w/acme/admin/integrations/scm");
+		await screen.findByText(
+			"GitLab reported a failed webhook delivery",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText(/certificate chain/u);
+		screen.getByText("GitLab no longer accepts this token");
+		expect(screen.queryByText(/Maintainer role on its projects/u)).toBeNull();
+	});
+
 	it("shows a refused GitLab token and its calendar expiry, then clears the problem after replacement", async () => {
 		const { entry, workspace, detail, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;

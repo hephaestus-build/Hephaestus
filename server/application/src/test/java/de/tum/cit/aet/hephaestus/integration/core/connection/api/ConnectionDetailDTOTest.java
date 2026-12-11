@@ -70,16 +70,19 @@ class ConnectionDetailDTOTest {
                 IntegrationKind.GITLAB,
                 "group",
                 new ConnectionConfig.GitLabConfig(
-                        "https://gitlab.com",
-                        42L,
-                        null,
-                        Set.of(),
-                        new ConnectionConfig.GitLabTokenMetadata(expiry, checked)));
+                                "https://gitlab.com",
+                                42L,
+                                null,
+                                Set.of(),
+                                new ConnectionConfig.GitLabTokenMetadata(expiry, checked))
+                        .withGitlabWebhookId(99L)
+                        .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection, mapper);
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
-        assertThat(dto.config()).doesNotContainKey("tokenMetadata");
+        assertThat(dto.webhookFailure()).isEqualTo(ConnectionConfig.WebhookFailure.CONNECTION_ERROR);
+        assertThat(dto.config()).doesNotContainKeys("tokenMetadata", "webhookFailure");
         assertThat(mapper.writeValueAsString(dto)).contains("2026-12-05").doesNotContain("tokenMetadata");
     }
 

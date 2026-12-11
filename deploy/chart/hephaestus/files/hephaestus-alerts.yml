@@ -229,6 +229,13 @@ groups:
         annotations:
           summary: The webhook receiver refuses deliveries because large ones fill its memory
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusGitLabWebhookDeliveryFailed
+        expr: sum(increase(gitlab_webhook_delivery_failures_total{job="hephaestus"}[30m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: GitLab reports a failed webhook delivery
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWebhookRedeliveryNotRunning
         expr: >-
           sum(increase(github_webhook_redelivery_total{job="hephaestus",outcome=~"unavailable|refused"}[30m])) > 2

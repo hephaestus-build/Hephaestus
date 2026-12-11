@@ -95,11 +95,12 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
                 rateLimit,
                 backfill,
-                connectionService
-                        .findInWorkspace(workspaceId, connectionId)
-                        .map(c ->
-                                c.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED)
-                        .orElse(false));
+                config.map(c -> c.webhookFailure() != null).orElse(false)
+                        || connectionService
+                                .findInWorkspace(workspaceId, connectionId)
+                                .map(c -> c.getAttentionProblem()
+                                        == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED)
+                                .orElse(false));
     }
 
     @Override
