@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 
 /** The checks and writes of a team seal post's commit (RV3 V24, V40, § 4 the team commit; #5617 note 3). */
 @Tag("unit")
@@ -176,6 +177,21 @@ class TeamSealCommitTest {
 
         assertThat(commit.writeGuidance(changing(new TeamGuidanceChange.Revise(PRACTICE, null, "Plan a fallback route.", sources))))
                 .isEqualTo(ReviewOutcome.WRITTEN);
+    }
+
+    /**
+     * A lock that the writer waits for past the pool's bound is no outcome: it fails the whole commit, the post too,
+     * and the runner leaves the lease to lapse, so a later claim reads and calls again.
+     */
+    @Test
+    void shouldFailTheCommitWhenTheWriterWaitsTooLongForALock() {
+        when(writer.revise(eq(WORKSPACE), eq(team), eq(PRACTICE), any(), anyLong(), any()))
+                .thenThrow(new CannotAcquireLockException("The team redaction lock is busy"));
+
+        assertThatThrownBy(() -> commit.writeGuidance(
+                        changing(new TeamGuidanceChange.Revise(PRACTICE, null, "Plan a fallback route.", sources()))))
+                .isInstanceOf(CannotAcquireLockException.class);
+        verifyNoInteractions(posts);
     }
 
     /**

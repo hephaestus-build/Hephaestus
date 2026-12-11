@@ -139,7 +139,14 @@ public class TeamSealHandler implements TeamReviewWork {
         if (best == null) {
             return counted(
                     ReviewOutcome.ANSWER_INVALID,
-                    attempts.commit(lease, new Outcome.Reviewed(decision(ReviewOutcome.ANSWER_INVALID))));
+                    attempts.commit(
+                            lease,
+                            new Outcome.Reviewed(
+                                    new ReviewDecision(
+                                            null,
+                                            ReviewOutcome.ANSWER_INVALID,
+                                            null,
+                                            ReviewOutcome.ANSWER_INVALID))));
         }
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(
@@ -220,7 +227,9 @@ public class TeamSealHandler implements TeamReviewWork {
 
     /**
      * A team review records its advice and its post; it has no work comment and no contact. The advice is {@code
-     * NOT_RUN} here: the commit of a written post replaces it with what became of the reply's guidance changes.
+     * NOT_RUN} here: a silent read made no model call, and the commit of a written post replaces it with what became of
+     * the reply's guidance changes. Calls whose replies all failed their check record {@code ANSWER_INVALID} for both,
+     * since no guidance change could be read.
      */
     private static ReviewDecision decision(ReviewOutcome post) {
         return new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, post);
