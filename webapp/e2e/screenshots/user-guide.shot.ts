@@ -32,6 +32,8 @@ interface Shot {
 	route: string;
 	role: WorkspaceMembership["role"];
 	ready: (page: Page) => Locator;
+	/** What the image must show when it is below the first screen; the capture scrolls it to the middle of the window. */
+	inView?: (page: Page) => Locator;
 }
 
 const shots: Shot[] = [
@@ -77,6 +79,8 @@ const shots: Shot[] = [
 		route: `/w/${WORKSPACE}/example?view=evidence`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^What the review found/u }),
+		// The page tells the reader to read the cited lines, so the image shows them.
+		inView: (page) => page.getByRole("figure", { name: /total\.ts/u }).first(),
 	},
 	{
 		page: "practice-feedback-example",
@@ -84,6 +88,7 @@ const shots: Shot[] = [
 		route: `/w/${WORKSPACE}/example?view=revision`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
+		inView: (page) => page.getByRole("figure", { name: /total\.test\.ts/u }).first(),
 	},
 	{
 		page: "workspace",
@@ -140,16 +145,25 @@ async function open(
 	return page;
 }
 
+/** Scrolls a screen's subject into the middle of the window, for a subject below the first screen. */
+async function scrollToSubject(page: Page, shot: Shot) {
+	if (shot.inView !== undefined) {
+		await shot.inView(page).evaluate((element) => element.scrollIntoView({ block: "center" }));
+	}
+}
+
 /** Playwright writes PNG or JPEG only; Chromium's own capture encodes WebP. */
 async function captureWebp(page: Page): Promise<Buffer> {
 	// A focused field blinks its caret, so two captures of the same screen would differ.
 	await page.addStyleTag({ content: "* { caret-color: transparent !important; }" });
+	// The clip is in page coordinates, so a screen scrolled to its subject (`inView`) starts there.
+	const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
 	const session = await page.context().newCDPSession(page);
 	const { data } = await session.send("Page.captureScreenshot", {
 		format: "webp",
 		quality: 80,
 		// Twice the pixels, so the text stays sharp when the docs column scales the image down.
-		clip: { x: 0, y: 0, ...VIEWPORT, scale: 2 },
+		clip: { ...scroll, ...VIEWPORT, scale: 2 },
 	});
 	return Buffer.from(data, "base64");
 }
@@ -163,6 +177,7 @@ for (const shot of shots) {
 				const page = await open(browser, shot, colorScheme, unanswered);
 				await page.goto(shot.route);
 				await expect(shot.ready(page)).toBeVisible();
+				await scrollToSubject(page, shot);
 				await settled(page);
 				const image = await captureWebp(page);
 				// Checked after the capture, so a request made while the screen settled counts too.
