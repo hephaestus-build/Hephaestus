@@ -188,26 +188,8 @@ public final class ScriptedGitHub implements ExchangeFunction {
                     threads.publish(review.parent(), review.id(), review.body());
                 yield data(Map.of("submitPullRequestReview", Map.of("pullRequestReview", review.fields())));
             }
-            case "GetPullRequestCommentsNewest" ->
-                data(Map.of(
-                        "repository",
-                        Map.of("pullRequest", comments(pullRequest(path(variables), number(variables))))));
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };
-    }
-
-    /** Every scripted comment was written through the application, so the viewer wrote it. */
-    private Map<String, Object> comments(String thread) {
-        return Map.of(
-                "comments",
-                Map.of(
-                        "nodes",
-                        threads.on(thread).stream()
-                                .map(comment ->
-                                        Map.of("id", comment.id(), "body", comment.body(), "viewerDidAuthor", true))
-                                .toList(),
-                        "pageInfo",
-                        Map.of("hasPreviousPage", false)));
     }
 
     private static Map<String, Object> data(Map<String, Object> fields) {

@@ -91,7 +91,6 @@ class PostedCopyCorrectorTest {
         verify(writer).updateSummary(eq(target), eq(new SummaryHandle("note-17", null)), content.capture());
         assertThat(content.getValue().writeMarker()).isEqualTo(copy.getWriteMarker());
         assertThat(content.getValue().body()).doesNotContain("Original guidance.");
-        verify(writer, never()).postSummary(any(), any());
         verify(transactions).correction(1, id, OWNER, copyId, FeedbackCopyState.RETRACTED.name());
         assertThat(copy.getBody()).isNull();
         assertThat(feedback.getBody()).isEqualTo("Original guidance.");
@@ -118,6 +117,5 @@ class PostedCopyCorrectorTest {
                         mock(FeedbackTarget.class),
                         OWNER);
         verify(writer, never()).updateSummary(any(), any(), any());
-        verify(writer, never()).postSummary(any(), any());
     }
 }

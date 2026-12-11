@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
@@ -220,16 +219,6 @@ final class FixtureIntegration {
             @Override
             public IntegrationKind kind() {
                 return KIND;
-            }
-
-            @Override
-            public SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
-                return new SummaryHandle("fixture-summary-1", null);
-            }
-
-            @Override
-            public SummaryLookup findExistingSummary(FeedbackTarget target, SummaryContent expected) {
-                return SummaryLookup.absent();
             }
 
             @Override
