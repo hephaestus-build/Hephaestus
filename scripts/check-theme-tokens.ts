@@ -8,8 +8,6 @@
  * clipped to the sRGB gamut as a browser draws it. Tints are measured over their grounds.
  * Other values with alpha are skipped, because their contrast depends on what is under them.
  * Any other value that the check cannot read, such as a hex color or a missing token, fails it.
- *
- * `KNOWN_FAILURES` is shrink-only. An entry that passes, or no longer names a checked pair, fails.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -43,9 +41,6 @@ const TINT_SURFACES = Object.entries(TINT_TEXT).flatMap(([tint, tones]) =>
 );
 /** Lines that identify a control or show focus. */
 const EDGES = ["ring", "control-edge"] as const;
-
-/** Today's failures, as `<theme> <foreground> on <ground>`. */
-export const KNOWN_FAILURES: ReadonlySet<string> = new Set();
 
 export type Theme = "light" | "dark";
 export interface Pair {
@@ -159,10 +154,8 @@ const label = (pair: Pick<Pair, "theme" | "foreground" | "ground">): string =>
 
 export interface Measurement {
 	pairs: readonly Pair[];
-	/** Pairs below their minimum that `KNOWN_FAILURES` does not name. */
+	/** Pairs below their minimum. */
 	failing: readonly Pair[];
-	/** `KNOWN_FAILURES` entries that pass, or name no checked pair. */
-	stale: readonly string[];
 	/** Pairs with a value that the check cannot read and that has no alpha. */
 	unmeasured: readonly string[];
 }
@@ -170,10 +163,7 @@ export interface Measurement {
 /** `oklch(… / 25%)` and `transparent` depend on what is under them. */
 const HAS_ALPHA = /\/\s*[\d.]+%?\s*\)$|^transparent$/u;
 
-export function measure(
-	css: string,
-	knownFailures: ReadonlySet<string> = KNOWN_FAILURES,
-): Measurement {
+export function measure(css: string): Measurement {
 	const light = declarations(blockOf(css, ":root"));
 	const dark = declarations(blockOf(css, ".dark {"));
 	const pairs: Pair[] = [];
@@ -221,18 +211,12 @@ export function measure(
 			}
 		}
 	}
-	const failing = pairs.filter(
-		(pair) => pair.ratio < pair.minimum && !knownFailures.has(label(pair)),
-	);
-	const failingLabels = new Set(
-		pairs.filter((pair) => pair.ratio < pair.minimum).map((pair) => label(pair)),
-	);
-	const stale = [...knownFailures].filter((entry) => !failingLabels.has(entry)).toSorted();
-	return { pairs, failing, stale, unmeasured };
+	const failing = pairs.filter((pair) => pair.ratio < pair.minimum);
+	return { pairs, failing, unmeasured };
 }
 
 if (import.meta.main) {
-	const { pairs, failing, stale, unmeasured } = measure(
+	const { pairs, failing, unmeasured } = measure(
 		await readFile(path.join(REPO_ROOT, TOKEN_FILE), "utf8"),
 	);
 	if (pairs.length === 0) {
@@ -244,20 +228,13 @@ if (import.meta.main) {
 			`${TOKEN_FILE}: ${label(pair)} is ${pair.ratio.toFixed(2)}:1, below ${pair.minimum}:1.`,
 		);
 	}
-	for (const entry of stale) {
-		console.error(
-			`scripts/check-theme-tokens.ts: remove "${entry}" from KNOWN_FAILURES. It passes now, or it is no longer checked.`,
-		);
-	}
 	for (const entry of unmeasured) {
 		console.error(
 			`${TOKEN_FILE}: ${entry} cannot be measured. Use opaque oklch(L C H) colors and color-mix for tints.`,
 		);
 	}
-	if (failing.length > 0 || stale.length > 0 || unmeasured.length > 0) {
+	if (failing.length > 0 || unmeasured.length > 0) {
 		process.exit(1);
 	}
-	console.log(
-		`check-theme-tokens: ${pairs.length - KNOWN_FAILURES.size} of ${pairs.length} color pairs meet their contrast; ${KNOWN_FAILURES.size} known failures to fix.`,
-	);
+	console.log(`All ${pairs.length} color pairs meet their contrast requirements.`);
 }

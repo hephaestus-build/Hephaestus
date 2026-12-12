@@ -36,20 +36,15 @@ void test("contrast matches WCAG for black and white", () => {
 	assert.equal(contrast("oklch(0 0 0 / 25%)", "oklch(1 0 0)"), undefined);
 });
 
-void test("a token pair below 4.5:1 fails, and a known one does not", () => {
+void test("a token pair below 4.5:1 fails in both themes", () => {
 	const tokens = css(
 		`${GROUNDS}\n\t--primary: oklch(0.6 0 0);\n\t--primary-foreground: oklch(0.7 0 0);`,
 	);
-	const { failing } = measure(tokens, new Set());
+	const { failing } = measure(tokens);
 	assert.deepEqual(
 		failing.map((pair) => `${pair.theme} ${pair.foreground} on ${pair.ground}`),
 		["light primary-foreground on primary", "dark primary-foreground on primary"],
 	);
-	const known = measure(
-		tokens,
-		new Set(["light primary-foreground on primary", "dark primary-foreground on primary"]),
-	);
-	assert.deepEqual(known.failing, []);
 });
 
 void test("dark values override light ones, through var() references", () => {
@@ -57,7 +52,7 @@ void test("dark values override light ones, through var() references", () => {
 		`${GROUNDS}\n\t--brand: oklch(0.3 0 0);\n\t--highlight: var(--brand);`,
 		"\t--background: oklch(0.3 0 0);\n\t--card: oklch(0.3 0 0);\n\t--popover: oklch(0.3 0 0);",
 	);
-	const { failing } = measure(tokens, new Set());
+	const { failing } = measure(tokens);
 	const darkHighlight = failing.filter(
 		(pair) => pair.theme === "dark" && pair.foreground === "highlight",
 	);
@@ -77,7 +72,7 @@ void test("dark values override light ones, through var() references", () => {
 
 void test("an edge needs 3:1, not 4.5:1", () => {
 	const tokens = css(GROUNDS, "\t--control-edge: oklch(0.9 0 0);");
-	const { failing } = measure(tokens, new Set());
+	const { failing } = measure(tokens);
 	assert.deepEqual(
 		failing.map(({ theme, foreground, ground, minimum }) => [theme, foreground, ground, minimum]),
 		[
@@ -90,7 +85,7 @@ void test("an edge needs 3:1, not 4.5:1", () => {
 
 void test("a wash is measured over its ground and needs a value in both themes", () => {
 	const tint = TINTS.replace("5%", "100%");
-	const { failing } = measure(css(GROUNDS, "", tint), new Set());
+	const { failing } = measure(css(GROUNDS, "", tint));
 	assert.ok(
 		failing.some(
 			(pair) =>
@@ -100,13 +95,13 @@ void test("a wash is measured over its ground and needs a value in both themes",
 				pair.ratio < 1.01,
 		),
 	);
-	const { unmeasured } = measure(css(GROUNDS, "", ""), new Set());
+	const { unmeasured } = measure(css(GROUNDS, "", ""));
 	assert.ok(unmeasured.includes("dark foreground on success-wash over card"));
 });
 
 void test("pressed tints check their text on every ground in both themes", () => {
 	const darkTints = TINTS.replace("var(--destructive) 15%", "var(--destructive) 100%");
-	const { pairs, failing } = measure(css(GROUNDS, "", darkTints), new Set());
+	const { pairs, failing } = measure(css(GROUNDS, "", darkTints));
 	const grounds = ["background", "card", "popover"];
 	for (const foreground of ["success", "destructive"]) {
 		for (const tint of [`${foreground}-pressed`, `${foreground}-pressed-hover`]) {
@@ -126,29 +121,21 @@ void test("pressed tints check their text on every ground in both themes", () =>
 });
 
 void test("a value it cannot read fails, and a value with alpha is skipped", () => {
-	const hex = measure(css(GROUNDS, "\t--muted-foreground: #333;"), new Set());
+	const hex = measure(css(GROUNDS, "\t--muted-foreground: #333;"));
 	assert.ok(hex.unmeasured.includes("dark muted-foreground on background"));
 	const alpha = measure(
 		css(`${GROUNDS}\n\t--scrim: oklch(0 0 0 / 25%);\n\t--scrim-foreground: oklch(1 0 0);`),
-		new Set(),
 	);
 	assert.deepEqual(alpha.unmeasured, []);
 	assert.ok(alpha.pairs.every((pair) => pair.ground !== "scrim"));
 });
 
-void test("a known failure that passes now is stale", () => {
-	assert.deepEqual(measure(css(GROUNDS), new Set(["light control-edge on background"])).stale, [
-		"light control-edge on background",
-	]);
-});
-
-void test("the repository's tokens match the known failures", async () => {
+void test("the repository's tokens meet the contrast requirements", async () => {
 	const tokens = await readFile(
 		path.resolve(import.meta.dirname, "..", "webapp/src/styles/theme-tokens.css"),
 		"utf8",
 	);
-	const { pairs, failing, stale } = measure(tokens);
+	const { pairs, failing, unmeasured } = measure(tokens);
 	assert.ok(pairs.length > 0);
-	const { unmeasured } = measure(tokens);
-	assert.deepEqual({ failing, stale, unmeasured }, { failing: [], stale: [], unmeasured: [] });
+	assert.deepEqual({ failing, unmeasured }, { failing: [], unmeasured: [] });
 });
