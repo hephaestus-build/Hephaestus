@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -21,6 +21,8 @@ const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx";
 const OTHER = "b3RoZXJvdGhlcm90aGVyb3RoZXJvdGhlcm90aGVyb3R";
 const LINK = `/join/acme#${TOKEN}`;
 const PAGE = "/join/acme/confirm";
+/** Long after any token that these tests store: the token lives 30 minutes. */
+const AFTER_LIFETIME = new Date("2100-01-01T00:00:00Z");
 const OLD_ARRIVAL = "0b5e7f3c-6a3d-4c1e-9f42-7d2a8e6b1c90";
 
 const team = {
@@ -34,13 +36,15 @@ const team = {
 	],
 };
 
+const joined = () => HttpResponse.json({ ...team, joinedAt: "2026-12-03T10:00:00Z" });
+
 const notFound = () => HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 });
 
 /** Serves the two join routes and records each body that reaches them. */
 function serveJoin({
 	preview = () => HttpResponse.json(team),
 	join = () => HttpResponse.json({ ...team, joinedAt: "2026-12-03T10:00:00Z" }),
-}: { preview?: () => Response; join?: () => Response } = {}) {
+}: { preview?: () => Response; join?: () => Response | Promise<Response> } = {}) {
 	const calls = { preview: [] as unknown[], join: [] as unknown[] };
 	server.use(
 		http.post("*/team-project-joins/acme/preview", async ({ request }) => {
@@ -160,6 +164,133 @@ describe("team project join page", () => {
 		// The person did join, so the page must not say that it did not.
 		await screen.findByRole("link", { name: "Open the workspace" });
 		expect(screen.queryByText("You did not join")).toBeNull();
+	});
+
+	it("takes the workspace list from after the join, not from a read that began before it", async () => {
+		const early = deferred();
+		let readsAfterJoin = 0;
+		const calls = serveJoin({
+			join: () => {
+				server.use(
+					http.get("*/workspaces", () => {
+						readsAfterJoin += 1;
+						return HttpResponse.json([workspaceListItem("acme", { displayName: "Acme Lab" })]);
+					}),
+				);
+				return joined();
+			},
+		});
+		const { queryClient } = renderRouteAtWithRouter(
+			LINK,
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
+		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		// A read of the list that began before the join and answers after it, with the list as it was.
+		server.use(
+			http.get(
+				"*/workspaces",
+				async () => {
+					await early.promise;
+					return HttpResponse.json([]);
+				},
+				{ once: true },
+			),
+		);
+		void queryClient.query({ ...workspaceListGateOptions(), staleTime: 0 });
+		fireEvent.click(button);
+
+		await waitFor(() => expect(readsAfterJoin).toBe(1));
+		early.resolve();
+
+		await screen.findByRole("link", { name: "Open the workspace" });
+		const gateList = await queryClient.query(workspaceListGateOptions());
+		expect(gateList.map((workspace) => workspace.workspaceSlug)).toContain("acme");
+		expect(calls.join).toHaveLength(1);
+	});
+
+	it("sends one join for two activations that come before the page renders", async () => {
+		const held = deferred();
+		const calls = serveJoin({
+			join: async () => {
+				await held.promise;
+				return joined();
+			},
+		});
+		renderRouteAtWithRouter(LINK);
+		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+
+		act(() => {
+			button.click();
+			button.click();
+		});
+		await screen.findByRole("button", { name: "Joining…" });
+		held.resolve();
+
+		await screen.findByRole("link", { name: "Open the workspace" });
+		expect(calls.join).toHaveLength(1);
+	});
+
+	it("says that the join is not confirmed, not that it failed, when no answer arrives, and joining again is safe", async () => {
+		const calls = serveJoin();
+		// The server may have joined the person before the answer got lost.
+		server.use(http.post("*/team-project-joins/acme", () => HttpResponse.error(), { once: true }));
+		renderRouteAtWithRouter(LINK);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+
+		await screen.findByText("We could not confirm that you joined");
+		expect(screen.queryByText("You did not join")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Join" }));
+		await screen.findByRole("link", { name: "Open the workspace" });
+		expect(calls.join).toHaveLength(1);
+	});
+
+	it("says that the person did not join when the server answers that another change got in the way", async () => {
+		serveJoin({
+			join: () => HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 }),
+		});
+		renderRouteAtWithRouter(LINK);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+
+		await screen.findByText("You did not join");
+		expect(screen.queryByText("We could not confirm that you joined")).toBeNull();
+		screen.getByRole("button", { name: "Join" });
+	});
+
+	it("never sends a token that outlived its lifetime while the preview stayed open", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const calls = serveJoin();
+		renderRouteAtWithRouter(LINK);
+		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+
+		vi.setSystemTime(AFTER_LIFETIME);
+		fireEvent.click(button);
+
+		await screen.findByText("This link does not work");
+		expect(calls.join).toStrictEqual([]);
+		expect(stored(sessionStorage)).not.toContain(TOKEN);
+	});
+
+	it("never sends a token that outlived its lifetime on a retry of the preview", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const calls = serveJoin({
+			preview: () => HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
+		});
+		renderRouteAtWithRouter(LINK);
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+
+		vi.setSystemTime(AFTER_LIFETIME);
+		fireEvent.click(retry);
+
+		await screen.findByText("This link does not work");
+		expect(calls.preview).toStrictEqual([{ token: TOKEN }]);
 	});
 
 	it("joins once when the person selects Join, then links to the workspace", async () => {
