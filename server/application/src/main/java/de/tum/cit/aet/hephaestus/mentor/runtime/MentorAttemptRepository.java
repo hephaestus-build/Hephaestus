@@ -555,7 +555,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         Instant getLeasedUntil();
     }
 
-    interface DispatchTarget {
+    interface DispatchTarget extends ScopeColumns {
         UUID getRequest();
 
         int getVersion();
@@ -577,28 +577,5 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
         @Nullable
         String getAudienceThreadRoot();
-
-        long getScopeAccountGeneration();
-
-        long getScopeReaderEpoch();
-
-        long getScopeConsentEpoch();
-
-        String getScopeAuthority();
-
-        @Nullable
-        Long getScopeWorkspaceId();
-
-        @Nullable
-        Long getScopeWorkspaceGeneration();
-
-        @Nullable
-        Long getScopeBindingId();
-
-        @Nullable
-        Long getScopeBindingGeneration();
-
-        @Nullable
-        String getScopeNativeActorId();
     }
 }

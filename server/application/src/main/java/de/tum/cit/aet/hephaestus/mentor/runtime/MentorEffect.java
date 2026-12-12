@@ -55,7 +55,7 @@ import org.jspecify.annotations.Nullable;
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class MentorEffect {
+public class MentorEffect implements ScopeColumns {
     @Id
     private UUID id;
 

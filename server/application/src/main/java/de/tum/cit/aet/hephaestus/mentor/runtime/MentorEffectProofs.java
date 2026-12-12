@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.AnswerText;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.EffectOwner;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
-import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectIntent;
@@ -172,7 +171,7 @@ public class MentorEffectProofs implements MentorEffectProof {
                             account, MentorEffectKeys.noticeKey(account, binding, effect.getRouteChannelId()))
                     .orElse("ABSENT");
         }
-        ScopeStamp stamp = stamp(effect);
+        ScopeStamp stamp = MentorAttempts.stamp(Objects.requireNonNull(effect.getAccountId()), effect);
         Audience audience = audience(effect);
         switch (authorization.recheck(stamp, audience)) {
             // An ended personal grant leaves the asker's authority, as at the commit. An answer that read under the
@@ -328,29 +327,5 @@ public class MentorEffectProofs implements MentorEffectProof {
                 effect.getAudienceConnectionId(),
                 effect.getAudienceContainerId(),
                 effect.getAudienceThreadRoot());
-    }
-
-    /** The authority that the effect pinned when it was written, rebuilt for its live recheck. */
-    private static ScopeStamp stamp(MentorEffect effect) {
-        AuthorityScope authority = switch (effect.getScopeAuthority()) {
-            case "PERSONAL" -> new AuthorityScope.Personal();
-            case "WORKSPACE" ->
-                new AuthorityScope.Workspace(
-                        Objects.requireNonNull(effect.getScopeWorkspaceId()),
-                        Objects.requireNonNull(effect.getScopeWorkspaceGeneration()));
-            case "SLACK" ->
-                new AuthorityScope.Slack(
-                        Objects.requireNonNull(effect.getScopeWorkspaceId()),
-                        Objects.requireNonNull(effect.getScopeBindingId()),
-                        Objects.requireNonNull(effect.getScopeBindingGeneration()),
-                        Objects.requireNonNull(effect.getScopeNativeActorId()));
-            default -> throw new IllegalStateException("Unknown authority " + effect.getScopeAuthority());
-        };
-        return new ScopeStamp(
-                Objects.requireNonNull(effect.getAccountId()),
-                effect.getScopeAccountGeneration(),
-                effect.getScopeReaderEpoch(),
-                effect.getScopeConsentEpoch(),
-                authority);
     }
 }
