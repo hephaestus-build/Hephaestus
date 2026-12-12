@@ -14,6 +14,7 @@ import {
 	listWorkspacesQueryKey,
 	previewTeamProjectJoinMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { joinTeamProject } from "@/api/sdk.gen";
 import type { TeamProjectDisclosure } from "@/api/types.gen";
 import {
 	TeamProjectJoinPage,
@@ -22,6 +23,7 @@ import {
 } from "@/components/team-projects/TeamProjectJoinPage";
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { currentUserQueryOptions } from "@/runtime/auth/guard";
 
 import {
 	forgetJoinToken,
@@ -36,6 +38,7 @@ import {
  */
 const joinedSchema = z.object({
 	arrival: z.uuid(),
+	accountId: z.string(),
 	joined: z.object({
 		disclosures: z.array(z.custom<TeamProjectDisclosure>((value) => typeof value === "string")),
 		joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -45,10 +48,19 @@ const joinedSchema = z.object({
 	}),
 });
 
-/** The answer of the join that this arrival made, so that a reload of the page still says that the person joined. */
-const readJoined = (workspaceSlug: string, arrival: string | undefined) => {
+/**
+ * The answer of the join that this arrival made, so that a reload of the page still says that the person joined. Only
+ * the account that joined reads it: another account at the same address would see a claim about someone else.
+ */
+const readJoined = (
+	workspaceSlug: string,
+	arrival: string | undefined,
+	accountId: string | undefined,
+) => {
 	const held = joinedSchema.safeParse(joinEntry(workspaceSlug)).data;
-	return held !== undefined && held.arrival === arrival ? held.joined : undefined;
+	return held !== undefined && held.arrival === arrival && held.accountId === accountId
+		? held.joined
+		: undefined;
 };
 
 /** A malformed token and a link that leads nowhere get the same answer. */
@@ -57,21 +69,30 @@ const refuses = (error: unknown) => {
 	return status === 400 || status === 404;
 };
 
+const NO_ANSWER = "We got no answer that we could read.";
+
 /**
  * What a join that failed says. A server answer below 500 rejected the change, so the person did not join. No answer,
  * or a server failure, can come after the server committed the join, so the page does not claim that the person did
  * not join. A later answer below 500 does not undo that doubt: the earlier attempt may have joined the person, so
- * `unconfirmedBefore` keeps the page from claiming that they did not. Joining again is safe: the server answers a
+ * `unconfirmedBefore` keeps the page from claiming that they did not, and from showing the server's detail of that
+ * later answer. Joining again is safe: the server answers a
  * repeat with the same membership.
  */
 const joinProblemOf = (error: unknown, unconfirmedBefore: boolean): TeamProjectJoinProblem => {
 	const status = problemStatusOf(error);
-	return status !== undefined && status < 500 && !unconfirmedBefore
-		? { kind: "rejected", message: problemDetailOf(error, "Something went wrong. Try again.") }
-		: {
-				kind: "unconfirmed",
-				message: problemDetailOf(error, "We got no answer that we could read."),
-			};
+	const answered = status !== undefined && status < 500;
+	if (answered && !unconfirmedBefore) {
+		return {
+			kind: "rejected",
+			message: problemDetailOf(error, "Something went wrong. Try again."),
+		};
+	}
+	// The detail of an answer below 500 may say that the join was rejected, under a title that says it is not known.
+	return {
+		kind: "unconfirmed",
+		message: answered ? NO_ANSWER : problemDetailOf(error, NO_ANSWER),
+	};
 };
 
 /**
@@ -84,12 +105,16 @@ const joinProblemOf = (error: unknown, unconfirmedBefore: boolean): TeamProjectJ
  * that a read ended. A read that starts after this join's answer cannot lack the new workspace, so a stopped read
  * starts again without stopping others: two joins that stopped each other's reads would never read. Any other
  * failure ends the wait, because the join itself succeeded.
+ * Each pass marks the list stale first. The query treats a list as fresh when its update time lies after the clock,
+ * as after the clock stepped back, and then it reads nothing and the update count stays: the loop would spin in
+ * microtasks and freeze the tab.
  */
 async function readWorkspacesAfterJoin(queryClient: QueryClient) {
 	const queryKey = listWorkspacesQueryKey();
 	await queryClient.cancelQueries({ queryKey });
 	let stopped = true;
 	while (stopped) {
+		await queryClient.invalidateQueries({ queryKey, refetchType: "none" });
 		const updatesBefore = queryClient.getQueryState(queryKey)?.dataUpdateCount;
 		stopped = await queryClient
 			.query({ ...listWorkspacesOptions(), staleTime: 0, retry: false })
@@ -141,10 +166,16 @@ function TeamProjectJoinFlow({
 	arrival: string | undefined;
 }) {
 	const queryClient = useQueryClient();
+	// The sign-in gate of `_authenticated` has read the account into the cache before this page renders. `useAuth` can
+	// still answer nothing on that first render, because its observer is told one tick later.
+	const [accountId] = useState(() => {
+		const id = queryClient.getQueryData(currentUserQueryOptions().queryKey)?.id;
+		return id === undefined ? undefined : String(id);
+	});
 	// Read once per arrival: forgetting the token after the join must not change what this arrival shows.
 	const [token] = useState(() => readJoinToken(workspaceSlug, arrival));
 	// A reload after the join finds the join's answer in place of the token. Read once, like the token.
-	const [joinedBefore] = useState(() => readJoined(workspaceSlug, arrival));
+	const [joinedBefore] = useState(() => readJoined(workspaceSlug, arrival, accountId));
 	// The page can stay open longer than the token lives. Every send reads the token again.
 	const [expired, setExpired] = useState(false);
 	const tokenToSend = () => {
@@ -174,8 +205,18 @@ function TeamProjectJoinFlow({
 		...joinTeamProjectMutation(),
 		// Joins of one arrival run one after another: a reopened page cannot race a join that is still in flight.
 		scope: { id: `team-project-join:${workspaceSlug}:${arrival ?? ""}` },
+		// A join that waited in that queue runs after the join before it answered. This arrival joined then, so it sends
+		// nothing: `onJoin` runs too early to see that, because the earlier join has not answered when the person acts.
+		mutationFn: async (variables) => {
+			const joinedAlready = readJoined(workspaceSlug, arrival, accountId);
+			if (joinedAlready !== undefined) {
+				return joinedAlready;
+			}
+			const { data } = await joinTeamProject({ ...variables, throwOnError: true });
+			return data;
+		},
 		onSuccess: async (answer) => {
-			rememberJoin(workspaceSlug, arrival, answer);
+			rememberJoin(workspaceSlug, arrival, accountId, answer);
 			await readWorkspacesAfterJoin(queryClient);
 		},
 		onError: (error) => {

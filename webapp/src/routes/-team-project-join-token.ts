@@ -6,8 +6,8 @@ import type { TeamProjectJoin } from "@/api/types.gen";
  * The token of a team project join link, out of the URL. The link carries it in its fragment. The link's public entry
  * moves it here at once, before any sign-in, consent or passkey step copies the address into a `returnTo`. Session
  * storage belongs to this tab and this origin. The token waits there for the person's own act on the join page.
- * After the join, the same entry holds the join answer and no token, so that a reload of the page still says that the
- * person joined.
+ * After the join, the same entry holds the join answer, the account that joined, and no token, so that a reload of the
+ * page still says that this account joined.
  */
 const KEY_PREFIX = "hephaestus-team-join:";
 
@@ -108,18 +108,21 @@ export function forgetJoinToken(workspaceSlug: string, arrival: string | undefin
 
 /**
  * Replaces this arrival's token with the join answer once the person joined, under the same guard as
- * `forgetJoinToken`: a late answer for an older arrival leaves a newer link's token alone.
+ * `forgetJoinToken`: a late answer for an older arrival leaves a newer link's token alone. The answer carries the
+ * account that joined: another account in the same tab, at the same address, must not read it. Without an account
+ * id, the record matches no account.
  */
 export function rememberJoin(
 	workspaceSlug: string,
 	arrival: string | undefined,
+	accountId: string | undefined,
 	joined: TeamProjectJoin,
 ): void {
 	if (stored(workspaceSlug)?.arrival !== arrival) {
 		return;
 	}
 	try {
-		sessionStorage.setItem(keyOf(workspaceSlug), JSON.stringify({ arrival, joined }));
+		sessionStorage.setItem(keyOf(workspaceSlug), JSON.stringify({ arrival, accountId, joined }));
 	} catch {
 		// Storage can be unavailable; then a reload finds no join, and the page says that the link does not work.
 	}

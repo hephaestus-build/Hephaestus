@@ -2,10 +2,12 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 
+import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import * as joinToken from "@/routes/-team-project-join-token";
 import { readJoinToken, storeJoinToken } from "@/routes/-team-project-join-token";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
@@ -24,6 +26,8 @@ const LINK = `/join/acme#${TOKEN}`;
 const PAGE = "/join/acme/confirm";
 /** Long after any token that these tests store: the token lives 30 minutes. */
 const AFTER_LIFETIME = new Date("2100-01-01T00:00:00Z");
+/** Not the id of the fixture account. */
+const ANOTHER_ACCOUNT_ID = 4711;
 const OLD_ARRIVAL = "0b5e7f3c-6a3d-4c1e-9f42-7d2a8e6b1c90";
 
 const team = {
@@ -331,20 +335,45 @@ describe("team project join page", () => {
 		expect(screen.queryByText("You did not join")).toBeNull();
 	});
 
-	it("sends the second join of a reopened page only after the first join has settled", async () => {
+	it("shows no detail of a later answer below 500 under the title that says the join is not confirmed", async () => {
+		const secondAnswer = deferred();
+		serveJoin({
+			join: async () => {
+				await secondAnswer.promise;
+				return HttpResponse.json(
+					{ status: 409, title: "Conflict", detail: "Another change got in the way" },
+					{ status: 409 },
+				);
+			},
+		});
+		// The first attempt gets no answer, and the server may have joined the person.
+		server.use(http.post(JOIN_URL, () => HttpResponse.error(), { once: true }));
+		renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByText("We could not confirm that you joined");
+
+		fireEvent.click(screen.getByRole("button", { name: "Join" }));
+		await screen.findByRole("button", { name: "Joining…" });
+		secondAnswer.resolve();
+
+		await screen.findByRole("button", { name: "Join" });
+		screen.getByText("We could not confirm that you joined");
+		screen.getByText("We got no answer that we could read.");
+		expect(screen.queryByText("Another change got in the way")).toBeNull();
+	});
+
+	it("sends no second join from a reopened page once the first join has answered", async () => {
 		const firstArrived = deferred();
 		const firstAnswer = deferred();
 		const calls = serveJoin();
+		const sent: unknown[] = [];
 		server.use(
-			http.post(
-				JOIN_URL,
-				async () => {
-					firstArrived.resolve();
-					await firstAnswer.promise;
-					return joined();
-				},
-				{ once: true },
-			),
+			http.post(JOIN_URL, async ({ request }) => {
+				sent.push(await request.json());
+				firstArrived.resolve();
+				await firstAnswer.promise;
+				return joined();
+			}),
 		);
 		const { queryClient, router } = renderRouteAtWithRouter(LINK);
 		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
@@ -358,11 +387,72 @@ describe("team project join page", () => {
 		await screen.findByRole("button", { name: "Joining…" });
 		await nextFrame();
 		await nextFrame();
-		expect(calls.join).toStrictEqual([]);
+		expect(sent).toHaveLength(1);
 		firstAnswer.resolve();
 
+		// This arrival has joined, so the queued join sends nothing.
 		await screen.findByRole("link", { name: "Open the workspace" });
-		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+		expect(sent).toStrictEqual([{ token: TOKEN }]);
+		expect(calls.join).toStrictEqual([]);
+		screen.getByText("Team Lighthouse");
+	});
+
+	it("does not spin in microtasks when the cached workspace list is dated after the clock", async () => {
+		let listRequests = 0;
+		serveJoin({
+			join: () => {
+				server.use(
+					http.get("*/workspaces", () => {
+						listRequests += 1;
+						return HttpResponse.json([workspaceListItem("acme", { displayName: "Acme Lab" })]);
+					}),
+				);
+				return joined();
+			},
+		});
+		const { queryClient } = renderRouteAtWithRouter(LINK);
+		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		// As after the clock stepped back: the list was read "later" than now, so it counts as fresh at once.
+		queryClient.setQueryData(listWorkspacesQueryKey(), [], {
+			// oxlint-disable-next-line no-restricted-properties -- The query reads wall-clock time.
+			updatedAt: Date.now() + 24 * 60 * 60_000,
+		});
+		// An endless loop of resolved reads would freeze the worker, so the spy ends it after a few reads.
+		const read = queryClient.query.bind(queryClient);
+		let reads = 0;
+		vi.spyOn(queryClient, "query").mockImplementation(async (options) => {
+			reads += 1;
+			assert(reads <= 50, "the page read the workspace list in a loop without a request");
+			return read(options);
+		});
+
+		fireEvent.click(button);
+
+		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		expect(open.getAttribute("href")).toBe("/w/acme");
+		expect(listRequests).toBe(1);
+	});
+
+	it("never shows a join to another account at the same address", async () => {
+		const calls = serveJoin();
+		const { router } = renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByRole("link", { name: "Open the workspace" });
+		const confirmation = router.state.location.href;
+
+		// Another account signs in in the same tab and goes back to the same address.
+		cleanup();
+		server.use(
+			http.get("*/user", () => HttpResponse.json({ ...currentUser, id: ANOTHER_ACCOUNT_ID })),
+		);
+		renderRouteAtWithRouter(confirmation);
+
+		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("Team Lighthouse")).toBeNull();
+		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
+		expect(calls.preview).toHaveLength(1);
+		expect(calls.join).toHaveLength(1);
 	});
 
 	it("still says that the person joined when the page opens again after the join", async () => {
