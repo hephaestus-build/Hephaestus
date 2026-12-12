@@ -475,6 +475,8 @@ public class ScmItemService implements ItemSource {
         else if (workCapture.readsClone(item.kind(), request)) {
             var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, request.eventId()));
             preparation.fetch(() -> workCapture.fetch(reviewed));
+            if (request.sources().contains(PullRequestContentSource.DIFF))
+                workCapture.fetchDiffVersion(reviewed, preparation);
         }
         return captureEach(pinned, List.of(request), preparation).getFirst();
     }

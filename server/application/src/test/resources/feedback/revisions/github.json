@@ -1,0 +1,9 @@
+{
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "changed_paths": [
+    "a.txt"
+  ],
+  "diff": "+captured change\n",
+  "left_out": []
+}

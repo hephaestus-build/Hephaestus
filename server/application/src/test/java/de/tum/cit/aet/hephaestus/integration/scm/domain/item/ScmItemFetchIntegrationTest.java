@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestConte
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
@@ -160,6 +161,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final ScmTokenSource tokens = mock(ScmTokenSource.class);
+    private final ScmDiffVersionSource diffVersions = mock(ScmDiffVersionSource.class);
     private final ScmGitTree tree = mock(ScmGitTree.class);
 
     /** Whether a transaction was active at each credential mint and each fetch, in order. */
@@ -207,10 +209,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 linked,
                 repositoryTree,
                 contributors,
-                git,
                 preparer,
                 workLookup,
                 occasionEvidence,
+                List.of(diffVersions),
                 Clock.systemUTC());
         var service = new ScmItemService(
                 items,
@@ -250,6 +252,29 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> sources.pin(root, null)))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(transactionAtProvider).isEmpty();
+    }
+
+    @Test
+    void shouldReadOnlyTheAuthorizedPairOutsideTheTransactionAndStopOnFailure() {
+        var fixture = fixture();
+        var pinned = sources.pin(pullRequestItem(fixture), null);
+        when(git.commitExists(any(), anyString())).thenReturn(true);
+        when(diffVersions.kind()).thenReturn(IntegrationKind.GITLAB);
+        var unavailable = new IllegalStateException("version unavailable");
+        when(diffVersions.capture(
+                        fixture.workspaceId(),
+                        fixture.repository().getNameWithOwner(),
+                        7,
+                        "b".repeat(40),
+                        "a".repeat(40)))
+                .thenAnswer(call -> {
+                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    throw unavailable;
+                });
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.DIFF), "3.1.0", 3);
+        assertThatThrownBy(() -> sources.capture(pinned, request)).isSameAs(unavailable);
+        assertThat(transactionAtProvider).containsExactly(false, false, false);
     }
 
     @Test

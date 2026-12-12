@@ -78,6 +78,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -1184,6 +1185,30 @@ class PullRequestContentSourceTest extends BaseUnitTest {
 
     @Nested
     class ReviewedChange {
+        @ParameterizedTest
+        @ValueSource(strings = {"github", "gitlab"})
+        void shouldCaptureTheWholeProviderRevision(String providerName) throws Exception {
+            stubGit();
+            var context = request(sampleMetadata());
+            if (providerName.equals("gitlab")) {
+                context.preparation()
+                        .fetchDiffVersion(() -> new ScmDiffVersionSource.Version(71, BASE, "c".repeat(40), HEAD));
+            }
+            var capture = provider.capture(context, Set.of(DIFF));
+            var golden = new ClassPathResource("feedback/revisions/" + providerName + ".json");
+            assertThat(objectMapper.readTree(capture.files().get(PullRequestContentSource.CHANGE_FILE)))
+                    .isEqualTo(objectMapper.readTree(golden.getContentAsByteArray()));
+            assertThat(capture.immutableIdentities()).containsEntry(DIFF, BASE + ":" + HEAD);
+        }
+
+        @Test
+        void shouldNeverAttachADiffVersionToADifferentRange() {
+            stubGit();
+            var context = request(sampleMetadata());
+            context.preparation()
+                    .fetchDiffVersion(() -> new ScmDiffVersionSource.Version(71, BASE, "c".repeat(40), "d".repeat(40)));
+            assertThatThrownBy(() -> provider.capture(context, Set.of(DIFF))).isInstanceOf(ItemCaptureException.class);
+        }
 
         @Test
         void shouldCaptureThePinnedRangePathsAndDiffForApplicability() throws Exception {
