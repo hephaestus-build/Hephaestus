@@ -208,7 +208,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "identity",
                         "identity",
                         "t.account_id = :account",
-                        "id,account_id,provider_id,provider_user_key,team_key,linked_at,linked_via,last_login_at,disabled_at",
+                        "id,account_id,provider_id,provider_user_key,team_key,identifier,linked_at,linked_via,last_login_at,disabled_at",
                         "id",
                         "",
                         900),

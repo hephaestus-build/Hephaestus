@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
@@ -115,6 +116,12 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
 
     private static final String FIRST_QUESTION = "How should I pin the image?";
 
+    /**
+     * A sandbox binds to the address of its first call. Node resolves {@code localhost} to {@code ::1} and the JDK
+     * client to {@code 127.0.0.1}, so a shared host name would make the Node runtime look like another sandbox.
+     */
+    private static final String GATEWAY = "http://127.0.0.1:";
+
     @Autowired
     private ApplicationContext beans;
 
@@ -191,7 +198,8 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 completion,
                 beans.getBean(ObjectMapper.class),
                 metrics);
-        var runController = new AgentRunController(agentRuns, sandboxes, transactions, List.of(kind));
+        var runController = new AgentRunController(
+                agentRuns, sandboxes, transactions, List.of(kind), mock(SourceCarrierSandboxes.class));
         var application = new SpringApplication(
                 GatewayApplication.class,
                 Class.forName("de.tum.cit.aet.hephaestus.agent.proxy.LlmProxySecurityConfig"));
@@ -253,8 +261,8 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             int survivorPort =
                     survivingServer.getBean(SandboxGatewayConnector.class).port();
             input.write(mapper.writeValueAsString(Map.of(
-                    "first", "http://localhost:" + gatewayPort,
-                    "second", "http://localhost:" + survivorPort,
+                    "first", GATEWAY + gatewayPort,
+                    "second", GATEWAY + survivorPort,
                     "runId", turn.getRunId(),
                     "epoch", turn.getAttempt(),
                     "token", credential())));
@@ -349,8 +357,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 // On the reused connection, the close can reach the exchange before the body error.
                 return usageFallback ? exchange.onErrorMap(ignored -> new IOException("Connection closed")) : exchange;
             };
-            var request = HttpRequest.newBuilder(
-                            URI.create("http://localhost:" + gatewayPort + "/internal/llm/chat/completions"))
+            var request = HttpRequest.newBuilder(URI.create(GATEWAY + gatewayPort + "/internal/llm/chat/completions"))
                     .header("Authorization", "Bearer " + credential())
                     .header("Content-Type", "application/json")
                     .header(
@@ -461,7 +468,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 .start();
         try (var input = driver.outputWriter(StandardCharsets.UTF_8)) {
             input.write(mapper.writeValueAsString(Map.of(
-                    "url", "http://localhost:" + gatewayPort,
+                    "url", GATEWAY + gatewayPort,
                     "runId", turn.getRunId(),
                     "epoch", turn.getAttempt(),
                     "token", credential())));
@@ -656,8 +663,8 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldRefuseTheTurnCredentialWhenItCallsAReviewRuntimeEndpoint() throws Exception {
         for (String path : new String[] {"", "/workspace"}) {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(
-                            "http://localhost:" + gatewayPort + "/internal/llm/runtime/" + turn.getId() + path))
+            HttpRequest request = HttpRequest.newBuilder(
+                            URI.create(GATEWAY + gatewayPort + "/internal/llm/runtime/" + turn.getId() + path))
                     .header("Authorization", "Bearer " + credential())
                     .GET()
                     .build();
@@ -694,8 +701,8 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
 
     private HttpRequest.Builder turnRequest(String endpoint) {
         String path = endpoint.equals("context") || endpoint.equals("lease") ? endpoint : "turn/" + endpoint;
-        return HttpRequest.newBuilder(URI.create(
-                        "http://localhost:" + gatewayPort + "/internal/agent/runs/" + turn.getRunId() + "/" + path))
+        return HttpRequest.newBuilder(
+                        URI.create(GATEWAY + gatewayPort + "/internal/agent/runs/" + turn.getRunId() + "/" + path))
                 .header("Authorization", "Bearer " + credential())
                 .header("Content-Type", "application/json")
                 .header(SandboxRunArgumentResolver.RUN_HEADER, turn.getRunId().toString())
@@ -712,7 +719,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
 
     private HttpResponse<String> pullAssignment(String credential) throws Exception {
         return http.send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + gatewayPort + "/internal/llm/turn-assignments"))
+                HttpRequest.newBuilder(URI.create(GATEWAY + gatewayPort + "/internal/llm/turn-assignments"))
                         .header("Authorization", "Bearer " + credential)
                         .POST(HttpRequest.BodyPublishers.noBody())
                         .build(),

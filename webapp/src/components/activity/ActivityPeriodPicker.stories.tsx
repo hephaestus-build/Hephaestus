@@ -2,8 +2,9 @@ import { format, setDate, startOfMonth, subMonths } from "date-fns";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { settledPopup } from "@/stories/overlay";
+import { expectSettledVisible } from "@/stories/overlay";
 import { expectControlOnScreen, expectWithinViewport } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 
 import { periodLabel } from "./activity-period";
@@ -22,6 +23,12 @@ const meta = preview.meta({
 
 const SLACK_PX = 1;
 
+async function openCalendar() {
+	const popup = await screen.findByRole("dialog", { name: "Choose the days to count" });
+	await expectSettledVisible(popup);
+	return popup;
+}
+
 /** The one box that scrolls the months, so a month below the fold can be reached. */
 function monthsScroller(popup: HTMLElement): HTMLElement {
 	const scroller = [...popup.querySelectorAll<HTMLElement>("*")].find(
@@ -38,19 +45,37 @@ function monthsScroller(popup: HTMLElement): HTMLElement {
 }
 
 export const Default = meta.story({
+	render: (args) => (
+		<Stateful initial={args.period}>
+			{(period, setPeriod) => (
+				<ActivityPeriodPicker
+					{...args}
+					period={period}
+					onPeriodChange={(next) => {
+						setPeriod(next);
+						args.onPeriodChange(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: "90 days" })).toHaveAttribute(
 			"aria-checked",
 			"true",
 		);
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
+		await expect(canvas.getByRole("radio", { name: "All time" })).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 	},
 });
 
 /**
- * The calendar applies a range only when asked, so a half-picked range is never counted. Closing it
- * drops the draft, and on a wide screen both months and Apply fit beside each other.
+ * The calendar applies a range only when asked. Closing it drops the draft, and on a wide screen
+ * both months and Apply fit beside each other.
  */
 export const PickCustomRange = meta.story({
 	globals: { viewport: { value: "desktop" } },
@@ -59,19 +84,24 @@ export const PickCustomRange = meta.story({
 		const trigger = canvas.getByRole("button", { name: "Custom range" });
 		const thisMonth = startOfMonth(new Date(STORY_NOW));
 		const lastMonth = subMonths(thisMonth, 1);
+		const firstDay = setDate(lastMonth, 20);
+		const firstDayName = format(firstDay, "EEEE, d MMMM yyyy");
 
 		await userEvent.click(trigger);
-		const dismissedElement = await settledPopup();
+		const dismissedElement = await openCalendar();
 		// Opening puts the keyboard on the day grid.
 		await expect(dismissedElement.contains(document.activeElement)).toBe(true);
 		const dismissed = within(dismissedElement);
-		await userEvent.click(
-			within(dismissed.getByRole("grid", { name: format(lastMonth, "MMMM yyyy") })).getByRole(
-				"button",
-				{ name: / 20 /u },
-			),
-		);
-		await expect(dismissed.getByRole("button", { name: "Apply" })).toBeEnabled();
+		const start = within(
+			dismissed.getByRole("grid", { name: format(lastMonth, "MMMM yyyy") }),
+		).getByRole("gridcell", { name: firstDayName });
+		await userEvent.click(start);
+		await expect(start).toHaveAttribute("data-range-start");
+		const dismissedApply = dismissed.getByRole("button", { name: "Apply" });
+		await expect(dismissedApply).toBeEnabled();
+		await userEvent.keyboard("{Escape}");
+		await expect(start).not.toHaveAttribute("data-range-start");
+		await expect(dismissedApply).toBeDisabled();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
 			expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument(),
@@ -80,7 +110,7 @@ export const PickCustomRange = meta.story({
 		await expect(args.onPeriodChange).not.toHaveBeenCalled();
 
 		await userEvent.click(trigger);
-		const popupElement = await settledPopup();
+		const popupElement = await openCalendar();
 		const popup = within(popupElement);
 		await expect(popup.getByText("Pick the first day")).toBeVisible();
 		const apply = popup.getByRole("button", { name: "Apply" });
@@ -95,21 +125,21 @@ export const PickCustomRange = meta.story({
 		await expectControlOnScreen(apply);
 		await userEvent.click(
 			within(popup.getByRole("grid", { name: format(lastMonth, "MMMM yyyy") })).getByRole(
-				"button",
-				{ name: / 20 /u },
+				"gridcell",
+				{ name: firstDayName },
 			),
 		);
 		await userEvent.click(
 			within(popup.getByRole("grid", { name: format(thisMonth, "MMMM yyyy") })).getByRole(
-				"button",
-				{ name: / 1 /u },
+				"gridcell",
+				{ name: format(thisMonth, "EEEE, d MMMM yyyy") },
 			),
 		);
 		await expect(args.onPeriodChange).not.toHaveBeenCalled();
 		await userEvent.click(apply);
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({
 			kind: "custom",
-			from: setDate(lastMonth, 20),
+			from: firstDay,
 			to: thisMonth,
 		});
 		// Applying closes the calendar.
@@ -162,7 +192,7 @@ export const Reflow = meta.story({
 		const trigger = canvas.getByRole("button", { name: "Custom range" });
 		await expect(trigger.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight / 3);
 		await userEvent.click(trigger);
-		const popup = await settledPopup();
+		const popup = await openCalendar();
 		const grids = within(popup).getAllByRole("grid");
 		await expect(grids).toHaveLength(2);
 		for (const grid of grids) {
@@ -176,8 +206,9 @@ export const Reflow = meta.story({
 		const scroller = monthsScroller(popup);
 		await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + SLACK_PX);
 		scroller.scrollTop = scroller.scrollHeight;
+		const firstDay = startOfMonth(new Date(STORY_NOW));
 		const thisMonthGrid = within(popup).getByRole("grid", {
-			name: format(startOfMonth(new Date(STORY_NOW)), "MMMM yyyy"),
+			name: format(firstDay, "MMMM yyyy"),
 		});
 		await waitFor(async () =>
 			expect(thisMonthGrid.getBoundingClientRect().bottom).toBeLessThanOrEqual(
@@ -187,9 +218,13 @@ export const Reflow = meta.story({
 		await expectWithinViewport(thisMonthGrid);
 		await expectControlOnScreen(apply);
 
-		await userEvent.click(within(thisMonthGrid).getByRole("button", { name: / 1 /u }));
+		const first = within(thisMonthGrid).getByRole("gridcell", {
+			name: format(firstDay, "EEEE, d MMMM yyyy"),
+		});
+		await userEvent.click(first);
+		await expect(apply).toBeEnabled();
+		await expect(args.onPeriodChange).not.toHaveBeenCalled();
 		await userEvent.click(apply);
-		const firstDay = startOfMonth(new Date(STORY_NOW));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({
 			kind: "custom",
 			from: firstDay,

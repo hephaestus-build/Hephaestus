@@ -247,11 +247,11 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportApprovalWhenTheWorkspaceNeverChoseAFeedbackMode() {
+    void shouldReportNoApprovalWhenTheWorkspaceNeverChoseAFeedbackMode() {
         lenient().when(defaults.rawDefaultFeedbackMode(WORKSPACE)).thenReturn(null);
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).approvalBeforePosting())
-                .isTrue();
+                .isFalse();
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {

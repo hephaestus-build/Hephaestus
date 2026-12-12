@@ -49,11 +49,16 @@ const manifestMediaTypes = new Set([
 	"application/vnd.docker.distribution.manifest.v2+json",
 ]);
 
-/** Syft normalizes Docker Hub to `index.docker.io`; the inventory says `docker.io`. */
+/**
+ * Docker Hub's one form: `docker.io`, with the implicit `library/` of an official image. Syft records the
+ * resolved digest as `index.docker.io/library/traefik` while its source and the subject say `docker.io/traefik`.
+ */
 function canonicalRepository(repository: string): string {
-	return repository.startsWith("index.docker.io/")
+	const hub = repository.startsWith("index.docker.io/")
 		? `docker.io/${repository.slice("index.docker.io/".length)}`
 		: repository;
+	const path = hub.startsWith("docker.io/") ? hub.slice("docker.io/".length) : undefined;
+	return path === undefined || path.includes("/") ? hub : `docker.io/library/${path}`;
 }
 
 /** The subject an SBOM triple must describe: one image, one platform, one digest. */
@@ -548,7 +553,14 @@ export function validateReleaseSbom(
 	const repository = canonicalRepository(text(subject.repository, "subject repository"));
 
 	const artifacts = array(syft.artifacts, "Syft artifacts");
-	if (artifacts.length === 0) {
+	// A static image such as pause holds one binary and no package. Its SBOM is complete only when Syft also
+	// found no operating system and read the image's files: an OS without packages is a scan that missed them.
+	const distro = syft.distro === undefined ? {} : object(syft.distro, "Syft distro");
+	const noOperatingSystem = Object.keys(distro).length === 0;
+	if (
+		artifacts.length === 0 &&
+		!(noOperatingSystem && array(syft.files ?? [], "Syft files").length > 0)
+	) {
 		throw new Error("Syft SBOM contains no packages");
 	}
 	const { expectedPurls, missingLicenses } = syftArtifactInventory(artifacts);

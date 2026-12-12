@@ -10,10 +10,12 @@ import type {
 	AccountAiChoice,
 	AccountAiChoiceRequest,
 	CheckIn,
+	FirstAgreement,
 	Contributor,
 	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
+	PersonalAiReadiness,
 	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
@@ -108,10 +110,16 @@ export const handlers = [
 	http.get("*/user/ai-choice", () =>
 		HttpResponse.json({ choice: null, updatedAt: null } satisfies Wire<AccountAiChoice>),
 	),
+	// With no AI choice, Hephaestus cannot answer outside a workspace either.
+	http.get("*/user/personal-ai", () =>
+		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
+	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
 	// No goal and no check-ins: settings offers a new check-in without a goal follow-up.
 	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
 	http.get("*/user/check-ins", () => HttpResponse.json([] satisfies CheckIn[])),
+	// Never answered: the conversation offers the first agreement card after a Helpful answer.
+	http.get("*/user/first-agreement", () => HttpResponse.json({} satisfies FirstAgreement)),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
 		const body = await request.json();
 		return HttpResponse.json({
@@ -154,8 +162,6 @@ export const handlers = [
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,
-			weeklyDigest: false,
-			weeklyDigestAvailable: false,
 			etag: '"0-0-0"',
 		}),
 	),
@@ -190,10 +196,14 @@ export const handlers = [
 	http.get("*/user/identities", () => HttpResponse.json(linkedIdentities)),
 
 	http.get("*/user/sessions", () => HttpResponse.json(sessions)),
-	http.delete("*/user/sessions/:jti", () => new HttpResponse(null, { status: 204 })),
-	// Revoke-all-others (no path param) — registered after the `:jti` route so the
+	http.delete("*/user/sessions/:sessionId", () => new HttpResponse(null, { status: 204 })),
+	// Revoke-all-others (no path param) — registered after the `:sessionId` route so the
 	// more specific match wins for single-session revocation.
 	http.delete("*/user/sessions", () => new HttpResponse(null, { status: 204 })),
+
+	// No editor is connected unless a test says so.
+	http.get("*/user/host-grants", () => HttpResponse.json([])),
+	http.delete("*/user/host-grants/:grantId", () => new HttpResponse(null, { status: 204 })),
 
 	http.post("*/user/exports", () => {
 		exportPolls.delete(String(exportPending.id));

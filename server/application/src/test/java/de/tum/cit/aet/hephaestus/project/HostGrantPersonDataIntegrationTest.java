@@ -272,22 +272,27 @@ class HostGrantPersonDataIntegrationTest extends BaseIntegrationTest {
     private UUID approvedPairing(long account) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO host_pairing(id, code_hash, code_challenge, host_kind, status, approved_account_id,"
-                        + " created_at, expires_at) VALUES (?, ?, 'challenge', 'FIGMA_DESIGN', 'APPROVED', ?, now(),"
-                        + " now() + interval '5 minutes')",
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status,"
+                        + " approved_account_id, workspace_id, team_id, created_at, expires_at) VALUES (?, ?, ?,"
+                        + " 'challenge', 'FIGMA_DESIGN', 'APPROVED', ?, ?, ?, now(), now() + interval '5 minutes')",
                 id,
                 hash(),
-                account);
+                "BCDFGHJK,LMNPQRST,VWXZBCDF",
+                account,
+                id(),
+                team);
         return id;
     }
 
     private UUID pendingPairing() {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO host_pairing(id, code_hash, code_challenge, host_kind, status, created_at, expires_at)"
-                        + " VALUES (?, ?, 'challenge', 'APOLLON', 'PENDING', now(), now() + interval '5 minutes')",
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status, created_at,"
+                        + " expires_at) VALUES (?, ?, ?, 'challenge', 'APOLLON', 'PENDING', now(),"
+                        + " now() + interval '5 minutes')",
                 id,
-                hash());
+                hash(),
+                "BCDFGHJK,LMNPQRST,VWXZBCDF");
         return id;
     }
 

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -12,12 +14,18 @@ export type EmailUnsubscribeState =
 	| { status: "confirm" | "pending" | "error"; onConfirm: () => void }
 	| { status: "complete" | "invalid" };
 
-export function EmailUnsubscribePage({ state }: { state: EmailUnsubscribeState }) {
+export interface EmailUnsubscribePageProps {
+	back?: ReactNode;
+	state: EmailUnsubscribeState;
+}
+
+export function EmailUnsubscribePage({ back, state }: EmailUnsubscribePageProps) {
 	const pending = state.status === "pending";
 	const complete = state.status === "complete";
 
 	return (
-		<div className="mx-auto flex min-h-svh w-full max-w-lg items-center p-4">
+		<div className="mx-auto flex min-h-svh w-full max-w-lg flex-col justify-center gap-4 p-4">
+			{back}
 			<Card className="w-full">
 				<CardHeader>
 					<CardTitle>

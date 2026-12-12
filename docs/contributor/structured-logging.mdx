@@ -107,7 +107,7 @@ Never enable request-body debugging as a substitute for safe structured diagnost
 
 ## Mentoring modules
 
-The mentoring modules (`relationship`, `learning` and `mentoring`) hold a person's own words.
+The mentoring modules (`relationship` and `mentor`) hold a person's own words.
 Their emitters use the [field classes in the personal-data map](/admin/dsms/personal-data-map#mentoring-telemetry).
 
 - Write logs through `MentoringLog`. It keeps the validated trace, span, workspace and run context.
@@ -123,8 +123,9 @@ Their emitters use the [field classes in the personal-data map](/admin/dsms/pers
 
 `MentoringLogFieldArchitectureTest` checks the direct dependencies and accesses of mentoring producers.
 
-- A mentoring class depends only on the packages in the test's list of allowed packages.
-  The list holds the mentoring modules, a few JDK packages, JSpecify and the Spring Modulith annotations.
+- The test lists the approved packages and individual types.
+  These include the mentoring modules, published ports, JDK types and framework dependencies.
+  The [module rules](./system-design#mentoring-modules) describe how to record an exception.
 - The test refuses some JDK types in those packages.
   Each one writes a value to a log or a console, starts a process, or names a thread.
 - A mentoring class does not access `System.out` or `System.err`.
@@ -134,9 +135,8 @@ Their emitters use the [field classes in the personal-data map](/admin/dsms/pers
 - Telemetry libraries are for the emitters.
   The rule rejects direct library calls that put free text in a log, span or metric.
 
-To use a new package in a mentoring class, add it to the list of allowed packages.
-First, look in the package for a method that writes its argument to a log, a console, a meter or a span.
-If the package has one, add that type to the refused types.
+Before you add a dependency, check whether a method can write its argument to a log, a console, a meter or a span.
+If the package has such a method, add only the individual types that the class can use safely.
 
 The runtime owner supplies `MentoringTrace` with the application's Micrometer tracer.
 It supplies `MentoringEventMetrics` with the shared meter registry.

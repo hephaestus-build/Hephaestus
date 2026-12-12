@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	realpathSync,
+	writeFileSync,
+} from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,7 +30,7 @@ import {
 	toolingScopes,
 } from "./check-push.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
-import { asStringArray } from "./lib/json.ts";
+import { asRecord, asStringArray } from "./lib/json.ts";
 import { pushStaticTasks } from "./lib/push-gates.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 
@@ -309,6 +316,7 @@ void test("a split suite runs whole when its shared helpers or a workflow change
 		"scripts/ci-contract-release-checks.test.ts",
 		"scripts/ci-contract-release.test.ts",
 		"scripts/ci-contract-server.test.ts",
+		"scripts/ci-contract-story-plays.test.ts",
 		"scripts/ci-contract-supply-chain.test.ts",
 		"scripts/ci-contract.test.ts",
 	];
@@ -796,18 +804,30 @@ void test("a migration fragment selects the changeset checks, and the first line
 	assert.match(pushScopeReason(undefined), /because no merge base was found$/u);
 });
 
-void test("--keep-going stands beside --base in any order, and anything else is a usage error", () => {
-	assert.deepEqual(parsePushArguments([]), { base: "origin/main", keepGoing: false });
-	assert.deepEqual(parsePushArguments(["--keep-going"]), { base: "origin/main", keepGoing: true });
+void test("--keep-going or --plan stands beside --base in any order, and anything else is a usage error", () => {
+	assert.deepEqual(parsePushArguments([]), { base: "origin/main", keepGoing: false, plan: false });
+	assert.deepEqual(parsePushArguments(["--keep-going"]), {
+		base: "origin/main",
+		keepGoing: true,
+		plan: false,
+	});
 	assert.deepEqual(parsePushArguments(["--base", "HEAD~2", "--keep-going"]), {
 		base: "HEAD~2",
 		keepGoing: true,
+		plan: false,
 	});
 	assert.deepEqual(parsePushArguments(["--keep-going", "--base", "HEAD~2"]), {
 		base: "HEAD~2",
 		keepGoing: true,
+		plan: false,
 	});
-	assert.throws(() => parsePushArguments(["--keep-gong"]), /\[--keep-going\]/u);
+	assert.deepEqual(parsePushArguments(["--plan", "--base", "HEAD~2"]), {
+		base: "HEAD~2",
+		keepGoing: false,
+		plan: true,
+	});
+	assert.throws(() => parsePushArguments(["--keep-gong"]), /\[--keep-going \| --plan\]/u);
+	assert.throws(() => parsePushArguments(["--keep-going", "--plan"]), /Usage/u);
 });
 
 /** Stands in for process.exit, so the test sees each exit as an error with its status. */
@@ -878,4 +898,167 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 		[],
 	);
 	assert.deepEqual(reads, []);
+});
+
+/** Runs the push checks in a fixture, with a `gh` on PATH that records any call. */
+function runHook(directory: string, args: readonly string[]) {
+	const gh = path.join(directory, ".git/gh-calls");
+	const bin = path.join(directory, ".git/bin");
+	mkdirSync(bin, { recursive: true });
+	writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$@" >> '${gh}'\n`);
+	chmodSync(path.join(bin, "gh"), 0o755);
+	const result = spawnSync(
+		process.execPath,
+		[path.join(directory, "scripts/check-push.ts"), ...args],
+		{
+			cwd: directory,
+			encoding: "utf8",
+			env: environmentForGitFixture({
+				CALLS: path.join(directory, ".git/calls"),
+				NODE_TEST_CONTEXT: undefined,
+				GIT_DIR: path.join(directory, ".git"),
+				GIT_WORK_TREE: directory,
+				PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+			}),
+		},
+	);
+	return { result, ghCalled: existsSync(gh) };
+}
+
+const runPlan = (directory: string, base: string) => runHook(directory, ["--plan", "--base", base]);
+
+const planLine = (output: string, label: string) =>
+	new RegExp(`^${label}: (?<value>.*)$`, "mu").exec(output)?.groups?.value ?? "";
+
+/** A fixture whose base is tagged `base`, with a second commit that changes a web component and its test. */
+async function webFixture() {
+	const f = await fixture();
+	f.git("tag", "base");
+	const component = path.join(f.directory, "webapp/src/components/widget");
+	await mkdir(component, { recursive: true });
+	await writeFile(path.join(component, "Widget.tsx"), "export const Widget = () => null;\n");
+	await writeFile(path.join(component, "Widget.test.tsx"), "export {};\n");
+	f.git("add", ".");
+	f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "widget");
+	return f;
+}
+
+void test("a push plan names the base, the head and the web checks, and runs nothing", async () => {
+	const f = await webFixture();
+	try {
+		const { result, ghCalled } = runPlan(f.directory, "base");
+		assert.equal(result.status, 0, result.stderr);
+		const head = f.git("rev-parse", "HEAD").toString().trim();
+		const shared = f.git("rev-parse", "base").toString().trim();
+		assert.equal(planLine(result.stdout, "Base"), `base, merge base ${shared.slice(0, 10)}`);
+		assert.equal(planLine(result.stdout, "Head"), `${head.slice(0, 10)}, clean`);
+		assert.match(planLine(result.stdout, "Scopes"), /^webapp\b/u);
+		assert.equal(planLine(result.stdout, "Server scope"), "no");
+		assert.match(
+			planLine(result.stdout, "Frontend unit selection"),
+			/src\/components\/widget\/Widget\.test\.tsx/u,
+		);
+		assert.equal(existsSync(f.calls), false, "the plan ran a task");
+		assert.equal(ghCalled, false, "the plan called GitHub");
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a push runs exactly the tasks and frontend tests that its plan lists", async () => {
+	const f = await webFixture();
+	try {
+		// A change to shipped code needs a release note, or the push stops before its tasks.
+		await mkdir(path.join(f.directory, ".changeset"), { recursive: true });
+		await writeFile(
+			path.join(f.directory, ".changeset/widget.md"),
+			"---\n---\n\nNo user-facing effect: a fixture.\n",
+		);
+		f.git("add", ".");
+		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "release note");
+		const { result: plan } = runPlan(f.directory, "base");
+		const run = f.run(f.directory, "base");
+		assert.equal(run.status, 0, run.stdout + run.stderr);
+		const recorded = await readFile(f.calls, "utf8");
+		const calls = recorded
+			.trim()
+			.split("\n")
+			.map((line) => {
+				const call: unknown = JSON.parse(line);
+				return asStringArray(asRecord(call, "call").args, "args");
+			});
+		const tasks = calls.filter((args) => args[0] === "run").map((args) => args[1]);
+		const frontend = calls.filter((args) => args[0] === "-C").map((args) => args.join(" "));
+		assert.deepEqual(tasks, planLine(plan.stdout, "Static tasks").split(", "));
+		assert.deepEqual(frontend, planLine(plan.stdout, "Frontend unit selection").split("; "));
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a push plan shows uncommitted changes and the checks they add", async () => {
+	const f = await webFixture();
+	try {
+		await mkdir(path.join(f.directory, "docs/contributor"), { recursive: true });
+		await writeFile(path.join(f.directory, "docs/contributor/page.mdx"), "# Page\n");
+		const { result } = runPlan(f.directory, "base");
+		assert.equal(result.status, 0, result.stderr);
+		assert.match(planLine(result.stdout, "Head"), /, with uncommitted or untracked changes$/u);
+		assert.match(planLine(result.stdout, "Scopes"), /\bdocs\b/u);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a push plan reports a migration's order as checked at push, and never reads the queue", async (t) => {
+	if (process.platform === "win32") {
+		t.skip("Windows cannot run the POSIX shell stub as gh, so the control call is never recorded");
+		return;
+	}
+	const f = await fixture();
+	try {
+		f.git("tag", "base");
+		// A GitHub origin makes the hook read the merge queue through `gh`.
+		f.git("remote", "add", "origin", "https://github.com/example/repository.git");
+		const next = path.join(f.directory, "server/application/src/main/resources/db/changelog/next");
+		await mkdir(next, { recursive: true });
+		await writeFile(path.join(next, "20261202120000_a.xml"), "<databaseChangeLog/>\n");
+		// The control: the push itself reads the queue, so the stub sees a call.
+		assert.equal(
+			runHook(f.directory, ["--base", "base"]).ghCalled,
+			true,
+			"the push did not read the queue",
+		);
+		await rm(path.join(f.directory, ".git/gh-calls"), { force: true });
+		await rm(f.calls, { force: true });
+		const { result, ghCalled } = runPlan(f.directory, "base");
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(
+			planLine(result.stdout, "Migration order"),
+			"checked at push, against the live merge queue",
+		);
+		assert.equal(ghCalled, false, "the plan read the merge queue");
+		assert.equal(existsSync(f.calls), false, "the plan ran a task");
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a push plan without a merge base selects every scope, and a no-op selects nothing", async () => {
+	const f = await fixture();
+	try {
+		const missing = runPlan(f.directory, "missing-reference").result;
+		assert.equal(missing.status, 0, missing.stderr);
+		assert.equal(
+			planLine(missing.stdout, "Base"),
+			"missing-reference, merge base none (every scope is selected)",
+		);
+		assert.equal(planLine(missing.stdout, "Server scope"), "yes");
+		const noop = runPlan(f.directory, "HEAD").result;
+		assert.equal(noop.status, 0, noop.stderr);
+		assert.equal(planLine(noop.stdout, "Static tasks"), "none");
+		assert.equal(planLine(noop.stdout, "Frontend unit selection"), "none");
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
 });

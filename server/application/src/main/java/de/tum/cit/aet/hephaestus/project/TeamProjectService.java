@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.project;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
@@ -16,20 +14,19 @@ import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDisclosure;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinLinkDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinPreviewDTO;
-import de.tum.cit.aet.hephaestus.project.dto.TeamProjectMemberDTO;
+import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,10 +34,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * What a workspace admin does with team projects, and how a member joins one through its link and leaves it. Each
- * change takes the workspace row first, reads the team mentoring setting again under it, and then takes the team: a
- * purge, a suspension and the setting turned off come before the change or after it, never in the middle. No change
- * waits for another longer than the database's lock bound.
+ * What a workspace admin does with team projects, how a signed-in person joins one through its link, and how a member
+ * leaves it. Each change takes the workspace row first, reads the team mentoring setting again under it, and then takes
+ * the team: a purge, a suspension and the setting turned off come before the change or after it, never in the middle.
+ * No change waits for another longer than the database's lock bound.
  */
 @Service
 @ConditionalOnServerRole
@@ -48,19 +45,23 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 public class TeamProjectService {
 
-    private static final String UNNAMED = "Unnamed account";
-
-    /** What joining means, in the order the page states it. */
-    private static final List<TeamProjectDisclosure> DISCLOSURES = List.of(TeamProjectDisclosure.values());
+    /** What joining a team means for every person, in the order the page states it. */
+    private static final List<TeamProjectDisclosure> TEAM_DISCLOSURES = List.of(
+            TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
+            TeamProjectDisclosure.COURSE_AI_RULE,
+            TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final ProjectTeamRepository teams;
     private final ProjectTeamMemberRepository members;
     private final ProjectTeamJoinLinkRepository links;
+    private final TeamJoinBlocks blocks;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
-    private final AccountReferenceService accounts;
+    private final WorkspaceSummaryQuery summaries;
+    private final WorkspaceMemberships workspaceMemberships;
+    private final TeamProjectRoster roster;
     private final ConfigAuditPort audit;
     private final PrivacyJournal journal;
     private final PersonDataWriteFence personData;
@@ -69,7 +70,7 @@ public class TeamProjectService {
     public OffsetPageDTO<TeamProjectDTO> list(long workspaceId, int page, int size) {
         requireTeamMentoring(workspaceId);
         var standing = teams.findStanding(workspaceId, PageRequest.of(page, size));
-        var described = describe(workspaceId, standing.getContent());
+        var described = roster.describe(workspaceId, standing.getContent());
         return new OffsetPageDTO<>(described, page, size, standing.getTotalElements(), standing.getTotalPages());
     }
 
@@ -87,7 +88,7 @@ public class TeamProjectService {
             audit.record(ConfigAuditEntry.created(
                     ConfigAuditEntityType.TEAM_PROJECT, team.id(), workspaceId, new TeamProjectAuditSnapshot(name, 0)));
         }
-        return describe(workspaceId, List.of(new ProjectTeamRepository.Standing(team.id(), team.name())))
+        return roster.describe(workspaceId, List.of(new ProjectTeamRepository.Standing(team.id(), team.name())))
                 .getFirst();
     }
 
@@ -108,6 +109,8 @@ public class TeamProjectService {
         teams.removeIfStanding(workspaceId, teamId);
         // A removed team cannot be joined anyway; its link goes with it.
         links.deleteOfTeam(workspaceId, teamId);
+        // A removed team takes no join, so its blocks guard nothing; they go with its links.
+        blocks.deleteOfTeam(workspaceId, teamId);
         journal.record(PrivacyJournalKind.TEAM_REMOVED, fact);
         audit.record(ConfigAuditEntry.deleted(ConfigAuditEntityType.TEAM_PROJECT, teamId, workspaceId, before));
     }
@@ -129,7 +132,8 @@ public class TeamProjectService {
     }
 
     /**
-     * Takes the account out of the team. An account that is not in the team stays out of it.
+     * Takes the account out of the team. An account that is not in the team stays out of it. Either way, a join
+     * through a link of the team that exists now is refused to the account: only a new link lets it back.
      */
     public void removeMember(long workspaceId, UUID teamId, long accountId) {
         takeOut(workspaceId, teamId, accountId, true);
@@ -150,8 +154,11 @@ public class TeamProjectService {
         if (members.holdTeamKey(workspaceId, teamId).isEmpty()) throw teamNotFound(teamId);
         var held = members.lockMember(workspaceId, teamId, accountId);
         var team = standingTeam(workspaceId, teamId);
+        // Written under the team, which a join takes before it reads the blocks.
+        if (audited) blocks.blockTeam(workspaceId, accountId, teamId);
         Map<String, Object> fact = Map.of("workspaceId", workspaceId, "teamId", teamId, "accountId", accountId);
-        // No row was held: one that appeared since belongs to a later join, and its lock would come in the wrong order.
+        // No row was held: a join holds the whole team row, so one that started first committed before the key was
+        // taken, and a later join waits for this removal and then reads its block.
         if (held.isEmpty()) {
             journal.confirmPending(PrivacyJournalKind.TEAM_MEMBER_REMOVED, fact);
             return;
@@ -166,8 +173,9 @@ public class TeamProjectService {
     @Transactional(readOnly = true)
     public TeamProjectJoinLinkDTO joinLink(long workspaceId, UUID teamId) {
         requireTeamMentoring(workspaceId);
+        boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
         return links.findOfTeam(workspaceId, teamId)
-                .map(link -> new TeamProjectJoinLinkDTO(link.token(), link.createdAt()))
+                .map(link -> new TeamProjectJoinLinkDTO(link.token(), link.createdAt(), onlyMembers))
                 .orElseThrow(() -> new EntityNotFoundException("join link", teamId.toString()));
     }
 
@@ -189,7 +197,8 @@ public class TeamProjectService {
                     new TeamProjectAuditSnapshot(team.getName(), count),
                     new TeamProjectAuditSnapshot(team.getName(), count, link.createdAt())));
         }
-        return new MadeLink(new TeamProjectJoinLinkDTO(link.token(), link.createdAt()), created);
+        boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
+        return new MadeLink(new TeamProjectJoinLinkDTO(link.token(), link.createdAt(), onlyMembers), created);
     }
 
     /** Ends the team's join link at commit. A join that holds the link finishes first. */
@@ -208,36 +217,82 @@ public class TeamProjectService {
     }
 
     /**
-     * The team that the link leads to, and what joining it means. It locks and writes nothing. The person's own
-     * standing is checked at the join: an instance admin whom the workspace filter lets in sees the team here, and the
-     * join refuses them.
+     * The team that the link leads to, its workspace, and what joining it means for the caller. It locks and writes
+     * nothing. A caller who is not a current member of the workspace is told that joining makes them one; where the
+     * workspace's members come from a provider roster, such a caller gets the refusal instead. A caller whom an admin
+     * removed after the link was made gets the refusal too. The caller's account is checked at the join.
      */
     @Transactional(readOnly = true)
-    public TeamProjectJoinPreviewDTO previewJoin(long workspaceId, String token) {
-        if (!teamMentoring(workspaceId)) throw joinRefused();
+    public TeamProjectJoinPreviewDTO previewJoin(String workspaceSlug, long accountId, String token) {
+        long workspaceId = workspaceIdOf(workspaceSlug);
+        var workspace = workspaces
+                .findById(workspaceId)
+                .filter(found -> found.active() && found.features().teamMentorEnabled())
+                .orElseThrow(TeamProjectService::joinRefused);
         UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(TeamProjectService::joinRefused);
         String name = teams.findStandingName(workspaceId, teamId).orElseThrow(TeamProjectService::joinRefused);
-        return new TeamProjectJoinPreviewDTO(teamId, name, DISCLOSURES);
+        boolean member = workspaceMemberships.activeRole(workspaceId, accountId).isPresent();
+        if (!member && workspaceMemberships.membersFollowProviderRoster(workspaceId)) throw joinRefused();
+        if (blocks.blocksLink(workspaceId, accountId, teamId)) throw joinRefused();
+        return new TeamProjectJoinPreviewDTO(teamId, name, joinWorkspace(workspace), disclosures(!member));
     }
 
     /**
-     * The caller joins the team that the link leads to, in the locking order of an admin's add, and holds the link
-     * until commit so that a revoke comes before the join or after it. A repeat answers the same membership and writes
-     * nothing. Every refusal is the same answer, so it tells nothing about the link, the team or the account.
+     * The caller joins the team that the link leads to, and the workspace too when they are not a current member of
+     * it, in one transaction. The locks go from the workspace over the account and its membership to the team and the
+     * link, in the order of an admin's add, and the link stays held until commit: a revoke, a removal, a leave and an
+     * erasure come before the join or after it. A repeat answers the same team membership and writes nothing.
+     *
+     * <p>Every refusal is the same answer and writes nothing, so it tells nothing about the link, the team, the
+     * workspace or the account. A person who is not a current member is refused where the workspace's members come
+     * from a provider roster, because the next sync would remove them again. A person whom an admin removed from the
+     * workspace or from the team is refused through every link that existed at the removal.
      */
-    public TeamProjectJoinDTO join(long workspaceId, long accountId, String token) {
-        if (!workspaceLocks.holdActive(workspaceId) || !teamMentoring(workspaceId)) throw joinRefused();
+    public TeamProjectJoinDTO join(String workspaceSlug, long accountId, String token) {
+        long workspaceId = workspaceIdOf(workspaceSlug);
+        // The workspace row is read only after its lock: an earlier read in this transaction would answer from the
+        // persistence context, and miss a setting that was turned off while the join waited.
+        if (!workspaceLocks.holdActive(workspaceId)) throw joinRefused();
+        var workspace = workspaces
+                .findById(workspaceId)
+                .filter(found -> found.features().teamMentorEnabled())
+                .orElseThrow(TeamProjectService::joinRefused);
         UUID teamId = links.findTeamOfToken(workspaceId, token).orElseThrow(TeamProjectService::joinRefused);
-        if (!personData.holdForAccountRecordWrite(accountId) || !workspaceLocks.holdMember(workspaceId, accountId)) {
-            throw joinRefused();
+        if (!personData.holdForAccountRecordWrite(accountId)) throw joinRefused();
+        boolean joinedWorkspace = false;
+        if (!workspaceLocks.holdMember(workspaceId, accountId)) {
+            if (workspaceMemberships.membersFollowProviderRoster(workspaceId)) throw joinRefused();
+            joinedWorkspace = workspaceMemberships.joinByLink(workspaceId, accountId);
         }
-        var team = teams.lockForChange(workspaceId, teamId)
+        var team = teams.lockForJoin(workspaceId, teamId)
                 .filter(held -> !held.getRemoved())
                 .orElseThrow(TeamProjectService::joinRefused);
         if (links.holdLink(workspaceId, teamId, token).isEmpty()) throw joinRefused();
+        if (blocks.blocksLink(workspaceId, accountId, teamId)) throw joinRefused();
+        // The person's own act writes no team audit row: the trail names the admin who acted, never a member, and an
+        // admin never reads a member's join time (data map).
         members.insertIfAbsent(UUID.randomUUID(), workspaceId, teamId, accountId);
         Instant joinedAt = members.findJoinedAt(workspaceId, teamId, accountId).orElseThrow();
-        return new TeamProjectJoinDTO(teamId, team.getName(), joinedAt, DISCLOSURES);
+        return new TeamProjectJoinDTO(
+                teamId, team.getName(), joinWorkspace(workspace), joinedAt, disclosures(joinedWorkspace));
+    }
+
+    /** The id of the active team workspace with this slug, read as an id only; otherwise the refusal. */
+    private long workspaceIdOf(String workspaceSlug) {
+        return summaries.findActiveIdBySlug(workspaceSlug).orElseThrow(TeamProjectService::joinRefused);
+    }
+
+    private static TeamProjectJoinWorkspaceDTO joinWorkspace(WorkspaceQueries.ReviewWorkspace workspace) {
+        return new TeamProjectJoinWorkspaceDTO(
+                workspace.slug(), workspace.context().displayName());
+    }
+
+    private static List<TeamProjectDisclosure> disclosures(boolean joiningMakesAWorkspaceMember) {
+        if (!joiningMakesAWorkspaceMember) return TEAM_DISCLOSURES;
+        var disclosures = new ArrayList<TeamProjectDisclosure>();
+        disclosures.add(TeamProjectDisclosure.JOINING_MAKES_YOU_A_WORKSPACE_MEMBER);
+        disclosures.addAll(TEAM_DISCLOSURES);
+        return List.copyOf(disclosures);
     }
 
     /** The one answer to every refused join or preview. It names no team, link or account. */
@@ -294,52 +349,5 @@ public class TeamProjectService {
 
     private static EntityNotFoundException teamProjectsUnavailable() {
         return new EntityNotFoundException("Team projects are not available in this workspace.");
-    }
-
-    private List<TeamProjectDTO> describe(long workspaceId, List<ProjectTeamRepository.Standing> standing) {
-        if (standing.isEmpty()) return List.of();
-        var rows = members.findOfTeams(
-                workspaceId,
-                standing.stream().map(ProjectTeamRepository.Standing::id).toList());
-        var references = accounts.references(
-                workspaceId,
-                rows.stream()
-                        .map(ProjectTeamMemberRepository.TeamAccount::accountId)
-                        .distinct()
-                        .toList());
-        var byTeam = rows.stream()
-                .collect(Collectors.groupingBy(
-                        ProjectTeamMemberRepository.TeamAccount::teamId,
-                        Collectors.mapping(
-                                row -> member(row.accountId(), references.get(row.accountId())), Collectors.toList())));
-        var order = Comparator.comparing(TeamProjectMemberDTO::displayName, String.CASE_INSENSITIVE_ORDER)
-                .thenComparingLong(TeamProjectMemberDTO::accountId);
-        return standing.stream()
-                .map(team -> new TeamProjectDTO(
-                        team.id(),
-                        team.name(),
-                        byTeam.getOrDefault(team.id(), List.of()).stream()
-                                .sorted(order)
-                                .toList()))
-                .toList();
-    }
-
-    private static TeamProjectMemberDTO member(long accountId, @Nullable AccountRefDTO account) {
-        if (account == null) return new TeamProjectMemberDTO(accountId, UNNAMED, null, null);
-        String name = text(account.displayName());
-        String login = null;
-        for (var identity : account.identities()) {
-            if (name == null) name = text(identity.displayName());
-            if (login == null) login = text(identity.login());
-        }
-        return new TeamProjectMemberDTO(
-                accountId,
-                Objects.requireNonNullElse(name, Objects.requireNonNullElse(login, UNNAMED)),
-                login,
-                account.avatarUrl());
-    }
-
-    private static @Nullable String text(@Nullable String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

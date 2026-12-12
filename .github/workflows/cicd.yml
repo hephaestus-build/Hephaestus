@@ -94,6 +94,8 @@ jobs:
       pmd-canary: ${{ steps.filter.outputs.pmd-canary }}
       gradle-dependencies: ${{ steps.filter.outputs.gradle-dependencies }}
       feedback-eval: ${{ steps.filter.outputs.feedback-eval }}
+      # A push to main runs no story plays: its merge group did, and the nightly run repeats them.
+      story-plays: ${{ github.event_name != 'push' && steps.filter.outputs.story-plays == 'true' }}
       version-bump: ${{ steps.version_bump.outputs.changed }}
       version: ${{ steps.version.outputs.version }}
       release-candidate: ${{ steps.release_candidate.outputs.release-candidate }}
@@ -649,6 +651,7 @@ jobs:
             api-clients:
               - 'webapp/src/api/**'
               - 'extension/src/api/**'
+              - 'figma-plugin/src/api/**'
               - 'scripts/api-generator/**'
               - 'scripts/check-api-operation-classification.ts'
               - 'scripts/lib/api-operation-classification.ts'
@@ -943,6 +946,14 @@ jobs:
               - 'scripts/feedback-eval/**'
               # G6 runs the practice-script corpus and its snapshots.
               - 'docker/agents/practice-scripts/**'
+            # What can make a story's play pass in the story tests and fail in a plain frame of the
+            # built Storybook: the Storybook setup, the story tests' own setup, the check and its browser.
+            story-plays:
+              - 'webapp/.storybook/**'
+              - 'webapp/vite.config.ts'
+              - 'scripts/check-story-plays.ts'
+              - '.github/playwright-image.json'
+              - '.github/workflows/ci-quality-gates.yml'
 
   Changesets:
     name: "Release notes"
@@ -1222,6 +1233,7 @@ jobs:
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
+      story_plays: ${{ needs.detect-changes.outputs.story-plays }}
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
 
@@ -1566,9 +1578,11 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # Frozen, unlike tag-images: the plan of the installer's platform subjects reads their YAML pins, and this job holds
+      # no write token. tag-images takes the same plan from its own planning job, bound by sha256.
       - uses: ./.github/actions/setup-toolchain
         with:
-          install: "none"
+          install: "frozen"
 
       # A merge group runs none of the Kubernetes drills, so a break that two merged changes cause
       # together shows first in the nightly run. No release ships past it. A merge group that only
@@ -1609,8 +1623,10 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
+          node scripts/scan-platform-images.ts --plan platform-plan.json
           node scripts/generate-release-evidence.ts evidence \
-            --release "$RELEASE" --commit "$COMMIT" --digests release-images.tsv
+            --release "$RELEASE" --commit "$COMMIT" --digests release-images.tsv \
+            --platform-subjects platform-plan.json
           node scripts/verify-release-evidence.ts evidence --write-validation
           # Again without --write-validation, which re-derives the validation documents and fails if
           # they changed: the release runs the verifier twice for the same reason.

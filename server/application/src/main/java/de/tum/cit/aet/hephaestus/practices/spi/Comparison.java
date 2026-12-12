@@ -3,6 +3,11 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 public enum Comparison {
     COMPARABLE,
     FIRST_SCAN,
+    /**
+     * The review is closed, read a submitted version that is still available, and has no earlier closed review of the
+     * same item, setup and team.
+     */
+    FIRST_REVIEW,
     METHOD_CHANGED,
     STANDARD_CHANGED,
     INCOMPLETE,

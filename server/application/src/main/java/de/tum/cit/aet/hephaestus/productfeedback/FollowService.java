@@ -131,7 +131,11 @@ class FollowService {
                     filing.setPublishRequestedBy(comment.authorLogin());
                     // An earlier command whose issue may exist keeps its date: it bounds the search for that issue.
                     if (filing.getPublishRequestedAt() == null) filing.setPublishRequestedAt(now);
-                    queue.publish(filing.getFeedbackId(), now, report.getAccountId());
+                    queue.publish(
+                            filing.getFeedbackId(),
+                            now,
+                            report.getAccountId(),
+                            Objects.requireNonNull(report.getCreatedAt()));
                 }
             } else if (filing.publicRoute()) {
                 commented = true;

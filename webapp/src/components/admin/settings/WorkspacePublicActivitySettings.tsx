@@ -2,7 +2,7 @@ import { InfoIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -25,7 +25,7 @@ export type PublicActivityChange = "enabled" | "search-engines" | "contributors-
 
 export type WorkspacePublicActivityState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			enabled: boolean;
@@ -80,6 +80,7 @@ export function WorkspacePublicActivitySettings({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the public activity page settings"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -168,15 +169,17 @@ function ReadySettingsBody({
 						/>
 					)}
 				</ul>
-				{state.enabled && !state.live && (
-					<Alert variant="warning">
-						<InfoIcon />
-						<AlertDescription>
-							Public availability is not confirmed. Public pages also require instance permission
-							and an active workspace.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>
+					{state.enabled && !state.live && (
+						<Alert variant="warning">
+							<InfoIcon />
+							<AlertDescription>
+								Public availability is not confirmed. Public pages also require instance permission
+								and an active workspace.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				{state.enabled && state.live && (
 					<p className="max-w-2xl text-xs text-muted-foreground">
 						Signed-in members open their workspace home at this address. To preview the page, open

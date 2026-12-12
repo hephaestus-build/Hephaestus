@@ -149,7 +149,8 @@ public class ExportBundleAssembler {
                 List.of(),
                 List.of(),
                 List.of(),
-                null);
+                null,
+                List.of());
     }
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {

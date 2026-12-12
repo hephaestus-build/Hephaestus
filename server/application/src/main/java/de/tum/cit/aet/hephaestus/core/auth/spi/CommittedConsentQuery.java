@@ -7,8 +7,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An account's status and its own choices as they are committed, read past any account that the caller's transaction
- * loaded earlier. Use it under a lock that holds the row, so the values hold until that transaction ends.
+ * The account's status and choices from the database row. The projection sees committed values and writes in the
+ * caller's transaction. Use it under a lock that holds the row, so concurrent writes wait until the transaction ends.
  */
 public interface CommittedConsentQuery {
     Optional<Consent> committedConsent(long accountId);

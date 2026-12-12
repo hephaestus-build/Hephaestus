@@ -4,7 +4,9 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals.
+**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals. The [amendment of 2026-12-05](#amendment-of-2026-12-05-the-personal-space-is-retired) (accepted, Felix 12-05 call) retires the personal space and, with the ADR 0157 amendment of 2026-12-06, the leaving window. The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-personal-allowance-and-explicit-sponsorship) (accepted, Felix 12-05 call) sets the personal allowance and explicit sponsorship. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) adds an archived state beside the suspension of decision 7.
+
+**Funding amendment (accepted):** The [funding amendment of 2026-12-05](#amendment-of-2026-12-05-a-personal-allowance-and-explicit-sponsorship) changes decision 5. The size of the allowance and the caps stay open.
 
 **Builds on:** [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (SQL tenancy), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) (one account), ADR 0124 (proposed in #4866)
 
@@ -88,6 +90,40 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - A switch test fails when turning personal-space runs off removes a record or access.
 - A budget test fails when two personal spaces together pass the one instance-funded cap.
 - A Slack route test fails when a Slack turn reads a personal-space record without the person's act. The test runs at Full and at Notice.
+
+## Amendment of 2026-12-05: the personal space is retired
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): V1 and C3 decide it. It reverses the rejection of option "personal records as rows of the account" in this ADR's considered options.
+
+[ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05, makes a person's records and mentoring history account-owned.
+[ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md), amendment of 2026-12-05, retires the copy into a personal space.
+[ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md), amendment of 2026-12-05, lets a person ask with no workspace.
+Nothing is left that needs a workspace of its own for one person.
+
+- **Decisions 3 and 4.** No personal space is created. The `PERSONAL` workspace kind has no use and goes away in the cutover. Nothing creates one today.
+- **The personal view is a surface.** It shows the account's own records and history. It is not a workspace and owns no record.
+- **Decision 6.** The leaving window is retired ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md), amendment of 2026-12-06). A person who leaves keeps their own records and history, and can download them.
+- **Decision 8 stays,** read for the person's own records instead of personal-space records. ADR 0123 decision 5 still decides the **Full** level. Proposed [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) would replace both if accepted.
+- **Decisions 1, 2, 5 and 7 stay.** The relationship belongs to the account. Every workspace-owned row keeps one workspace.
+
+**Confirmation of this amendment** (added by its implementing issues): a provisioning test fails when any act creates a workspace of kind `PERSONAL`.
+
+## Amendment of 2026-12-05: a personal allowance and explicit sponsorship
+
+**Status of this amendment:** Accepted (Felix, 12-05 call). Private use charges the person or an explicit sponsorship. It never charges the workspace only because a turn read its sources.
+
+**Decision 5.** The default for personal runs is a personal allowance for each account, under the instance cap.
+Hephaestus shows the person how much of their allowance remains.
+
+A workspace can offer sponsorship for a named purpose.
+The person chooses that payer for the purpose when they send the request.
+Workspace membership alone grants no sponsorship.
+The receipt shows which payer covered the run.
+
+The payer and processing authorization are separate facts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision), R6).
+Hephaestus checks each before the call.
+If the chosen payer cannot fund the run, Hephaestus stops and gives the reason.
+A new attempt with a different payer needs the person's explicit choice and the authorization and binding that R6 requires.
 
 ## Revisit trigger
 

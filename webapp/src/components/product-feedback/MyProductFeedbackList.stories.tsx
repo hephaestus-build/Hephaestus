@@ -45,7 +45,14 @@ export const Empty = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
+	args: {
+		state: {
+			pending: false,
+			status: "error",
+			error: new TypeError("Failed to fetch"),
+			onRetry: fn(),
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your reports")).toBeVisible();
 	},
@@ -175,7 +182,7 @@ export const PrivateIssue = meta.story({
 			"/settings#product-feedback",
 		);
 		await expect(canvas.getByRole("switch", { name: "Allow public" })).toHaveAccessibleDescription(
-			`The maintainers can then publish it as a public issue. ${privateIssue.message}`,
+			`${privateIssue.message} The maintainers can then publish it as a public issue.`,
 		);
 		// A check kept the second one private, so it has no Allow public.
 		await expect(canvas.getAllByRole("switch", { name: "Allow public" })).toHaveLength(1);

@@ -15,8 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * The statements of the restore barrier: its one row, and the check state of each action that a restore left live. A
- * check never changes an action's state, epoch, attempts or write fence, except that a found effect ends it. Every time
- * is the database clock.
+ * check never changes the epoch, attempts or write fence. A found or unprovable effect ends the action.
  */
 interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
@@ -98,13 +97,30 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', restore_outcome = :outcome,
+                     restore_reason = CAST(:reason AS text),
                      check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,
                      leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
                WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+                 AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + AgentActionRepository.ENDED, nativeQuery = true)
-    Optional<AgentActionRepository.SettledRow> endUnproven(@Param("id") UUID id, @Param("outcome") String outcome);
+    Optional<AgentActionRepository.SettledRow> endUnproven(
+            @Param("id") UUID id,
+            @Param("outcome") String outcome,
+            @Param("token") @Nullable UUID token,
+            @Param("reason") @Nullable String reason);
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO restore_target_read (workspace_id, provider_target, barrier_held_since, read_at)
+        VALUES (:workspaceId, :providerTarget, :heldSince, clock_timestamp())
+        ON CONFLICT (workspace_id, provider_target, barrier_held_since) DO NOTHING
+        """, nativeQuery = true)
+    int recordTargetRead(
+            @Param("workspaceId") long workspaceId,
+            @Param("providerTarget") String providerTarget,
+            @Param("heldSince") Instant barrierHeldSince);
 
     interface CheckRow {
         UUID getId();
@@ -115,6 +131,10 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
         String getKind();
 
         String getIdempotencyKey();
+
+        String getDeliveryKey();
+
+        Instant getBarrierHeldSince();
 
         String getPayload();
 
@@ -149,8 +169,10 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
                    check_leased_until = clock_timestamp() + make_interval(secs => :lease)
               FROM due WHERE c.id = due.id
             RETURNING c.id AS "id", c.workspace_id AS "workspaceId", c.kind AS "kind",
-              c.idempotency_key AS "idempotencyKey", c.payload::text AS "payload", c.readback_ref AS "readbackRef",
-              c.native_recipient::text AS "nativeRecipient", c.check_token AS "token", c.checks AS "checks"
+              c.idempotency_key AS "idempotencyKey", c.delivery_key AS "deliveryKey",
+              c.payload::text AS "payload", c.readback_ref AS "readbackRef",
+              c.native_recipient::text AS "nativeRecipient", c.restore_barrier_at AS "barrierHeldSince",
+              c.check_token AS "token", c.checks AS "checks"
             """, nativeQuery = true)
     List<CheckRow> claim(
             @Param("limit") int limit,

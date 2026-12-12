@@ -1,18 +1,23 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.action.LaneAction;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,9 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The sends of each feedback to its work, as actions in the outbox. A feedback's sends share one lane, so they run one
- * at a time and in order; the newest action of the lane is the feedback's send ({@link FeedbackSend}). Each caller
- * holds the feedback row lock.
+ * The sends of each feedback to its work, as actions in the outbox. Posts and edits to the same target share an
+ * execution lane. A feedback owns the actions whose idempotency keys name it. Each caller holds the feedback row lock.
  */
 @Service
 @ConditionalOnServerRole
@@ -43,6 +47,10 @@ public class FeedbackSendQueue {
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
     private final ConfigAuditPort audit;
+    private final Optional<WorkRestoreTarget> restoreTargets;
+    private final WorkDeliveryTarget deliveryTargets;
+    private final FeedbackBasisRepository basis;
+    private final WorkCopyGenerationRepository generations;
 
     /** The newest send of a feedback, if it has one. */
     @Transactional
@@ -51,7 +59,7 @@ public class FeedbackSendQueue {
     }
 
     private Optional<FeedbackSend> newest(long workspaceId, UUID feedbackId) {
-        return actions.newestInLane(workspaceId, lane(feedbackId))
+        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 
@@ -63,7 +71,7 @@ public class FeedbackSendQueue {
     @Transactional
     public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
         if (state == FeedbackSendState.DONE) {
-            actions.cancelPending(row.getWorkspaceId(), lane(row.getId()));
+            actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
             return;
         }
         enqueue(row, posting(row, action), null);
@@ -71,7 +79,7 @@ public class FeedbackSendQueue {
 
     /**
      * Queues the send that a review's seal makes on its own. Its first write starts by {@code deadline} or never: the
-     * outbox ends the action {@code EXPIRED}, and its end withholds the copies {@code DEADLINE_PASSED}.
+     * outbox records the expiry and withholds the copies. An action held for restore reconciliation uses {@code RESTORE_HELD}.
      */
     @Transactional
     public void queueBySeal(Feedback row, Instant deadline) {
@@ -84,8 +92,22 @@ public class FeedbackSendQueue {
                 : action;
     }
 
+    /** The work pinned by mark restoration before it changes the withheld copies. */
+    void queueForMarkRestoration(Feedback row, FeedbackSendAction action, String target) {
+        enqueue(row, posting(row, action), null, Optional.of(target));
+    }
+
+    Optional<String> workTarget(Feedback row) {
+        Long itemId = row.getItemId();
+        return itemId == null ? Optional.empty() : deliveryTargets.find(row.getWorkspaceId(), itemId);
+    }
+
     private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
-        var prior = actions.newestInLane(row.getWorkspaceId(), lane(row.getId()));
+        enqueue(row, action, deadline, workTarget(row));
+    }
+
+    private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
+        var prior = actions.newestWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
         var send = prior.map(p -> FeedbackSend.of(row.getId(), row.getWorkspaceId(), p));
         if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
                         || (action == FeedbackSendAction.RETRACT
@@ -93,28 +115,93 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, prior, deadline);
+        next(row, action, deadline, target);
     }
 
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
-        next(row, action, actions.newestInLane(row.getWorkspaceId(), lane(row.getId())), null);
+        next(row, posting(row, action), null);
     }
 
-    private void next(Feedback row, FeedbackSendAction action, Optional<LaneAction> prior, @Nullable Instant deadline) {
-        actions.cancelPending(row.getWorkspaceId(), lane(row.getId()));
-        int generation = prior.map(p -> generationOf(p.idempotencyKey()) + 1).orElse(1);
+    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
+        next(row, action, deadline, workTarget(row));
+    }
+
+    private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
+        long workspaceId = row.getWorkspaceId();
+        UUID feedbackId = row.getId();
+        String ownerPrefix = ownerPrefix(feedbackId);
+        String outboxLane = action == FeedbackSendAction.RETRACT || action == FeedbackSendAction.READBACK
+                ? lane(feedbackId)
+                : target.map(value -> "work-target:" + workspaceId + ":" + value)
+                        .orElseGet(() -> lane(feedbackId));
+        actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
+        var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
+        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        boolean writesCopy = (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
+                && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);
+        if (!writesCopy) {
+            if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
+                actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
+                        .ifPresent(id -> payload.put("reconciles", id.toString()));
+            if (action == FeedbackSendAction.RETRACT)
+                actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
+                        .ifPresent(id -> payload.put("waitsForProofOf", id.toString()));
+            String idempotencyKey = ownerPrefix + TimeOrderedIds.next() + ":" + action.name();
+            actions.enqueue(ActionRequest.keyedByIdempotency(
+                    kindOf(action),
+                    workspaceId,
+                    outboxLane,
+                    idempotencyKey,
+                    payload,
+                    new ActionRequest.Options(
+                            row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action))));
+            return;
+        }
+        String providerTarget =
+                target.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The work is unavailable."));
+        var delivery = new WorkCopyDelivery(workspaceId, providerTarget, row.getDeveloperId());
+        String copyLane = delivery.lane();
+        int generation = generations.next(workspaceId, row.getDeveloperId(), copyLane);
+        String key = delivery.key(action, basis.findProblemIds(workspaceId, feedbackId), generation);
+        for (var copy : children) {
+            if (copy.getState() != FeedbackCopyState.PLANNED) continue;
+            String part = switch (copy.getKind()) {
+                case SUMMARY -> "summary";
+                case LINE_NOTE -> "line-" + copy.getPosition();
+                case FILE_NOTE -> "file-" + copy.getPosition();
+                case CHAT_TURN -> throw new IllegalStateException("A chat turn has no copy on the work.");
+            };
+            copy.setWriteMarker(DeliveryKeys.workMarker(copyLane, generation, key, part));
+        }
+        payload.put("copyLane", copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(
                 kindOf(action),
-                row.getWorkspaceId(),
-                lane(row.getId()),
-                lane(row.getId()) + ":" + generation + ":" + action.name(),
-                mapper.createObjectNode().put("feedbackId", row.getId().toString()),
+                workspaceId,
+                outboxLane,
+                ownerPrefix + copyLane + ":w" + generation + ":" + action.name(),
+                key,
+                payload,
                 row.getDeveloperId(),
                 MAX_ATTEMPTS,
                 deadline,
-                null));
+                null,
+                restoreScope(row, action)));
+    }
+
+    private RestoreScope restoreScope(Feedback row, FeedbackSendAction action) {
+        if (action == FeedbackSendAction.EDIT || action == FeedbackSendAction.RETRACT)
+            return RestoreScope.NotNeeded.INSTANCE;
+
+        Long item = row.getItemId();
+        // An unresolved target uses a local key and the epoch, so no provider read can satisfy its check.
+        if (item == null) return new RestoreScope.Target("feedback:" + row.getId(), Instant.EPOCH);
+        return restoreTargets
+                .flatMap(resolver -> resolver.restoreTarget(row.getWorkspaceId(), item))
+                .map(target -> new RestoreScope.Target(
+                        target.providerTarget(), Objects.requireNonNullElse(target.targetCreatedAt(), Instant.EPOCH)))
+                .orElseGet(() -> new RestoreScope.Target("item:" + item, Instant.EPOCH));
     }
 
     /** The kind of action that carries out a send. */
@@ -126,23 +213,22 @@ public class FeedbackSendQueue {
         };
     }
 
-    /** The lane of a feedback's sends. */
+    /** The feedback's lane for corrections, provider reads, and sends whose target is unavailable. */
     static String lane(UUID feedbackId) {
         return PREFIX + feedbackId;
     }
 
-    /** The key is {@code feedback:<feedback>:<generation>:<action>}. */
+    private static String ownerPrefix(UUID feedbackId) {
+        return lane(feedbackId) + ":";
+    }
+
+    /** Reads the action suffix of a feedback send key, including keys made before delivery generations. */
     public static FeedbackSendAction actionOf(String idempotencyKey) {
         return FeedbackSendAction.valueOf(idempotencyKey.substring(idempotencyKey.lastIndexOf(':') + 1));
     }
 
     public static UUID feedbackOf(String idempotencyKey) {
         return UUID.fromString(idempotencyKey.substring(PREFIX.length(), PREFIX.length() + 36));
-    }
-
-    private static int generationOf(String idempotencyKey) {
-        String rest = idempotencyKey.substring(PREFIX.length() + 37);
-        return Integer.parseInt(rest.substring(0, rest.indexOf(':')));
     }
 
     /**
@@ -168,20 +254,34 @@ public class FeedbackSendQueue {
                         && c.getReadback() != FeedbackCopyReadback.ABSENT)
                 .count();
         if (row.getDestination() != FeedbackDestination.ON_WORK
-                || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
-                || unknown == 0)
+                || unknown == 0
+                || send.filter(s -> s.getState() != FeedbackSendState.DONE && !awaitingWriteProof(s))
+                        .isPresent())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "No copy of this feedback has unknown visibility to recheck.");
         boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
         var prior = send.map(FeedbackSend::getAction).orElse(FeedbackSendAction.POST);
         int attempts = send.map(FeedbackSend::getAttempts).orElse(0);
-        enqueue(row, FeedbackSendAction.POST, null);
+        var action = posting(row, FeedbackSendAction.POST);
+        enqueue(row, action, null);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
                 feedbackId,
                 workspaceId,
-                new FeedbackDeliveryRecheckSnapshot(prior, FeedbackSendState.DONE, attempts, unknown, withdrawn),
                 new FeedbackDeliveryRecheckSnapshot(
-                        FeedbackSendAction.POST, FeedbackSendState.PENDING, 0, unknown, withdrawn)));
+                        prior,
+                        send.map(FeedbackSend::getState).orElse(FeedbackSendState.DONE),
+                        attempts,
+                        unknown,
+                        withdrawn),
+                new FeedbackDeliveryRecheckSnapshot(action, FeedbackSendState.PENDING, 0, unknown, withdrawn)));
+    }
+
+    /** A pending correction can be replaced by a readback when its own write is uncertain. */
+    boolean awaitingWriteProof(FeedbackSend send) {
+        return send.getState() == FeedbackSendState.PENDING
+                && (send.getAction() == FeedbackSendAction.RETRACT || send.getAction() == FeedbackSendAction.READBACK)
+                && actions.unresolvedWithKeyPrefix(send.getWorkspaceId(), ownerPrefix(send.getFeedbackId()))
+                        .isPresent();
     }
 }

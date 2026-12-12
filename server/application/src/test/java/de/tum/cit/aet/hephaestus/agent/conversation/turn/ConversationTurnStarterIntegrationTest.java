@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
@@ -171,8 +170,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private ConversationTurnStarter starter(MeterRegistry meters) {
-        return new ConversationTurnStarter(
-                turns, admission, beans.getBean(DigestAdmission.class), turnAccess, writeFence, meters, connections);
+        return new ConversationTurnStarter(turns, admission, turnAccess, writeFence, meters, connections);
     }
 
     private ConversationTurn failedTurn() {

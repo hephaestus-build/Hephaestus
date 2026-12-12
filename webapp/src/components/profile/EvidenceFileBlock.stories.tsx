@@ -52,6 +52,15 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const quote = canvas.getByRole("figure", { name: /ReadyAndTraceableHandoff\.java/u });
 		await expect(quote).toHaveTextContent("var context = contextBuilder.build(request);");
+		// A passage can quote another person or a committed token, so the page tools skip it.
+		await expect(
+			canvas
+				.getByText("var context = contextBuilder.build(request);", { exact: false })
+				.closest("[data-agent-hidden]"),
+		).not.toBeNull();
+		await expect(
+			canvas.getByText("ReadyAndTraceableHandoff.java").closest("[data-agent-hidden]"),
+		).toBeNull();
 		await expect(canvas.getByText("lines 60 to 64")).toBeVisible();
 		await expect(
 			canvas.getByRole("button", { name: "Copy passage from ReadyAndTraceableHandoff.java" }),
@@ -199,6 +208,9 @@ export const OneChangedLine = meta.story({
 		await expect(canvas.getByText("After")).toBeVisible();
 		await expect(quote).toHaveTextContent("export const PAGE_SIZE = 25;");
 		await expect(quote).toHaveTextContent("export const PAGE_SIZE = 20;");
+		for (const side of ["export const PAGE_SIZE = 25;", "export const PAGE_SIZE = 20;"]) {
+			await expect(canvas.getByText(side).closest("[data-agent-hidden]")).not.toBeNull();
+		}
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Copy before passage from pagination.ts" }),
 		);

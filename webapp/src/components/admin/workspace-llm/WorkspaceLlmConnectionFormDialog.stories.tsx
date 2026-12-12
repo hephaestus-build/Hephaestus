@@ -30,7 +30,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn(),
 		onUpdate: fn(),
 	},
@@ -41,6 +41,10 @@ export const Connect = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Add provider" });
 		await expect(within(dialog).getByRole("button", { name: "Add provider" })).toBeEnabled();
+		await expect(within(dialog).getByRole("button", { name: "Add provider" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Adds this AI provider to this workspace.",
+		);
 	},
 });
 
@@ -49,11 +53,15 @@ export const Edit = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Edit provider" });
 		await expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeEnabled();
+		await expect(within(dialog).getByRole("button", { name: "Save changes" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves your changes to this AI provider.",
+		);
 	},
 });
 
 export const Submitting = meta.story({
-	args: { editing: mockConnection, isSubmitting: true },
+	args: { editing: mockConnection, pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(dialog);
@@ -73,6 +81,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh your AI providers"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

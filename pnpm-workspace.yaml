@@ -35,19 +35,6 @@ trustLockfile: true
 minimumReleaseAgeExclude:
   # DOMPurify 3.5.0 fixes security issues. Its signed release bundles match the npm files.
   - dompurify@3.5.0
-  # Storybook 11.0.0 migration; Felix 2026-12-01.
-  # Remove after 2026-12-04T15:24Z, when 11.0.0 passes the release age on its own.
-  - storybook@11.0.0
-  - "@storybook/addon-a11y@11.0.0"
-  - "@storybook/addon-docs@11.0.0"
-  - "@storybook/addon-themes@11.0.0"
-  - "@storybook/addon-vitest@11.0.0"
-  - "@storybook/builder-vite@11.0.0"
-  # `storybook automigrate`, `doctor` and `skills` run the CLI from these two.
-  - "@storybook/cli@11.0.0"
-  - create-storybook@11.0.0
-  - "@storybook/react@11.0.0"
-  - "@storybook/react-vite@11.0.0"
 # Astro takes `sharp` as an optional dependency. No docs build transforms an image (docs/astro.config.ts),
 # and the libvips binaries that `sharp` brings are LGPL.
 ignoredOptionalDependencies:
@@ -111,8 +98,8 @@ overrides:
   "postcss-selector-parser@<6.1.5": 6.1.6
   # CVE-2026-103923 (GHSA-238p-pmpm-9mq7). micromark-extension-math requires ^0.16.
   "katex@<0.18.2": 0.19.1
-  # CVE-2026-137199 (CRITICAL).
-  "cross-spawn@>=7.0.0 <7.1.0": 7.1.0
+  # CVE-2026-137199 (CRITICAL) and CVE-2026-137197 (HIGH).
+  "cross-spawn@>=7.0.0 <7.1.1": 7.1.1
   # CVE-2026-140009 (HIGH). Its consumers pin 8.21 and 8.22 releases.
   "ws@>=8.0.0 <8.23.0": 8.23.0
 patchedDependencies:

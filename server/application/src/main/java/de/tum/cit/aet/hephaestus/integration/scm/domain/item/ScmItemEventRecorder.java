@@ -216,7 +216,7 @@ public class ScmItemEventRecorder {
                             meters, "submission", unavailable.code().name());
                     continue;
                 }
-                // GitLab stores the diff base after the hook; the occasion waits for it while its fence holds.
+                // The GitLab hook carries no diff base. The occasion can gain it while its fence holds.
                 writer.record(new ItemEventInput(
                         workspace,
                         item.itemId(),

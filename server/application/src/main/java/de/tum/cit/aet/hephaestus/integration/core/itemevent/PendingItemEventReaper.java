@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Instant;
@@ -65,11 +66,13 @@ public class PendingItemEventReaper {
         var due = repository.claimDue(now, limit);
         for (var event : due) {
             repository.attempted(event.getWorkspaceId(), event.getId(), now, now.plus(properties.pendingRetryAfter()));
-            var recorded = new ItemEventRecorded(event.getWorkspaceId(), event.getId(), event.getItemId());
-            publisher.publishEvent(
-                    durable
-                            ? recorded
-                            : new ItemEventOffered(recorded.workspaceId(), recorded.eventId(), recorded.itemId()));
+            long workspaceId = event.getWorkspaceId();
+            var eventId = event.getId();
+            long itemId = event.getItemId();
+            if (event.getUnpinned())
+                publisher.publishEvent(new ItemEventVersionRequested(workspaceId, eventId, itemId));
+            else if (durable) publisher.publishEvent(new ItemEventRecorded(workspaceId, eventId, itemId));
+            else publisher.publishEvent(new ItemEventOffered(workspaceId, eventId, itemId));
         }
     }
 }

@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.core.auth.clientsession;
 import static de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSignInFlow.CALLBACK;
 import static de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSignInFlow.CLIENT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.core.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.net.URI;
@@ -73,6 +76,9 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AccountService accountService;
+
+    @Autowired
+    private AuthSessionService authSessions;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -175,15 +181,15 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldEndTheSessionWhenAStaleSessionListEntryIsRevokedAfterTwoRotations() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-stale-list");
-        UUID j0 = jtiOf(r0.accessToken());
+    void shouldEndTheWholeSessionWhenSignedOutByItsSessionIdAfterTwoRotations() {
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-signed-out");
+        UUID sid = sidOf(r0.accessToken());
         ClientSignInFlow.Tokens r2 = flow.rotate(flow.rotate(r0.refreshToken()).refreshToken());
-        ClientSignInFlow.Tokens other = flow.signIn("ext-stale-list");
+        ClientSignInFlow.Tokens other = flow.signIn("ext-signed-out");
 
         webTestClient
                 .delete()
-                .uri("/user/sessions/{jti}", j0)
+                .uri("/user/sessions/{sessionId}", sid)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + other.accessToken())
                 .exchange()
                 .expectStatus()
@@ -196,28 +202,49 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldListAClientSessionOnceWithItsDeadlineWhenItHasRotated() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-list");
-        ClientSignInFlow.Tokens r2 = flow.rotate(flow.rotate(r0.refreshToken()).refreshToken());
-        UUID sid = sidOf(r2.accessToken());
+    void shouldNotFindAnotherAccountsClientSession() {
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-foreign");
+        Long otherAccount = Objects.requireNonNull(
+                accountRepository.save(new Account("Another account")).getId());
 
-        List<Map<String, Object>> sessions = webTestClient
+        assertThatThrownBy(() -> authSessions.revokeSession(otherAccount, sidOf(r0.accessToken())))
+                .isInstanceOf(EntityNotFoundException.class);
+        flow.assertAccepted(r0.accessToken());
+    }
+
+    @Test
+    void shouldListAClientSessionOnceWithItsDeadlineAndTheSameSessionIdWhenItHasRotated() {
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-list");
+        UUID sid = sidOf(r0.accessToken());
+        assertThat(listSessions(r0.accessToken()))
+                .singleElement()
+                .satisfies(entry -> assertThat(entry).containsEntry("sessionId", sid.toString()));
+        ClientSignInFlow.Tokens r2 = flow.rotate(flow.rotate(r0.refreshToken()).refreshToken());
+
+        List<Map<String, Object>> sessions = listSessions(r2.accessToken());
+
+        assertThat(sessions).hasSize(1);
+        Map<String, Object> entry = Objects.requireNonNull(sessions).getFirst();
+        assertThat(entry)
+                .containsEntry("client", "BROWSER_EXTENSION")
+                .containsEntry("current", true)
+                .containsEntry("sessionId", sid.toString())
+                .doesNotContainKey("jti");
+        assertThat(String.valueOf(entry.get("expiresAt"))).isEqualTo(r2.sessionExpiresAt());
+        assertThat(session(sid).getRevokedAt()).isNull();
+    }
+
+    private List<Map<String, Object>> listSessions(String accessToken) {
+        return Objects.requireNonNull(webTestClient
                 .get()
                 .uri("/user/sessions")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + r2.accessToken())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                 .returnResult()
-                .getResponseBody();
-
-        assertThat(sessions).hasSize(1);
-        Map<String, Object> entry = Objects.requireNonNull(sessions).getFirst();
-        assertThat(entry).containsEntry("client", "BROWSER_EXTENSION").containsEntry("current", true);
-        assertThat(entry.get("jti")).isEqualTo(jtiOf(r2.accessToken()).toString());
-        assertThat(String.valueOf(entry.get("expiresAt"))).isEqualTo(r2.sessionExpiresAt());
-        assertThat(session(sid).getRevokedAt()).isNull();
+                .getResponseBody());
     }
 
     @Test

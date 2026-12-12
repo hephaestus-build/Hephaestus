@@ -14,7 +14,7 @@ import java.util.UUID;
  * proof and is not frozen by an active erasure, the problem has an identity, the review that recorded the result is an
  * item review (not a scan or a trial) that the team mentor or observations only sealed or closed, the reader may read
  * that review and that observation, and the version it observed is still available. Every other case reads the same, as not citable. Who may read follows the guard: a current member reads the
- * team's whole history, and the workspace's staff read it too. The caller decides who may write a decision.
+ * team's whole history. The caller decides who may write a decision.
  */
 public interface TeamDecisionReferences {
 

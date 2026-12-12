@@ -643,6 +643,19 @@ erDiagram
         TIMESTAMPTZ decided_at "NOT NULL"
     }
 
+    SlackPersonalContextGrant {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) team_id "NOT NULL"
+        VARCHAR(64) slack_user_id "NOT NULL"
+        BIGINT generation "NOT NULL"
+        INTEGER terms_version "NOT NULL"
+        TIMESTAMPTZ granted_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+    }
+
     SlackRequestClaim {
         VARCHAR(80) signature PK
         TIMESTAMPTZ claimed_at "NOT NULL"
@@ -777,7 +790,7 @@ erDiagram
 
     TeamWorkRetention {
         BIGINT workspace_id PK,FK
-        DATE course_ends_on "NOT NULL"
+        DATE default_project_ends_on "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
@@ -793,6 +806,12 @@ erDiagram
         VARCHAR(255) type
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
+    }
+
+    WorkspaceNamespaceErasureConnection {
+        BIGINT connection_id PK
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     WorkspaceTeamLabelFilter {
@@ -898,6 +917,8 @@ erDiagram
     Workspace ||--o{ SlackMessage : has
     Workspace ||--o{ SlackMonitoredChannel : has
     Workspace ||--o{ SlackParticipantConsent : has
+    Account ||--o{ SlackPersonalContextGrant : has
+    Connection ||--o{ SlackPersonalContextGrant : has
     Workspace ||--o{ SlackThread : has
     Connection ||--o{ SyncJob : connection_id
     Connection ||--o{ SyncJob : connection_id
@@ -910,6 +931,7 @@ erDiagram
     Account ||--o{ TeamItemVersion : references
     TeamItemVersion ||--o{ TeamSnapshot : has
     IdentityProvider ||--o{ User : references
+    Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
 
     %% Many-to-Many relationships
     GitCommit }o--o{ CommitPullRequest : has

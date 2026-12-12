@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenInvalidException;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentNextController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import jakarta.servlet.FilterChain;
@@ -10,8 +11,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -21,8 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Authenticates a sandbox on the agent routes: a sandbox token whose signature holds, and whose sandbox is live
- * before its shutdown ({@link AgentSandboxes#authenticate}). The principal is the {@link AgentSandboxes.LiveSandbox}. A wrong,
- * expired or revoked token gets the same {@code 401}.
+ * before its shutdown, from the same address as its first call ({@link AgentSandboxes#authenticate}). The principal is
+ * the {@link AgentSandboxes.LiveSandbox}. Every refused token gets the same {@code 401}.
  */
 final class SandboxTokenAuthenticationFilter extends OncePerRequestFilter {
 
@@ -60,13 +61,16 @@ final class SandboxTokenAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         request.setAttribute(AgentNextController.REQUEST_STARTED_AT, System.nanoTime());
-        Optional<AgentSandboxes.LiveSandbox> sandbox = authenticate(request);
-        if (sandbox.isEmpty()) {
-            accounting.gatewayRefused(SandboxGatewayRefusal.UNAUTHENTICATED);
+        var authentication = authenticate(request);
+        if (authentication == null || authentication.sandbox().isEmpty()) {
+            accounting.gatewayRefused(
+                    authentication != null && authentication.foreignAddress()
+                            ? SandboxGatewayRefusal.FOREIGN_ADDRESS
+                            : SandboxGatewayRefusal.UNAUTHENTICATED);
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-        var live = sandbox.get();
+        var live = authentication.sandbox().orElseThrow();
         var previous = MDC.getCopyOfContextMap();
         var context = contexts.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(live, null, List.of()));
@@ -88,18 +92,34 @@ final class SandboxTokenAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    private Optional<AgentSandboxes.LiveSandbox> authenticate(HttpServletRequest request) {
+    private AgentSandboxes.@Nullable Authentication authenticate(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
         AgentSandboxes owner = sandboxes;
-        if (owner == null
-                || !JobTokenAuthenticationFilter.isPrivateIp(request.getRemoteAddr())
-                || authorization == null
-                || !authorization.regionMatches(true, 0, BEARER, 0, BEARER.length())) return Optional.empty();
+        if (owner == null || authorization == null || !authorization.regionMatches(true, 0, BEARER, 0, BEARER.length()))
+            return null;
+        String address = privatePeerAddress(request);
+        if (address == null) return null;
         try {
-            return owner.authenticate(verifier.verifySandbox(
-                    authorization.substring(BEARER.length()).trim()));
+            return owner.authenticate(
+                    verifier.verifySandbox(
+                            authorization.substring(BEARER.length()).trim()),
+                    address);
         } catch (AttemptTokenInvalidException invalid) {
-            return Optional.empty();
+            return null;
         }
+    }
+
+    static @Nullable String privatePeerAddress(HttpServletRequest request) {
+        if (!(request.getAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE) instanceof String peer)) return null;
+        String address;
+        try {
+            address = InetAddress.ofLiteral(peer).getHostAddress();
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+        // An IPv6 zone identifies a local interface, which can differ between gateway replicas.
+        int scope = address.indexOf('%');
+        if (scope >= 0) address = address.substring(0, scope);
+        return JobTokenAuthenticationFilter.isPrivateIp(address) ? address : null;
     }
 }

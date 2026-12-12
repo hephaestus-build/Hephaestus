@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type {
 	ItemRef,
-	OwnItemTrace,
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 } from "~/api/types.gen";
@@ -19,8 +18,8 @@ import {
 	transitionIntent,
 	type IntentState,
 } from "~/background/actions";
-import { type ContextEnvironment, WorkspaceDirectory } from "~/background/context";
-import { WorkerError } from "~/background/errors";
+import { type ContextEnvironment, type ReportApi, WorkspaceDirectory } from "~/background/context";
+import { server, WorkerError } from "~/background/errors";
 
 const PAGE = "https://github.com/acme/project/pull/1";
 const SOURCE_TAB = 10;
@@ -42,29 +41,9 @@ const ANSWER: ReviewContextDTO = {
 	requestAllowed: true,
 	canInspectReviewDetails: false,
 };
-const TRACE: OwnItemTrace = {
-	item: ITEM,
-	review: {
-		id: "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c",
-		kind: "ITEM",
-		item: ITEM,
-		itemVersion: "abc",
-		origin: "REQUEST",
-		status: "QUEUED",
-		createdAt: "2026-09-26T11:00:00Z",
-	},
-	events: [
-		{
-			name: "Review requested",
-			displayName: "Activity recorded",
-			occurredAt: "2026-09-26T11:00:00Z",
-		},
-	],
-	results: [],
-};
 const SUBMITTED: ReviewRequestOutcome = {
 	status: "SUBMITTED",
-	reviewId: TRACE.review.id,
+	reviewId: "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c",
 };
 
 /** A worker's view of one GitHub pull request, with a store that can hold a read mid-way. */
@@ -81,9 +60,9 @@ function harness() {
 		workspace: async () => undefined,
 		resolve: vi.fn<ActionApi["resolve"]>(async () => answer),
 
-		trace: vi.fn<ActionApi["trace"]>(async () => TRACE),
+		trace: vi.fn<ReportApi["trace"]>().mockRejectedValue(server(500)),
 		requestReview: vi.fn<ActionApi["requestReview"]>(async () => SUBMITTED),
-	} satisfies ActionApi;
+	} satisfies ActionApi & ReportApi;
 	const directory = new WorkspaceDirectory();
 	vi.spyOn(directory, "sites").mockResolvedValue([
 		{ slug: "team", displayName: "Team", providerType: "GITHUB", siteOrigin: "https://github.com" },
@@ -203,15 +182,19 @@ describe("one pending action, confirmed once", () => {
 		expect(h.stored).toBeUndefined();
 	});
 
-	it("asks for a review of the exact item the tab resolved to, and reports it started", async () => {
+	it("asks for a review of the exact item even when the trace endpoint fails", async () => {
 		const h = harness();
 		const id = await h.launch();
 		expect(h.stored).toMatchObject({ itemId: ITEM.id, pageUrl: PAGE, workspaceSlug: "team" });
+		await expect(previewAction(h.env, h.deps, id, WINDOW_TAB)).resolves.toMatchObject({
+			item: ITEM,
+		});
 		await expect(confirmAction(h.env, h.deps, id, WINDOW_TAB)).resolves.toStrictEqual({
 			kind: "request-review",
 			status: "SUBMITTED",
 		});
 		expect(h.api.requestReview.mock.calls).toStrictEqual([["team", ITEM.id]]);
+		expect(h.api.trace).not.toHaveBeenCalled();
 	});
 
 	it("never sends again after an answer was lost, a reload, or a restarted worker", async () => {

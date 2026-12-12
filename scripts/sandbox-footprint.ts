@@ -429,6 +429,12 @@ function admissionAnswer(route: string, bytes: Buffer): unknown {
 		return { contractVersion: 4, admissionDigest: digest, admitted: [], withheld: [] };
 	}
 	const request = asRecord(parseJson(bytes.toString("utf8")), `${route} request`);
+	if (route === "check-result") {
+		// The stand-in finds nothing to correct, so each result is kept as the session submitted it.
+		const result: unknown = Array.isArray(request.results) ? request.results[0] : undefined;
+		const practiceSlug = asString(asRecord(result, "checked result").practiceSlug, "practice slug");
+		return { practiceSlug, correctable: false, refusals: [] };
+	}
 	if (route === "start-practice") {
 		// The staged sources are the whole review, so every practice stays current.
 		return { practiceSlug: asString(request.practiceSlug, "practice slug"), current: true };
@@ -453,8 +459,9 @@ async function serve(request: IncomingMessage, response: ServerResponse) {
 	const runtime = /^\/internal\/llm\/runtime\/(?<session>[^/]+)(?<route>\/.*)?$/u.exec(
 		url.pathname,
 	)?.groups;
-	const admission = /\/(?<route>start-practice|stage-result|admit-results)$/u.exec(url.pathname)
-		?.groups?.route;
+	const admission = /\/(?<route>start-practice|check-result|stage-result|admit-results)$/u.exec(
+		url.pathname,
+	)?.groups?.route;
 	try {
 		if (runtime !== undefined && sessions.has(runtime.session ?? "")) {
 			await serveRuntime(request, response, runtime.session, runtime.route ?? "");
@@ -748,7 +755,12 @@ async function review(index: number): Promise<ReviewRun> {
 		...RLIMITS.slice(1),
 		"sh",
 		"-c",
-		'ln -s /opt/pi-sdk/node_modules /workspace/node_modules && node /opt/pi-sdk/gateway-init.js && exec "$@"',
+		// Each program takes the sandbox token on its standard input, as the review kind passes it (review-measure.ts).
+		`ln -s /opt/pi-sdk/node_modules /workspace/node_modules && node /opt/pi-sdk/gateway-init.js <<TOKEN && exec "$@" <<TOKEN
+$LLM_PROXY_TOKEN
+TOKEN
+$LLM_PROXY_TOKEN
+TOKEN`,
 		"--",
 		"node",
 		"--disable-sigusr1",

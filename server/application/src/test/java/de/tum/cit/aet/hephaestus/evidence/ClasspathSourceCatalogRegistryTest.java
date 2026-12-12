@@ -10,8 +10,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -45,6 +47,40 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> registry.requireSourcesFor("scm.unknown"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * A workspace admin who is a member of a team reads the team's results on the admin routes, which read sources for
+     * operator evidence review, and reads as a member (ADR 0165, ADR 0167 amendment of 2026-12-06). That holds while
+     * every source permits both purposes alike; a source that differs needs its own decision for those routes.
+     */
+    @Test
+    void shouldPermitOperatorEvidenceReviewWherePracticeFeedbackDeliveryIsPermitted() {
+        var shipped = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var sources = shipped.current().sources();
+        // A permission changes only where a decision starts, so these instants cover every period.
+        var instants = new TreeSet<Instant>();
+        for (var source : sources)
+            for (var id : source.useDecisionIds()) {
+                var decision = shipped.requireUseDecision(id);
+                var decidedAt = Objects.requireNonNull(decision.decidedAt());
+                instants.add(decidedAt.isAfter(decision.recordedAt()) ? decidedAt : decision.recordedAt());
+            }
+        var delivered = new HashSet<SourceKind>();
+        for (var instant : instants) {
+            var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.fixed(instant, ZoneOffset.UTC));
+            for (var source : sources) {
+                boolean delivery =
+                        registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                if (delivery) delivered.add(source.kind());
+                assertThat(registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                        .as("%s at %s", source.kind(), instant)
+                        .isEqualTo(delivery);
+            }
+        }
+        assertThat(delivered)
+                .containsExactlyInAnyOrderElementsOf(
+                        sources.stream().map(SourceContract::kind).toList());
     }
 
     @Test
@@ -108,16 +144,66 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopPermittingAtExpiryAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse() {
+    void shouldKeepPermittingFromItsDecisionAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse() {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
         var decision = registry.requireUseDecision("use-docs-document-core-automated-review");
-        var expiry = Objects.requireNonNull(decision.expiresAt());
-        assertThat(decision.permitsAt(expiry.minusNanos(1), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        var decidedAt = Objects.requireNonNull(decision.decidedAt());
+        var farFuture = Instant.parse("2100-01-01T00:00:00Z");
+        assertThat(decision.permitsAt(farFuture, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
-        assertThat(decision.permitsAt(expiry, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        assertThat(decision.permitsAt(farFuture, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
-        assertThat(decision.permitsAt(clock.instant(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+        assertThat(decision.permitsAt(decidedAt.minusNanos(1), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
+    }
+
+    @Test
+    void shouldPermitFromTheLaterOfRecordedAtAndDecidedAt() {
+        var shipped = new ClasspathSourceCatalogRegistry(mapper, clock)
+                .requireUseDecision("use-docs-document-core-automated-review");
+        var earlier = Instant.parse("2026-01-01T00:00:00Z");
+        var later = Instant.parse("2026-02-01T00:00:00Z");
+        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+
+        for (var decision : List.of(withDates(shipped, earlier, later), withDates(shipped, later, earlier))) {
+            assertThat(decision.permitsAt(later.minusNanos(1), purpose)).isFalse();
+            assertThat(decision.permitsAt(later, purpose)).isTrue();
+        }
+    }
+
+    @Test
+    void shouldKeepAPredecessorSourceIdenticalWhenTheNextContractLeavesOutExpiresAt() throws IOException {
+        var catalog = read("contracts/source-use/3.0.0/catalog.json");
+        var decisions = read("contracts/source-use/3.0.0/source-use-decisions.json");
+        var withoutExpiry = decisions.deepCopy();
+        withoutExpiry.path("decisions").forEach(decision -> ((ObjectNode) decision).remove("expiresAt"));
+        var kinds = new HashSet<SourceKind>();
+        catalog.path("sources")
+                .forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
+
+        assertThat(ClasspathSourceCatalogRegistry.identicalSources(catalog, withoutExpiry, catalog, decisions))
+                .containsExactlyInAnyOrderElementsOf(kinds);
+
+        var changed = withoutExpiry.deepCopy();
+        var first = (ObjectNode) changed.path("decisions").get(0);
+        first.put("reviewer", first.path("reviewer").asString() + " (changed)");
+        assertThat(ClasspathSourceCatalogRegistry.identicalSources(catalog, changed, catalog, decisions))
+                .hasSize(kinds.size() - 1);
+    }
+
+    private static SourceUseDecision withDates(SourceUseDecision decision, Instant recordedAt, Instant decidedAt) {
+        return new SourceUseDecision(
+                decision.id(),
+                decision.sourceKind(),
+                decision.purpose(),
+                decision.basis(),
+                decision.outcome(),
+                decision.modelProcessor(),
+                decision.retentionPolicy(),
+                decision.erasurePolicy(),
+                recordedAt,
+                decision.reviewer(),
+                decidedAt);
     }
 
     /** A future change to an old source fails here: it then needs a new cut and an explicit upgrade. */

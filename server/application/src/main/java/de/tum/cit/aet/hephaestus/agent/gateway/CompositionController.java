@@ -151,7 +151,7 @@ public class CompositionController {
         }
     }
 
-    /** The deadline persisted when this composition run was created. */
+    /** The deadline that this composition run's first claim set. */
     private static Instant notAfter(ResultAdmissionService.Composing composing) {
         return ReviewRunKind.compositionWorkDeadline(
                 Objects.requireNonNull(composing.deadline(), "A composition run has a deadline"));

@@ -17,7 +17,7 @@ export const listTeamReviewsQueryKey = (options: Options<ListTeamReviewsData>) =
 /**
  * List a team project's reviews
  *
- * Open reviews come first, then the others by when they sealed, else closed, newest first. A current member of the team and the workspace's staff read every review of the team.
+ * Open reviews come first, then the others by when they sealed, else closed, newest first. Current team members can read every review of the team.
  */
 export const listTeamReviewsOptions = (options: Options<ListTeamReviewsData>) =>
 	queryOptions<
@@ -45,7 +45,7 @@ export const listTeamReviewsInfiniteQueryKey = (
 /**
  * List a team project's reviews
  *
- * Open reviews come first, then the others by when they sealed, else closed, newest first. A current member of the team and the workspace's staff read every review of the team.
+ * Open reviews come first, then the others by when they sealed, else closed, newest first. Current team members can read every review of the team.
  */
 export const listTeamReviewsInfiniteOptions = (options: Options<ListTeamReviewsData>) => {
 	const opts = infiniteQueryOptions<

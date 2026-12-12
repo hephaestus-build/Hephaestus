@@ -20,7 +20,7 @@ export interface LeavableWorkspace {
 
 export interface LeaveWorkspaceSectionProps {
 	workspaces: LeavableWorkspace[];
-	isLoading?: boolean;
+	loading?: boolean;
 	/** The list could not be read. */
 	loadFailure?: { retrying: boolean; onRetry: () => void };
 	/** The workspace whose leave is under way. */
@@ -36,7 +36,7 @@ export interface LeaveWorkspaceSectionProps {
 /** The workspaces the reader belongs to, each with a way to leave it. */
 export function LeaveWorkspaceSection({
 	workspaces,
-	isLoading = false,
+	loading = false,
 	loadFailure,
 	leavingSlug,
 	leaveError,
@@ -63,7 +63,7 @@ export function LeaveWorkspaceSection({
 				</Button>
 			</div>
 		);
-	} else if (isLoading) {
+	} else if (loading) {
 		body = <Skeleton className="h-10 w-full" />;
 	} else if (workspaces.length === 0) {
 		body = <p className="text-sm text-muted-foreground">You are not a member of a workspace.</p>;
@@ -78,6 +78,7 @@ export function LeaveWorkspaceSection({
 							size="sm"
 							className="shrink-0"
 							aria-label={`Leave ${workspace.name}`}
+							data-agent-confirm={`Removes you from ${workspace.name} after you confirm.`}
 							disabled={leavingSlug === workspace.slug}
 							onClick={() => setConfirming(workspace)}
 						>

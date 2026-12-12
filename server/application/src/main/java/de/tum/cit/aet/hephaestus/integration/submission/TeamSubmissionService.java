@@ -48,9 +48,9 @@ import tools.jackson.databind.ObjectMapper;
  * Stores the work that a project team submits as immutable versions (ADR 0165).
  *
  * <p>A submission locks, in this order: the person-data copy fence, the workspace, the account, the team's key, the
- * member row, the team, the workspace's course end (shared), the team's submissions, the item and its versions. Only the first wait has no bound, and it
- * holds nothing. An erasure, a leave and a removal that run beside a submission then wait for it and end what it stored,
- * or came first and refuse it.
+ * member row, the team, the workspace's default project end (shared), the team's submissions, the item and its
+ * versions. Only the first wait has no bound, and it holds nothing. An erasure, a leave and a removal that run beside a
+ * submission then wait for it and end what it stored, or came first and refuse it.
  */
 @Service
 @ConditionalOnServerRole
@@ -60,8 +60,8 @@ class TeamSubmissionService implements TeamSubmissions {
     private static final Logger log = LoggerFactory.getLogger(TeamSubmissionService.class);
 
     /**
-     * The latest date a version keeps its content, counted from its submission. A workspace's course end ends it earlier
-     * ({@link TeamWorkRetentionService}); without one, this ceiling holds.
+     * The latest date a version keeps its content, counted from its submission. A workspace's default project end ends
+     * it earlier ({@link TeamWorkRetentionService}); without one, this ceiling holds.
      */
     static final int RETENTION_DAYS = 365;
 
@@ -187,7 +187,7 @@ class TeamSubmissionService implements TeamSubmissions {
                         RETENTION_DAYS,
                         keepUntil,
                         reading.title()))
-                // The course end has passed by more than the keep period: the course keeps no new work.
+                // The default project end has passed by more than the keep period: the workspace keeps no new work.
                 .orElseThrow(() -> new TeamSubmissionRefusedException(RETENTION_ENDED));
         var snapshotId = UUID.randomUUID();
         @Nullable URI liveLink = reading.liveLink();

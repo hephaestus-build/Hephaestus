@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
+import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.ConversationEligibilityDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticePageSupportDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateFeedbackHistoryDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateProgressDTO;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
@@ -215,7 +218,12 @@ final class ComposerReplay {
      */
     static Outcome node(Basis basis, Function<byte[], ModelAnswer> model, boolean retryProviderFailures)
             throws IOException, InterruptedException {
-        var state = new Server(basis);
+        return node(new Server(basis), model, retryProviderFailures);
+    }
+
+    /** Runs the Node composer loop against {@code state}, which a caller can then inspect. */
+    static Outcome node(Server state, Function<byte[], ModelAnswer> model, boolean retryProviderFailures)
+            throws IOException, InterruptedException {
         var sessions = state.sessions();
         var closing = state.closing();
         var calls = JSON.arrayNode();
@@ -226,6 +234,8 @@ final class ComposerReplay {
         };
         var identity = new ResultAdmissionService.AdmissionIdentity(
                 state.job.getId(), state.job.getWorkspaceId(), state.job.getAttempt(), RUN);
+        // Every composition route holds the attempt's inputs first, as the run's sandbox kind prepares them.
+        state.custody.hold(identity, () -> new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null));
         try (var gateway = new ComposerReplayGateway(
                 MAPPER,
                 sessions,
@@ -393,6 +403,7 @@ final class ComposerReplay {
         final List<FeedbackPackage> accepted = new ArrayList<>();
         final List<String> reviewStops = new ArrayList<>();
         final CompositionToolTrace trace = CompositionTraces.inMemory();
+        final ReviewAttemptCustody custody = new ReviewAttemptCustody(mock(AgentRuns.class));
         private final Basis basis;
 
         Server(Basis basis) {
@@ -442,6 +453,9 @@ final class ComposerReplay {
             var inputs = new TreeMap<>(basis.inputs());
             inputs.remove(SandboxLayout.FEEDBACK_COMPOSITION_PATH);
             when(continuation.retainedInputs(job)).thenReturn(inputs);
+            when(continuation.requireRetained(job)).thenReturn("b".repeat(64));
+            when(continuation.retained(job))
+                    .thenReturn(new ReviewCompositionContinuation.Retained("b".repeat(64), inputs));
         }
 
         CompositionSessions sessions() {
@@ -453,7 +467,8 @@ final class ComposerReplay {
         }
 
         private CompositionPlans plans() {
-            return new CompositionPlans(admission, continuation, assignments, items, MAPPER, trace);
+            return new CompositionPlans(
+                    admission, continuation, assignments, items, MAPPER, trace, custody, new SimpleMeterRegistry());
         }
 
         private PreparedPackage accept(FeedbackPackage request) {

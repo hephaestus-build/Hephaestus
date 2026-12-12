@@ -17,12 +17,10 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -49,7 +47,6 @@ public class PracticeResultStaging {
     private final ReviewOutputService output;
     private final PracticeStagingStore staging;
     private final ReviewAssignmentStore membership;
-    private final ReviewFreshness freshness;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads reads;
     private final AttemptCopyReceipts receipts;
@@ -122,6 +119,11 @@ public class PracticeResultStaging {
         return new StageResponseDTO(slug, digest);
     }
 
+    /** {@link ReviewOutputService#check}: what a correction of the one submitted result can answer. */
+    public List<ReviewOutputService.Refused> check(ReviewJob job, AdmissionRequestDTO request) {
+        return output.check(job, request);
+    }
+
     /** What staging answers for a request that it does not store: the practice and the digest of the request. */
     public StageResponseDTO unstored(AdmissionRequestDTO request) {
         return new StageResponseDTO(slug(request), digest(request));
@@ -183,12 +185,6 @@ public class PracticeResultStaging {
     @Transactional(propagation = Propagation.MANDATORY)
     public void refuseCopy(ReviewJob job, StagedPractice practice) {
         staging.refuseCopy(job.getWorkspaceId(), job.getId(), job.getAttempt(), practice.assignment());
-    }
-
-    public Currentness currentness(ReviewJob job) {
-        return hasStaged(job)
-                ? freshness.capturedCurrentness(job.getWorkspaceId(), job.getReviewId())
-                : Currentness.CURRENT;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -321,6 +317,9 @@ public class PracticeResultStaging {
         var staged = payload.putObject("files");
         original.forEach((path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
         basis.setPayload(payload);
+        // New inputs of another attempt: what the earlier inputs staged and traced does not carry over.
+        basis.setCopies(mapper.createArrayNode());
+        basis.setTools(mapper.createArrayNode());
         bases.save(basis);
     }
 

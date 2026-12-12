@@ -149,7 +149,7 @@ describe("key caps and aria-keyshortcuts", () => {
 	it("names the platform's keys", () => {
 		expect(plain(shortcutLabel(COMMAND_PALETTE_SHORTCUT, true))).toBe("⌘K");
 		expect(plain(shortcutLabel(COMMAND_PALETTE_SHORTCUT, false))).toBe("Ctrl+K");
-		expect(plain(shortcutLabel(FEEDBACK_SHORTCUT, true))).toBe("⌘⇧F");
+		expect(plain(shortcutLabel(FEEDBACK_SHORTCUT, true))).toBe("⇧⌘F");
 		expect(plain(shortcutLabel(FEEDBACK_SHORTCUT, false))).toBe("Ctrl+Shift+F");
 		expect(plain(shortcutLabel(SEND_SHORTCUT, false))).toBe("Ctrl+Enter");
 		expect(plain(shortcutLabel(SHORTCUTS_SHEET_SHORTCUT, true))).toBe("?");

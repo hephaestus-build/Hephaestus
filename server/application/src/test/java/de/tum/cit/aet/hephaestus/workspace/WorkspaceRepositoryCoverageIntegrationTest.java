@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.integration.core.spi.VisibilityClass;
+import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -35,6 +36,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRep
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.integration.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
+import de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.RepositoryManagementNotAllowedException;
@@ -63,8 +66,14 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
@@ -150,6 +159,18 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     private static final String SHARED_NAME = "shared-org/shared-repo";
     private static final String GITLAB_SERVER_URL = "https://gitlab.example.com";
+    private static final String INSTALLATION_REPOSITORIES =
+            "https://api.github.com/installation/repositories?per_page=100";
+    private static final String NEXT_REPOSITORY_PAGE = INSTALLATION_REPOSITORIES + "&page=2";
+    private static final String REPOSITORY_A = """
+            {"id":201,"name":"repo-a","full_name":"HephaestusTest/repo-a","private":true}
+            """;
+    private static final String REPOSITORY_B = """
+            {"id":202,"name":"repo-b","full_name":"HephaestusTest/repo-b","private":true}
+            """;
+    private static final String REPOSITORY_C = """
+            {"id":203,"name":"repo-c","full_name":"HephaestusTest/repo-c","private":true}
+            """;
 
     @BeforeEach
     void setup() {
@@ -346,6 +367,132 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .containsEntry(SyncProgress.KEY_CURRENT_STEP, "Repository discovery did not finish.");
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("incompleteRepositoryListings")
+    void shouldKeepTheMonitorAndMirrorWhenRepositoryDiscoveryCannotFinish(
+            String firstPage, @Nullable String secondPage) {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(202L, "HephaestusTest/repo-b");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        var requests = answerInstallationRepositoryPages(firstPage, secondPage);
+
+        githubTrigger.syncOnStartup(workspace.getId(), false);
+
+        assertThat(requests)
+                .containsExactlyElementsOf(
+                        secondPage == null
+                                ? List.of(INSTALLATION_REPOSITORIES)
+                                : List.of(INSTALLATION_REPOSITORIES, NEXT_REPOSITORY_PAGE));
+        assertMonitorAndMirrorKept(monitor, mirror);
+        var job = repositoryDiscoveryJob(workspace);
+        assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
+        assertThat(job.getProgress())
+                .containsEntry(SyncProgress.KEY_CURRENT_STEP, "Repository discovery did not finish.");
+    }
+
+    private static Stream<Arguments> incompleteRepositoryListings() {
+        return Stream.of(
+                Arguments.of(Named.of("the next page has no body", listing(2, REPOSITORY_A)), ""),
+                Arguments.of(Named.of("the terminal page leaves the count short", listing(2, REPOSITORY_A)), null),
+                Arguments.of(
+                        Named.of("one repository repeats across two pages", listing(2, REPOSITORY_A)),
+                        listing(2, REPOSITORY_A)),
+                Arguments.of(
+                        Named.of("the reported total changes between pages", listing(2, REPOSITORY_A)),
+                        listing(3, REPOSITORY_C)),
+                Arguments.of(
+                        Named.of("a later page omits the repository array", listing(1, REPOSITORY_A)),
+                        "{\"total_count\":1}"),
+                Arguments.of(
+                        Named.of("a later page omits the total", listing(2, REPOSITORY_A)),
+                        "{\"repositories\":[" + REPOSITORY_C + "]}"),
+                Arguments.of(Named.of("a repository has an invalid provider ID", listing(2, REPOSITORY_A, """
+                                {"id":0,"name":"repo-c","full_name":"HephaestusTest/repo-c","private":true}
+                                """)), null),
+                Arguments.of(Named.of("a repository has no full name", listing(2, REPOSITORY_A, """
+                                {"id":202,"name":"repo-b","private":true}
+                                """)), null),
+                Arguments.of(Named.of("a complete empty listing", listing(0)), null));
+    }
+
+    @Test
+    void shouldKeepTheMonitorAndMirrorWhenACompleteListingIncludesTheRepository() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(202L, "HephaestusTest/repo-b");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        var requests = answerInstallationRepositoryPages(listing(2, REPOSITORY_A), listing(2, REPOSITORY_B));
+
+        githubTrigger.syncOnStartup(workspace.getId(), false);
+
+        assertThat(requests).containsExactly(INSTALLATION_REPOSITORIES, NEXT_REPOSITORY_PAGE);
+        assertThat(repositoryDiscoveryJob(workspace).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertMonitorAndMirrorKept(monitor, mirror);
+    }
+
+    @Test
+    void shouldRemoveTheMonitorWhenACompleteListingOmitsTheRepository() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(202L, "HephaestusTest/repo-b");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        var requests = answerInstallationRepositoryPages(listing(1, REPOSITORY_A), null);
+
+        githubTrigger.syncOnStartup(workspace.getId(), false);
+
+        assertThat(requests).containsExactly(INSTALLATION_REPOSITORIES);
+        assertThat(repositoryDiscoveryJob(workspace).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isEmpty();
+    }
+
+    private static String listing(int totalCount, String... repositories) {
+        return "{\"total_count\":%d,\"repositories\":[%s]}".formatted(totalCount, String.join(",", repositories));
+    }
+
+    private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
+        var tokens = mock(GitHubAppTokenService.class);
+        when(tokens.isConfigured()).thenReturn(true);
+        when(tokens.getOrRefreshToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
+        var requests = new ArrayList<String>();
+        var webClients = WebClient.builder().exchangeFunction(request -> {
+            String url = request.url().toString();
+            requests.add(url);
+            var response = ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+            if (url.equals(INSTALLATION_REPOSITORIES)) {
+                if (secondPage != null) {
+                    response.header(HttpHeaders.LINK, "<" + NEXT_REPOSITORY_PAGE + ">; rel=\"next\"");
+                }
+                return Mono.just(response.body(firstPage).build());
+            }
+            if (url.equals(NEXT_REPOSITORY_PAGE) && secondPage != null) {
+                return Mono.just(
+                        secondPage.isEmpty()
+                                ? response.build()
+                                : response.body(secondPage).build());
+            }
+            throw new AssertionError("Unexpected installation repository request " + url);
+        });
+        var enumerator = new GitHubInstallationRepositoryEnumerator(
+                new GitHubInstallationRepositoryEnumerationService(tokens, webClients));
+        repositoryEnumerator.answers(enumerator::enumerate);
+        return requests;
+    }
+
+    private SyncJob repositoryDiscoveryJob(Workspace workspace) {
+        var connection = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        return syncJobs.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
+                        connection.getId(), SyncJobStatus.TERMINAL)
+                .orElseThrow();
+    }
+
+    private void assertMonitorAndMirrorKept(RepositoryToMonitor monitor, Repository mirror) {
+        assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isPresent();
+        assertThat(repositoryRepository.findById(mirror.getId())).isPresent();
+        assertThat(repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(monitor.getId()))
+                .containsExactly(mirror.getId());
     }
 
     @Test

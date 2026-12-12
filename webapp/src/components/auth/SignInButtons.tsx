@@ -7,7 +7,7 @@ import { DEV_PROVIDER_TYPE, isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =
 	| { status: "loading" }
-	| { status: "error"; onRetry: () => void }
+	| { status: "error"; onRetry: () => void; pending: boolean }
 	| { status: "ready"; providers: IdentityProviderView[] };
 
 export interface SignInButtonsProps {
@@ -22,8 +22,8 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 		return (
 			<div className="space-y-3">
 				<p role="alert">We could not load the sign-in options.</p>
-				<Button variant="outline" onClick={options.onRetry}>
-					Retry
+				<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
+					{options.pending ? "Retrying…" : "Retry"}
 				</Button>
 			</div>
 		);

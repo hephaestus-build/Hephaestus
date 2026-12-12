@@ -29,8 +29,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * The observations and the comparison of a team project's review, for its current members and the workspace's staff
- * (ADR 0167 decision 3). A review that the reader may not read, of another workspace or unknown, answers 404.
+ * The observations and comparison of a team project's review, for its current members. A review that the reader may
+ * not read, of another workspace or unknown, answers 404.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController
@@ -75,9 +75,10 @@ public class TeamReviewOutputController {
     @Operation(
             operationId = "compareTeamReview",
             summary = "Compare a review of your team project with its baseline",
-            description = "NOT_COMPARABLE names no problem: the work that either review read ended, the reader may not"
-                    + " read one of them, or the baseline is not the review's own.")
-    @ApiResponse(responseCode = "200", description = "The problem changes")
+            description = "The server selects the baseline. FIRST_REVIEW means a closed review of an available"
+                    + " submitted version has no earlier closed review of the same item, setup and team."
+                    + " NOT_COMPARABLE means the comparison is unavailable.")
+    @ApiResponse(responseCode = "200", description = "The comparison state and any problem changes")
     @ApiResponse(
             responseCode = "404",
             description = "No review that the reader may read",
@@ -85,9 +86,8 @@ public class TeamReviewOutputController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
-    public ReviewComparisonDTO compareTeamReview(
-            WorkspaceContext workspace, @PathVariable UUID reviewId, @RequestParam UUID baseline) {
-        return reviews.compare(workspace.id(), reviewId, baseline, reader());
+    public ReviewComparisonDTO compareTeamReview(WorkspaceContext workspace, @PathVariable UUID reviewId) {
+        return reviews.compare(workspace.id(), reviewId, reader());
     }
 
     private static long reader() {

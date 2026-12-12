@@ -18,8 +18,7 @@ It omits conventions that the tree or a lint message at the call site already ex
 | Dev server | `vp run dev:webapp` — port 4200, `strictPort`, overridable with `WEBAPP_PORT` |
 | Lint + format + type check | `vp run check:webapp` — oxlint runs with `typeCheck` on, so the TypeScript errors come out of the lint. `typecheck:webapp` is a pointer to the same gate. |
 | Tests | `vp run test:webapp` |
-| Storybook | `vp run --filter webapp storybook:dev` |
-| Story tests | `vp run --filter webapp test:storybook` |
+| Storybook and story tests | the root `AGENTS.md` § Storybook |
 
 ## Ask first
 
@@ -288,8 +287,6 @@ needs its own entry. Confirm with `tsc -p webapp/tsconfig.json --listFiles` befo
 file is covered.
 
 ## Generated files
-
-`src/api/**` and `src/routeTree.gen.ts` are generated — the repo-root `AGENTS.md` has the commands.
 
 `src/api.ts` is the owned type facade. See `docs/contributor/local-development.mdx` § OpenAPI client.
 

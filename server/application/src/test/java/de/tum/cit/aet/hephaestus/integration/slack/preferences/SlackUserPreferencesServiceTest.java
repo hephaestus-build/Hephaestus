@@ -17,11 +17,13 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -65,6 +67,12 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Mock
     private WorkspaceSummaryQuery workspaceSummaryQuery;
 
+    @Mock
+    private SlackPersonalContextGrantRepository grants;
+
+    @Mock
+    private ConnectionQueries connectionQueries;
+
     private SlackUserPreferencesService service;
 
     @BeforeEach
@@ -77,7 +85,9 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 participantConsentRepository,
                 monitoredChannelRepository,
                 participantConsentService,
-                workspaceSummaryQuery);
+                workspaceSummaryQuery,
+                grants,
+                connectionQueries);
         when(gitProviderRegistry.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
                 .thenReturn(SLACK_PROVIDER_ID);
     }

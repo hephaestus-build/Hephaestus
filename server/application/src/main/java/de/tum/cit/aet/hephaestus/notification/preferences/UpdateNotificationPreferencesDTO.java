@@ -13,14 +13,6 @@ public record UpdateNotificationPreferencesDTO(
         @NotNull @NonNull @Schema(requiredMode = RequiredMode.REQUIRED)
         Boolean workspaceAlerts,
 
-        // Absent keeps the saved choice.
-        @Nullable
-        @Schema(
-                description =
-                        "The weekly digest in your Hephaestus conversation, with one note in Slack or email that it is"
-                                + " ready. Absent keeps the saved choice.")
-        Boolean weeklyDigest,
-
         @Nullable
         @Schema(description = "Updates on your own product feedback. On by default. Absent keeps the saved choice.")
         Boolean productFeedbackUpdates) {}

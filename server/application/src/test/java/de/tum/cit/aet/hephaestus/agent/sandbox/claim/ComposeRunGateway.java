@@ -134,7 +134,9 @@ public final class ComposeRunGateway implements AutoCloseable {
                 context.getBean(ReviewJobAssignments.class),
                 context.getBean(ItemDescriptorRegistry.class),
                 context.getBean(JsonMapper.class),
-                context.getBean(CompositionToolTrace.class));
+                context.getBean(CompositionToolTrace.class),
+                custody,
+                new SimpleMeterRegistry());
         var sessions = new CompositionSessions(
                 admission,
                 context.getBean(PracticeReviewProperties.class),
@@ -185,7 +187,9 @@ public final class ComposeRunGateway implements AutoCloseable {
                     new AgentNextController(
                             sandboxes, List.of(kind), drain, AgentNextWaitsFixtures.immediate(context)));
             factory.registerSingleton(
-                    "agentRunController", new AgentRunController(runs, sandboxes, transactions, List.of(kind)));
+                    "agentRunController",
+                    new AgentRunController(
+                            runs, sandboxes, transactions, List.of(kind), mock(SourceCarrierSandboxes.class)));
             factory.registerSingleton(
                     "compositionController",
                     new CompositionController(kind, sessions, closing, context.getBean(ComposerTranscript.class)));

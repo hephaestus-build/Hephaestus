@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -15,8 +16,10 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -32,12 +35,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -48,6 +53,7 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,7 +97,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         REFUSED_BY_SLACK
     }
 
-    /** Each kind that posts: a retraction deletes a post instead, and an unprompted notice has no copy. */
+    /** Each kind that posts: a retraction deletes a post instead, below, and an unprompted notice has no copy. */
     static Stream<Arguments> kindsAndEndings() {
         return Arrays.stream(EffectKind.values())
                 .filter(kind -> kind != EffectKind.RETRACT && kind != EffectKind.UNPROMPTED_NOTICE)
@@ -121,7 +127,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 ? RenderProjection.Answer.of(UUID.randomUUID(), "Add a test for the retry path.", true)
                 : new RenderProjection.FixedText(kind);
         var allowed = new Proof.Allowed(intent, render);
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 WORKSPACE,
                 key,
@@ -129,14 +135,11 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
 
         MentorEffectProof runtime = mock();
         when(runtime.observationTarget(ref))
-                .thenAnswer(call -> Optional.of(new ObservationTarget(ref, route, epoch(action), 5L)));
+                .thenAnswer(call -> Optional.of(new ObservationTarget(ref, route, kind, epoch(action), 5L)));
         if (ending == Ending.REFUSED_BY_THE_PROOF) {
             when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
         } else {
@@ -168,6 +171,93 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
                         });
         verify(bound, times(ending == Ending.UNCONFIRMED ? 0 : 1)).post(anyList(), anyString(), anyString(), any());
         verify(bound).readPost(anyString(), anyInt());
+    }
+
+    private enum Removal {
+        DELETED,
+        ABSENT,
+        TOO_OLD,
+        UNCONFIRMED,
+        EXPIRED,
+        REFUSED_BY_THE_PROOF,
+        REFUSED_BY_SLACK
+    }
+
+    @ParameterizedTest
+    @EnumSource(Removal.class)
+    void shouldSettleARetractionByItsActionId(Removal removal) {
+        workspace();
+        var ref = new EffectRef(UUID.randomUUID());
+        String key = "retract:" + ref.effectId();
+        var route = new Route(Transport.SLACK, "T1", "D1", null, "100.000001", WORKSPACE, 42L, 9L, "U1");
+        String ts = SlackTs.ofInstant(Instant.now().minus(Duration.ofHours(removal == Removal.TOO_OLD ? 25 : 1)));
+        var allowed = new Proof.Allowed(
+                new EffectIntent(
+                        ref,
+                        key,
+                        EffectKind.RETRACT,
+                        new RequestRef(UUID.randomUUID(), 1),
+                        new Audience(Transport.SLACK, 42L, "D1", null),
+                        route,
+                        new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(WORKSPACE, 42L, 0L, "U1")),
+                        null,
+                        Instant.now().plusSeconds(120),
+                        "marker-" + ref.effectId()),
+                new RenderProjection.Retract(
+                        new EffectRef(UUID.randomUUID()),
+                        "original-marker",
+                        removal == Removal.UNCONFIRMED ? null : ts,
+                        RetractReason.QUESTION_DELETED));
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.MENTOR_EFFECT,
+                WORKSPACE,
+                key,
+                key,
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("effectId", ref.effectId().toString()),
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
+
+        MentorEffectProof runtime = mock();
+        when(runtime.observationTarget(ref))
+                .thenAnswer(
+                        call -> Optional.of(new ObservationTarget(ref, route, EffectKind.RETRACT, epoch(action), 5L)));
+        if (removal == Removal.REFUSED_BY_THE_PROOF) {
+            when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
+        } else {
+            when(runtime.check(any(), any())).thenReturn(allowed);
+        }
+        SlackMessageService.BoundRoute bound = mock();
+        when(bound.readPost("original-marker", 3)).thenReturn(new SlackMessageService.Matches(List.of(), true));
+        doAnswer(call -> {
+                    boolean admitted = call.<BooleanSupplier>getArgument(1).getAsBoolean();
+                    if (!admitted) throw new SlackSendException(WORKSPACE, "D1", "not_admitted");
+                    if (removal == Removal.ABSENT) throw new SlackSendException(WORKSPACE, "D1", "message_not_found");
+                    if (removal == Removal.EXPIRED)
+                        throw new SlackSendException(WORKSPACE, "D1", "ratelimited", 600_000);
+                    if (removal == Removal.REFUSED_BY_SLACK)
+                        throw new SlackSendException(WORKSPACE, "D1", "cant_delete_message");
+                    return null;
+                })
+                .when(bound)
+                .delete(anyString(), any());
+
+        assertThat(executor(runtime, bound).runNow(action)).isPresent();
+
+        verify(runtime)
+                .settleAction(
+                        action,
+                        switch (removal) {
+                            case DELETED -> new EffectOutcome.Delivered(ts);
+                            case ABSENT -> new EffectOutcome.Refused("ABSENT");
+                            case TOO_OLD -> new EffectOutcome.Refused("TOO_OLD");
+                            case UNCONFIRMED -> new EffectOutcome.Unconfirmed();
+                            case EXPIRED -> new EffectOutcome.Expired();
+                            case REFUSED_BY_THE_PROOF -> new EffectOutcome.Refused("STOPPED");
+                            case REFUSED_BY_SLACK -> new EffectOutcome.Refused("CANT_DELETE_MESSAGE");
+                        });
+        verify(bound, times(removal == Removal.TOO_OLD || removal == Removal.UNCONFIRMED ? 0 : 1))
+                .delete(anyString(), any());
     }
 
     private ActionExecutor executor(MentorEffectProof runtime, SlackMessageService.BoundRoute bound) {

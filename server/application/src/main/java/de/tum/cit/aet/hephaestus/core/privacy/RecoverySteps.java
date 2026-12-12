@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
@@ -33,9 +34,12 @@ class RecoverySteps {
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
+    private final RestoredPersonalContextGrants personalContext;
 
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
+        // Whatever the manifest lists: a backup cannot know which grants were revoked after it.
+        var _ = personalContext.revokeAllAgain();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))
             disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))
@@ -48,6 +52,11 @@ class RecoverySteps {
         // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
         content.replayTeamWork(RecoveryOrder.withdrawals(replays), RecoveryOrder.departures(replays));
         content.removeTeamsAgain(RecoveryOrder.teamRemovals(replays), RecoveryOrder.teamMemberRemovals(replays));
+        // After the purges: a workspace that the restore does not hold, or that is purged, keeps no default project
+        // end.
+        content.changeDefaultProjectEndsAgain(RecoveryOrder.workEndChanges(replays).stream()
+                .filter(change -> purges.holds(change.workspaceId()))
+                .toList());
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {
             Instant erasedAt = Objects.requireNonNullElse((Instant) fact.refs().get("erasedAt"), restorePoint);
             slackChannels.eraseAgain(
@@ -76,6 +85,7 @@ class RecoverySteps {
                     target,
                     switch (target) {
                         case "SESSION" -> RecoveryOrder.uuid(fact, "sessionId");
+                        case "BROWSER_SESSION" -> RecoveryOrder.uuid(fact, "browserSessionId");
                         case "TOKEN" -> RecoveryOrder.uuid(fact, "tokenId");
                         case "MCP_GRANT" -> RecoveryOrder.uuid(fact, "grantId");
                         default -> null;

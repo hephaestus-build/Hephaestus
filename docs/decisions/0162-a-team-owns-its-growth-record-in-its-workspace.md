@@ -1,6 +1,7 @@
 # ADR 0162: A team owns its growth record in its workspace
 
 **Status:** Proposed
+**Amended by (proposed):** [ADR 0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md): a practice that decision 2 selects is linked to an Expectation only when a person sets one.
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +39,9 @@ public class QuietWindowCloser {
     public void close() {
         Instant now = clock.instant();
         for (var event : repository.findClosedWindows(now, properties.sweepBatchSize())) {
-            repository.postponeWindow(event.getWorkspaceId(), event.getItemId(), now.plus(properties.quietWindow()));
+            var kind = new ItemKind(event.getItemKind());
+            var retryAt = now.plus(properties.quietWindowFor(kind));
+            repository.postponeWindow(event.getWorkspaceId(), event.getItemId(), retryAt);
             var recorded = new ItemEventRecorded(event.getWorkspaceId(), event.getId(), event.getItemId());
             publisher.publishEvent(
                     clock instanceof ControlledClock

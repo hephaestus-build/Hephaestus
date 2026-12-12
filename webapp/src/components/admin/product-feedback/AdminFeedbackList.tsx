@@ -46,7 +46,7 @@ export type FeedbackStatusFilter = "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVE
 
 export type AdminFeedbackListState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			items: FeedbackItem[];
@@ -106,6 +106,7 @@ export function AdminFeedbackList({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load feedback"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -186,7 +187,7 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 		<Card>
 			<CardHeader className="flex flex-col gap-2">
 				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-					<span className="font-medium">{item.account?.displayName ?? "Deleted account"}</span>
+					<span className="font-medium">{item.account?.displayName ?? "Reporter unavailable"}</span>
 					{hasText(item.account?.email) && (
 						<a
 							href={`mailto:${item.account.email}`}
@@ -334,9 +335,8 @@ function HeldDraft({ title, description }: { title: string; description?: string
 	);
 }
 
-/** Where the report was sent from. The browser string is long and has few spaces, so it wraps anywhere. */
 function ReportDetails({ item }: { item: FeedbackItem }) {
-	if (!hasText(item.pagePath) && !hasText(item.userAgent) && !hasText(item.appVersion)) {
+	if (!hasText(item.pagePath) && !hasText(item.appVersion)) {
 		return null;
 	}
 	return (
@@ -353,12 +353,6 @@ function ReportDetails({ item }: { item: FeedbackItem }) {
 				<>
 					<dt>Version</dt>
 					<dd className="min-w-0">Hephaestus {item.appVersion}</dd>
-				</>
-			)}
-			{hasText(item.userAgent) && (
-				<>
-					<dt>Browser</dt>
-					<dd className="min-w-0 break-all">{item.userAgent}</dd>
 				</>
 			)}
 		</dl>

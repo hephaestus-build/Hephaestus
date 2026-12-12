@@ -102,6 +102,7 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(small.cost().statements());
         // One read per page loads the copied identities of every retained review item.
         assertThat(larger.cost().statements()).isLessThanOrEqualTo(18);
+        assertThat(larger.sql()).noneMatch(sql -> sql.contains("team_snapshot"));
         assertThat(plans.fullScans(small.sql())).isEmpty();
         assertThat(plans.fullScans(larger.sql())).isEmpty();
     }

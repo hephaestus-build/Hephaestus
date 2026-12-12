@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,10 +20,10 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One post that the mentor will write: a request's receipt or terminal effect, or a notice to a person, which is the
- * retention notice on a binding or an unprompted notice. Its key, route, scope stamp and marker are fixed when it is
- * admitted, and its outcome is set once. It holds references only, never text: an answer's words stay in the runtime's
- * answer record. A notice has no request.
+ * One post that the mentor will write: a request's receipt or terminal effect, a notice to a person, which is the
+ * retention notice on a binding or an unprompted notice, or the removal of one of those posts. Its key, route, scope
+ * stamp and marker are fixed when it is admitted, and its outcome is set once. It holds references only, never text: an
+ * answer's words stay in the runtime's answer record. A notice has no request.
  */
 @Entity
 @PersonOwned
@@ -36,12 +37,21 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_mentor_effect_team_key",
                     columnNames = {"team_id", "workspace_id", "effect_key"}),
-            @UniqueConstraint(name = "uk_mentor_effect_action", columnNames = "action_id")
+            @UniqueConstraint(name = "uk_mentor_effect_action", columnNames = "action_id"),
+            // The keys that a retract's reference to its original names: the original's owner and id.
+            @UniqueConstraint(
+                    name = "uk_mentor_effect_owner_id",
+                    columnNames = {"account_id", "owner_kind", "id"}),
+            @UniqueConstraint(
+                    name = "uk_mentor_effect_team_id",
+                    columnNames = {"team_id", "workspace_id", "id"})
         },
         indexes = {
             @Index(name = "idx_mentor_effect_request", columnList = "account_id, owner_kind, request_id"),
             @Index(name = "idx_mentor_effect_team_request", columnList = "team_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_effect_workspace", columnList = "workspace_id")
+            @Index(name = "idx_mentor_effect_workspace", columnList = "workspace_id"),
+            @Index(name = "idx_mentor_effect_original", columnList = "account_id, owner_kind, retracts_effect_id"),
+            @Index(name = "idx_mentor_effect_team_original", columnList = "team_id, workspace_id, retracts_effect_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -49,8 +59,12 @@ public class MentorEffect {
     @Id
     private UUID id;
 
-    /** The request's account, or the notice's person. Only a team's effect may have none. */
-    private @Nullable Long accountId;
+    /**
+     * The person who asked: the request's account, also of a team's effect, or the notice's person. The database requires
+     * it, and requires the route's linked account to be the same ({@code ck_mentor_effect_route_owner}).
+     */
+    @Column(name = "account_id")
+    private Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -67,7 +81,10 @@ public class MentorEffect {
 
     private @Nullable Integer requestVersion;
 
-    /** {@code request:<id>:receipt}, {@code request:<id>:terminal} or {@code notice:<account>:<binding>}. */
+    /**
+     * The delivery key ({@code slack:v1:…} or {@code notify:v1:…}, DELIVERY-KEY-INTERFACE § I-1), derived from the
+     * question's source key or the notice's cause. A retract keeps {@code retract:<original id>}.
+     */
     @Column(nullable = false, length = 128)
     private String effectKey;
 
@@ -163,6 +180,14 @@ public class MentorEffect {
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    /** The effect that a retract removes, of the same owner and request. Only a retract has one. */
+    private @Nullable UUID retractsEffectId;
+
+    /** Why a retract removes its original. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private @Nullable RetractReason retractReason;
 
     /** How the transport ended the effect, set once. */
     public enum Outcome {

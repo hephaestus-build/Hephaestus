@@ -18,6 +18,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The original composition inputs of one admitted review: the finite authorized records, whole standards and
@@ -86,8 +87,26 @@ public class ReviewCompositionBasis {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /** The retained files, under {@code files}. Only a composition reads them, by job. */
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private JsonNode payload;
+
+    /**
+     * The staged captures whose bytes the files also hold, each as {@code copyId} and {@code attempt}: custody checks
+     * that each receipt still vouches. Kept apart from {@link #payload}, so that a check reads none of the files.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private JsonNode copies = JsonNodeFactory.instance.arrayNode();
+
+    /**
+     * The tool trace of the review's compositions ({@link CompositionToolTrace}). Kept apart from {@link #payload}, so
+     * that an append rewrites the trace, which its byte budget bounds, and none of the files.
+     */
+    @RawObservationAccess
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private JsonNode tools = JsonNodeFactory.instance.arrayNode();
 }

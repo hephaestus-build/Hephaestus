@@ -33,10 +33,11 @@ export interface AdminLlmConnectionsTableProps {
 	/** False while the model catalog is unavailable: counts read `—` and a connection cannot be turned
 	 * off, because that confirm has to count the models it stops. */
 	modelCountsAvailable?: boolean;
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	mutatingIds: ReadonlySet<number>;
 	selectedId: number | null;
 	onSelect: (connection: LlmConnection) => void;
@@ -78,10 +79,11 @@ export function AdminLlmConnectionsTable({
 	connections,
 	modelCounts,
 	modelCountsAvailable = true,
-	isLoading,
+	loading,
 	isError,
 	error,
 	onRetry,
+	pending,
 	mutatingIds,
 	selectedId,
 	onSelect,
@@ -101,11 +103,16 @@ export function AdminLlmConnectionsTable({
 
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load connections" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load connections"
+				pending={pending}
+				onRetry={onRetry}
+			/>
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table bordered>
 				<TableCaption className="sr-only">Provider connections on this instance</TableCaption>

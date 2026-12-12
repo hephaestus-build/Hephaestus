@@ -1,13 +1,19 @@
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { QueryErrorAlert } from "./QueryErrorAlert";
+import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
+import { deferred } from "@/test/async";
+
+import { queryLoadState } from "./panel-state";
+import { QueryErrorAlert, type QueryErrorAlertProps } from "./QueryErrorAlert";
 
 /**
  * The one failed-query surface, shared by every section that loads over the network.
  *
- * The HTTP status decides three things: the severity, the guidance, and whether Retry is offered at
- * all — a 403 and a 503 are both errors, but only one gets better if you press a button.
+ * The HTTP status sets the severity, the guidance, and whether Retry is offered. A pending
+ * Retry stays in place until the reads settle.
  *
  * The server's `detail` says what happened and is more specific than anything we can infer, so it
  * leads; the status-derived next step follows. Without a `detail`, the status supplies the cause.
@@ -22,6 +28,7 @@ const meta = preview.meta({
 	args: {
 		title: "We could not load the sync history",
 		onRetry: fn(),
+		pending: false,
 	},
 });
 
@@ -34,6 +41,78 @@ export const ServiceUnavailable = meta.story({
 		canvas.getByText("The GitHub API is unavailable. Try again in a moment.");
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledTimes(1);
+	},
+});
+
+const retryExampleKey = ["retry-example"];
+
+function RetryExample({
+	error,
+	title,
+	onRetry,
+	response,
+}: QueryErrorAlertProps & { response: Promise<void> }) {
+	const query = useQuery({
+		queryKey: retryExampleKey,
+		queryFn: async ({ client, queryKey }) => {
+			if ((client.getQueryState(queryKey)?.errorUpdateCount ?? 0) > 0) {
+				await response;
+			}
+			throw error;
+		},
+	});
+	const state = queryLoadState(query);
+	if (state.status !== "error") {
+		return null;
+	}
+	return (
+		<QueryErrorAlert
+			error={state.error}
+			title={title}
+			pending={state.pending}
+			onRetry={() => {
+				onRetry?.();
+				state.onRetry();
+			}}
+		/>
+	);
+}
+
+function RetryStory(props: QueryErrorAlertProps & { response: Promise<void> }) {
+	const [client] = useState(
+		() =>
+			new QueryClient({
+				queryCache: createReadQueryCache(),
+				defaultOptions: { queries: { retry: false } },
+			}),
+	);
+	return (
+		<QueryClientProvider client={client}>
+			<RetryExample {...props} />
+		</QueryClientProvider>
+	);
+}
+
+export const RetryPending = meta.story({
+	args: {
+		error: { status: 503, detail: "The service is starting." },
+		onRetry: fn(),
+	},
+	play: async ({ args, mount }) => {
+		const response = deferred();
+		const canvas = await mount(<RetryStory {...args} response={response.promise} />);
+		const retry = await canvas.findByRole("button", { name: "Retry" });
+		retry.focus();
+		try {
+			await userEvent.keyboard("{Enter}");
+			await expect(await canvas.findByRole("button", { name: "Retrying…" })).toBe(retry);
+			await expect(retry).toHaveFocus();
+			await expect(retry).toHaveAttribute("aria-disabled", "true");
+			await userEvent.keyboard("{Enter}");
+			await expect(args.onRetry).toHaveBeenCalledTimes(1);
+		} finally {
+			response.resolve();
+		}
 	},
 });
 
@@ -68,6 +147,20 @@ export const Forbidden = meta.story({
 		);
 		canvas.getByText("You do not have access to the sync history");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
+	},
+});
+
+export const ForbiddenWhileRetryPending = meta.story({
+	args: {
+		error: { status: 403, detail: "You are not an admin of this workspace." },
+		pending: true,
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("You do not have access to the sync history");
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -223,5 +316,16 @@ export const NoRetryHandler = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * A failed request interrupts in every tone: a 401, a 409 or a 429 has the warning tone and still
+ * arrives as an alert, so a person who pressed Save hears why nothing happened.
+ */
+export const WarningToneStillInterrupts = meta.story({
+	args: { error: { status: 429 } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the sync history");
 	},
 });

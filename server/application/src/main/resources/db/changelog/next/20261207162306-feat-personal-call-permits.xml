@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796660586000-1" author="hephaestus">
+        <comment>A personal AI call has no workspace, and a person waits for it, so its model call permit is interactive. A call without a workspace is now a background call (product feedback or an instance model probe) or an interactive call (a personal AI call). A batch call still needs a workspace. Every existing permit meets the new check, because the old check allowed only background calls without a workspace. The rollback removes the personal permits first: a permit lives for one call.</comment>
+        <sql>ALTER TABLE llm_call_permit DROP CONSTRAINT ck_llm_call_permit_band</sql>
+        <sql>ALTER TABLE llm_call_permit ADD CONSTRAINT ck_llm_call_permit_band CHECK (band IN ('INTERACTIVE', 'BATCH', 'BACKGROUND') AND (workspace_id IS NOT NULL OR band IN ('BACKGROUND', 'INTERACTIVE')))</sql>
+        <rollback>
+            <sql>DELETE FROM llm_call_permit WHERE workspace_id IS NULL AND band = 'INTERACTIVE'</sql>
+            <sql>ALTER TABLE llm_call_permit DROP CONSTRAINT ck_llm_call_permit_band</sql>
+            <sql>ALTER TABLE llm_call_permit ADD CONSTRAINT ck_llm_call_permit_band CHECK (band IN ('INTERACTIVE', 'BATCH', 'BACKGROUND') AND (workspace_id IS NOT NULL OR band = 'BACKGROUND'))</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

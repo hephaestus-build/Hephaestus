@@ -28,7 +28,7 @@ export interface AdminLlmModelsSectionProps {
 	workspaceOptions: WorkspaceOption[];
 	models: LlmModel[];
 	/** The models have not been read yet; the table keeps its header and holds placeholder rows. */
-	isLoading?: boolean;
+	loading?: boolean;
 	mutatingIds: ReadonlySet<number>;
 	onAdd: () => void;
 	/** A new model on this connection is being saved; Add waits for it, so it cannot be added twice. */
@@ -67,7 +67,7 @@ export function AdminLlmModelsSection({
 	connection,
 	workspaceOptions,
 	models,
-	isLoading = false,
+	loading = false,
 	mutatingIds,
 	onAdd,
 	addDisabled = false,
@@ -96,7 +96,7 @@ export function AdminLlmModelsSection({
 				</Button>
 			</div>
 
-			<Table bordered aria-busy={isLoading || undefined}>
+			<Table bordered aria-busy={loading || undefined}>
 				<TableCaption className="sr-only">{heading}</TableCaption>
 				<TableHeader>
 					<TableRow>
@@ -110,7 +110,7 @@ export function AdminLlmModelsSection({
 						</TableHead>
 					</TableRow>
 				</TableHeader>
-				{isLoading ? (
+				{loading ? (
 					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={3} />
 				) : (
 					<TableBody>

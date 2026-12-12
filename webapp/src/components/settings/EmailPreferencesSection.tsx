@@ -18,11 +18,11 @@ export type EmailNotificationChoices = UpdateNotificationPreferences;
 
 type EmailPreferencesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			preferences: Omit<NotificationPreferences, "etag">;
-			isPending: boolean;
+			pending: boolean;
 			/** Reports the choice that changed; the route keeps the others as they are. */
 			onChange: (patch: Partial<EmailNotificationChoices>) => void;
 	  };
@@ -67,8 +67,8 @@ export function hasEmailPreferences(state: EmailPreferencesState) {
 
 export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesSectionProps) {
 	const id = useId();
-	const showSpinner = usePendingSpinner(state.status === "ready" && state.isPending);
-	const busy = state.status === "ready" && (state.isPending || showSpinner);
+	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
+	const busy = state.status === "ready" && (state.pending || showSpinner);
 	const optOutOnly = state.status === "ready" && !state.preferences.deliveryConfigured;
 	const visibleChoices = choices.filter((choice) => {
 		if (optOutOnly) {
@@ -131,6 +131,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 				<QueryErrorAlert
 					title="We could not load your email choices"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -153,19 +154,15 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 						{visibleChoices.map((choice) => (
 							<Field key={choice.key} orientation="horizontal">
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-${choice.key}`}>{choice.label}</FieldLabel>
-									<FieldDescription id={`${id}-${choice.key}-description`}>
-										{choice.description}
-									</FieldDescription>
+									<FieldLabel>{choice.label}</FieldLabel>
+									<FieldDescription>{choice.description}</FieldDescription>
 								</FieldContent>
 								<Switch
-									id={`${id}-${choice.key}`}
-									aria-describedby={`${id}-${choice.key}-description`}
 									checked={state.preferences[choice.key]}
 									disabled={
 										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])
 									}
-									aria-busy={state.isPending}
+									aria-busy={state.pending}
 									data-agent-confirm={choice.confirm}
 									onCheckedChange={(checked, details) => {
 										// The switch shows the server's answer, so it stays where it is until the save returns.

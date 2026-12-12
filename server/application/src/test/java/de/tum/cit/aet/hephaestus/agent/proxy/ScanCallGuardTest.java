@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
@@ -75,6 +78,7 @@ class ScanCallGuardTest extends BaseUnitTest {
     private final AtomicReference<@Nullable UUID> leaseRow = new AtomicReference<>();
 
     private final LlmUsageEventRepository usage = mock(LlmUsageEventRepository.class);
+    private final MentorCallSources mentorCalls = mock(MentorCallSources.class);
     private long calls;
     private long outputTokens;
     private long inputTokens;
@@ -92,7 +96,8 @@ class ScanCallGuardTest extends BaseUnitTest {
             mapper,
             PRACTICE_REVIEW,
             usage,
-            leases);
+            leases,
+            mentorCalls);
 
     private ProxyRouting route() {
         return route(Instant.now().plusSeconds(60));
@@ -406,6 +411,94 @@ class ScanCallGuardTest extends BaseUnitTest {
         outputTokens = 0;
         inputTokens = ScanCallGuard.WORK_MARGIN * loopInputTokens();
         refusedForWork(route());
+    }
+
+    private static final UUID MENTOR_ATTEMPT = UUID.fromString("2d0b4f8e-5a3c-4f3b-9a51-0c7d6e9f1b22");
+
+    /** A mentor attempt's call at lease epoch 2, billed to the attempt in workspace 1. */
+    private ProxyRouting mentorRoute() {
+        return new ProxyRouting(
+                "mentor-attempt:" + MENTOR_ATTEMPT,
+                "openai-completions",
+                "",
+                UsageFundingSource.WORKSPACE,
+                1L,
+                1L,
+                1L,
+                new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, MENTOR_ATTEMPT, 2, null, 1L),
+                Instant.now().plusSeconds(60),
+                100L);
+    }
+
+    /** The attempt answers this test's review, a person's own, in the call's workspace. */
+    private void mentorAnswers(long workspace, long callsAtEpoch) {
+        when(mentorCalls.source(MENTOR_ATTEMPT, 2))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace, job.getReviewId())));
+        lenient()
+                .when(usage.countAttemptCalls(1L, UsageSourceType.MENTOR_ATTEMPT.name(), MENTOR_ATTEMPT, 2))
+                .thenReturn(callsAtEpoch);
+    }
+
+    private void mentorRefused(HttpStatus status) {
+        assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(status));
+    }
+
+    /**
+     * A mentor attempt has no review job: its call is budgeted on the review its attempt answers, and is served while
+     * the epoch's calls stay within twice the one call that its runner makes.
+     */
+    @Test
+    void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
+        ordinaryReview();
+        mentorAnswers(1L, ScanCallGuard.WORK_MARGIN * ScanCallGuard.MENTOR_CALLS_PER_EPOCH - 1);
+
+        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isEmpty();
+        verify(jobs, never()).findCall(any(), anyLong());
+    }
+
+    @Test
+    void shouldRefuseAMentorCallPastTwiceTheCallsOfItsEpoch() {
+        ordinaryReview();
+        mentorAnswers(1L, ScanCallGuard.WORK_MARGIN * ScanCallGuard.MENTOR_CALLS_PER_EPOCH);
+
+        assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
+                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(failure.getReason()).isEqualTo(ScanCallGuard.ATTEMPT_WORK_SPENT);
+                });
+    }
+
+    /** A mentor call that answers no item review of its own workspace is refused before anything else. */
+    @Test
+    void shouldRefuseAMentorCallThatAnswersNoReviewOfItsWorkspace() {
+        ordinaryReview();
+        mentorAnswers(2L, 0);
+        mentorRefused(HttpStatus.PAYMENT_REQUIRED);
+
+        mentorAnswers(1L, 0);
+        when(reviews.find(1, job.getReviewId())).thenReturn(Optional.of(scan));
+        mentorRefused(HttpStatus.PAYMENT_REQUIRED);
+
+        when(reviews.find(1, job.getReviewId())).thenReturn(Optional.empty());
+        mentorRefused(HttpStatus.PAYMENT_REQUIRED);
+    }
+
+    /** A lapsed lease or a team's attempt is left to the ownership check and the request policy, which name it. */
+    @Test
+    void shouldLeaveALapsedOrTeamMentorAttemptToTheRefusalThatNamesIt() {
+        when(mentorCalls.source(MENTOR_ATTEMPT, 2)).thenReturn(Optional.empty());
+        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isEmpty();
+
+        when(mentorCalls.source(MENTOR_ATTEMPT, 2))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), job.getReviewId())));
+        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isEmpty();
+        verify(jobs, never()).findCall(any(), anyLong());
     }
 
     private LlmUsageEventRepository.ReviewCalls reviewCalls() {

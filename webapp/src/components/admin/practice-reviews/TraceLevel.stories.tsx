@@ -354,7 +354,7 @@ export const Empty = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { chain: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { chain: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();

@@ -50,7 +50,8 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
         var actor = new AccountSummaryQuery.AccountSummary(7L, "Renamed account", null);
         when(users.findAllByIds(List.of(7L))).thenReturn(Map.of(7L, actor));
 
-        assertThat(resolver.resolveDeveloper(42L, "T1", "U1")).contains(actor);
+        assertThat(resolver.resolveActiveAccountId(42L, "T1", "U1")).contains(7L);
+        assertThat(resolver.displayName(7L)).contains("Renamed account");
     }
 
     @Test

@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -742,7 +743,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .side(CitationSide.NEW)
                 .state(FeedbackCopyState.POSTED)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(now)
                 .postedAt(now)
                 .externalRef("PRRC_" + UUID.randomUUID())

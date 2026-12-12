@@ -55,6 +55,14 @@ class HiddenCharactersTest {
     }
 
     @Test
+    void shouldMarkAnUnpairedSurrogateAndKeepAPair() {
+        String text = "x " + ch(0xDB40) + "y" + ch(0xDD00) + " " + ch(0x1D400) + ch(0x1F600);
+
+        assertThat(HiddenCharacters.mark(text)).isEqualTo("x ⟦U+DB40⟧y⟦U+DD00⟧ " + ch(0x1D400) + ch(0x1F600));
+        assertThat(HiddenCharacters.strip(text)).isEqualTo("x y " + ch(0x1D400) + ch(0x1F600));
+    }
+
+    @Test
     void shouldLeaveBytesThatAreNotUtf8TextAsTheyAre() {
         byte[] binary = {(byte) 0xFF, (byte) 0xFE, 0x00, 0x41};
 

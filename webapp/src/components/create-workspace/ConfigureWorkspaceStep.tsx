@@ -82,35 +82,23 @@ export function ConfigureWorkspaceStep({
 
 	return (
 		<div className="flex flex-col gap-4">
-			<Field data-invalid={hasText(displayNameError) ? "true" : undefined}>
-				<FieldLabel htmlFor="workspace-display-name">Display name</FieldLabel>
+			<Field invalid={hasText(displayNameError)}>
+				<FieldLabel>Display name</FieldLabel>
 				<Input
-					id="workspace-display-name"
 					form={formId}
 					placeholder="My workspace"
 					value={state.displayName}
 					onChange={(e) => handleDisplayNameChange(e.target.value)}
 					onBlur={() => handleBlur("displayName")}
 					aria-required="true"
-					aria-invalid={hasText(displayNameError)}
-					aria-describedby={
-						hasText(displayNameError)
-							? "workspace-display-name-description workspace-display-name-error"
-							: "workspace-display-name-description"
-					}
 				/>
-				<FieldDescription id="workspace-display-name-description">
-					The name shown in navigation and headers.
-				</FieldDescription>
-				{hasText(displayNameError) && (
-					<FieldError id="workspace-display-name-error">{displayNameError}</FieldError>
-				)}
+				<FieldDescription>The name shown in navigation and headers.</FieldDescription>
+				{hasText(displayNameError) && <FieldError match>{displayNameError}</FieldError>}
 			</Field>
 
-			<Field data-invalid={hasText(slugError) ? "true" : undefined}>
-				<FieldLabel htmlFor="workspace-slug">Short name</FieldLabel>
+			<Field invalid={hasText(slugError)}>
+				<FieldLabel>Short name</FieldLabel>
 				<Input
-					id="workspace-slug"
 					form={formId}
 					placeholder="my-workspace"
 					aria-required="true"
@@ -124,14 +112,8 @@ export function ConfigureWorkspaceStep({
 						});
 						handleBlur("workspaceSlug");
 					}}
-					aria-invalid={hasText(slugError)}
-					aria-describedby={
-						hasText(slugError)
-							? "workspace-slug-description workspace-slug-error"
-							: "workspace-slug-description"
-					}
 				/>
-				<FieldDescription id="workspace-slug-description">
+				<FieldDescription>
 					{hasText(state.workspaceSlug) ? (
 						<>
 							Used in URLs: /w/<strong>{normalizeTypedSlug(state.workspaceSlug)}</strong>
@@ -140,7 +122,7 @@ export function ConfigureWorkspaceStep({
 						"Used in URLs, such as /w/my-workspace."
 					)}
 				</FieldDescription>
-				{hasText(slugError) && <FieldError id="workspace-slug-error">{slugError}</FieldError>}
+				{hasText(slugError) && <FieldError match>{slugError}</FieldError>}
 			</Field>
 
 			{projects}

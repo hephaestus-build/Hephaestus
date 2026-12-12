@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796287278652-1" author="hephaestus">
+        <comment>Every mentor effect names the person who asked, or the notice's person: its account, and its route's linked account is that account. A team's effect too carries the member whose question it answers, so a person's export of their effects names no one else. This check replaces ck_mentor_effect_owner, which let a team's effect have no account. With an account on every row, both foreign keys to the request hold a team's row, not only the team key that the comments of 20261202140408 name. A writer of an effect that names no person must amend this check. No released version writes mentor_effect, so an upgrading installation's table is empty, and the check scans nothing. A non-complying row would stop the upgrade before any data changes.</comment>
+        <sql><![CDATA[
+ALTER TABLE public.mentor_effect ADD CONSTRAINT ck_mentor_effect_route_owner
+    CHECK (account_id IS NOT NULL AND route_linked_account_id = account_id);
+ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_owner;
+        ]]></sql>
+        <rollback>
+            <sql><![CDATA[
+ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_route_owner;
+ALTER TABLE public.mentor_effect ADD CONSTRAINT ck_mentor_effect_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM');
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

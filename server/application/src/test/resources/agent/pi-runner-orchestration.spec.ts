@@ -1112,10 +1112,12 @@ if (scenario !== undefined && scenario !== "") {
 					},
 					streamFunction: (
 						_model: unknown,
-						_context: unknown,
+						context: { messages?: { role: string; content: unknown }[] },
 						requestOptions?: { maxTokens?: number },
 					) => {
 						record(`stream-request:${String(requestOptions?.maxTokens)}`);
+						const last = context.messages?.at(-1);
+						record(`stream-tail:${last?.role === "user" ? String(last.content) : "none"}`);
 					},
 				};
 				return {
@@ -1222,7 +1224,11 @@ if (scenario !== undefined && scenario !== "") {
 								// Each request asks for the model's ceiling; the turn grants only what it has left.
 								const request = () => {
 									try {
-										agent.streamFunction({ maxTokens: 16_384 }, {}, { maxTokens: 16_384 });
+										agent.streamFunction(
+											{ maxTokens: 16_384 },
+											{ messages: [] },
+											{ maxTokens: 16_384 },
+										);
 									} catch {
 										record("stream-request-refused");
 									}
@@ -1354,11 +1360,31 @@ if (scenario !== undefined && scenario !== "") {
 								return;
 							}
 							if (scenario === "work-budget") {
-								// The model reads call after call; the sixth also records. The runner nudges it two
+								// The model reads call after call; the sixth also records. The runner nudges it four
 								// calls before its budget and ends the turn after the call that spends it, once that
 								// call's tools have run, so the recording it carries lands.
 								for (let call = 1; call <= 6; call += 1) {
 									const recording = call === 6;
+									if (call === 3) {
+										// A compaction's summary request between two calls carries no count.
+										emit({ type: "compaction_start", reason: "threshold" });
+										agent.streamFunction(
+											{ maxTokens: 16_384 },
+											{ messages: [] },
+											{ maxTokens: 16_384 },
+										);
+										emit({
+											type: "compaction_end",
+											reason: "threshold",
+											aborted: false,
+											willRetry: false,
+										});
+									}
+									agent.streamFunction(
+										{ maxTokens: 16_384 },
+										{ messages: [] },
+										{ maxTokens: 16_384 },
+									);
 									emit({
 										type: "message_end",
 										message: {
@@ -2423,7 +2449,7 @@ if (scenario !== undefined && scenario !== "") {
 					"leaves essential oversized criteria not reached without creating results or repeating compaction",
 				"session-init": "fails cleanly when the session cannot be created",
 				"work-budget":
-					"nudges a turn two calls before its work budget and ends it after the call that spends it",
+					"nudges a turn four calls before its work budget, tells each later request the calls left, and ends it after the call that spends it",
 				"cut-off":
 					"tells the model a call was cut off at the output limit, and ends a review that does it twice without a second session",
 				stall:
@@ -2779,9 +2805,10 @@ export default definePracticeScript({
 										: "100000000",
 								PI_SESSION_LIMIT: stage === "scope-session-limit" ? "1" : "64",
 								LLM_PROXY_URL: "https://unused.invalid",
-								LLM_PROXY_TOKEN: "test-token",
 								LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
 							},
+							// The runner takes its credential on standard input.
+							input: "test-token",
 							encoding: "utf8",
 						},
 					);
@@ -3371,7 +3398,19 @@ export default definePracticeScript({
 							);
 							assert.match(
 								child.stderr,
-								/turn\.nudged .*calls=4 call_budget=6 output_tokens=400 output_token_budget=24000/u,
+								/turn\.nudged .*calls=2 call_budget=6 output_tokens=200 output_token_budget=24000/u,
+							);
+							assert.deepEqual(
+								events.filter((event) => event.startsWith("stream-tail:")),
+								[
+									"stream-tail:none",
+									"stream-tail:Model calls left for this practice: 5 of 6.",
+									"stream-tail:none",
+									"stream-tail:Model calls left for this practice: 4 of 6.",
+									"stream-tail:Model calls left for this practice: 3 of 6.",
+									"stream-tail:Model calls left for this practice: 2 of 6.",
+									"stream-tail:Model calls left for this practice: 1 of 6.",
+								],
 							);
 							assert.match(child.stderr, /turn\.stopped .*stopped_by=budget/u);
 							assert.match(
@@ -3779,6 +3818,7 @@ for (const item of nullableCases) {
 							assert.ok(illustrationsAt > criterionAt + criterion.length, turn);
 							assert.ok(leadsAt > illustrationsAt && submitAt > leadsAt, turn);
 							assert.equal(turn.split("## How submit_result takes a result").length, 2);
+							assert.match(turn, /You have 6 model calls for this practice, and no more\./u);
 							assert.ok(!turn.includes("Complete second criterion"));
 							assert.deepEqual(
 								events.filter((event) => event === "compact"),

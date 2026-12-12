@@ -104,8 +104,8 @@ record PreparationFailure(
                 if (reason == JobPreparationException.Reason.UNCLASSIFIED)
                     reason = switch (capture.code()) {
                         case ITEM_REMOVED -> JobPreparationException.Reason.REVIEWED_WORK_UNAVAILABLE;
-                        case ITEM_NOT_VISIBLE, CONSENT_WITHHELD ->
-                            JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE;
+                        case ITEM_NOT_VISIBLE -> JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE;
+                        case CONSENT_WITHHELD -> JobPreparationException.Reason.CONSENT_WITHHELD;
                         case VERSION_UNAVAILABLE -> JobPreparationException.Reason.REVIEW_RANGE_UNAVAILABLE;
                         case SOURCE_TOO_LARGE -> JobPreparationException.Reason.REQUIRED_SOURCE_TOO_LARGE;
                         case SOURCE_NOT_READY, CAPTURE_FAILED, CHECKOUT_UNVERIFIED, OCCASION_EVIDENCE_UNAVAILABLE ->

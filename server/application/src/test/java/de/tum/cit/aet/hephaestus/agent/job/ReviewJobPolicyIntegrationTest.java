@@ -13,6 +13,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -94,6 +96,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
@@ -108,10 +111,12 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
+import jakarta.persistence.EntityManagerFactory;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -128,13 +133,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
+import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -195,9 +203,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private ReviewMemberAiPolicy memberAiPolicy;
-
-    @Autowired
     private ReviewJobAssignments frozenAssignments;
 
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
@@ -214,8 +219,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         // The claim offers the next run of every workspace, so no run of another test may wait.
         databaseTestUtils.cleanDatabase();
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("tier-" + UUID.randomUUID()));
-        doReturn(true).when(policy).permitsReview(any());
-        when(policy.binding(any())).thenAnswer(invocation -> {
+        doReturn(true).when(policy).permitsReview(any(), any());
+        when(policy.binding(any(), any())).thenAnswer(invocation -> {
             ReviewJob selected = invocation.getArgument(0);
             var snapshot = ConfigSnapshot.fromJson(selected.getConfigSnapshot(), mapper);
             return bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
@@ -254,7 +259,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldCancelATeamJobThatNoTeamAiRulePermitsBeforeEveryOtherRefusal() {
         var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "team.item", false);
         defaultTeamRule();
-        doReturn(false).when(policy).permitsReview(any());
+        doReturn(false).when(policy).permitsReview(any(), any());
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 2, job.getRunId());
 
         assertThat(claimLeased(job, teamClaims(true))).isEmpty();
@@ -262,8 +267,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var cancelled = jobs.findById(job.getId()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
         assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        // The text is the one that a team's review request refuses with: it lives beside the rule.
+        assertThat(cancelled.getErrorMessage()).isEqualTo(TeamAiPermission.NOT_PERMITTED);
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
-        verify(policy, never()).binding(any());
+        verify(policy, never()).binding(any(), any());
     }
 
     /** #5527 rows 8 and 15: a permitted team job is claimed as any other; a refused one never runs again by itself. */
@@ -317,7 +324,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseATeamAudienceJobForTheTeamRuleBeforeItsDevelopersChoice() {
         var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "scm.pull_request", true);
         defaultTeamRule();
-        doReturn(false).when(policy).permitsReview(any());
+        doReturn(false).when(policy).permitsReview(any(), any());
 
         assertThat(claimLeased(job, teamClaims(false))).isEmpty();
 
@@ -552,7 +559,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT kind FROM agent_run WHERE id=?", String.class, run)));
         return Objects.requireNonNull(transactions.execute(status -> agentRuns
                 .claimSubject(job.getWorkspaceId(), subject, Set.of(kind))
-                .flatMap(lease -> claims.claimLeased(lease.fence()))));
+                .flatMap(lease -> claims.claimLeased(lease.fence()).map(started -> {
+                    // ReviewComposeSandboxKind#claimed starts a composition's window in its claim transaction.
+                    if (lease.kind() == AgentRunKind.REVIEW_COMPOSE) claims.startCompositionWindow(lease);
+                    return started;
+                }))));
     }
 
     private int runAttempt(ReviewJob job) {
@@ -831,12 +842,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .as("a fresh run continues it")
                 .isNotEqualTo(claim.fence().runId());
         assertThat(waiting.spentAttempts()).isEqualTo(claim.job().spentAttempts());
-        assertThat(runDeadline(waiting.getRunId()))
-                .as("the fresh run has its own work deadline")
-                .isAfter(deadline);
         assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
                         .count())
                 .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT deadline FROM agent_run WHERE id=?", Timestamp.class, waiting.getRunId()))
+                .as("the fresh run waits in the queue with no deadline")
+                .isNull();
+
+        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp() WHERE id=?", waiting.getRunId());
+        var continued = claimLeased(waiting).orElseThrow();
+        assertThat(continued.fence().runId()).isEqualTo(waiting.getRunId());
+        assertThat(runDeadline(continued.fence().runId()))
+                .as("its claim starts its own work deadline")
+                .isAfter(deadline);
     }
 
     @Test
@@ -1069,6 +1088,66 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
         assertThat(RuntimeJobTestData.runState(jdbc, claimed)).isEqualTo("LEASED");
         assertThat(parentStatus(job)).isEqualTo("RUNNING");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldHydrateAWideClaimOnceAndRecheckSuppressionAtBinding(boolean suppressAtBinding) {
+        var binding = binding(DataHandlingTier.IN_HOUSE);
+        var job = queuedOf(binding, "scm.pull_request", false);
+        withThirtyTwoPractices(job);
+        var assignments = spy(frozenAssignments);
+        var routing = mock(MemberAiRoutingAdapter.class);
+        when(routing.bindingForPeople(anyLong(), any(), any())).thenReturn(Optional.of(binding));
+        var preferences = mock(MemberAiPreferences.class);
+        when(preferences.forDeveloper(job.getWorkspaceId(), 1L))
+                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.IN_HOUSE_ONLY));
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sourceReads = new AtomicInteger();
+        when(suppression.isSourceSuppressed(anyLong(), any(), anyLong()))
+                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding);
+        var realPolicy = new ReviewMemberAiPolicy(
+                routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+        var budgets = mock(LlmBudgetService.class);
+        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                realPolicy,
+                methods,
+                assignments,
+                mapper,
+                context.getBean(ReviewStart.class),
+                budgets,
+                admission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, idleCalls()),
+                agentRuns,
+                reviewRuns);
+
+        var statistics = context.getBean(EntityManagerFactory.class)
+                .unwrap(SessionFactory.class)
+                .getStatistics();
+        boolean enabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long before = statistics.getPrepareStatementCount();
+            var result = claimLeased(job, claims);
+            assertThat(statistics.getPrepareStatementCount() - before)
+                    .as("Hibernate statements for the claim, including writes, with external policy reads stubbed")
+                    .isLessThanOrEqualTo(64);
+            assertThat(result.isPresent()).isEqualTo(!suppressAtBinding);
+        } finally {
+            statistics.setStatisticsEnabled(enabled);
+        }
+
+        verify(assignments, times(1)).load(any(ReviewJob.class));
+        assertThat(sourceReads.get()).isEqualTo(suppressAtBinding ? 97 : 128);
+        verify(routing, times(suppressAtBinding ? 1 : 2)).bindingForPeople(anyLong(), any(), any());
+        if (suppressAtBinding) {
+            var cancelled = jobs.findById(job.getId()).orElseThrow();
+            assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+            assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        }
     }
 
     @Test
@@ -1569,7 +1648,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             jdbc.update("UPDATE review_job SET status='COMPLETED', completed_at=now() WHERE id=?", running.getId());
         });
         jdbc.update("UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", wide.getId());
-        assertThat(admission.sessionLimit(pool.poolId(), admitted))
+        assertThat(jobs.findById(wide.getId())
+                        .orElseThrow()
+                        .getConfigSnapshot()
+                        .path(ReviewPoolAdmission.SESSION_LIMIT)
+                        .asInt())
                 .as("preparation keeps its reservation")
                 .isEqualTo(3);
         assertThat(admission.pass(reviews).admits(due(narrow))).isTrue();
@@ -1619,7 +1702,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(poolAdmission.pass(reviews).admits(due(retry))).isTrue();
         assertThat(claimLeased(retry, pool.claims())).isPresent();
         var runningRetry = jobs.findById(retry.getId()).orElseThrow();
-        assertThat(poolAdmission.sessionLimit(pool.poolId(), runningRetry)).isEqualTo(1);
+        assertThat(runningRetry
+                        .getConfigSnapshot()
+                        .path(ReviewPoolAdmission.SESSION_LIMIT)
+                        .asInt())
+                .isEqualTo(1);
 
         jdbc.update(
                 "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
@@ -1631,22 +1718,29 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var versions = context.getBean(PracticeVersionService.class);
         var kind = new ItemKind("scm.pull_request");
         var definition = DefinitionTestFixtures.definition(kind, "Pool fixture", "Pool fixture", null);
+        var slots =
+                RuntimeReviewTestData.assignment(1L, null).practice().method().models();
+        String digest = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT review_model_digest(CAST(? AS jsonb))", String.class, mapper.writeValueAsString(slots)));
+        var method = mapper.writeValueAsString(new ReviewMethod(1, digest, slots));
         long item = job.getInput().itemId();
         var frozen = LongStream.rangeClosed(1, 32)
                 .mapToObj(index -> {
                     var practice = versions.create(new PracticeVersionService.NewPractice(
                             job.getWorkspaceId(), "pool-fixture-" + index, kind, definition, null, 0, null));
                     jdbc.update(
-                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)"
-                                    + " VALUES (?,?,?,?,'READY','ITEM')",
+                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
+                                    + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
                             job.getReviewId(),
                             job.getWorkspaceId(),
                             practice.getId(),
-                            practice.getCurrentVersion().getId());
+                            practice.getCurrentVersion().getId(),
+                            method);
                     jdbc.update(
                             """
-                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,job_id)
-                            SELECT ?,?,?,?,item_version,? FROM review WHERE workspace_id=? AND id=?
+                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,job_id,detail)
+                            SELECT ?,?,?,?,item_version,?,'{"developerId":1}'::jsonb
+                            FROM review WHERE workspace_id=? AND id=?
                             """,
                             job.getReviewId(),
                             job.getWorkspaceId(),
@@ -1931,22 +2025,6 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveRoomForOtherMeasurementsWhenPreparingALegacyClaim() {
-        var pool = poolScenario();
-        jdbc.update("UPDATE llm_call_pool SET learned_limit=8 WHERE id=?", pool.poolId());
-        var queued = queued(pool.selected());
-        var started = Instant.now().minus(Duration.ofMinutes(2));
-        var legacy = runningMeasurement(pool, queued, started, 8);
-        runningMeasurement(pool, queued, started, 2);
-        var admitted = jobs.findById(legacy.getId()).orElseThrow();
-        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
-
-        assertThat(admitted.getConfigSnapshot().has(ReviewPoolAdmission.SESSION_LIMIT))
-                .isFalse();
-        assertThat(admission.sessionLimit(pool.poolId(), admitted)).isEqualTo(4);
-    }
-
-    @Test
     void shouldHoldAReviewWhileAMeasuringCallWaitsLongerThanThePermitAging() {
         var pool = poolScenario();
         var job = queued(pool.selected());
@@ -2167,15 +2245,18 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /** @return the name of the sandbox's claim */
     private String startSandbox(ReviewJob job, String state) {
+        UUID id = UUID.randomUUID();
         String claim = "review-" + UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,state,shutdown_at)"
-                        + " SELECT ?, r.workspace_id, r.concurrency_key, 'REVIEW', ?, ?, now()+interval '1 hour'"
+                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,shutdown_at)"
+                        + " SELECT ?, r.workspace_id, r.concurrency_key, 'REVIEW', ?, now()+interval '1 hour'"
                         + " FROM agent_run r WHERE r.id=?",
-                UUID.randomUUID(),
+                id,
                 claim,
-                state,
                 job.getRunId());
+        if ("READY".equals(state)) {
+            jdbc.update("UPDATE agent_sandbox SET state = 'READY', address = '10.42.0.7' WHERE id = ?", id);
+        }
         return claim;
     }
 
@@ -2345,7 +2426,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var inHouse = binding(DataHandlingTier.IN_HOUSE);
         var job = queued(inHouse);
         var routedElsewhere = binding(DataHandlingTier.CLOUD);
-        doReturn(Optional.of(routedElsewhere)).when(policy).binding(any(ReviewJob.class));
+        doReturn(Optional.of(routedElsewhere)).when(policy).binding(any(ReviewJob.class), any());
 
         assertThat(claimLeased(job)).isEmpty();
         assertThat(jobs.findById(job.getId()))
@@ -2366,6 +2447,69 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+    }
+
+    /** The workspace has a ready review model, but the AI choice of a person of the job keeps every one from it. */
+    @Test
+    void shouldCancelAQueuedJobWhoseAiChoiceKeepsEveryReadyModelFromItWithTheChoiceReason() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+        assertThat(cancelled.getErrorMessage())
+                .isEqualTo("The AI choice of a person of this review does not allow it.");
+    }
+
+    @Test
+    void shouldStillCancelAQueuedJobAsAModelOutageWhenNoChoiceExplainsTheEmptyBinding() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(false).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+    }
+
+    @Test
+    void shouldWithholdAComposingJobWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var started = claimLeased(job).orElseThrow();
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
+                "a".repeat(64),
+                job.getId());
+        Optional<AgentRunRef> composition = Objects.requireNonNull(
+                transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())));
+        assertThat(composition)
+                .as("the measured review hands on to its composition")
+                .isPresent();
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        var claimed = claimLeased(jobs.findById(job.getId()).orElseThrow(), teamClaims(false))
+                .orElseThrow();
+
+        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
+    }
+
+    @Test
+    void shouldWithholdAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(Optional.empty()).when(policy).binding(any(ReviewJob.class), any());
+        doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        var claimed = claimLeased(job, teamClaims(true)).orElseThrow();
+
+        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
     }
 
     @Test
@@ -2544,6 +2688,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimedBySandbox(job, claims)).isFalse();
         assertThat(claimLeased(job, claims))
                 .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isEqualTo(CompositionStop.BUDGET));
+        verify(assignmentSnapshots, times(2)).load(any(ReviewJob.class));
 
         var claimed = jobs.findById(job.getId()).orElseThrow();
         assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
@@ -2554,16 +2699,19 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isAfter(Instant.now().plus(runs().leaseTtl()).minusSeconds(60));
     }
 
-    @Test
-    void shouldFailAJobWhoseFrozenAssignmentIsMissingOnItsFirstClaimAndNotClaimItAgain() {
-        // The fixture pins an assignment that no row holds; the real policy reads it inside the claim transaction.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndAClaimWhenItsFrozenAssignmentIsMissingOrTheJobIsUnderErasure(boolean erased) {
+        // The fixture pins an assignment that no row holds.
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        when(policy.isJobSuppressed(any())).thenReturn(erased);
+        var assignments = spy(frozenAssignments);
         var metrics = new SimpleMeterRegistry();
         var claims = new ReviewJobClaimService(
                 jobs,
-                memberAiPolicy,
+                policy,
                 methods,
-                frozenAssignments,
+                assignments,
                 mapper,
                 context.getBean(ReviewStart.class),
                 mock(LlmBudgetService.class),
@@ -2576,6 +2724,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(job, claims)).isEmpty();
 
         var failed = jobs.findById(job.getId()).orElseThrow();
+        if (erased) {
+            assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+            assertThat(failed.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+            verifyNoInteractions(assignments);
+            return;
+        }
         assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(failed.getErrorMessage()).isNotBlank();
         assertThat(Objects.requireNonNull(failed.getCapture())

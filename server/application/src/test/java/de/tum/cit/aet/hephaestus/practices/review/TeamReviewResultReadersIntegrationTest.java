@@ -33,9 +33,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 /**
  * The admin result readers serve a team review's results to the readers that the content audience guard lets read the
  * team, and to no one else: once the team is removed, lists and counts leave them out, and a read by id answers as for
- * an unknown id (ADR 0167 decision 3). A mark is a write, and stays refused. The reader is a workspace owner outside
- * the team (staff) and the developer of the result; the person routes still leave a team's results out. Each case keeps
- * a person's result as its control.
+ * an unknown id. The tests use a workspace owner before and after joining the team. The person routes leave team
+ * results out. Each case keeps a person's result as its control.
  */
 class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
@@ -88,7 +87,16 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAndCountATeamReviewsResultsAndProblemsForStaff() {
+    void shouldListAndCountATeamReviewsResultsAndProblemsOnlyForTeamMembers() {
+        assertThat(body("/practices/reviews/results?size=100"))
+                .contains(shown.getId().toString())
+                .doesNotContain(ofTeam.getId().toString());
+        assertThat(body("/practices/reviews/problems?openOnly=false&size=100"))
+                .doesNotContain(teamProblem.getId().toString());
+        for (var list : List.of("/practices/reviews/results?", "/practices/reviews/problems?openOnly=false&"))
+            total(list + "reviewId=" + ofTeam.getReviewId(), 0);
+
+        rows.join(ws, team, developer);
         assertThat(body("/practices/reviews/results?size=100"))
                 .contains(shown.getId().toString(), ofTeam.getId().toString());
         assertThat(body("/practices/reviews/problems?openOnly=false&size=100"))
@@ -103,6 +111,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldReadTheReadableTeamsOncePerRequestWhateverTheNumberOfTeams() {
+        rows.join(ws, team, developer);
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         boolean enabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
@@ -138,8 +147,13 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowStaffATeamReviewsResultProblemAndMarksByIdButNotOnThePersonsRoute() {
+    void shouldShowATeamReviewsResultProblemAndMarksByIdOnlyToTeamMembers() {
         var mark = data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
+        readsAsUnknown("/practices/reviews/results/%s", ofTeam.getId());
+        readsAsUnknown("/practices/reviews/results/%s/marks", ofTeam.getId());
+        readsAsUnknown("/practices/reviews/problems/%s", teamProblem.getId());
+
+        rows.join(ws, team, developer);
         for (var path : List.of(
                 "/practices/reviews/results/" + ofTeam.getId(), "/practices/reviews/problems/" + teamProblem.getId()))
             get(path).expectStatus().isOk().expectBody(Void.class);
@@ -161,6 +175,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldChangeNoMarkOfATeamResult() {
+        rows.join(ws, team, developer);
         var mark = data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
 
         mark(HttpMethod.POST, ofTeam.getId(), "", Map.of("kind", "ACCEPTED", "reason", "Intentional tradeoff"))
@@ -184,8 +199,17 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowStaffATeamReviewInALineage() {
+    void shouldShowATeamReviewInALineageOnlyToTeamMembers() {
         var lineage = "/practices/reviews/lineage?kind=";
+        for (var root : List.of(
+                "REVIEW&reviewId=" + ofTeam.getReviewId(),
+                "RESULT&resultId=" + ofTeam.getId(),
+                "PROBLEM&problemId=" + teamProblem.getId()))
+            get(lineage + root).expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(body(lineage + "ITEM&itemId=" + teamWork.item().getId()))
+                .doesNotContain(ofTeam.getReviewId().toString());
+
+        rows.join(ws, team, developer);
         for (var root : List.of(
                 "REVIEW&reviewId=" + ofTeam.getReviewId(),
                 "RESULT&resultId=" + ofTeam.getId(),

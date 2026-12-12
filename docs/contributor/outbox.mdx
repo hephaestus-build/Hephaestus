@@ -25,7 +25,7 @@ Product-feedback issues use `FILE_ISSUE`, `PUBLISH_REPORT`, `CLEANUP_ISSUE` and 
 Model drafts use `DRAFT_REPORT`.
 Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETRACT_FEEDBACK`.
 
-Slack answers and digests use `SLACK_POST`.
+Slack answers use `SLACK_POST`.
 Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
@@ -71,9 +71,10 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `EXECUTING` | `ADMITTED` | A proven retry or a deferral. |
 | `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
 | `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
-| `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it with `RESTORE_UNPROVEN`. |
+| `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
 
-An ended action never changes, and it keeps no payload.
+An ended action keeps no payload.
+An uncertain write on the work can record its resolution once. Its original outcome stays in the row.
 Every ended action has a `stop_reason`.
 
 ## The lease and the fence
@@ -81,6 +82,9 @@ Every ended action has a `stop_reason`.
 The executor claims due lane heads with `FOR UPDATE SKIP LOCKED`.
 A lane head is an action with no executing action in its lane.
 An admitted action also waits for an earlier action of its lane that has not started.
+On a work target, a later post or edit also waits when an earlier write is uncertain.
+The readback that can settle that write can run ahead of pending posts and edits.
+Corrections and repair readbacks use the feedback lane `feedback:<feedback id>`.
 A reclaim does not wait, so a lane whose holder crashed does not stall.
 This holds for a kind that the replica knows (see [Rows from a newer build](#rows-from-a-newer-build)).
 The unique index `ux_agent_action_lane_executing` allows one executing action per lane, also when two replicas claim at the same moment.
@@ -160,9 +164,12 @@ Any other failure after the message reached the transport ends `UNCERTAIN`.
 
 ## Feedback on the work
 
-Each feedback has one lane, `feedback:<feedback id>`, and its newest action is the feedback's send.
+Posts and edits on the same work share a `work-target:<workspace>:<target>` lane.
+A feedback owns the actions whose idempotency keys start with `feedback:<feedback id>:`. Its newest action is its send.
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
-A new send cancels a send of the lane that has not started.
+A new send cancels only pending sends of that feedback.
+A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
+**Check delivery** is available in the feedback drawer when a queued removal still waits for proof of its own write. The check replaces that removal, runs ahead of pending posts and edits, and queues the removal again after proof.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.
@@ -227,22 +234,32 @@ While the barrier is up:
 - `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
   A write outside the outbox, such as a direct reply to a review command, is dropped, not held.
 - The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
-- An action of a `CHECK` kind that is admitted while the barrier is up waits for its check too. Other kinds wait for the lift.
+
+Each action kind declares a restore scope rule, and every request carries the scope that rule requires.
+A `SourceTime` requires a check while the barrier is up.
+After the lift, it requires a check if it predates the latest barrier's `held_since`.
+A `Target` created before `held_since` requires a check until its workspace records a read for that target and barrier.
+`NotNeeded` means the new action needs no check.
+An action that needs a check must use the queue.
+These checks do not change the recorded lift.
 
 Each kind has one `RestoreTreatment`:
 
 | Treatment | What the barrier does | Outcomes |
 | --- | --- | --- |
-| `CHECK` | `ActionAdapter.check` reads the provider back by the action's marker. | `FOUND` ends the action `DONE`. `LOCATED` and `ABSENT` leave it to run after the lift. |
+| `CHECK` | `ActionAdapter.check` reads the provider back by the action's marker. | `FOUND` ends the action `DONE`. `LOCATED` and `ABSENT` leave it to run after the lift. `UNPROVEN` ends it `UNCERTAIN`. |
 | `REPEAT` | Nothing: repeating the effect is harmless. | `REPEATS` |
 | `SUPPRESS` | Ends the action `UNCERTAIN` with `RESTORE_UNPROVEN`. Only an at-most-once kind has it. | `SUPPRESSED` |
 
-A check holds a check lease (`check_token`, `check_leased_until`) and no lease of the action.
+A check holds a 10-minute check lease (`check_token`, `check_leased_until`).
 It ignores lanes, spends no attempt and holds no write fence.
-A check calls no provider write.
+A check only reads.
+An adapter can return data for its `RestoreFollowUp` to apply in the settle transaction.
+The settle applies that data after it matches the check token and locks the action, before the end hook.
+An incomplete check cannot return follow-up data.
 Only a complete read may return `Absent`.
 Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
-So closed egress or a provider outage only delays the lift.
+`Unprovable` ends the action at once with `RESTORE_UNPROVEN` and records its reason.
 
 A row that this build cannot decode gets `NOT_DECODED` and does not hold the lift.
 A later release that can decode such a row runs it without a check, so its write can repeat.
@@ -251,6 +268,7 @@ The barrier lifts when no row is `PENDING`, and it stores the count of each outc
 A row that its caller enqueued while the lift ran can commit `PENDING` after it.
 Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
 After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
+If the reaper expires an action with a restore outcome, it records `RESTORE_HELD`.
 
 ## Observe it
 

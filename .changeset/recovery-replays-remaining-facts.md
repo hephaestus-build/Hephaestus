@@ -1,0 +1,5 @@
+---
+"hephaestus": minor
+---
+
+The erasure recovery after a restore now reapplies Slack opt-outs, removed repositories, ended workspace memberships and the removals of released research datasets. List these facts in the recovery manifest, as [Reapply erasures after a restore](https://docs.hephaestus.build/admin/erasure-recovery) describes. A person who left a workspace stays out after the restore. A person whom the provider removed can still be added again. If the backup lacks the disclosure of a research release, the recovery log shows the status `COMPLETED_WITH_UNKNOWN_RELEASES`. The meter `hephaestus_privacy_recovery_releases_without_disclosure_total` counts those releases. A membership end that an earlier release recorded names no one who ended it. The recovery replays it as before, and the membership stays until you end it by hand. A removal of a stopped GitLab project now records the project's GitLab ID, so the recovery stops the project again even when the backup lacks it. For an earlier fact, the recovery log counts each stop that it cannot write as `person_data.recovery.repository_stops.skipped`, and the runbook says how to stop those projects by hand.

@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 
 import type { PublicUsageWithdrawal } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -23,7 +23,7 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type InstancePublicUsageState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			allowed: boolean;
@@ -80,6 +80,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the Hephaestus in numbers setting"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}
@@ -88,18 +89,20 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						{state.refreshFailure !== undefined && (
 							<QueryErrorAlert title="This setting may be out of date" {...state.refreshFailure} />
 						)}
-						{state.withdrawalsUnreadable && (
-							<Alert variant="warning">
-								<AlertTitle>The page hides every figure</AlertTitle>
-								<AlertDescription>
-									A saved withdrawal cannot be read, so the list below may be incomplete. Repair the
-									stored withdrawals before you keep a copy of this list.
-								</AlertDescription>
-							</Alert>
-						)}
+						<AlertRegion>
+							{state.withdrawalsUnreadable && (
+								<Alert variant="warning">
+									<AlertTitle>The page hides every figure</AlertTitle>
+									<AlertDescription>
+										A saved withdrawal cannot be read, so the list below may be incomplete. Repair
+										the stored withdrawals before you keep a copy of this list.
+									</AlertDescription>
+								</Alert>
+							)}
+						</AlertRegion>
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel htmlFor={id}>Publish Hephaestus in numbers</FieldLabel>
+								<FieldLabel>Publish Hephaestus in numbers</FieldLabel>
 								<FieldDescription>
 									{state.allowed
 										? "On. Anyone can read the released half-years."

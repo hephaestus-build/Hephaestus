@@ -120,6 +120,7 @@ export function WorkspaceResetToCatalogDialog({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load the catalog’s version"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					)}

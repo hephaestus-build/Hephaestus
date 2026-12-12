@@ -499,11 +499,6 @@ void test("a contraction between two release candidates fails without its own st
 	);
 	commit("rc.1");
 	git("tag", "v1.0.0-rc.1");
-	// The baseline lands after rc.1; a database on rc.1 records it without running its DDL.
-	write(
-		`${changelogs}1.0.0/baseline.xml`,
-		changelog(changeSet("baseline", `<sqlFile path="baseline.sql"/>`)),
-	);
 	write(
 		`${changelogs}next/2_changelog.xml`,
 		changelog(changeSet("2-1", `<dropColumn tableName="account" columnName="name"/>`)),
@@ -513,7 +508,6 @@ void test("a contraction between two release candidates fails without its own st
 	const result = guard();
 	assert.equal(result.status, 1, result.stdout + result.stderr);
 	assert.match(result.stdout, /New changelogs since v1\.0\.0-rc\.1: \S*next\/2_changelog\.xml\./u);
-	assert.doesNotMatch(result.stdout + result.stderr, /1\.0\.0\/baseline\.xml/u);
 	assert.match(
 		result.stderr,
 		/::error::.*2_changelog\.xml change set 2-1: dropColumn account\.name/u,

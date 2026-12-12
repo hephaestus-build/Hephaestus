@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796786342000-1" author="hephaestus">
+        <comment>A workspace's end date is its default project end. A rename keeps each stored date; no constraint or index names the column.</comment>
+        <renameColumn tableName="team_work_retention" oldColumnName="course_ends_on" newColumnName="default_project_ends_on"/>
+        <rollback>
+            <renameColumn tableName="team_work_retention" oldColumnName="default_project_ends_on" newColumnName="course_ends_on"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

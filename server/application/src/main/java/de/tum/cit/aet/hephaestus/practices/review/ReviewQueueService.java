@@ -17,19 +17,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewQueueService {
+public class ReviewQueueService {
 
-    static final int HEAD_SIZE = 5;
+    public static final int HEAD_SIZE = 5;
     private final ReviewRuntimeQuery runtime;
     private final ProductReferenceQuery references;
     private final Clock clock;
     private final ReviewProgressService progressService;
     private final ReviewRepository reviews;
     private final ReviewContentStates contentStates;
+    private final TeamReaders readers;
 
     @Transactional(readOnly = true)
     public ReviewQueueDTO queue(long workspaceId) {
-        var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE);
+        // A hidden team review's jobs count, but take no place in line (ADR 0125 decision 14).
+        var readable =
+                reviews.findReadableActiveIds(workspaceId, TeamReaders.parameter(readers.readableTeams(workspaceId)));
+        var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE, readable);
         var items = references.items(
                 workspaceId, snapshot.head().stream().map(job -> job.itemId()).toList());
         var progress = progressService.progress(
@@ -55,7 +59,7 @@ class ReviewQueueService {
                         // A job whose review row is gone names no work.
                         states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN) == ReviewContentState.SHOWN
                                 ? Objects.requireNonNull(items.get(job.itemId()))
-                                : ReviewContentStates.withheld(Objects.requireNonNull(items.get(job.itemId()))),
+                                : ReviewContentStates.withheld(Objects.requireNonNull(items.get(job.itemId())), false),
                         job.since(),
                         progress.get(job.reviewId())))
                 .toList();

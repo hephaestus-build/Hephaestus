@@ -68,7 +68,6 @@ class SlackConsentAdapter implements ActionAdapter {
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
         var result = posts.postNotice(
                 attempt,
-                request.marker(),
                 new SlackPostAdapter.Post(
                         new SlackPostAdapter.Destination(request.channelId(), null, request.oldestTs(), null),
                         SlackConsentBlocks.activationNotice(),

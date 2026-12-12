@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
@@ -171,7 +172,20 @@ export const ContributorsWithoutAccountShown = meta.story({
  */
 export const OnPublicationUnconfirmed = meta.story({
 	args: { state: { ...live, live: false } },
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<WorkspacePublicActivitySettings
+					{...args}
+					state={updated ? args.state : { ...live, enabled: false, live: false }}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, /Public availability is not confirmed/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByRole("switch", { name: PAGE })).toBeChecked();
 		await expect(canvas.getByText("On for this workspace.")).toBeVisible();
 		await expect(
@@ -220,7 +234,7 @@ export const SettingsRefreshFailed = meta.story({
 
 /** Refused settings show no switch and no retry that would be refused again. */
 export const Refused = meta.story({
-	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("You do not have access to the public activity page settings"),
@@ -265,7 +279,7 @@ export const Loading = meta.story({
 
 export const Failed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));

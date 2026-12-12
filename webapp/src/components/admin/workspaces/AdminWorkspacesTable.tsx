@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Building2, Settings } from "lucide-react";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { QueryErrorAlert, type QueryErrorAlertProps } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { definitionFor, isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { Badge } from "@/components/ui/badge";
@@ -23,9 +23,9 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface AdminWorkspacesTableProps {
 	workspaces: AdminWorkspaceView[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The list could not be read: a refusal, or a first read that failed. No workspace is listed. */
-	loadFailure?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
+	loadFailure?: ReadRetry & { error: unknown };
 	/** Reading the list again failed; the workspaces last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	hasSearch: boolean;
@@ -84,7 +84,7 @@ function WorkspacesTableHeader() {
  */
 export function AdminWorkspacesTable({
 	workspaces,
-	isLoading,
+	loading,
 	loadFailure,
 	refreshFailure,
 	hasSearch,
@@ -92,7 +92,7 @@ export function AdminWorkspacesTable({
 	if (loadFailure !== undefined) {
 		return <QueryErrorAlert title="We could not load workspaces" {...loadFailure} />;
 	}
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table bordered aria-label="Workspaces">
 				<WorkspacesTableHeader />

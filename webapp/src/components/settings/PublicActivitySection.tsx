@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 
 export type PublicActivityChoiceState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			/** Whether public activity pages list this account's work. */
@@ -35,22 +35,20 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 				<QueryErrorAlert
 					title="We could not load your public activity choice"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
 			{state.status === "ready" && (
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor="public-activity-visible">
-							Show me on public activity pages
-						</FieldLabel>
+						<FieldLabel>Show me on public activity pages</FieldLabel>
 						<FieldDescription>
 							Public pages list your pull or merge requests, reviews and issues in public
 							repositories. Off until you turn it on. Your choice covers every public page.
 						</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="public-activity-visible"
 						checked={state.visible}
 						// The switch shows the saved value, so it refuses the change and asks for it instead.
 						onCheckedChange={(next, details) => {

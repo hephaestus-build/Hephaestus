@@ -27,7 +27,7 @@ import type { ScanListFilters } from "./scans-search";
 
 export type ScansListState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			scans: readonly ScanSummary[];
@@ -67,6 +67,7 @@ export function ScansPage({ workspaceSlug, scans, filters, onFiltersChange }: Sc
 			<QueryErrorAlert
 				error={scans.error}
 				title="We could not load scans"
+				pending={scans.pending}
 				onRetry={scans.onRetry}
 			/>
 		);

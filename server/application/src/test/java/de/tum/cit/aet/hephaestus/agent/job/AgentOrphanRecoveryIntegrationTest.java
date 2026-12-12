@@ -1197,8 +1197,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     private ReviewJobClaimService composeClaims() {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any())).thenReturn(true);
-        when(policy.binding(any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
+        when(policy.permitsReview(any(), any())).thenReturn(true);
+        when(policy.binding(any(), any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var budgets = mock(LlmBudgetService.class);
@@ -1243,8 +1243,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         objectMapper,
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
-                        context.getBean(AgentRunAuthority.class),
-                        mock(ReviewPoolAdmission.class)),
+                        context.getBean(AgentRunAuthority.class)),
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),

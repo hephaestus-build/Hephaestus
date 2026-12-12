@@ -55,6 +55,7 @@ export const pushStaticTasks = {
 		"test:server:selection",
 		"gate:adr-confirmation",
 		"gate:api-pagination",
+		"gate:architecture-debt",
 		"gate:no-legacy",
 		"gate:docs-addresses",
 	],

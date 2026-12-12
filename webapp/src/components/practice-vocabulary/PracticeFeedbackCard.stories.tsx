@@ -11,7 +11,11 @@ import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
 import { text, work } from "./feedback-text";
-import { PracticeFeedbackCard, PracticeFeedbackCardSkeleton } from "./PracticeFeedbackCard";
+import {
+	PracticeFeedbackCard,
+	PracticeFeedbackCardSkeleton,
+	type PracticeFeedbackCardEntry,
+} from "./PracticeFeedbackCard";
 
 const card = NEW_FEEDBACK_CARD;
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
@@ -133,11 +137,16 @@ export const New = meta.story({
 		// and what the review saw.
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		const items = within(timeline).getAllByRole("listitem");
-		await expect(items.map((item) => item.textContent)).toStrictEqual([
-			"#17 (opens in a new tab)28 Aug, 28 August, needed attention, before this feedback",
-			"#20 (opens in a new tab)3 Sept, 3 September, needed attention, before this feedback",
-			"#19 (opens in a new tab)6 Sept, 6 September, needed attention, before this feedback",
-		]);
+		const pieces = [
+			["#17", "28 August, needed attention, before this feedback"],
+			["#20", "3 September, needed attention, before this feedback"],
+			["#19", "6 September, needed attention, before this feedback"],
+		] as const;
+		await expect(items).toHaveLength(pieces.length);
+		for (const [index, [name, description]] of pieces.entries()) {
+			await expect(items[index]).toHaveAccessibleName(name);
+			await expect(items[index]).toHaveAccessibleDescription(description);
+		}
 		// The meter's sentence is its description and its tooltip, no longer a line under the row.
 		const meter = canvas.getByRole("meter", { name: "Clean work in a row" });
 		await expect(meter).toHaveAccessibleDescription(
@@ -355,7 +364,7 @@ export const TwoOfThreeClean = meta.story({
 			throw new Error("Expected the timeline's box.");
 		}
 		await expect(list.getBoundingClientRect().width).toBeGreaterThanOrEqual(box.clientWidth - 8);
-		const places = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			3,
 		);
@@ -879,7 +888,7 @@ export const EveryOutcome = meta.story({
 			markers.map((marker) => marker.classList.contains("text-muted-foreground")),
 		).toStrictEqual([false, true, false, true]);
 		// The mark for the feedback follows the evidence, and the places still missing follow it.
-		const places = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+		const places = [...list.querySelectorAll<HTMLElement>(":scope > *")];
 		await expect(places.findIndex((place) => Object.hasOwn(place.dataset, "feedbackCreated"))).toBe(
 			4,
 		);
@@ -977,33 +986,72 @@ export const WithoutGroup = meta.story({
 	},
 });
 
+const workWithoutAnAddress = {
+	...card,
+	state: "open",
+	body: "In #backend-review the outage that held the release was first mentioned the next morning.",
+	reviewedWork: [
+		{
+			ref: conversation("#backend-review"),
+			date: inStoryYear("08-12T00:00"),
+			outcome: "NOT_MET",
+			observationId: "backend-review-observation",
+		},
+	],
+	cleanWork: [
+		{
+			ref: conversation("#releases"),
+			date: inStoryYear("09-10T00:00"),
+			observationId: "releases-observation",
+		},
+	],
+} satisfies PracticeFeedbackCardEntry;
+
 /**
  * Work the provider exposes no page for — a Slack channel — is named in the body and on the
  * timeline alike as a word: no link, and none of the link's hover either.
  */
 export const WorkWithoutAnAddress = meta.story({
-	args: {
-		card: {
-			...card,
-			state: "open",
-			body: "In #backend-review the outage that held the release was first mentioned the next morning.",
-			reviewedWork: [
-				{
-					ref: conversation("#backend-review"),
-					date: inStoryYear("08-12T00:00"),
-					outcome: "NOT_MET",
-				},
-			],
-			cleanWork: [{ ref: conversation("#releases"), date: inStoryYear("09-10T00:00") }],
-		},
-	},
+	args: { card: workWithoutAnAddress },
 	play: async ({ canvas }) => {
+		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(
-			within(canvas.getByRole("list", { name: "Where it happened" })).getAllByRole("listitem"),
-		).toHaveLength(2);
+		await expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
+		// No link or button on the line, so the pieces themselves are its tab stop.
+		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
+		await expect(within(timeline).getAllByRole("listitem")[0]).toHaveAttribute("tabindex", "0");
 		// The body names it in its own words, since only a number carries an address to link to.
-		await expect(canvas.getByText(/^In #backend-review the outage/u)).toBeVisible();
+		await expect(await canvas.findByText(/^In #backend-review the outage/u)).toBeVisible();
+	},
+});
+
+/**
+ * The line is one tab stop on a piece of work. From it Tab reaches that piece's observation button,
+ * Right moves to the next piece, and Tab from there reaches its button.
+ */
+export const TabsToObservationButtons = meta.story({
+	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenObservation: fn() },
+	play: async ({ canvas }) => {
+		const timeline = canvas.getByRole("list", { name: "Where it happened" });
+		const [first, second] = within(timeline).getAllByRole("listitem");
+		const [firstObservation, secondObservation] = within(timeline).getAllByRole("button");
+		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
+		await userEvent.tab();
+		await expect(first).toHaveFocus();
+		await userEvent.tab();
+		await expect(firstObservation).toHaveFocus();
+		await expect(firstObservation).toHaveAccessibleName(
+			"Open the observation on #backend-review, 12 August",
+		);
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(firstObservation).toHaveFocus();
+		await userEvent.tab({ shift: true });
+		await expect(first).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(second).toHaveFocus();
+		await userEvent.tab();
+		await expect(secondObservation).toHaveFocus();
+		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
 	},
 });
 
@@ -1079,8 +1127,8 @@ export const RatingPending = meta.story({
 		card: { ...card, state: "open" },
 		usefulness: "HELPFUL",
 		openBand: "comment",
-		isPending: true,
-		saving: "rating",
+		pending: true,
+		pendingControl: "rating",
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
@@ -1186,5 +1234,51 @@ export const UnverifiedHistory = meta.story({
 		canvas.getByText(
 			"Unverified history from an earlier review. It does not show whether the current standard is met.",
 		);
+	},
+});
+
+/**
+ * Each piece of work opens the observation that recorded it from its marker, "Open the
+ * observation", and its number still opens the work itself.
+ */
+export const OpensItsObservation = meta.story({
+	args: {
+		card: {
+			...card,
+			state: "open",
+			reviewedWork: card.reviewedWork.map((piece, index) => ({
+				...piece,
+				observationId: `evidence-${index}`,
+			})),
+			cleanWork: twoClean.map((piece, index) => ({ ...piece, observationId: `clean-${index}` })),
+		},
+		onOpenObservation: fn(),
+	},
+	play: async ({ args, canvas }) => {
+		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
+		const open = timeline.getByRole("button", {
+			name: "Open the observation on #22, 11 September",
+		});
+		await expectTouchTarget(open);
+		await userEvent.click(open);
+		await expect(args.onOpenObservation).toHaveBeenCalledWith({
+			observationId: "clean-1",
+			ref: pullRequest(22),
+		});
+		await expect(timeline.getAllByRole("button")).toHaveLength(5);
+		await expect(timeline.getByRole("link", { name: /^#22/u })).toHaveAttribute(
+			"href",
+			pullRequest(22).url,
+		);
+	},
+});
+
+/** Work without an observation, as an example's, opens nothing from its marker. */
+export const WorkWithoutAnObservation = meta.story({
+	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenObservation: fn() },
+	play: async ({ canvas }) => {
+		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
+		await expect(timeline.queryByRole("button")).toBeNull();
+		await expect(timeline.getAllByRole("link")).toHaveLength(5);
 	},
 });

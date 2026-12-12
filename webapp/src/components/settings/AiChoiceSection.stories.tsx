@@ -14,10 +14,7 @@ const meta = preview.meta({
 	component: AiChoiceSection,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	args: {
-		choice: undefined,
-		onSave: fn(),
-	},
+	args: { pending: false, retryPending: false, choice: undefined, onSave: fn() },
 });
 
 export const Unanswered = meta.story({
@@ -56,6 +53,10 @@ export const Answered = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
+		// A change of the AI choice that a page tool made is a bad record (ADR 0170 decision 4).
+		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		const noAi = canvas.getByRole("radio", { name: NO_AI });
 		await userEvent.click(noAi);
 		await expect(noAi).toBeChecked();
@@ -68,8 +69,20 @@ export const Answered = meta.story({
 	},
 });
 
+/** Under a saved choice, the one control that extends it to the questions asked outside a workspace. */
+export const CoversOwnQuestions = meta.story({
+	args: {
+		choice: "CLOUD",
+		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Use it outside a workspace too" }));
+		await expect(args.personalUse?.onConfirm).toHaveBeenCalledOnce();
+	},
+});
+
 export const Saving = meta.story({
-	args: { choice: "CLOUD", isSaving: true },
+	args: { choice: "CLOUD", pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",
@@ -82,7 +95,7 @@ export const Saving = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
 		await expect(canvas.getByText("Loading…")).toBeVisible();
@@ -93,11 +106,16 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		isError: true,
+		// A failed read of the choice hides the control too: there is no choice to extend.
+		personalUse: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
 		error: new globalThis.Error("Connection unavailable"),
 		onRetry: fn(),
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryAllByRole("radio")).toHaveLength(0);
+		await expect(
+			canvas.queryByRole("button", { name: "Use it outside a workspace too" }),
+		).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},

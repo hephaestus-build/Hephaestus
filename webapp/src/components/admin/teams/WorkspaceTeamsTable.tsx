@@ -8,17 +8,19 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-import { TeamTree } from "./TeamTree";
+import { TeamTree, type TeamChangesPending } from "./TeamTree";
 
 export interface TeamsTableProps {
 	teams: TeamInfo[];
-	isLoading?: boolean;
+	loading?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending: boolean;
 	/** Set when the latest read failed, so `teams` are the last known ones. */
 	refreshFailure?: RefreshFailure;
 	search: string;
 	onSearchChange: (search: string) => void;
+	pending?: TeamChangesPending;
 	onHideTeam: (teamId: number, hidden: boolean) => Promise<void>;
 	onToggleRepositoryVisibility: (
 		teamId: number,
@@ -82,12 +84,14 @@ function teamsMatchingSearch(
 
 export function WorkspaceTeamsTable({
 	teams,
-	isLoading = false,
+	loading = false,
 	error,
 	onRetry,
+	retryPending,
 	refreshFailure,
 	search,
 	onSearchChange,
+	pending,
 	onHideTeam,
 	onToggleRepositoryVisibility,
 	onAddLabelToTeam,
@@ -146,12 +150,17 @@ export function WorkspaceTeamsTable({
 		return (
 			<PageLayout>
 				{header}
-				<QueryErrorAlert error={error} title="We could not load teams" onRetry={onRetry} />
+				<QueryErrorAlert
+					error={error}
+					title="We could not load teams"
+					pending={retryPending}
+					onRetry={onRetry}
+				/>
 			</PageLayout>
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<PageLayout>
 				{header}
@@ -208,6 +217,7 @@ export function WorkspaceTeamsTable({
 								team={team}
 								childrenMap={childrenMap}
 								displaySet={displaySet}
+								pending={pending}
 								onToggleVisibility={async (teamId, hidden) => onHideTeam(teamId, hidden)}
 								onToggleRepositoryVisibility={onToggleRepositoryVisibility}
 								onAddLabel={onAddLabelToTeam}

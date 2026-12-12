@@ -97,6 +97,7 @@ function withdrawnFromWork(
 			{
 				feedbackId: longFeedbackDetail.id,
 				action: "RETRACT",
+				awaitingWriteProof: false,
 				createdAt: WITHDRAWN_AT,
 				updatedAt: WITHDRAWN_AT,
 				nextAttemptAt: WITHDRAWN_AT,
@@ -108,8 +109,7 @@ function withdrawnFromWork(
 
 /**
  * Feedback whose summary write on the work the provider never confirmed. `send` is where its post
- * stands, and `withdrawn` adds an admin's withdrawal, which queues no removal while the write is
- * unknown.
+ * stands. A withdrawal can only remove a copy with a confirmed provider reference.
  */
 function unknownWriteOnWork(
 	send: FeedbackSend["state"],
@@ -144,18 +144,18 @@ const UNKNOWN_ON_WORK_NOW =
 
 /**
  * A package whose summary was posted while its line notes' writes stayed unknown. A retraction
- * means it was withdrawn: the summary is removed, and the notes, which have no provider reference,
- * are skipped. `send` is the feedback's one send.
+ * means it was withdrawn. The summary stays posted if the retraction still waits for proof.
  */
 function partlyUnknownOnWork(
-	send: Pick<FeedbackSend, "action" | "state" | "attemptCount">,
+	send: Pick<FeedbackSend, "action" | "state" | "attemptCount" | "awaitingWriteProof">,
 ): ReviewFeedbackDetail {
 	const withdrawn = send.action === "RETRACT";
+	const summaryRetracted = withdrawn && !send.awaitingWriteProof;
 	const copies = longFeedbackDetail.copies.map((copy): FeedbackCopy =>
 		copy.kind === "SUMMARY"
 			? {
 					...copy,
-					state: withdrawn ? "RETRACTED" : "POSTED",
+					state: summaryRetracted ? "RETRACTED" : "POSTED",
 					postedAt: copy.postedAt ?? WITHDRAWN_AT,
 					externalRef: "2481933",
 					readback: null,
@@ -182,10 +182,10 @@ function partlyUnknownOnWork(
 		copyCounts: {
 			planned: 0,
 			writeStarted: copies.length - 1,
-			posted: withdrawn ? 0 : 1,
+			posted: summaryRetracted ? 0 : 1,
 			failed: 0,
 			withheld: 0,
-			retracted: withdrawn ? 1 : 0,
+			retracted: summaryRetracted ? 1 : 0,
 		},
 		decisions: withdrawn
 			? withdrawnFeedbackDetail.decisions.map((decision) => ({
@@ -724,7 +724,14 @@ export const WithdrawalInProgress = meta.story({
  */
 export const WithdrawnPartlyRetractedUnknownWrite = meta.story({
 	args: {
-		feedback: ready(partlyUnknownOnWork({ action: "RETRACT", state: "DONE", attemptCount: 8 })),
+		feedback: ready(
+			partlyUnknownOnWork({
+				action: "RETRACT",
+				state: "DONE",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
+		),
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -745,7 +752,12 @@ export const WithdrawnPartlyRetractedUnknownWrite = meta.story({
 	},
 });
 
-const partlyRetracted = partlyUnknownOnWork({ action: "RETRACT", state: "DONE", attemptCount: 8 });
+const partlyRetracted = partlyUnknownOnWork({
+	action: "RETRACT",
+	state: "DONE",
+	attemptCount: 8,
+	awaitingWriteProof: false,
+});
 
 /**
  * The retraction settled with the summary's removal unacknowledged and the notes unknown, so both
@@ -794,7 +806,12 @@ export const RetryingWithdrawalWhileUnknown = meta.story({
 export const WithdrawnPartlyRetractedRemovalInProgress = meta.story({
 	args: {
 		feedback: ready(
-			partlyUnknownOnWork({ action: "RETRACT", state: "UNCERTAIN", attemptCount: 3 }),
+			partlyUnknownOnWork({
+				action: "RETRACT",
+				state: "UNCERTAIN",
+				attemptCount: 3,
+				awaitingWriteProof: false,
+			}),
 		),
 	},
 	play: async () => {
@@ -808,6 +825,33 @@ export const WithdrawnPartlyRetractedRemovalInProgress = meta.story({
 			events.queryByText("Read the work for the unconfirmed comment · 3 attempts"),
 		).toBeNull();
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
+	},
+});
+
+/** A queued withdrawal can ask for proof before it removes the posted comment. */
+export const WithdrawalWaitingForDeliveryCheck = meta.story({
+	args: {
+		feedback: ready(
+			partlyUnknownOnWork({
+				action: "RETRACT",
+				state: "PENDING",
+				attemptCount: 0,
+				awaitingWriteProof: true,
+			}),
+		),
+		onCheckDelivery: fn(),
+	},
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		await expectHeaderChip(panelElement, "Withdrawn");
+		panel.getByText(/Check delivery to find out/u);
+		await expect(panel.queryByText(/still removing/u)).toBeNull();
+		history(panelElement).getByText("Waiting for delivery check");
+		const check = panel.getByRole("button", { name: "Check delivery" });
+		await expect(check).toBeEnabled();
+		await userEvent.click(check);
+		await expect(args.onCheckDelivery).toHaveBeenCalledOnce();
 	},
 });
 
@@ -909,7 +953,14 @@ export const WithdrawUnconfirmedComment = meta.story({
 /** Withdrawing a package with a posted summary and unknown notes says what happens to each. */
 export const WithdrawPartlyPostedUnconfirmed = meta.story({
 	args: {
-		feedback: ready(partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 })),
+		feedback: ready(
+			partlyUnknownOnWork({
+				action: "POST",
+				state: "DONE",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
+		),
 	},
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ userEvent }) => {
@@ -1032,7 +1083,12 @@ export const DeliveryCheckInProgress = meta.story({
 export const PartlyDeliveredCheckAvailable = meta.story({
 	args: {
 		feedback: ready({
-			...partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 }),
+			...partlyUnknownOnWork({
+				action: "POST",
+				state: "DONE",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
 			disagreedAt: null,
 			answer: null,
 		}),
@@ -1052,7 +1108,12 @@ export const PartlyDeliveredCheckAvailable = meta.story({
 export const PartlyDeliveredCheckInProgress = meta.story({
 	args: {
 		feedback: ready({
-			...partlyUnknownOnWork({ action: "POST", state: "PENDING", attemptCount: 8 }),
+			...partlyUnknownOnWork({
+				action: "POST",
+				state: "PENDING",
+				attemptCount: 8,
+				awaitingWriteProof: false,
+			}),
 			disagreedAt: null,
 			answer: null,
 		}),
@@ -1404,6 +1465,7 @@ export const LoadFailed = meta.story({
 	args: {
 		feedback: {
 			status: "error",
+			pending: false,
 			error: { status: 500 },
 			onRetry: fn(),
 		},

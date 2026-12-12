@@ -10,5 +10,13 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record SetFeedbackModeRequestDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @JsonProperty(required = true) @Nullable
-        FeedbackMode feedbackMode)
+        FeedbackMode feedbackMode,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                description = "Whether this override lets a copy appear on the work. Null leaves it as it is. A null"
+                        + " feedbackMode resets the override, and this switch with it. An override only narrows:"
+                        + " it cannot turn on what the workspace turned off.")
+        @Nullable
+        Boolean workCopyEnabled)
         implements ClosedPracticeInput {}

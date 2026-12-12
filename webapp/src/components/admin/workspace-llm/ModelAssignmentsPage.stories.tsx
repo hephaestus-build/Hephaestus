@@ -137,7 +137,7 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Reviews and conversations" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
-		await expect(screen.queryByRole("status")).toBeNull();
+		await expect(canvas.queryByRole("status")).toBeNull();
 	},
 });
 
@@ -145,6 +145,7 @@ export const LoadForbidden = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: {
 				type: "about:blank",
 				title: "Forbidden",
@@ -167,6 +168,7 @@ export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: { status: 503, title: "Service Unavailable" },
 			onRetry: retryLoad,
 		},
@@ -280,9 +282,6 @@ export const SlotRejected = meta.story({
 		const picker = inHouse.getByRole("combobox", { name: /In-house/u });
 		await expect(picker).toHaveTextContent("Local Llama (self-hosted)");
 		await expect(picker).toHaveAttribute("aria-invalid", "true");
-		await expect(inHouse.getByRole("alert")).toHaveTextContent(
-			"This model is declared as Cloud. Assign it under Cloud.",
-		);
 		await expect(picker).toHaveAccessibleDescription(
 			/This model is declared as Cloud\. Assign it under Cloud\./u,
 		);
@@ -495,15 +494,17 @@ export const AdvancedDisclosure = meta.story({
 });
 
 export const InvalidRunLimit = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas }) => {
 		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
 		await openAdvanced(inHouse);
 
-		await userEvent.clear(inHouse.getByLabelText(/^Timeout \(seconds\)/u));
+		const timeout = inHouse.getByLabelText(/^Timeout \(seconds\)/u);
+		await userEvent.clear(timeout);
 		await userEvent.click(inHouse.getByRole("button", { name: /^Save assignment/u }));
 
-		await expect(await canvas.findByText("Enter a number of seconds.")).toBeVisible();
-		await expect(screen.queryByRole("status")).toBeNull();
+		await expect(timeout).toHaveAttribute("aria-invalid", "true");
+		await expect(timeout).toHaveAccessibleDescription("Enter a number of seconds.");
+		await expect(args.onSave).not.toHaveBeenCalled();
 	},
 });
 

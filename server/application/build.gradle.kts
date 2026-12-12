@@ -302,6 +302,7 @@ val testTiers =
 val reviewShardTests =
     listOf(
         "de.tum.cit.aet.hephaestus.practices.review.ReviewEndToEndIntegrationTest",
+        "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.core.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
         "de.tum.cit.aet.hephaestus.observability.ScrapeContractIntegrationTest",
@@ -518,29 +519,40 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 // thread's initializer of a library class is left out: it lasts one computation,
                 // once per JVM. A wait of 100 ms or more, or for one of our classes, still fails
                 // (PinnedParks.shortLibraryInitializationWait is the tested form of this rule).
+                // JDK 25 reports freeze result 2 on a contended monitor enter while the VM pins the
+                // thread for one of its own locks, as it does to link or load a class. A wait under
+                // 100 ms for such a JDK lock is left out; a longer one still fails
+                // (PinnedParks.shortVmLockWait is the tested form of this rule).
                 // On Linux, JDK 25 runs its socket sub-pollers as virtual threads, and JFR reports
                 // their loop as a pinned park. That park is the JDK's own too
                 // (PinnedParks.ownedByJdk leaves it out as well).
                 val initializationWait =
                     Regex("Waited for initialization of (\\S+) by another thread")
+                val shortWaitLimit = Duration.ofMillis(100)
                 val pinned =
                     jdk.jfr.consumer.RecordingFile.readAllEvents(pinnedParks.toPath()).filter {
                         val frames = it.stackTrace?.frames.orEmpty()
                         val top = frames.firstOrNull()?.method
-                        val waitedFor =
-                            if (it.hasField("pinnedReason")) {
-                                it.getString("pinnedReason")?.let { reason ->
-                                    initializationWait.matchEntire(reason)?.groupValues?.get(1)
-                                }
+                        val pinnedReason =
+                            if (it.hasField("pinnedReason")) it.getString("pinnedReason") else null
+                        val blockingOperation =
+                            if (it.hasField("blockingOperation")) {
+                                it.getString("blockingOperation")
                             } else {
                                 null
                             }
+                        val waitedFor = pinnedReason?.let { reason ->
+                            initializationWait.matchEntire(reason)?.groupValues?.get(1)
+                        }
                         it.eventType.name == "jdk.VirtualThreadPinned" &&
                             !(top?.type?.name == "jdk.internal.loader.BuiltinClassLoader" &&
                                 top.name == "loadClassOrNull") &&
                             !(waitedFor != null &&
                                 !waitedFor.startsWith("de.tum.cit.aet.hephaestus.") &&
-                                it.duration < Duration.ofMillis(100)) &&
+                                it.duration < shortWaitLimit) &&
+                            !(pinnedReason == "Freeze or preempt failed (2)" &&
+                                blockingOperation == "Contended monitor enter" &&
+                                it.duration < shortWaitLimit) &&
                             frames.none { frame ->
                                 frame.method.type.name == "sun.nio.ch.Poller" &&
                                     frame.method.name == "subPollerLoop"
@@ -549,7 +561,18 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 if (pinned.isNotEmpty()) {
                     val parks =
                         pinned.joinToString("\n\n") { park ->
-                            "${park.duration.toMillis()} ms on ${park.thread?.javaName?.ifBlank { null } ?: "an unnamed virtual thread"}:\n" +
+                            // JDK 25 records why the park pinned and what blocked; the stack alone
+                            // often cannot say.
+                            val reason =
+                                listOf("pinnedReason", "blockingOperation")
+                                    .filter { park.hasField(it) }
+                                    .mapNotNull { field ->
+                                        park.getString(field)?.let { "$field: $it" }
+                                    }
+                                    .joinToString("; ")
+                            "${park.duration.toMillis()} ms on ${park.thread?.javaName?.ifBlank { null } ?: "an unnamed virtual thread"}" +
+                                (if (reason.isEmpty()) "" else " ($reason)") +
+                                ":\n" +
                                 park.stackTrace?.frames.orEmpty().joinToString("\n") {
                                     "    at ${it.method.type.name}.${it.method.name}:${it.lineNumber}"
                                 }
@@ -657,7 +680,6 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.integration.slack.webhook",
                     "de.tum.cit.aet.hephaestus.evidence",
-                    "de.tum.cit.aet.hephaestus.evidence.internal",
                 )
             limit {
                 counter = "BRANCH"
@@ -803,13 +825,14 @@ for ((taskName, command) in
                 // Hibernate cannot emit unmapped tables, partitions, or scalar-id foreign keys.
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
+                // reply_coverage is the JDBC store for Slack delivery receipts.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionMigratedSchemaTest
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
-                "--exclude-objects=table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.project;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -75,6 +74,17 @@ public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> 
             nativeQuery = true)
     Optional<Held> lockForChange(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
+    /**
+     * Holds the team for a join through its link, against its key too. An admin's removal from the team takes the key
+     * before it locks the member row, so it waits for a join that started first and then finds the row that the join
+     * added. A writer of the team's work waits only while the join runs.
+     */
+    @Query(
+            value = "SELECT name AS \"name\", removed_at IS NOT NULL AS \"removed\" FROM project_team"
+                    + " WHERE id = :teamId AND workspace_id = :workspaceId FOR UPDATE",
+            nativeQuery = true)
+    Optional<Held> lockForJoin(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
     /** Removes the team, unless it is removed already. The database removes its items and withdraws their versions. */
     @Modifying
     @Transactional
@@ -85,9 +95,6 @@ public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> 
     void removeIfStanding(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
     boolean existsByIdAndWorkspaceIdAndRemovedAtIsNull(UUID id, long workspaceId);
-
-    @Query("SELECT t.id FROM ProjectTeam t WHERE t.workspaceId = :workspaceId AND t.removedAt IS NULL")
-    List<UUID> findStandingIds(@Param("workspaceId") long workspaceId);
 
     /** The database deletes each team's members with it. */
     @Modifying

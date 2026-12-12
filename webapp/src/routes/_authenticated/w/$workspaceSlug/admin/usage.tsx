@@ -19,6 +19,7 @@ import {
 	WorkspaceLlmUsagePage,
 } from "@/components/admin/usage/WorkspaceLlmUsagePage";
 import { WorkspaceSetOwnProviderBudgetDialog } from "@/components/admin/usage/WorkspaceSetOwnProviderBudgetDialog";
+import { panelState } from "@/components/common/panel-state";
 import { useNow } from "@/components/common/use-now";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -46,20 +47,10 @@ function AdminUsageContainer() {
 		placeholderData: keepPreviousData,
 	});
 	const report = reportQuery.data;
-	let view: UsageView;
-	if (reportQuery.isError) {
-		view = {
-			status: "error",
-			error: reportQuery.error,
-			onRetry: () => {
-				void reportQuery.refetch();
-			},
-		};
-	} else if (report === undefined) {
-		view = { status: "loading" };
-	} else {
-		view = { status: "ready", report };
-	}
+	const view: UsageView = panelState(reportQuery, (data) => ({
+		status: "ready" as const,
+		report: data,
+	}));
 
 	const updateOwnProviderCap = useMutation({
 		...updateWorkspaceLlmBudgetMutation(),
@@ -101,7 +92,7 @@ function AdminUsageContainer() {
 				currentCapUsd={report?.ownProviderMonthlyBudgetUsd ?? null}
 				fx={report?.fx}
 				isCurrentMonth={isCurrentMonth}
-				isPending={updateOwnProviderCap.isPending}
+				pending={updateOwnProviderCap.isPending}
 				serverError={
 					updateOwnProviderCap.error == null
 						? null

@@ -1,14 +1,21 @@
 package de.tum.cit.aet.hephaestus.core.auth;
 
+import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.core.auth.spi.CommittedConsentQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.FirstAgreementAnswers;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.core.event.AiChoiceChangedEvent;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -16,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -29,11 +37,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
-public class AccountDirectoryService implements AccountDirectory, CommittedConsentQuery {
+public class AccountDirectoryService
+        implements AccountDirectory,
+                AccountIssuanceHolds,
+                CommittedConsentQuery,
+                FirstAgreementAnswers,
+                PersonalAiScope {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 
     private final AccountRepository accounts;
+    private final IssuedJwtRepository tokens;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -83,6 +97,21 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public IssuanceHold tryHoldForIssuance(long accountId, UUID sessionTokenId) {
+        var status = accounts.tryLockStatusForShare(accountId);
+        if (status.isEmpty())
+            return accounts.existsById(accountId) ? IssuanceHold.BUSY : IssuanceHold.ACCOUNT_NOT_ACTIVE;
+        if (!Account.Status.ACTIVE.name().equals(status.get())) return IssuanceHold.ACCOUNT_NOT_ACTIVE;
+        return tokens.findActive(
+                                sessionTokenId,
+                                ControlledClock.operationalClock(clock).instant())
+                        .isPresent()
+                ? IssuanceHold.HELD
+                : IssuanceHold.SESSION_ENDED;
+    }
+
+    @Override
     @Transactional
     public void setFeedbackDeliveryEnabled(long accountId, boolean enabled) {
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
@@ -107,6 +136,27 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean confirmAiPersonalScope(long accountId, AiChoice shown) {
+        var account = accounts.findById(accountId).orElseThrow();
+        if (account.getAiChoice() != shown) return false;
+        if (shown == AiChoice.NO_AI || account.getAiPersonalScopeAt() != null) return true;
+        account.setAiPersonalScopeAt(clock.instant());
+        accounts.save(account);
+        return true;
+    }
+
+    /** A withdrawal only narrows what Hephaestus may do, so it holds for an account in any state. */
+    @Override
+    @Transactional
+    public void withdrawAiPersonalScope(long accountId) {
+        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
+        if (account.getAiPersonalScopeAt() == null) return;
+        account.setAiPersonalScopeAt(null);
+        accounts.save(account);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<ZoneId> timeZone(long accountId) {
         return accounts.findById(accountId)
@@ -123,6 +173,25 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         account.setTimeZone(timeZone);
         accounts.save(account);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> firstAgreementAnsweredAt(long accountId) {
+        return accounts.findById(accountId).map(Account::getFirstAgreementAnsweredAt);
+    }
+
+    @Override
+    @Transactional
+    public Instant answerFirstAgreement(long accountId) {
+        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
+        if (account.getStatus() != Account.Status.ACTIVE)
+            throw new IllegalStateException("Only an active account can answer the first agreement");
+        // PostgreSQL keeps microseconds: the moment returned is the moment stored.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        account.setFirstAgreementAnsweredAt(now);
+        accounts.save(account);
+        return now;
     }
 
     private static AccountView view(Account account) {

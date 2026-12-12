@@ -21,8 +21,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Restores the original composition inputs of an admitted review without asking an item source to capture again. */
@@ -74,22 +76,23 @@ public class ReviewCompositionContinuation {
      * @throws InputsUnavailableException when the inputs were erased, removed, expired or no longer match
      */
     public Restored restore(ReviewJob job) {
-        var staged = retainedInputs(job);
+        var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
+                .orElseThrow(() -> gone("The original inputs were removed"));
+        var retained = verified(job, basis);
+        var staged = retained.files();
         byte[] manifestBytes = Objects.requireNonNull(staged.get(SandboxLayout.MANIFEST_PATH));
         var manifest = mapper.readValue(manifestBytes, JobFolderIndex.class);
         files.beginPersonCapture(job);
         try {
-            var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
-                    .orElseThrow();
             receipts.inheritPersonCapture(job, basis.getCopyId(), basis.getAdmissionAttempt());
-            for (var copy : basis.getPayload().path("copies"))
+            for (var copy : basis.getCopies())
                 receipts.inheritPersonCapture(
                         job,
                         UUID.fromString(copy.path("copyId").asString()),
                         copy.path("attempt").asInt());
             var prepared = files.prepare(
                     job, new PreparedEvidence(new TreeMap<>(staged), Map.of(), List.of(), manifest, List.of()), null);
-            return new Restored(prepared, Collections.unmodifiableMap(staged));
+            return new Restored(prepared, retained);
         } catch (RuntimeException failed) {
             files.abortPersonCapture(job);
             throw failed;
@@ -97,9 +100,26 @@ public class ReviewCompositionContinuation {
     }
 
     public Map<String, byte[]> retainedInputs(ReviewJob job) {
+        return retained(job).files();
+    }
+
+    /**
+     * The retained inputs, decoded and verified, with the digest that they were verified under.
+     *
+     * @throws InputsUnavailableException when the inputs were erased, removed, expired or no longer match
+     */
+    public Retained retained(ReviewJob job) {
         var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                 .orElseThrow(() -> gone("The original inputs were removed"));
-        requireCustody(job, basis);
+        return verified(job, basis);
+    }
+
+    /** The verified inputs of a review, under the digest of the basis row that they were read from. */
+    public record Retained(String digest, Map<String, byte[]> files) {}
+
+    private Retained verified(ReviewJob job, ReviewCompositionBasis basis) {
+        var custody = Custody.of(basis);
+        requireCustody(job, custody);
         var staged = new TreeMap<String, byte[]>();
         basis.getPayload()
                 .path("files")
@@ -118,23 +138,69 @@ public class ReviewCompositionContinuation {
                 throw gone("The original citable text is unavailable");
             }
         }
-        return Collections.unmodifiableMap(staged);
+        // An erasure can commit while the files decode: the receipts are checked again before anyone receives them.
+        requireCustody(job, custody);
+        return new Retained(basis.getBasisDigest(), Collections.unmodifiableMap(staged));
+    }
+
+    /**
+     * Checks that the retained inputs still permit composition, without reading their files: a caller that holds the
+     * inputs it read earlier asks this before each use, so an erasure, an expiry or a new admission stops it.
+     *
+     * @return the digest of the retained files, which changes only when a new admission retains other inputs
+     * @throws InputsUnavailableException as {@link #retainedInputs} does
+     */
+    public String requireRetained(ReviewJob job) {
+        var custody = bases.findCustody(job.getWorkspaceId(), job.getId())
+                .map(row -> new Custody(
+                        row.getCopyId(),
+                        row.getAdmissionAttempt(),
+                        row.getAdmissionDigest(),
+                        row.getBasisVersion(),
+                        row.getBasisDigest(),
+                        row.getExpiresAt(),
+                        mapper.readTree(row.getCopies())))
+                .orElseThrow(() -> gone("The original inputs were removed"));
+        requireCustody(job, custody);
+        return custody.basisDigest();
+    }
+
+    /** What vouches for a job's retained inputs: the basis row without its files. */
+    record Custody(
+            UUID copyId,
+            int admissionAttempt,
+            @Nullable String admissionDigest,
+            int basisVersion,
+            String basisDigest,
+            Instant expiresAt,
+            JsonNode copies) {
+        static Custody of(ReviewCompositionBasis basis) {
+            return new Custody(
+                    basis.getCopyId(),
+                    basis.getAdmissionAttempt(),
+                    basis.getAdmissionDigest(),
+                    basis.getBasisVersion(),
+                    basis.getBasisDigest(),
+                    basis.getExpiresAt(),
+                    basis.getCopies());
+        }
     }
 
     /** One custody check for restoration and for the exact trace of the same retained inputs. */
-    void requireCustody(ReviewJob job, ReviewCompositionBasis basis) {
+    void requireCustody(ReviewJob job, Custody basis) {
         if (!receipts.vouchesForOriginalCopy(
-                basis.getCopyId(), job.getId(), job.getWorkspaceId(), basis.getAdmissionAttempt()))
+                basis.copyId(), job.getId(), job.getWorkspaceId(), basis.admissionAttempt()))
             throw new InputsUnavailableException("The original capture was erased", true);
+        String admitted = basis.admissionDigest();
         if (!ResultAdmissionService.isAdmitted(job)
-                || basis.getAdmissionDigest() == null
-                || basis.getBasisVersion() != ReviewCompositionBasis.VERSION
-                || !basis.getExpiresAt().isAfter(Instant.now())
-                || !basis.getAdmissionDigest().equals(job.getAdmissionDigest())
-                || basis.getAdmissionAttempt() > ResultAdmissionService.citationAttempt(job)) {
+                || admitted == null
+                || basis.basisVersion() != ReviewCompositionBasis.VERSION
+                || !basis.expiresAt().isAfter(Instant.now())
+                || !admitted.equals(job.getAdmissionDigest())
+                || basis.admissionAttempt() > ResultAdmissionService.citationAttempt(job)) {
             throw gone("The original capture no longer permits composition");
         }
-        for (var copy : basis.getPayload().path("copies"))
+        for (var copy : basis.copies())
             if (!receipts.vouchesForOriginalCopy(
                     UUID.fromString(copy.path("copyId").asString()),
                     job.getId(),
@@ -150,15 +216,20 @@ public class ReviewCompositionContinuation {
     public Restored stageWithoutInputs(ReviewJob job) {
         files.beginPersonCapture(job);
         try {
-            return new Restored(files.prepare(job, new PreparedEvidence(Map.of(), null), null), Map.of());
+            return new Restored(files.prepare(job, new PreparedEvidence(Map.of(), null), null), null);
         } catch (RuntimeException failed) {
             files.abortPersonCapture(job);
             throw failed;
         }
     }
 
-    /** The retained inputs of a review, staged for the attempt that composes from them. */
-    public record Restored(PreparedJobInputs staged, Map<String, byte[]> files) implements AutoCloseable {
+    /**
+     * The retained inputs of a review, staged for the attempt that composes from them.
+     *
+     * @param retained the verified inputs that the folder holds; null for a folder staged without them
+     */
+    public record Restored(
+            PreparedJobInputs staged, @Nullable Retained retained) implements AutoCloseable {
         @Override
         public void close() {
             staged.close();
@@ -178,9 +249,8 @@ public class ReviewCompositionContinuation {
             reviewRuns.resumeComposition(job.getWorkspaceId(), job.getReviewId());
             return;
         }
-        var retained = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId());
-        if (retained.filter(basis -> basis.getPayload().path("tools").isArray()
-                        && !basis.getPayload().path("tools").isEmpty())
+        if (bases.findTrace(job.getWorkspaceId(), job.getId())
+                .filter(trace -> !mapper.readTree(trace).isEmpty())
                 .isPresent()) return;
         bases.deleteForJob(job.getWorkspaceId(), job.getId());
     }

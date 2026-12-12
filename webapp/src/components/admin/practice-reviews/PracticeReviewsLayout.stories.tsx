@@ -262,22 +262,40 @@ export const TabCounts = meta.story({
 	},
 });
 
-/**
- * Until a count is known its tab shows the name alone, so the tab bar never waits for a count. A
- * count known to be nothing says 0, which an unknown one never does.
- */
 export const TabCountsLoading = meta.story({
 	args: { counts: { results: 0 } },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
-	play: async ({ canvas }) => {
-		const sections = within(canvas.getByRole("navigation", { name: "Practice review sections" }));
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas, mount }) => {
+		await mount();
+		await document.fonts.ready;
+		const navigation = () => canvas.getByRole("navigation", { name: "Practice review sections" });
+		const bounds = () =>
+			[navigation(), ...within(navigation()).getAllByRole("link")].map((element) => {
+				const { x, y, width, height } = element.getBoundingClientRect();
+				return { x, y, width, height };
+			});
+		const sections = within(navigation());
 		sections.getByRole("link", { name: "Reviews" });
 		sections.getByRole("link", { name: "Observations, 0" });
 		sections.getByRole("link", { name: "Feedback" });
+		const loadingBounds = bounds();
+
+		await mount(
+			<PracticeReviewsLayout
+				{...args}
+				counts={{ reviews: 0, results: 13_308, problems: 4210, feedback: 1_234_567 }}
+			/>,
+		);
+		await expect(
+			within(navigation()).getByRole("link", { name: "Feedback, 1.23M" }),
+		).toHaveAccessibleDescription("1,234,567");
+		await expect(bounds()).toEqual(loadingBounds);
+		await expectNoPageOverflow();
 	},
 });
 
-/** At 320px the counted tabs wrap onto a second line, with no sideways scroll. */
+/** At 320px the counted tabs wrap, with no sideways scroll. */
 export const TabCountsReflow = meta.story({
 	args: {
 		children: <ResultsTab search={SCOPED} />,

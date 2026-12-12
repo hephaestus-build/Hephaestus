@@ -3,7 +3,10 @@ import type { Query, QueryClient } from "@tanstack/react-query";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 
-/** A cached read of one of `operationIds` in one workspace, whatever its query params. */
+/**
+ * A cached read of one of `operationIds` in one workspace, whatever its query params. A public read
+ * names the workspace `slug`, the others `workspaceSlug`.
+ */
 function isWorkspaceRead(workspaceSlug: string, operationIds: ReadonlySet<string>) {
 	return ({ queryKey }: Pick<Query, "queryKey">) => {
 		const id = queryOperationId(queryKey);
@@ -13,7 +16,7 @@ function isWorkspaceRead(workspaceSlug: string, operationIds: ReadonlySet<string
 			operationIds.has(id) &&
 			isRecord(key) &&
 			isRecord(key.path) &&
-			key.path.workspaceSlug === workspaceSlug
+			(key.path.workspaceSlug ?? key.path.slug) === workspaceSlug
 		);
 	};
 }

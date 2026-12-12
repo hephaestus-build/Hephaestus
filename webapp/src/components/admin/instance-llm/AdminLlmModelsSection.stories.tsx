@@ -157,7 +157,7 @@ export const Empty = meta.story({
 
 /** The first read of the models: the table keeps its header, so only the rows change when they arrive. */
 export const Loading = meta.story({
-	args: { models: [], isLoading: true },
+	args: { models: [], loading: true },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Models on OpenAI production" });
 		await expect(table).toHaveAttribute("aria-busy", "true");

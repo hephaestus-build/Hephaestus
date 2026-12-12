@@ -70,6 +70,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -162,6 +163,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private final Map<String, Admission> answers = new ConcurrentHashMap<>();
     /** The payload that the question's receipt held when the mentor decided on it, by event id. */
     private final Map<String, String> heldWhenAdmitted = new ConcurrentHashMap<>();
+    /** Event ids whose first admission meets a busy authority guard, as the mentor raises it. */
+    private final Set<String> busyOnce = ConcurrentHashMap.newKeySet();
 
     private ProviderEventReceiver receiver;
     private long workspaceId;
@@ -191,6 +194,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isTrue();
             IngressEnvelope envelope = call.getArgument(0);
             String eventId = envelope.eventKey().nativeEventId();
+            if (busyOnce.remove(eventId)) throw new CannotAcquireLockException("An authority guard is busy");
             heldWhenAdmitted.put(eventId, String.valueOf(payload(eventId)));
             return answers.getOrDefault(eventId, new Admission.Admitted(UUID.randomUUID(), null));
         });
@@ -514,6 +518,37 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         verify(mentor, never()).admit(any());
         assertThat(state("EvForeignOrigin")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldFailTheReceiveAndStoreNothingWhileTheCaptureIsBusyAndAdmitOnceOnTheRetry() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        var question = delivery("EvBusyQuestion", message(source));
+        answers.put("EvBusyQuestion", new Admission.Admitted(UUID.randomUUID(), new RequestRef(UUID.randomUUID(), 1)));
+        busyOnce.add("EvBusyQuestion");
+
+        // Slack gets a 503 and sends the delivery again: the busy capture is no refusal, so nothing records one.
+        assertThatThrownBy(() -> accept(question)).isInstanceOf(DataAccessException.class);
+        assertThat(deliveries("EvBusyQuestion")).isZero();
+        accept(question);
+        accept(question);
+
+        assertThat(deliveries("EvBusyQuestion")).isOne();
+        assertThat(payload("EvBusyQuestion")).isEqualTo(new String(question, StandardCharsets.UTF_8));
+        var change = delivery("EvBusyDelete", deletion(source));
+        busyOnce.add("EvBusyDelete");
+        assertThatThrownBy(() -> accept(change)).isInstanceOf(DataAccessException.class);
+        assertThat(deliveries("EvBusyDelete")).isZero();
+        accept(change);
+        accept(change);
+
+        assertThat(state("EvBusyDelete")).isEqualTo("QUEUED");
+        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
+        // The busy attempt and its retry each reach the mentor; the redelivery after the commit never does.
+        verify(mentor, times(4)).admit(admitted.capture());
+        assertThat(admitted.getAllValues())
+                .extracting(envelope -> envelope.eventKey().nativeEventId())
+                .containsExactly("EvBusyQuestion", "EvBusyQuestion", "EvBusyDelete", "EvBusyDelete");
     }
 
     @Test

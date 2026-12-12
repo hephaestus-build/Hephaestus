@@ -49,7 +49,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		workspaces,
-		isLoading: false,
+		loading: false,
 		hasSearch: false,
 	},
 });
@@ -95,7 +95,7 @@ export const WithheldMemberCount = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 });
 
 export const Empty = meta.story({

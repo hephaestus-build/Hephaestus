@@ -6,6 +6,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { combineReadFailures } from "@/components/common/panel-state";
 
 import {
 	getScanOptions,
@@ -28,8 +29,9 @@ import type { ProblemBaselineState } from "@/components/practice-vocabulary/scan
 import type { ScanEntryStatus } from "@/components/practice-vocabulary/scan-entry-defs";
 
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -52,10 +54,15 @@ export interface ScanReportData {
 
 function listState<TPage extends { content: readonly TEntry[] }, TEntry>(
 	query: UseInfiniteQueryResult<InfiniteData<TPage>, unknown>,
+	pausedNextPage: boolean,
 ): ScanListState<TEntry> {
-	const state = infiniteListState(query, (pages) => ({
-		entries: pages.flatMap((page) => page.content),
-	}));
+	const state = infiniteListState(
+		query,
+		(pages) => ({
+			entries: pages.flatMap((page) => page.content),
+		}),
+		pausedNextPage,
+	);
 	if (state.status !== "ready") {
 		return state;
 	}
@@ -178,18 +185,13 @@ export function useScanReport(
 		},
 	});
 
-	const failed = [scanQuery, reportQuery].filter((query) => query.isError);
-	const retry = () => {
-		for (const query of failed) {
-			void query.refetch();
-		}
-	};
-	const blocking = failed.find(
-		(query) => !query.isRefetchError || !queryErrorIsRetryable(query.error),
+	const blocking = [scanQuery, reportQuery].find(
+		(query) => query.isError && (!query.isRefetchError || !queryErrorIsRetryable(query.error)),
 	);
+	const failure = combineReadFailures([scanQuery, reportQuery]);
 	let state: ScanReportState;
-	if (blocking !== undefined) {
-		state = { status: "error", error: blocking.error, onRetry: retry };
+	if (blocking !== undefined && failure !== undefined) {
+		state = { ...failure, error: blocking.error };
 	} else if (scanQuery.data !== undefined && !shown) {
 		state = { status: "withheld", scan: scanQuery.data };
 	} else if (scanQuery.data !== undefined && reportQuery.data !== undefined) {
@@ -197,23 +199,28 @@ export function useScanReport(
 			status: "ready",
 			scan: scanQuery.data,
 			report: reportQuery.data,
-			refreshFailure:
-				failed.length > 0
-					? {
-							error: failed[0]?.error,
-							pending: failed.some((query) => query.isFetching),
-							onRetry: retry,
-						}
-					: undefined,
 		};
 	} else {
 		state = { status: "loading" };
 	}
 
-	return {
+	const { view, failure: retry } = useRetryView(
+		JSON.stringify([workspaceSlug, scanId]),
 		state,
-		problems: listState(problemsQuery),
-		files: listState(itemsQuery),
+		failure,
+	);
+	const problemsPaused = usePausedNextPage(problemsOptions.queryKey, problemsQuery.fetchStatus);
+	const itemsPaused = usePausedNextPage(itemsOptions.queryKey, itemsQuery.fetchStatus);
+	let shownState = view;
+	if (view.status === "ready") {
+		shownState = { ...view, refreshFailure: retry };
+	} else if (view.status === "error" && retry !== undefined) {
+		shownState = { ...view, onRetry: retry.onRetry, pending: retry.pending };
+	}
+	return {
+		state: shownState,
+		problems: listState(problemsQuery, problemsPaused),
+		files: listState(itemsQuery, itemsPaused),
 		cancel: {
 			pending: cancelOwnsScan && cancel.isPending,
 			error: cancelOwnsScan ? (cancel.error ?? undefined) : undefined,

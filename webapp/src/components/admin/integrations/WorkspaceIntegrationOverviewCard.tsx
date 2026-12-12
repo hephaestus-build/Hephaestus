@@ -68,6 +68,7 @@ export interface WorkspaceIntegrationOverviewCardProps {
 	statusError?: unknown;
 	/** Refetches the status query. Omit only where no refetch handle exists. */
 	onRetryStatus?: () => void;
+	statusRetryPending: boolean;
 	isTriggering?: boolean;
 	onSync: () => void;
 }
@@ -80,6 +81,7 @@ export function WorkspaceIntegrationOverviewCard({
 	isStatusError = false,
 	statusError,
 	onRetryStatus,
+	statusRetryPending,
 	isTriggering = false,
 	onSync,
 }: WorkspaceIntegrationOverviewCardProps) {
@@ -106,7 +108,14 @@ export function WorkspaceIntegrationOverviewCard({
 					</CardAction>
 				)}
 			</CardHeader>
-			<CardContent className="space-y-3">
+			<CardContent className="flex flex-col gap-3">
+				<WorkspaceConnectionStateNotice
+					connectionState={entry.connected ? entry.connectionState : undefined}
+					credentialsUnreadableSince={
+						entry.connected ? entry.credentialsUnreadableSince : undefined
+					}
+					displayName={entry.displayName}
+				/>
 				<OverviewBody
 					workspaceSlug={workspaceSlug}
 					entry={entry}
@@ -117,6 +126,7 @@ export function WorkspaceIntegrationOverviewCard({
 					isStatusError={isStatusError}
 					statusError={statusError}
 					onRetryStatus={onRetryStatus}
+					statusRetryPending={statusRetryPending}
 				/>
 			</CardContent>
 			{isConnectionActive && (
@@ -170,6 +180,7 @@ interface OverviewBodyProps {
 	isStatusError: boolean;
 	statusError: unknown;
 	onRetryStatus: (() => void) | undefined;
+	statusRetryPending: boolean;
 }
 
 /** What a card offers for a kind with no connection: SCM is chosen at creation, and a kind the instance has not enabled has no connect page. */
@@ -213,6 +224,7 @@ function OverviewBody({
 	isStatusError,
 	statusError,
 	onRetryStatus,
+	statusRetryPending,
 }: OverviewBodyProps) {
 	const now = useNow();
 	const isScm = entry.kind === "GITHUB" || entry.kind === "GITLAB";
@@ -234,13 +246,7 @@ function OverviewBody({
 		);
 	}
 	if (!isConnectionActive || entry.credentialsUnreadableSince) {
-		return (
-			<WorkspaceConnectionStateNotice
-				connectionState={entry.connectionState}
-				credentialsUnreadableSince={entry.credentialsUnreadableSince}
-				displayName={entry.displayName}
-			/>
-		);
+		return null;
 	}
 	if (isStatusLoading) {
 		// Two text lines, matching the status strip this resolves into, so the card holds its
@@ -257,6 +263,7 @@ function OverviewBody({
 			<QueryErrorAlert
 				error={statusError}
 				title="We could not load sync status"
+				pending={statusRetryPending}
 				onRetry={onRetryStatus}
 			/>
 		);

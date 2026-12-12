@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { createContext, use } from "react";
 import type * as React from "react";
 
 import { cn } from "cn";
@@ -23,15 +24,47 @@ const alertVariants = cva(
 	},
 );
 
+/** True inside an `AlertRegion`, whose own role announces the alert: a live region in a live region is read twice. */
+const InRegion = createContext(false);
+
+/**
+ * A live region that is in the page before its message. A screen reader announces text that arrives
+ * in a region it already knows, and can miss a region that mounts together with its text. Render the
+ * message, usually an `Alert`, conditionally inside it. Empty, it takes no space.
+ */
+function AlertRegion({
+	priority = "polite",
+	className,
+	...props
+}: React.ComponentProps<"div"> & { priority?: "polite" | "assertive" }) {
+	return (
+		<InRegion value>
+			<div
+				data-slot="alert-region"
+				role={priority === "assertive" ? "alert" : "status"}
+				className={cn("empty:sr-only", className)}
+				{...props}
+			/>
+		</InRegion>
+	);
+}
+
+/**
+ * An urgent alert interrupts as `role="alert"`: by default a destructive one, and any alert that
+ * reports a failed request, whatever its tone. Any other alert is part of the page and has no role.
+ * To announce one, render it in an `AlertRegion`, which then speaks for every alert inside it.
+ */
 function Alert({
 	className,
 	variant,
+	urgent,
 	...props
-}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants> & { urgent?: boolean }) {
+	const inRegion = use(InRegion);
 	return (
 		<div
 			data-slot="alert"
-			role="alert"
+			role={(urgent ?? variant === "destructive") && !inRegion ? "alert" : undefined}
 			className={cn(alertVariants({ variant }), className)}
 			{...props}
 		/>
@@ -77,4 +110,4 @@ function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-export { Alert, AlertAction, AlertDescription, AlertTitle };
+export { Alert, AlertAction, AlertDescription, AlertRegion, AlertTitle };

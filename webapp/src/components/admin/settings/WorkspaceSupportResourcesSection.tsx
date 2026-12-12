@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 export type WorkspaceSupportResourcesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; resources: SupportResources; pending: boolean };
 
 export interface WorkspaceSupportResourcesSectionProps {
@@ -40,6 +40,7 @@ export function WorkspaceSupportResourcesSection({
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the support resources"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -77,7 +78,7 @@ function ResourcesForm({
 	return (
 		<form onSubmit={submit} className="space-y-3">
 			<Field>
-				<FieldLabel htmlFor={`${id}-text`}>This workspace’s support resources</FieldLabel>
+				<FieldLabel>This workspace’s support resources</FieldLabel>
 				<Textarea
 					id={`${id}-text`}
 					value={text}
@@ -98,7 +99,11 @@ function ResourcesForm({
 					Neither this workspace nor the instance has support resources yet.
 				</p>
 			)}
-			<Button type="submit" pending={pending}>
+			<Button
+				type="submit"
+				pending={pending}
+				data-agent-confirm="Saves the support resources of this workspace."
+			>
 				Save
 			</Button>
 		</form>

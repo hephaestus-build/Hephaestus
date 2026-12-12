@@ -14,7 +14,7 @@ import {
 	CATALOG_GROUP_CHANGE_ACTIONS,
 } from "@/components/practice-vocabulary/catalog-group-action-defs";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import {
@@ -88,20 +88,23 @@ export function WorkspaceGroupAdoptionPanel({
 			/>
 
 			<DrawerBody className="space-y-6">
-				{state.status === "ready" && state.action === "stale" && (
-					<Alert variant="warning">
-						<CircleAlert />
-						<AlertTitle>The catalog changed while you were reading</AlertTitle>
-						<AlertDescription>
-							This is the current plan for the group. Nothing was added.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>
+					{state.status === "ready" && state.action === "stale" && (
+						<Alert variant="warning">
+							<CircleAlert />
+							<AlertTitle>The catalog changed while you were reading</AlertTitle>
+							<AlertDescription>
+								This is the current plan for the group. Nothing was added.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				{state.status === "loading" && <PracticeListSkeleton rows={4} />}
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the current group definition"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}

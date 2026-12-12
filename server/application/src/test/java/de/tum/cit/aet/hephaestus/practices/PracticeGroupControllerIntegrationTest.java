@@ -117,7 +117,7 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         groupService.updateGroup(
                 ctx, source.slug(), new GroupAttributes("Edited group", "Local description", 7, null, null), false);
-        groupService.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF);
+        groupService.setFeedbackMode(ctx, source.slug(), FeedbackMode.OFF, null);
         String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-groups/" + source.slug();
         String tag = Objects.requireNonNull(client.get()
                 .uri(uri)

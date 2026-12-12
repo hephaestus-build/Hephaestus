@@ -19,14 +19,14 @@ export interface WorkspaceFeedbackSendingSettingsProps {
 		PracticeReviewSettings,
 		"deliveryStatus" | "deliverToMerged" | "deliverToMergedOverride"
 	>;
-	saving: boolean;
+	pending: boolean;
 	onSet: (update: FeedbackSendingUpdate) => void;
 	onClearDeliverToMerged: () => void;
 }
 
 export function WorkspaceFeedbackSendingSettings({
 	settings,
-	saving,
+	pending,
 	onSet,
 	onClearDeliverToMerged,
 }: WorkspaceFeedbackSendingSettingsProps) {
@@ -59,7 +59,7 @@ export function WorkspaceFeedbackSendingSettings({
 				<Field orientation="horizontal">
 					<FieldContent>
 						<div className="flex flex-wrap items-center gap-2">
-							<FieldLabel htmlFor="policy-delivery-active">Send feedback</FieldLabel>
+							<FieldLabel>Send feedback</FieldLabel>
 							<StatusBadge
 								def={definitionFor(WORKSPACE_DELIVERY_STATUS_DEFS, settings.deliveryStatus)}
 							/>
@@ -70,9 +70,8 @@ export function WorkspaceFeedbackSendingSettings({
 						</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="policy-delivery-active"
 						checked={!paused}
-						disabled={saving}
+						disabled={pending}
 						data-agent-confirm="Sends or pauses all feedback from Hephaestus in this workspace."
 						// The switch shows the saved value, so it refuses the change and asks for it instead.
 						onCheckedChange={(checked, details) => {
@@ -83,7 +82,7 @@ export function WorkspaceFeedbackSendingSettings({
 				</Field>
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor="policy-deliver-merged">Post feedback after merge</FieldLabel>
+						<FieldLabel>Post feedback after merge</FieldLabel>
 						<FieldDescription>
 							When on, feedback can still post on work that is merged or closed. The practice page
 							and the conversation can get their feedback either way.
@@ -92,14 +91,13 @@ export function WorkspaceFeedbackSendingSettings({
 							label="Post feedback after merge"
 							overridden={settings.deliverToMergedOverride != null}
 							inheritedValue={settings.deliverToMerged ? "On" : "Off"}
-							disabled={saving}
+							disabled={pending}
 							onReset={onClearDeliverToMerged}
 						/>
 					</FieldContent>
 					<Switch
-						id="policy-deliver-merged"
 						checked={settings.deliverToMerged}
-						disabled={saving}
+						disabled={pending}
 						data-agent-confirm="Lets feedback post on merged and closed work in this workspace, or stops it."
 						onCheckedChange={(checked, details) => {
 							details.cancel();

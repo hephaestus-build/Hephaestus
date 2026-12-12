@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType, type PathParams } from "msw";
-import { assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
 	getWorkspaceQueryKey,
@@ -23,8 +23,10 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { apiPathOf } from "@/test/api-path";
-import { deferred } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -173,7 +175,10 @@ function serveSetupReads(workspaceSlug: string) {
 				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
+				automaticWorkCopyOff: 0,
 				defaultMode: "APPROVE_FIRST",
+				defaultModeChosen: false,
+				defaultWorkCopyEnabled: false,
 			});
 		}),
 		http.get(`*/workspaces/${workspaceSlug}/practices/reviews`, ({ request }) => {
@@ -302,7 +307,9 @@ describe("a suspended workspace", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Resume workspace" }, ROUTE_RENDER_WAIT),
 		);
-		const alert = await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const alert = await within(
+			await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
+		).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		within(alert).getByText("This workspace is being deleted.");
 		screen.getByText("Acme is suspended", { exact: false });
 	});
@@ -734,16 +741,20 @@ describe("the public activity page setting", () => {
 				return retry.promise;
 			}),
 		);
-		await user.click(within(page).getByRole("button", { name: /Retry/u }));
-
-		await waitFor(() => expect(reads).toBe(2));
-		expect(within(page).queryByRole("button", { name: /Retry/u })).toBeNull();
-		expect(page.querySelector("[aria-busy='true']")).not.toBeNull();
-		retry.resolve(
-			HttpResponse.json([
-				{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "", htmlUrl: "", email: "" },
-			]),
-		);
+		const button = within(page).getByRole("button", { name: "Retry" });
+		try {
+			await user.click(button);
+			await waitFor(() => expect(reads).toBe(2));
+			await expect(within(page).findByRole("button", { name: "Retrying…" })).resolves.toBe(button);
+			expect(button.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(button);
+		} finally {
+			retry.resolve(
+				HttpResponse.json([
+					{ id: 11, login: "ada", name: "Ada Lovelace", avatarUrl: "", htmlUrl: "", email: "" },
+				]),
+			);
+		}
 		await within(page).findByRole("button", { name: "Show again" });
 		expect(within(page).queryByText("We could not load hidden people")).toBeNull();
 		expect(reads).toBe(2);
@@ -1277,6 +1288,31 @@ function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
 }
 
 describe("instance administrator workspace settings", () => {
+	it("keeps Retry focused while the administration workspace loads again", async () => {
+		const target = serveTarget();
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+
+		const read = serveRead("*/workspaces/tutors", { status: 503 });
+		await act(async () => {
+			await queryClient.resetQueries({
+				queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
+			});
+		});
+		const main = screen.getByRole("main");
+		const retry = await within(main).findByRole("button", { name: "Retry" });
+		const release = deferred();
+		read.hold = release.promise;
+		read.answer = { status: 200, body: target };
+		try {
+			await expectPendingRetry(retry, () => read.count);
+			expect(screen.getAllByRole("button", { name: "Retrying…" })).toHaveLength(2);
+		} finally {
+			release.resolve();
+		}
+		await screen.findByRole("heading", { name: "Capabilities" });
+	});
+
 	it("renders verified nonmember settings and observes native workspace cache updates without a membership", async () => {
 		const target = serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
@@ -1358,6 +1394,159 @@ describe("instance administrator workspace settings", () => {
 		expect(resumed).toStrictEqual([{ status: "ACTIVE" }]);
 	});
 
+	it("keeps the publication settings Retry in place until both reads settle", async () => {
+		serveTarget();
+		const policy = serveRead<{ allowed: boolean }>("*/admin/settings/public-activity", {
+			status: 503,
+		});
+		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
+		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const section = within(
+			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
+		);
+		await section.findByText("We could not load the public activity page settings");
+
+		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
+			path: { workspaceSlug: "tutors" },
+		});
+		const policyKey = getPublicActivityPolicyQueryKey();
+		settings.answer = { status: 503 };
+		await reread(queryClient, settingsKey);
+		const retry = section.getByRole("button", { name: "Retry" });
+		const held = deferred();
+		const recovered = deferred();
+		policy.answer = { status: 200, body: { allowed: true } };
+		policy.hold = recovered.promise;
+		settings.answer = { status: 200, body };
+		settings.hold = held.promise;
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(policyKey)?.fetchStatus).toBe("fetching");
+				expect(queryClient.getQueryState(settingsKey)?.fetchStatus).toBe("fetching");
+			});
+			await act(async () => {
+				const read = queryClient.refetchQueries({ queryKey: policyKey }, { cancelRefetch: false });
+				recovered.resolve();
+				await read;
+			});
+			await act(nextFrame);
+			expect(retry.isConnected).toBe(true);
+			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+		} finally {
+			recovered.resolve();
+			held.resolve();
+		}
+
+		await section.findByRole("switch", { name: "Publish the page" });
+		expect(retry.isConnected).toBe(false);
+		expect(section.queryByRole("button", { name: /Retry/u })).toBeNull();
+	});
+
+	it("keeps the refresh Retry in place when the policy read is refused", async () => {
+		serveTarget();
+		const policy = serveRead("*/admin/settings/public-activity", {
+			status: 200,
+			body: { allowed: true },
+		});
+		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
+		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const section = within(
+			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
+		);
+		await section.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
+
+		const settingsKey = getWorkspacePublicActivitySettingsQueryKey({
+			path: { workspaceSlug: "tutors" },
+		});
+		const policyKey = getPublicActivityPolicyQueryKey();
+		settings.answer = { status: 503 };
+		await reread(queryClient, settingsKey);
+		await section.findByText("These settings may be out of date");
+		const retry = section.getByRole("button", { name: "Retry" });
+		const held = deferred();
+		settings.hold = held.promise;
+		const expectedReads = { settings: settings.count + 1, policy: policy.count };
+		const user = userEvent.setup();
+		retry.focus();
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => expect(settings.count).toBe(expectedReads.settings));
+			expect({ settings: settings.count, policy: policy.count }).toStrictEqual(expectedReads);
+
+			policy.answer = { status: 403 };
+			await reread(queryClient, policyKey);
+			await waitFor(() => expect(queryClient.getQueryData(policyKey)).toBeUndefined());
+			expect(queryClient.getQueryState(settingsKey)?.fetchStatus).toBe("fetching");
+			expect(retry.isConnected).toBe(true);
+			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			section.getByRole("switch", { name: "Publish the page" });
+		} finally {
+			held.resolve();
+		}
+
+		await section.findByText("You do not have access to the public activity page settings");
+		expect(retry.isConnected).toBe(false);
+		expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+	});
+
+	it("keeps a save pending while the refresh Retry holds the settings", async () => {
+		serveTarget();
+		serveRead("*/admin/settings/public-activity", { status: 200, body: { allowed: true } });
+		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
+		const settings = serveRead("*/workspaces/tutors/public-activity", { status: 200, body });
+		const writes: UpdateWorkspacePublicActivityRequest[] = [];
+		const saved = deferred();
+		server.use(
+			http.patch<PathParams, UpdateWorkspacePublicActivityRequest>(
+				"*/workspaces/tutors/public-activity",
+				async ({ request }) => {
+					writes.push(await request.json());
+					await saved.promise;
+					return HttpResponse.json({ ...body, allowSearchEngines: true });
+				},
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
+		const section = within(
+			await screen.findByRole("region", { name: "Public activity page" }, ROUTE_RENDER_WAIT),
+		);
+		await section.findByText("On. Anyone can see it at", { exact: false }, ROUTE_RENDER_WAIT);
+
+		settings.answer = { status: 503 };
+		await reread(
+			queryClient,
+			getWorkspacePublicActivitySettingsQueryKey({ path: { workspaceSlug: "tutors" } }),
+		);
+		await section.findByText("These settings may be out of date");
+		const held = deferred();
+		settings.hold = held.promise;
+		const user = userEvent.setup();
+		try {
+			await user.click(section.getByRole("button", { name: "Retry" }));
+			await section.findByRole("button", { name: "Retrying…" });
+
+			const searchEngines = section.getByRole("switch", { name: "Allow search engines" });
+			await user.click(searchEngines);
+			await waitFor(() => expect(writes).toHaveLength(1));
+			await user.click(searchEngines);
+			// The held view still shows the save in flight, so a second press sends nothing.
+			expect(writes).toStrictEqual([{ allowSearchEngines: true }]);
+		} finally {
+			saved.resolve();
+			held.resolve();
+		}
+	});
+
 	it("withdraws refused instance publication policy instead of showing cached public status", async () => {
 		serveTarget();
 		const policy = serveRead("*/admin/settings/public-activity", {
@@ -1407,6 +1596,76 @@ describe("instance administrator workspace settings", () => {
 			workspaceListItem("acme"),
 		]);
 	});
+});
+
+it("reads again only the failed membership when Retry is pressed", async () => {
+	server.use(
+		http.get("*/user", () =>
+			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
+		),
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+	);
+	const membership = serveRead("*/workspaces/acme/members/me", {
+		status: 200,
+		body: ownMembership("ADMIN"),
+	});
+	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
+
+	// The route guard passed; the page's own membership read now fails, so the page offers Retry.
+	membership.answer = { status: 503 };
+	await act(async () => {
+		await client.resetQueries({ queryKey: workspaceMembershipQueryOptions("acme").queryKey });
+	});
+	const retry = await within(screen.getByRole("main")).findByRole("button", { name: "Retry" });
+
+	const requested: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		requested.push(new URL(request.url).pathname);
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
+	const release = deferred();
+	membership.hold = release.promise;
+	membership.answer = { status: 200, body: ownMembership("ADMIN") };
+	try {
+		await expectPendingRetry(retry, () => membership.count);
+	} finally {
+		release.resolve();
+	}
+	// A healthy workspace list that failed now would take the error over and re-enable Retry.
+	expect(requested).not.toContain("/api/workspaces");
+	await screen.findByRole("heading", { name: "Capabilities" });
+});
+
+it("keeps Retry focused while the member workspace list loads again", async () => {
+	server.use(
+		http.get("*/user", () =>
+			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
+		),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+	);
+	const read = serveRead("*/workspaces", { status: 503 });
+	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
+	const listKey = listWorkspacesQueryKey();
+	await waitFor(() => {
+		expect(read.count).toBe(2);
+		expect(client.getQueryState(listKey)).toMatchObject({ status: "error", fetchStatus: "idle" });
+		screen.getByRole("button", { name: "Retry" });
+	}, ROUTE_RENDER_WAIT);
+	const retry = screen.getByRole("button", { name: "Retry" });
+
+	const release = deferred();
+	read.hold = release.promise;
+	read.answer = { status: 200, body: [workspaceListItem("acme")] };
+	try {
+		await expectPendingRetry(retry, () => read.count);
+	} finally {
+		release.resolve();
+	}
+	await screen.findByRole("heading", { name: "Capabilities" });
 });
 
 describe("the connected MCP clients", () => {

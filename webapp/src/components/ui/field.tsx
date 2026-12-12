@@ -1,18 +1,25 @@
 "use client";
 
+import {
+	Field as FieldPrimitive,
+	FieldDescription as FieldDescriptionPrimitive,
+	FieldError as FieldErrorPrimitive,
+	FieldGroup as FieldGroupPrimitive,
+	FieldLabel as FieldLabelPrimitive,
+	FieldLegend as FieldLegendPrimitive,
+	FieldSet as FieldSetPrimitive,
+} from "@ui-sdk/react/field";
 import { cva, type VariantProps } from "class-variance-authority";
-import { createContext, useContext } from "react";
 
 import { cn } from "cn";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { rendersContent } from "@/lib/react-node";
-import { hasText } from "@/lib/text";
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
+type Styled<P> = Omit<P, "className"> & { className?: string };
+
+function FieldSet({ className, ...props }: Styled<React.ComponentProps<typeof FieldSetPrimitive>>) {
 	return (
-		<fieldset
-			data-slot="field-set"
+		<FieldSetPrimitive
 			className={cn(
 				"flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
 				className,
@@ -26,10 +33,9 @@ function FieldLegend({
 	className,
 	variant = "legend",
 	...props
-}: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) {
+}: Styled<React.ComponentProps<typeof FieldLegendPrimitive>> & { variant?: "legend" | "label" }) {
 	return (
-		<legend
-			data-slot="field-legend"
+		<FieldLegendPrimitive
 			data-variant={variant}
 			className={cn(
 				"mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base",
@@ -40,10 +46,12 @@ function FieldLegend({
 	);
 }
 
-function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
+function FieldGroup({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof FieldGroupPrimitive>>) {
 	return (
-		<div
-			data-slot="field-group"
+		<FieldGroupPrimitive
 			className={cn(
 				"group/field-group @container/field-group flex w-full flex-col gap-5 data-[slot=checkbox-group]:gap-3 [&>[data-slot=field-group]]:gap-4",
 				className,
@@ -53,7 +61,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:text-destructive", {
+const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid]:text-destructive", {
 	variants: {
 		orientation: {
 			vertical: "flex-col [&>*]:w-full [&>.sr-only]:w-auto",
@@ -68,22 +76,14 @@ const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:tex
 	},
 });
 
-/**
- * True inside a `FieldLabel`: a `Field` there is a choice card, and the label already names its
- * control. A `group` role in a label hides the label's text from axe's name computation.
- */
-const InFieldLabel = createContext(false);
-
 function Field({
 	className,
 	orientation = "vertical",
 	...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
-	const inLabel = useContext(InFieldLabel);
+}: Omit<Styled<React.ComponentProps<typeof FieldPrimitive>>, "children"> &
+	VariantProps<typeof fieldVariants> & { children?: React.ReactNode }) {
 	return (
-		<div
-			role={inLabel ? undefined : "group"}
-			data-slot="field"
+		<FieldPrimitive
 			data-orientation={orientation}
 			className={cn(fieldVariants({ orientation }), className)}
 			{...props}
@@ -101,19 +101,19 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-function FieldLabel({ className, children, ...props }: React.ComponentProps<typeof Label>) {
+function FieldLabel({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof FieldLabelPrimitive>>) {
 	return (
-		<Label
-			data-slot="field-label"
+		<FieldLabelPrimitive
 			className={cn(
-				"group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-data-checked:border-primary/30 has-data-checked:bg-primary/5 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 dark:has-data-checked:border-primary/20 dark:has-data-checked:bg-primary/10 [&>*]:data-[slot=field]:p-2.5",
+				"group/field-label peer/field-label flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50 has-data-checked:border-primary/30 has-data-checked:bg-primary/5 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 data-[disabled]:opacity-50 dark:has-data-checked:border-primary/20 dark:has-data-checked:bg-primary/10 [&>*]:data-[slot=field]:p-2.5",
 				"has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
 				className,
 			)}
 			{...props}
-		>
-			<InFieldLabel value>{children}</InFieldLabel>
-		</Label>
+		/>
 	);
 }
 
@@ -122,7 +122,7 @@ function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="field-label"
 			className={cn(
-				"flex w-fit items-center gap-2 text-sm leading-snug font-medium group-data-[disabled=true]/field:opacity-50",
+				"flex w-fit items-center gap-2 text-sm leading-snug font-medium group-data-[disabled]/field:opacity-50",
 				className,
 			)}
 			{...props}
@@ -130,10 +130,12 @@ function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
+function FieldDescription({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof FieldDescriptionPrimitive>>) {
 	return (
-		<p
-			data-slot="field-description"
+		<FieldDescriptionPrimitive
 			className={cn(
 				"text-left text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance [[data-variant=legend]+&]:-mt-1.5",
 				"last:mt-0 nth-last-2:-mt-1",
@@ -175,60 +177,15 @@ function FieldSeparator({
 	);
 }
 
-/**
- * Explicit `children` win; otherwise the errors are de-duplicated by message, so a value that fails
- * the same rule twice is reported once. A lone error reads as a sentence, several as a list.
- */
-function resolveErrorContent(
-	children: React.ReactNode,
-	errors: ({ message?: string } | undefined)[] | undefined,
-): React.ReactNode {
-	if (rendersContent(children)) {
-		return children;
-	}
-
-	if (errors === undefined || errors.length === 0) {
-		return null;
-	}
-
-	const uniqueErrors = [...new Map(errors.map((error) => [error?.message, error])).values()];
-
-	if (uniqueErrors.length === 1) {
-		return uniqueErrors[0]?.message;
-	}
-
-	return (
-		<ul className="ml-4 flex list-disc flex-col gap-1">
-			{uniqueErrors.map(
-				(error, index) => hasText(error?.message) && <li key={index}>{error.message}</li>,
-			)}
-		</ul>
-	);
-}
-
 function FieldError({
 	className,
-	children,
-	errors,
 	...props
-}: React.ComponentProps<"div"> & {
-	errors?: ({ message?: string } | undefined)[];
-}) {
-	const content = resolveErrorContent(children, errors);
-
-	if (!rendersContent(content)) {
-		return null;
-	}
-
+}: Styled<React.ComponentProps<typeof FieldErrorPrimitive>>) {
 	return (
-		<div
-			role="alert"
-			data-slot="field-error"
+		<FieldErrorPrimitive
 			className={cn("text-sm font-normal text-destructive", className)}
 			{...props}
-		>
-			{content}
-		</div>
+		/>
 	);
 }
 

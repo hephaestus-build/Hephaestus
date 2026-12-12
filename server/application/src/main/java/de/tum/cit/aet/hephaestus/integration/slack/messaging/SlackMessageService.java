@@ -18,6 +18,7 @@ import com.slack.api.model.Message;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
@@ -37,7 +38,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -293,6 +296,25 @@ public class SlackMessageService implements AutoCloseable {
                 throw new SlackSendException(workspace, channel, "invalid_receipt");
             }
             return new Posted(channel, ts);
+        }
+
+        /**
+         * Deletes one message of the app's bot in the route's direct message with {@code chat.delete}. The request is
+         * admitted at its send boundary and sent once. Throws {@link SlackSendException} with Slack's error.
+         */
+        public void delete(String ts, BooleanSupplier admit) {
+            long workspace = target.workspaceId();
+            String channel = target.channelId();
+            var request = ChatDeleteRequest.builder().channel(channel).ts(ts).build();
+            var response = callWriteWithCredential(
+                    workspace,
+                    channel,
+                    () -> Optional.of(bot.credential().token()),
+                    new SlackSendFence.Admission(SlackSendFence.Write.DELETE, admit),
+                    methods -> methods.chatDelete(request));
+            if (!channel.equals(response.getChannel()) || !ts.equals(response.getTs())) {
+                throw new SlackSendException(workspace, channel, "invalid_receipt");
+            }
         }
 
         public Matches readPost(String marker, int maxPages) {
@@ -989,6 +1011,127 @@ public class SlackMessageService implements AutoCloseable {
         } catch (SlackApiException | IOException e) {
             throw new SlackSendException(workspaceId, channelId, "transport_failure", e);
         }
+    }
+
+    /** One inclusive page for restore. A rate limit ends the read so it can be attempted again from the start. */
+    public HistoryPage deliveryPage(long workspaceId, SlackConversation target, BoundBot bot, @Nullable String cursor) {
+        String channel = target.channel();
+        try {
+            var methods = slack.methods(bot.credential().token());
+            String thread = target.threadTs();
+            if (thread == null) {
+                var response = methods.conversationsHistory(req -> req.channel(channel)
+                        .oldest(target.oldestTs())
+                        .latest(target.latestTs())
+                        .cursor(cursor)
+                        .inclusive(true)
+                        .includeAllMetadata(true)
+                        .limit(HISTORY_MATCH_LIMIT));
+                return deliveryPage(
+                        workspaceId,
+                        channel,
+                        response.isOk(),
+                        response.getError(),
+                        response.getMessages(),
+                        response.isHasMore(),
+                        response.getResponseMetadata());
+            }
+            var response = methods.conversationsReplies(req -> req.channel(channel)
+                    .ts(thread)
+                    .oldest(target.oldestTs())
+                    .latest(target.latestTs())
+                    .cursor(cursor)
+                    .inclusive(true)
+                    .includeAllMetadata(true)
+                    .limit(HISTORY_MATCH_LIMIT));
+            return deliveryPage(
+                    workspaceId,
+                    channel,
+                    response.isOk(),
+                    response.getError(),
+                    response.getMessages(),
+                    response.isHasMore(),
+                    response.getResponseMetadata());
+        } catch (SlackApiException e) {
+            throw deliveryReadFailure(workspaceId, channel, e);
+        } catch (IOException e) {
+            throw new SlackSendException(workspaceId, channel, "transport_failure", e);
+        }
+    }
+
+    /** Finds the bot's existing DM with this user without opening one. */
+    public Optional<String> findDeliveryDm(long workspaceId, String team, String user, BoundBot bot) {
+        var cursors = new HashSet<String>();
+        String cursor = null;
+        try {
+            do {
+                String pageCursor = cursor;
+                var response = slack.methods(bot.credential().token())
+                        .usersConversations(req -> req.teamId(team)
+                                .user(user)
+                                .types(List.of(ConversationType.IM))
+                                .cursor(pageCursor)
+                                .limit(CONVERSATIONS_LIST_PAGE_SIZE));
+                if (!response.isOk())
+                    throw new SlackSendException(
+                            workspaceId, user, Objects.requireNonNullElse(response.getError(), "unknown"));
+                var channels = response.getChannels();
+                if (channels == null) throw new SlackSendException(workspaceId, user, "history_truncated");
+                for (Conversation channel : channels) {
+                    String id = channel.getId();
+                    if (channel.getUser() == null || id == null || !id.startsWith("D"))
+                        throw new SlackSendException(workspaceId, user, "history_truncated");
+                    if (user.equals(channel.getUser())) return Optional.of(id);
+                }
+                var metadata = response.getResponseMetadata();
+                cursor = metadata == null ? null : metadata.getNextCursor();
+                if (cursor != null && !cursor.isBlank() && !cursors.add(cursor))
+                    throw new SlackSendException(workspaceId, user, "history_truncated");
+            } while (cursor != null && !cursor.isBlank());
+            return Optional.empty();
+        } catch (SlackApiException e) {
+            throw deliveryReadFailure(workspaceId, user, e);
+        } catch (IOException e) {
+            throw new SlackSendException(workspaceId, user, "transport_failure", e);
+        }
+    }
+
+    /** Reads the creation time with the same installation that read the history. */
+    public Optional<Instant> deliveryConversationCreatedAt(long workspaceId, String channel, BoundBot bot) {
+        try {
+            var response = slack.methods(bot.credential().token()).conversationsInfo(req -> req.channel(channel));
+            if (!response.isOk())
+                throw new SlackSendException(
+                        workspaceId, channel, Objects.requireNonNullElse(response.getError(), "unknown"));
+            var info = response.getChannel();
+            if (info == null || !channel.equals(info.getId())) return Optional.empty();
+            Integer created = info.getCreated();
+            return created == null || created <= 0 ? Optional.empty() : Optional.of(Instant.ofEpochSecond(created));
+        } catch (SlackApiException e) {
+            throw deliveryReadFailure(workspaceId, channel, e);
+        } catch (IOException e) {
+            throw new SlackSendException(workspaceId, channel, "transport_failure", e);
+        }
+    }
+
+    private static SlackSendException deliveryReadFailure(long workspaceId, String channel, SlackApiException e) {
+        String reason = SlackBackoff.retryAfterMillis(e.getResponse()) != SlackSendException.NOT_RATE_LIMITED
+                ? "ratelimited"
+                : "transport_failure";
+        return new SlackSendException(workspaceId, channel, reason, e);
+    }
+
+    private static HistoryPage deliveryPage(
+            long workspaceId,
+            String channel,
+            boolean ok,
+            @Nullable String error,
+            @Nullable List<Message> messages,
+            boolean more,
+            @Nullable ResponseMetadata metadata) {
+        if (!ok) throw new SlackSendException(workspaceId, channel, Objects.requireNonNullElse(error, "unknown"));
+        if (messages == null) throw new SlackSendException(workspaceId, channel, "history_truncated");
+        return HistoryPage.of(workspaceId, channel, messages, more, metadata);
     }
 
     /** One page of channel history/replies: the raw SDK messages plus the pagination cursor (null when exhausted). */

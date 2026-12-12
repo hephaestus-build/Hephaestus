@@ -4,11 +4,11 @@ import { type Contributor, ContributorGrid } from "@/components/common/Contribut
 
 interface ContributorSectionProps {
 	contributors: Contributor[];
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 }
 
-export function ContributorSection({ contributors, isLoading, isError }: ContributorSectionProps) {
+export function ContributorSection({ contributors, loading, isError }: ContributorSectionProps) {
 	return (
 		<div className="space-y-6">
 			<div className="mb-4 flex items-center gap-2">
@@ -21,7 +21,7 @@ export function ContributorSection({ contributors, isLoading, isError }: Contrib
 
 			<ContributorGrid
 				contributors={contributors}
-				isLoading={isLoading}
+				loading={loading}
 				layout="comfortable"
 				size="md"
 			/>

@@ -9,17 +9,27 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTR
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.REPOSITORY_REMOVED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RESEARCH_DATASET_RELEASED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RESEARCH_MAPPING_ERASED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RESEARCH_REMOVAL_OWED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SESSION_REVOKED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_CHANNEL_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_REPLIES_SETTLED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_MEMBER_REMOVED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_REMOVED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_VERSION_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,7 +43,10 @@ import java.util.UUID;
  */
 final class RecoveryOrder {
 
-    /** A membership end replays as a departure, which withdraws the team work that the person submitted there. */
+    /**
+     * A membership end replays as a departure, which withdraws the team work that the person submitted there, and, when
+     * the fact names who ended it, as the end itself.
+     */
     static final List<PrivacyJournalKind> STEPS = List.of(
             CONNECTION_ERASED,
             WORKSPACE_PURGED,
@@ -44,13 +57,22 @@ final class RecoveryOrder {
             MEMBERSHIP_ENDED,
             TEAM_REMOVED,
             TEAM_MEMBER_REMOVED,
+            TEAM_WORK_END_CHANGED,
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
+            SLACK_PARTICIPANT_WITHDRAWN,
+            REPOSITORY_REMOVED,
+            // Names the replies that the people step may settle, by digest; it has no step of its own.
+            SLACK_REPLIES_SETTLED,
             PERSON_ERASED,
             ACCOUNT_ERASED,
             ACCOUNT_SUSPENDED,
             SESSION_REVOKED,
-            CONSENT_WITHDRAWN);
+            CONSENT_WITHDRAWN,
+            RESEARCH_REMOVAL_OWED,
+            RESEARCH_REMOVAL_RECORDED,
+            RESEARCH_MAPPING_ERASED,
+            RESEARCH_DATASET_RELEASED);
 
     private static final Comparator<Replay> ORDER = Comparator.<Replay>comparingInt(
                     replay -> STEPS.indexOf(replay.kind()))
@@ -69,6 +91,14 @@ final class RecoveryOrder {
 
     static long id(Replay fact, String name) {
         return (Long) Objects.requireNonNull(fact.refs().get(name));
+    }
+
+    static String text(Replay fact, String name) {
+        return (String) Objects.requireNonNull(fact.refs().get(name));
+    }
+
+    static Instant instant(Replay fact, String name) {
+        return (Instant) Objects.requireNonNull(fact.refs().get(name));
     }
 
     static UUID uuid(Replay fact, String name) {
@@ -102,6 +132,20 @@ final class RecoveryOrder {
     static List<PersonDataRecovery.WorkspaceDeparture> departures(List<Replay> replays) {
         return of(replays, MEMBERSHIP_ENDED).stream()
                 .map(fact -> new PersonDataRecovery.WorkspaceDeparture(id(fact, "workspaceId"), id(fact, "accountId")))
+                .toList();
+    }
+
+    /** In the order the journal recorded them, so each workspace ends with its last default project end. */
+    static List<PersonDataRecovery.WorkEndChange> workEndChanges(List<Replay> replays) {
+        return of(replays, TEAM_WORK_END_CHANGED).stream()
+                .map(fact -> Boolean.TRUE.equals(fact.refs().get("cleared"))
+                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), null, null)
+                        : new PersonDataRecovery.WorkEndChange(
+                                id(fact, "workspaceId"),
+                                LocalDate.ofEpochDay(id(fact, "endsOnDay")),
+                                LocalDate.ofEpochDay(id(fact, "keepUntilDay"))
+                                        .atStartOfDay(ZoneOffset.UTC)
+                                        .toInstant()))
                 .toList();
     }
 

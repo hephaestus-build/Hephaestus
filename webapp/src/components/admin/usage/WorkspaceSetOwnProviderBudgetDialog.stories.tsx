@@ -16,7 +16,7 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		currentCapUsd: 25,
-		isPending: false,
+		pending: false,
 		serverError: null,
 		onOpenChange: fn(),
 		onSubmit: fn(),
@@ -30,7 +30,7 @@ export const Uncapped = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 });
 
 /** The rejection lands beside the value that caused it, not in a toast that outlives it. */
@@ -38,7 +38,9 @@ export const ServerRejectionSitsAtTheField = meta.story({
 	args: { serverError: "Monthly cap must not exceed 99999999.99." },
 	play: async () => {
 		const dialog = await capDialog();
-		await expect(dialog.getByRole("alert")).toHaveTextContent(/must not exceed/iu);
+		const field = dialog.getByRole("spinbutton", { name: /monthly cap/iu });
+		await expect(field).toHaveAttribute("aria-invalid", "true");
+		await expect(field).toHaveAccessibleDescription(/must not exceed/iu);
 	},
 });
 

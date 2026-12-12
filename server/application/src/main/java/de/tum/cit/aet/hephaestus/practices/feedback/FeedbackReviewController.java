@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -31,6 +33,8 @@ import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -79,12 +83,28 @@ public class FeedbackReviewController {
     }
 
     @GetMapping("/feedback/{feedbackId}")
+    @ApiResponse(responseCode = "200", description = "The feedback")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewFeedback")
     public ReviewFeedbackDetailDTO detail(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
         return reader.detail(workspace.id(), feedbackId);
     }
 
     @GetMapping("/feedback/{feedbackId}/decisions")
+    @ApiResponse(responseCode = "200", description = "The feedback's decision history")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listFeedbackDecisions")
     public List<FeedbackDecisionDTO> decisions(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
         return reader.decisionHistory(workspace.id(), feedbackId);
@@ -146,6 +166,14 @@ public class FeedbackReviewController {
     }
 
     @GetMapping("/{reviewId}/feedback-checks")
+    @ApiResponse(responseCode = "200", description = "The review's feedback checks")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listReviewFeedbackChecks")
     public List<FeedbackCheckDTO> checks(WorkspaceContext workspace, @PathVariable UUID reviewId) {
         return reader.reviewChecks(workspace.id(), reviewId);

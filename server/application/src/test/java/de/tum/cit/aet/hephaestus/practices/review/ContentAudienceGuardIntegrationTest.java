@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Who reads the content of a team review (ADR 0167 decision 3): every current member of its team, with the team's
- * whole history, and the staff of its workspace. Each case asks the team form, the review form and the observation form
+ * whole history. Each case asks the team form, the review form and the observation form
  * of one rule. A and B joined before the review of version 1 sealed, and C joined later. The rows are written with SQL,
  * because nothing writes team reviews yet.
  */
@@ -139,17 +139,28 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLetTheWorkspaceOwnerAndAdminsReadATeamTheyAreNotIn() {
+    void shouldRefuseWorkspaceOwnersAndAdminsOutsideTheTeam() {
         UUID observation = observation(SEALED, null);
         UUID review = reviewOf(observation);
         seal(review, SEALED, CLOSED);
 
-        assertReadable(account(WorkspaceRole.OWNER), review, observation);
-        assertReadable(account(WorkspaceRole.ADMIN), review, observation);
+        assertNotReadable(account(WorkspaceRole.OWNER), review, observation);
+        assertNotReadable(account(WorkspaceRole.ADMIN), review, observation);
     }
 
     @Test
-    void shouldLetAMemberAndStaffReadATeamWithNoReviewsAndNoOneElse() {
+    void shouldLetAnAdministratorReadAsACurrentTeamMember() {
+        UUID observation = observation(SEALED, null);
+        UUID review = reviewOf(observation);
+        seal(review, SEALED, CLOSED);
+        long admin = account(WorkspaceRole.ADMIN);
+        join(admin, JOINED);
+
+        assertReadable(admin, review, observation);
+    }
+
+    @Test
+    void shouldLetCurrentMembersReadATeamWithNoReviews() {
         UUID empty = teams.team(course);
         jdbc.update(
                 "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
@@ -160,8 +171,8 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
 
         assertThat(guard.mayReadTeam(id(), empty, a)).as("a member").isTrue();
         assertThat(guard.mayReadTeam(id(), empty, account(WorkspaceRole.ADMIN)))
-                .as("staff")
-                .isTrue();
+                .as("an admin outside the team")
+                .isFalse();
         assertThat(guard.mayReadTeam(id(), empty, b))
                 .as("a member of another team")
                 .isFalse();
@@ -170,14 +181,17 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    /** One call answers for every team: staff read each standing team, a member their own, anyone else none. */
+    /** One call answers for every team of which the reader is a current member. */
     @Test
     void shouldNameTheTeamsThatEachReaderMayReadInOneCall() {
-        UUID other = teams.team(course);
+        teams.team(course);
         UUID removed = teams.team(course);
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removed);
 
-        assertThat(guard.readableTeams(id(), account(WorkspaceRole.ADMIN))).containsExactlyInAnyOrder(team, other);
+        long admin = account(WorkspaceRole.ADMIN);
+        assertThat(guard.readableTeams(id(), admin)).isEmpty();
+        join(admin, JOINED);
+        assertThat(guard.readableTeams(id(), admin)).containsExactly(team);
         assertThat(guard.readableTeams(id(), a)).containsExactly(team);
         assertThat(guard.readableTeams(id(), account())).isEmpty();
         assertThat(guard.readableTeams(id() + 1, account(WorkspaceRole.OWNER)))
@@ -226,6 +240,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         UUID review = reviewOf(observation);
         seal(review, SEALED, CLOSED);
         long admin = account(WorkspaceRole.ADMIN);
+        join(admin, JOINED);
         assertReadable(admin, review, observation);
 
         memberships.leave(id(), admin);
@@ -252,6 +267,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         UUID review = reviewOf(observation);
         seal(review, SEALED, CLOSED);
         long admin = account(WorkspaceRole.ADMIN);
+        join(admin, JOINED);
 
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
 

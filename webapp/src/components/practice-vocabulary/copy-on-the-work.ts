@@ -1,0 +1,117 @@
+import type { ItemRef, OwnFeedbackCopyRef } from "@/api/types.gen";
+
+/**
+ * The copy on the work of one piece of feedback, as its owner's card reads it. The server derives
+ * each state from rows; the screen never derives one. Each field is present only in the states
+ * that give it a value.
+ */
+export type CopyOnTheWork =
+	| { copyState: "NONE"; item: ItemRef }
+	| { copyState: "PENDING"; item: ItemRef; deadlineAt: Date; problems: CopyProblem[] }
+	| {
+			copyState: "STAGED";
+			item: ItemRef;
+			deadlineAt: Date;
+			words: CopyWords;
+			problems: CopyProblem[];
+	  }
+	| { copyState: "AWAITING_APPROVAL"; item: ItemRef; words: CopyWords; problems: CopyProblem[] }
+	| { copyState: "POSTING" | "READBACK_FAILED"; item: ItemRef; startedAt: Date }
+	| {
+			copyState: "POSTED";
+			item: ItemRef;
+			postedAt: Date;
+			copies: OwnFeedbackCopyRef[];
+			problems: CopyProblem[];
+	  }
+	| {
+			copyState: "WITHDRAWN";
+			item: ItemRef;
+			words: CopyWords;
+			withdrawnAt: Date;
+			withdrawnBy: "PERSON" | "ADMIN";
+	  }
+	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: true; words: CopyWords }
+	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: false }
+	| { copyState: "WITHHELD"; item: ItemRef; reason: string };
+
+export type CopyState = CopyOnTheWork["copyState"];
+
+/** The exact words of one copy: one summary and the notes anchored in the work. */
+export interface CopyWords {
+	summary: string;
+	notes: CopyNote[];
+}
+
+export type CopyNote =
+	| {
+			kind: "LINE_NOTE";
+			path: string;
+			startLine: number;
+			endLine: number;
+			side: string;
+			body: string;
+	  }
+	| { kind: "FILE_NOTE"; path: string; body: string };
+
+/** A problem that the copy states, or that its owner left out of it. */
+export interface CopyProblem {
+	problemId: string;
+	/** Server-owned text: the problem's summary. */
+	label: string;
+	excluded: boolean;
+	/** Whether Exclude, or Include again for a left-out problem, applies now. The server decides it. */
+	exclusionAllowed: boolean;
+}
+
+/** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
+export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = {
+	NONE: "This review put no copy on the work.",
+	PENDING: "Hephaestus is writing the copy on the work.",
+	STAGED: "The copy is ready. Hephaestus posts it on the work.",
+	AWAITING_APPROVAL: "The copy waits for an admin to approve it.",
+	POSTING: "Hephaestus is posting the copy on the work.",
+	POSTED: "The copy is on the work.",
+	READBACK_FAILED:
+		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
+	DEADLINE_PASSED: "The copy was not posted in time.",
+	WITHHELD: "The copy was not posted on the work.",
+};
+
+/** Who took the copy off the work; an unknown actor, an open code, gets the sentence that names none. */
+const WITHDRAWN_TEXT = new Map([
+	["PERSON", "You took the copy off the work."],
+	["ADMIN", "An admin took the copy off the work."],
+]);
+
+export function withdrawnText(withdrawnBy: string): string {
+	return WITHDRAWN_TEXT.get(withdrawnBy) ?? "The copy was taken off the work.";
+}
+
+/** A state that this build does not know yet: the card says only what is certain. */
+export const UNKNOWN_COPY_STATE_TEXT =
+	"The copy on the work has a state that this page cannot show.";
+
+/** Why a copy was not posted, where the person can act on it or the reason is plain. Others say nothing more. */
+const WITHHELD_REASON_TEXT = new Map([
+	["REJECTED", "An admin did not approve it."],
+	["DELIVERY_FAILED", "Hephaestus checked, and it is not on the work."],
+	["ITEM_MERGED", "The work was merged first."],
+	["ITEM_CLOSED", "The work was closed first."],
+	["ITEM_GONE", "The work no longer exists."],
+]);
+
+export function withheldReasonText(reason: string): string | undefined {
+	return WITHHELD_REASON_TEXT.get(reason);
+}
+
+/** Where a note sits in the work: a path, with its lines for a line note. */
+export function noteLocation(note: CopyNote): string {
+	// Only a line note has lines; a note of a kind this build does not know shows its path alone.
+	if (note.kind !== "LINE_NOTE") {
+		return note.path;
+	}
+	return note.startLine === note.endLine
+		? `${note.path}, line ${note.startLine}`
+		: `${note.path}, lines ${note.startLine} to ${note.endLine}`;
+}

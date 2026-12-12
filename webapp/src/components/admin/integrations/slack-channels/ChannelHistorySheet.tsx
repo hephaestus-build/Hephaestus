@@ -28,10 +28,11 @@ import { ConsentStateBadge } from "./consent-terms";
 /** The consent history of the channel whose sheet is open, as the route read it. */
 export interface ChannelHistory {
 	events?: readonly SlackChannelConsentEvent[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The read failed. */
 	error?: unknown;
 	onRetry: () => void;
+	pending: boolean;
 }
 
 export interface ChannelHistorySheetProps {
@@ -43,7 +44,7 @@ export interface ChannelHistorySheetProps {
 export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelHistorySheetProps) {
 	const open = channel != null;
 	const label = channel ? (channel.channelName ?? channel.slackChannelId) : "";
-	const { isLoading, error, onRetry } = history;
+	const { loading, error, onRetry, pending } = history;
 	const failed = error !== undefined;
 	const events = history.events ?? [];
 
@@ -58,7 +59,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 				</SheetHeader>
 
 				<ScrollArea className="min-h-0 flex-1 px-4 pb-4">
-					{isLoading && (
+					{loading && (
 						<div className="space-y-3">
 							<Skeleton className="h-12 w-full" />
 							<Skeleton className="h-12 w-full" />
@@ -66,15 +67,16 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 						</div>
 					)}
 
-					{!isLoading && failed && (
+					{!loading && failed && (
 						<QueryErrorAlert
 							error={error}
 							title="We could not load the consent history"
+							pending={pending}
 							onRetry={onRetry}
 						/>
 					)}
 
-					{!isLoading && !failed && events.length === 0 && (
+					{!loading && !failed && events.length === 0 && (
 						<Empty>
 							<EmptyHeader>
 								<EmptyMedia variant="icon">
@@ -89,7 +91,7 @@ export function ChannelHistorySheet({ channel, history, onOpenChange }: ChannelH
 						</Empty>
 					)}
 
-					{!isLoading && !failed && events.length > 0 && (
+					{!loading && !failed && events.length > 0 && (
 						<ItemGroup className="has-[[data-size=sm]]:gap-0">
 							{events.map((event) => (
 								<HistoryEntry key={event.id} event={event} />

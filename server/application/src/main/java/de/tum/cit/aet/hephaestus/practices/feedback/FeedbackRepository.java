@@ -27,6 +27,20 @@ import tools.jackson.databind.JsonNode;
 @Transactional
 public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSpecificationExecutor<Feedback> {
 
+    @WorkspaceAgnostic("Counts deferred mark restorations across the instance without names or content")
+    @Query(value = """
+        SELECT COUNT(*) FROM feedback
+        WHERE destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
+        """, nativeQuery = true)
+    long countAwaitingMarkRestoration(String flag);
+
+    @Query(value = """
+        SELECT id FROM feedback WHERE workspace_id = :workspaceId
+        AND destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
+        ORDER BY id
+        """, nativeQuery = true)
+    List<UUID> awaitingMarkRestoration(long workspaceId, String flag);
+
     /** Workspaces with feedback past the retention: delivered by {@code cutoff}, or undelivered and created by it. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")
     @Query(value = """
@@ -78,11 +92,18 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
     List<UUID> findShownIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it. */
+    /**
+     * Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it.
+     * Feedback of a team review of another team reads as unknown. Feedback of an ended submitted version reads as
+     * gone (410) through {@code TeamContent.require}.
+     */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
     Optional<Feedback> findReadable(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("readableTeams") String readableTeams);
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     /** Which of {@code ids} a reader of {@code readableTeams} reads. */
     @Query(value = """
@@ -90,7 +111,8 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<UUID> findReadableIds(
             @Param("workspaceId") long workspaceId,
             @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
@@ -127,6 +149,59 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<Feedback> lockAllByIdInAndWorkspaceId(
             @Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
+
+    /** The work that a review reviewed; a practice-page feedback names none. */
+    @Query(
+            value = "SELECT r.item_id FROM review r WHERE r.workspace_id = :workspaceId AND r.id = :reviewId",
+            nativeQuery = true)
+    Optional<Long> findReviewItemId(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /**
+     * The newest on-work feedback of a review and person, such as one that composition withheld under its own ID. A row
+     * withheld for a reason in {@code actionable} comes before every other row, so a hidden reason never masks it.
+     */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.review_id = :reviewId
+          AND f.person_account_id = :developerId AND f.destination = 'ON_WORK'
+        ORDER BY COALESCE(f.stop_reason IN (:actionable), false) DESC, f.created_at DESC, f.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Feedback> findNewestOnWork(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("developerId") long developerId,
+            @Param("actionable") Collection<String> actionable);
+
+    /**
+     * The on-work feedback whose send superseded the copies of {@code replacedId}: of the same copy lane, which names the
+     * work and the person, with the highest send generation above the highest of theirs. A withheld copy keeps the
+     * generation of an earlier send, so the copies of one feedback can carry several. Each copy's write marker records the lane
+     * and the generation of the send that planned it, and outlives the send itself.
+     */
+    @Query(value = """
+        WITH replaced AS (
+          SELECT substring(c.write_marker from 'lane=([^ ]+) ') AS lane,
+                 CAST(substring(c.write_marker from ' gen=([0-9]+) ') AS integer) AS generation
+          FROM feedback_copy c WHERE c.workspace_id = :workspaceId AND c.feedback_id = :replacedId
+            AND c.write_marker ~ ' lane=[^ ]+ gen=[0-9]+ ' ORDER BY generation DESC LIMIT 1)
+        SELECT f.* FROM replaced, feedback f JOIN feedback_copy c ON c.workspace_id = f.workspace_id AND c.feedback_id = f.id
+        WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId AND f.destination = 'ON_WORK'
+          AND f.id <> :replacedId AND substring(c.write_marker from 'lane=([^ ]+) ') = replaced.lane
+          AND CAST(substring(c.write_marker from ' gen=([0-9]+) ') AS integer) > replaced.generation
+          AND\s""" + TeamAudience.FEEDBACK + """
+        ORDER BY CAST(substring(c.write_marker from ' gen=([0-9]+) ') AS integer) DESC, f.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Feedback> findSuperseding(
+            @Param("workspaceId") long workspaceId,
+            @Param("replacedId") UUID replacedId,
+            @Param("developerId") long developerId);
+
+    /** The newest edit of an on-work feedback: the feedback that replaces it on the same provider objects. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.replaces_id = :id
+          AND f.destination = 'ON_WORK' AND f.composition->>'editOf' = f.replaces_id::text
+        ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Feedback> findNewestEdit(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
     /** Serializes an edit's receipt handoff with withdrawal and other revision writes in one UUID order. */
     @Query(value = """

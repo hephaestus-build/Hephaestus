@@ -16,6 +16,7 @@ import type {
 	OpenWork,
 	ReviewContext,
 	ReviewRequestOutcome,
+	SetMemberHiddenRequest,
 	WorkItem,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -42,6 +43,7 @@ beforeAll(
 			"/w/acme/activity",
 			"/w/acme/workspace-activity",
 			"/w/acme/practice-profile",
+			"/w/acme/admin/members",
 			"/w/acme/admin/settings",
 			"/settings",
 		),
@@ -92,6 +94,17 @@ const people = {
 		{ id: 8, key: "backend", name: "Backend", parentId: 5 },
 	],
 } satisfies Wire<ActivityPeople>;
+
+function peopleWithBobVisibility(hidden: boolean): Wire<ActivityPeople> {
+	return {
+		...people,
+		people: people.people.filter(({ person }) => !hidden || person.login !== "bob"),
+	};
+}
+
+function bobContributionCell() {
+	return within(screen.getByRole("row", { name: /Bob/u })).getByRole("cell", { name: "5" });
+}
 
 function servePeople(answers: readonly (Wire<ActivityPeople> | { status: number })[]) {
 	const served: { path: string; status: number }[] = [];
@@ -353,6 +366,49 @@ describe("Activity", () => {
 		expect(first.searchParams.get("range")).toBe("custom");
 		expect(new Date(String(first.searchParams.get("from")))).toStrictEqual(new Date(2026, 2, 1));
 		expect(new Date(String(first.searchParams.get("to")))).toStrictEqual(new Date(2026, 3, 1));
+	});
+
+	it("cancels a draft on Escape and writes a calendar range only after Apply", async () => {
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(
+			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
+		);
+		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
+		const march = within(picker.getByRole("grid", { name: "March 2026" }));
+		const apply = picker.getByRole<HTMLButtonElement>("button", { name: "Apply" });
+		picker.getByText("1–31 March 2026");
+		const start = march.getByRole("gridcell", { name: /\b12 March 2026/u });
+		await user.click(start);
+		expect(apply.disabled).toBe(false);
+		expect(start.dataset.rangeStart).toBe("");
+		picker.getByText("12 March 2026");
+		await user.keyboard("{Escape}");
+		expect(start.dataset.rangeStart).toBeUndefined();
+		picker.getByText("1–31 March 2026");
+		expect(apply.disabled).toBe(false);
+		await user.click(start);
+		await user.click(march.getByRole("gridcell", { name: /\b14 March 2026/u }));
+		expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(apply);
+		await waitFor(() => {
+			expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-12&to=2026-03-14");
+		});
+	});
+
+	it("counts one day when Apply follows a single calendar pick", async () => {
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(
+			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
+		);
+		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
+		await user.click(picker.getByRole("gridcell", { name: "Thursday, 12 March 2026" }));
+		expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-01&to=2026-03-31");
+		await user.click(picker.getByRole("button", { name: "Apply" }));
+		await waitFor(() => {
+			expect(router.state.location.href).toBe("/w/acme/activity?from=2026-03-12&to=2026-03-12");
+		});
 	});
 
 	it("lists only a category's kinds when its level is open", async () => {
@@ -1154,6 +1210,98 @@ describe("Workspace activity", () => {
 		expect(router.state.location.href).toBe("/w/acme/workspace-activity");
 	});
 
+	it("refreshes the filtered people after hiding and showing a member in Members", async () => {
+		role = "ADMIN";
+		const user = userEvent.setup();
+		let hidden = false;
+		const bob = () =>
+			ownMembership("MEMBER", {
+				hidden,
+				account: {
+					id: "80",
+					status: "ACTIVE",
+					displayName: "Bob",
+					identities: [{ provider: "GITHUB", login: "bob", displayName: "Bob" }],
+				},
+			});
+		const beta = workspaceListItem("beta", { id: 2 });
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme"), beta])),
+			http.get("*/workspaces/beta", () => HttpResponse.json(beta)),
+			http.get("*/workspaces/acme/members", () =>
+				HttpResponse.json({ content: [bob()], page: 0, size: 10, totalElements: 1, totalPages: 1 }),
+			),
+			http.patch<never, SetMemberHiddenRequest>(
+				"*/workspaces/acme/members/80/hidden",
+				async ({ request }) => {
+					({ hidden } = await request.json());
+					return HttpResponse.json(bob());
+				},
+			),
+			http.get("*/workspaces/acme/activity/people", ({ request }) => {
+				record(request);
+				return HttpResponse.json(peopleWithBobVisibility(hidden));
+			}),
+		);
+		const { router, queryClient } = renderRouteAtWithRouter(
+			"/w/beta/workspace-activity?team=core",
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
+		const openPeople = async (workspaceSlug: string) => {
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/workspace-activity",
+					params: { workspaceSlug },
+					search: { team: "core" },
+				});
+			});
+		};
+		const openMembers = async () => {
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/admin/members",
+					params: { workspaceSlug: "acme" },
+				});
+			});
+		};
+		const hide = { name: "Hide Bob from workspace activity" };
+		const show = { name: "Show Bob in workspace activity" };
+
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		expect(
+			readsOf("/beta/activity/people").map((url) => url.searchParams.get("team")),
+		).toStrictEqual(["core"]);
+		await openPeople("acme");
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		bobContributionCell();
+		expect(
+			readsOf("/acme/activity/people").map((url) => url.searchParams.get("team")),
+		).toStrictEqual(["core"]);
+
+		await openMembers();
+		await user.click(await screen.findByRole("button", hide, ROUTE_RENDER_WAIT));
+		await screen.findByRole("button", show, ROUTE_RENDER_WAIT);
+		await openPeople("acme");
+		await screen.findByText("1 person", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("row", { name: /Bob/u })).toBeNull();
+
+		await openMembers();
+		await user.click(await screen.findByRole("button", show, ROUTE_RENDER_WAIT));
+		await screen.findByRole("button", hide, ROUTE_RENDER_WAIT);
+		await openPeople("acme");
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		bobContributionCell();
+
+		const betaPeopleKey = getActivityPeopleQueryKey({
+			path: { workspaceSlug: "beta" },
+			query: { range: "90d", team: "core" },
+		});
+		expect(queryClient.getQueryState(betaPeopleKey)?.isInvalidated).toBe(false);
+		await openPeople("beta");
+		await screen.findByText("2 people", undefined, ROUTE_RENDER_WAIT);
+		expect(readsOf("/beta/activity/people")).toHaveLength(1);
+	});
+
 	describe("People read recovery", () => {
 		const recoveredPeople = {
 			...people,
@@ -1176,7 +1324,7 @@ describe("Workspace activity", () => {
 				await queryClient.invalidateQueries({ queryKey, exact: true });
 			});
 
-			const warning = await screen.findByRole("alert");
+			const warning = await within(screen.getByRole("main")).findByRole("alert");
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 503]);
 			expect(screen.queryByRole("table", { name: "People" })).not.toBeNull();
 			expect(screen.queryByRole("link", { name: "Bob" })).not.toBeNull();
@@ -1185,14 +1333,16 @@ describe("Workspace activity", () => {
 			await screen.findByRole("link", { name: "Grace" });
 			expect(served.map(({ status }) => status)).toStrictEqual([200, 503, 200]);
 			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
-			expect(screen.queryByRole("alert")).toBeNull();
+			expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 		});
 
 		it("does not call a failed first People read empty and retries it", async () => {
 			const user = userEvent.setup();
 			const served = servePeople([{ status: 503 }, recoveredPeople]);
 			renderRouteAtWithRouter("/w/acme/workspace-activity");
-			const warning = await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+			const warning = await within(
+				await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
+			).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 			expect(screen.queryByText(/^No activity/u)).toBeNull();
@@ -1240,7 +1390,7 @@ describe("Workspace activity", () => {
 				to: "/w/$workspaceSlug/workspace-activity",
 				params: { workspaceSlug: "other" },
 			});
-			const warning = await screen.findByRole("alert");
+			const warning = await within(screen.getByRole("main")).findByRole("alert");
 
 			expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 			expect(screen.queryByRole("link", { name: "Bob" })).toBeNull();
@@ -1332,13 +1482,21 @@ describe("Workspace activity", () => {
 				return response.promise;
 			}),
 		);
-		await user.click(screen.getByRole("button", { name: /^Retry$/u }));
-		await waitFor(() => expect(readsOf("/activity/facets")).toHaveLength(2));
-		expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
-		expect(screen.getByText("Pull request 1")).not.toBeNull();
-		expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
-		expect(screen.getByRole("button", { name: "Team: backend" })).not.toBeNull();
-		response.resolve(HttpResponse.json({ teams: people.teams, repositories: people.repositories }));
+		const retry = screen.getByRole("button", { name: "Retry" });
+		try {
+			await user.click(retry);
+			await waitFor(() => expect(readsOf("/activity/facets")).toHaveLength(2));
+			await expect(screen.findByRole("button", { name: "Retrying…" })).resolves.toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(retry);
+			expect(screen.getByText("Pull request 1")).not.toBeNull();
+			expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
+			expect(screen.getByRole("button", { name: "Team: backend" })).not.toBeNull();
+		} finally {
+			response.resolve(
+				HttpResponse.json({ teams: people.teams, repositories: people.repositories }),
+			);
+		}
 		await screen.findByRole("button", { name: "Team: Core / Backend" });
 		expect(screen.queryByText("We could not load activity filters")).toBeNull();
 		expect(router.state.location.search.team).toBe("backend");
@@ -1626,7 +1784,11 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity?repo=acme/old");
 
-		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		await within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT)).findByRole(
+			"alert",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		await user.click(screen.getByRole("button", { name: "Reset" }));
 
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/workspace-activity"));
@@ -2130,6 +2292,118 @@ describe("Workspace activity", () => {
 			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]),
 		);
 		await screen.findByText("Bob is shown in activity again");
+	});
+
+	async function startHeldUndo() {
+		role = "ADMIN";
+		const user = userEvent.setup();
+		const response = deferred<Response>();
+		server.use(
+			http.patch("*/workspaces/acme/activity/people/8/public-visibility", async ({ request }) => {
+				visibility.push(new URL(request.url));
+				if (visibility.length === 2) {
+					return response.promise;
+				}
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/workspace-activity?detail=person:bob");
+		await confirmHide(user);
+
+		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+		const hidden = messages.getByRole("listitem", { name: "Bob is hidden from activity" });
+		const undo = within(hidden).getByRole("button", { name: "Undo" });
+		return { user, response, messages, hidden, undo };
+	}
+
+	it("holds Undo until the server restores visibility", async () => {
+		const { user, response, messages, hidden, undo } = await startHeldUndo();
+		try {
+			await user.click(undo);
+			await waitFor(() =>
+				expect(visibility.map((url) => url.search)).toStrictEqual([
+					"?hidden=true",
+					"?hidden=false",
+				]),
+			);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
+			expect(undo.getAttribute("aria-busy")).toBe("true");
+			await user.click(undo);
+			expect(messages.queryByText("Bob is shown in activity again")).toBeNull();
+
+			await act(async () => {
+				response.resolve(new HttpResponse(null, { status: 204 }));
+			});
+
+			await messages.findByText("Bob is shown in activity again");
+			await waitFor(() => expect(hidden.isConnected).toBe(false));
+			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]);
+		} finally {
+			response.resolve(new HttpResponse(null, { status: 204 }));
+		}
+	});
+
+	it("keeps the failed Undo in place and lets the reader retry it", async () => {
+		const { user, response, messages, hidden, undo } = await startHeldUndo();
+		try {
+			await user.click(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
+			await act(async () => {
+				response.resolve(
+					HttpResponse.json(
+						{ status: 503, detail: "The workspace is unavailable." },
+						{ status: 503 },
+					),
+				);
+			});
+
+			const failure = await messages.findByRole("listitem", {
+				name: "We could not show Bob in activity again",
+			});
+			expect(failure).toBe(hidden);
+			within(failure).getByText("The workspace is unavailable. In workspace acme.");
+			const retry = await within(failure).findByRole("button", { name: "Retry" });
+			expect(retry).toBe(undo);
+			await user.click(retry);
+
+			await messages.findByText("Bob is shown in activity again");
+			await waitFor(() => expect(hidden.isConnected).toBe(false));
+			expect(visibility.map((url) => url.search)).toStrictEqual([
+				"?hidden=true",
+				"?hidden=false",
+				"?hidden=false",
+			]);
+		} finally {
+			response.resolve(new HttpResponse(null, { status: 204 }));
+		}
+	});
+
+	it("reports a failed restore after the reader closes its pending Undo", async () => {
+		const { user, response, hidden, undo } = await startHeldUndo();
+		try {
+			await user.click(undo);
+			expect(within(hidden).getByRole("button", { name: "Undoing…" })).toBe(undo);
+			await user.click(within(hidden).getByRole("button", { name: "Close message" }));
+			await waitFor(() => expect(hidden.isConnected).toBe(false));
+
+			await act(async () => {
+				response.resolve(
+					HttpResponse.json(
+						{ status: 503, detail: "The workspace is unavailable." },
+						{ status: 503 },
+					),
+				);
+			});
+
+			const messages = within(await screen.findByRole("region", { name: "Notifications" }));
+			const failure = await messages.findByRole("listitem", {
+				name: "We could not show Bob in activity again",
+			});
+			within(failure).getByText("The workspace is unavailable. In workspace acme.");
+			expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true", "?hidden=false"]);
+		} finally {
+			response.resolve(new HttpResponse(null, { status: 204 }));
+		}
 	});
 
 	it("keeps another person's drawer open when an earlier hide finishes", async () => {

@@ -1881,7 +1881,6 @@ const DOCUMENT_NAMES = [
 	"practice_catalog",
 	"slack_conversations",
 	"outline_docs",
-	"weekly_digest",
 ];
 
 void test("every context document and tool has one stage label, and anything else is thinking", () => {
@@ -1897,7 +1896,6 @@ void test("every context document and tool has one stage label, and anything els
 		"conversation.stage.practice",
 	);
 	assert.equal(fetching("inputs/context/practice_profile.json"), "conversation.stage.practice");
-	assert.equal(fetching("inputs/context/weekly_digest.json"), "conversation.stage.practice");
 	assert.equal(fetching("inputs/context/slack_conversations.json"), "conversation.stage.slack");
 	assert.equal(fetching("inputs/context/outline_docs.json"), "conversation.stage.docs");
 	assert.equal(turnStage("search_conversation", { query: "x" }), "conversation.stage.search");

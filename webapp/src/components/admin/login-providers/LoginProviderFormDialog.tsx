@@ -8,9 +8,11 @@ import type {
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
+	DialogForm,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
@@ -23,7 +25,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { hasText } from "@/lib/text";
 
 type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE";
 
@@ -34,6 +35,14 @@ const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
 	{ value: "SLACK", label: "Slack / Sign in with Slack" },
 	{ value: "OUTLINE", label: "Outline (connect-only)" },
 ];
+
+const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
+const IDENTIFIER_CLAIM_PATTERN = String.raw`\s*[A-Za-z0-9_.:\-]{1,64}\s*`;
+
+function optionalFormText(data: FormData, name: string): string | undefined {
+	const value = data.get(name);
+	return typeof value === "string" ? value.trim() || undefined : undefined;
+}
 
 function scopesPlaceholder(type: ProviderType): string {
 	if (type === "SLACK" || type === "OIDC") {
@@ -63,7 +72,7 @@ interface LoginProviderFormDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	editing: LoginProviderView | null;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateLoginProviderRequest) => void;
 	onUpdate: (registrationId: string, body: UpdateLoginProviderRequest) => void;
 }
@@ -72,7 +81,7 @@ export function LoginProviderFormDialog({
 	open,
 	onOpenChange,
 	editing,
-	isSubmitting,
+	pending,
 	onCreate,
 	onUpdate,
 }: LoginProviderFormDialogProps) {
@@ -84,7 +93,7 @@ export function LoginProviderFormDialog({
 				<ProviderForm
 					key={editing?.registrationId ?? "new"}
 					editing={editing}
-					isSubmitting={isSubmitting}
+					pending={pending}
 					onCreate={onCreate}
 					onUpdate={onUpdate}
 					onCancel={() => onOpenChange(false)}
@@ -96,22 +105,19 @@ export function LoginProviderFormDialog({
 
 interface ProviderFormProps {
 	editing: LoginProviderView | null;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateLoginProviderRequest) => void;
 	onUpdate: (registrationId: string, body: UpdateLoginProviderRequest) => void;
 	onCancel: () => void;
 }
 
-function ProviderForm({ editing, isSubmitting, onCreate, onUpdate, onCancel }: ProviderFormProps) {
+function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: ProviderFormProps) {
 	const isEdit = editing !== null;
 	const [registrationId, setRegistrationId] = useState(editing?.registrationId ?? "");
 	const [type, setType] = useState<ProviderType>(toProviderType(editing?.type));
-	const [displayName, setDisplayName] = useState(editing?.displayName ?? "");
 	const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
 	const [clientId, setClientId] = useState("");
 	const [clientSecret, setClientSecret] = useState("");
-	const [scopes, setScopes] = useState(editing?.scopes ?? "");
-	const [errors, setErrors] = useState<{ registrationId?: string; baseUrl?: string }>({});
 
 	const needsBaseUrl = type === "GITLAB" || type === "OUTLINE" || type === "OIDC";
 	const isSlack = type === "SLACK";
@@ -119,41 +125,27 @@ function ProviderForm({ editing, isSubmitting, onCreate, onUpdate, onCancel }: P
 	const isOidc = type === "OIDC";
 	// The issuer keys every identity that the provider signed in, so the server refuses to change it.
 	const baseUrlLocked = isEdit && isOidc;
+	const initialIdentifierClaim = editing?.identifierClaim ?? "";
 
 	const redirectUri =
 		editing?.redirectUri ??
 		`${window.location.origin}/api/login/oauth2/code/${registrationId.trim() || "<registration-id>"}`;
 
-	const REGISTRATION_ID_PATTERN = /^[a-z][a-z0-9-]{1,62}$/u;
-	const validate = (): boolean => {
-		const next: { registrationId?: string; baseUrl?: string } = {};
-		if (!isEdit && !REGISTRATION_ID_PATTERN.test(registrationId.trim())) {
-			next.registrationId = "Use lowercase letters, digits, and hyphens. Start with a letter.";
-		}
-		if (needsBaseUrl && !baseUrlLocked && (!isEdit || baseUrl.trim())) {
-			const value = baseUrl.trim();
-			if (!isEdit && !value) {
-				next.baseUrl = isOidc ? "Enter the issuer URL." : "Enter the instance base URL.";
-			} else if (value && !value.startsWith("https://")) {
-				next.baseUrl = "Enter an HTTPS URL.";
-			}
-		}
-		setErrors(next);
-		return Object.keys(next).length === 0;
-	};
-
 	const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!validate()) {
-			return;
-		}
+		const data = new FormData(event.currentTarget);
+		const displayName = optionalFormText(data, "displayName");
+		const scopes = optionalFormText(data, "scopes");
+		// Blank clears the claim on an edit, so an unchanged value is not sent at all.
+		const identifierClaim = optionalFormText(data, "identifierClaim") ?? "";
 		if (isEdit) {
 			const body: UpdateLoginProviderRequest = {
-				displayName: displayName.trim() || undefined,
+				displayName,
 				baseUrl: needsBaseUrl && !baseUrlLocked ? baseUrl.trim() || undefined : undefined,
 				clientId: clientId.trim() || undefined,
 				clientSecret: clientSecret.trim() || undefined,
-				scopes: scopes.trim() || undefined,
+				scopes,
+				...(isOidc && identifierClaim !== initialIdentifierClaim && { identifierClaim }),
 			};
 			onUpdate(editing.registrationId, body);
 			return;
@@ -161,17 +153,18 @@ function ProviderForm({ editing, isSubmitting, onCreate, onUpdate, onCancel }: P
 		const body: CreateLoginProviderRequest = {
 			registrationId: registrationId.trim(),
 			type,
-			displayName: displayName.trim() || undefined,
+			displayName,
 			baseUrl: needsBaseUrl ? baseUrl.trim() || undefined : undefined,
 			clientId: clientId.trim(),
 			clientSecret: clientSecret.trim(),
-			scopes: scopes.trim() || undefined,
+			scopes,
+			...(isOidc && identifierClaim !== "" && { identifierClaim }),
 		};
 		onCreate(body);
 	};
 
 	return (
-		<form onSubmit={handleSubmit} className="space-y-4">
+		<DialogForm onSubmit={handleSubmit} noValidate={false}>
 			<DialogHeader>
 				<DialogTitle>{isEdit ? "Edit login provider" : "Add login provider"}</DialogTitle>
 				<DialogDescription>
@@ -180,153 +173,162 @@ function ProviderForm({ editing, isSubmitting, onCreate, onUpdate, onCancel }: P
 				</DialogDescription>
 			</DialogHeader>
 
-			<Field data-invalid={hasText(errors.registrationId) ? "true" : undefined}>
-				<FieldLabel htmlFor="lp-registration-id">Registration ID</FieldLabel>
-				<Input
-					id="lp-registration-id"
-					value={registrationId}
-					onChange={(e) => setRegistrationId(e.target.value)}
-					placeholder="gitlab-acme"
-					disabled={isEdit}
-					required={!isEdit}
-					aria-invalid={hasText(errors.registrationId) ? "true" : undefined}
-					aria-describedby="lp-registration-id-description"
-					autoComplete="off"
-				/>
-				<FieldDescription id="lp-registration-id-description">
-					The stable ID in the OAuth callback path. Use lowercase letters, digits, and hyphens. You
-					cannot change it after you create the provider.
-				</FieldDescription>
-				{hasText(errors.registrationId) && <FieldError>{errors.registrationId}</FieldError>}
-			</Field>
-
-			<Field>
-				<FieldLabel id="lp-type-label" htmlFor="lp-type">
-					Provider type
-				</FieldLabel>
-				<Select
-					items={PROVIDER_TYPE_ITEMS}
-					value={type}
-					onValueChange={(v) => setType(toProviderType(v))}
-					disabled={isEdit}
-				>
-					<SelectTrigger id="lp-type">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent aria-labelledby="lp-type-label">
-						{PROVIDER_TYPE_ITEMS.map((item) => (
-							<SelectItem key={item.value} value={item.value}>
-								{item.label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				{isSlack && (
-					<FieldDescription>
-						Use the same Slack app client ID and secret. Add this provider’s redirect URI to the
-						Slack app redirect URLs.
-					</FieldDescription>
-				)}
-				{isOidc && (
-					<FieldDescription>
-						People sign in with this provider, and connect it in User settings. Register a
-						confidential client that uses the authorization code flow with PKCE (S256), the scopes{" "}
-						<code>openid profile email</code>, and this redirect URI:{" "}
-						<code className="break-all">{redirectUri}</code>
-					</FieldDescription>
-				)}
-				{isOutline && (
-					<FieldDescription>
-						Outline is <strong>connect-only</strong>: users connect it in User settings so their
-						documents are attributed to them. Nobody signs in to Hephaestus with it. Create an OAuth
-						app in Outline under <strong>Settings → Applications</strong> and register this redirect
-						URI: <code className="break-all">{redirectUri}</code>
-					</FieldDescription>
-				)}
-			</Field>
-
-			<Field>
-				<FieldLabel htmlFor="lp-display-name">Display name</FieldLabel>
-				<Input
-					id="lp-display-name"
-					value={displayName}
-					onChange={(e) => setDisplayName(e.target.value)}
-					placeholder="Defaults to the registration ID"
-				/>
-			</Field>
-
-			{needsBaseUrl && (
-				<Field data-invalid={hasText(errors.baseUrl) ? "true" : undefined}>
-					<FieldLabel htmlFor="lp-base-url">
-						{isOidc ? "Issuer URL" : "Instance base URL"}
-					</FieldLabel>
+			<DialogBody className="space-y-4 py-1">
+				<Field>
+					<FieldLabel>Registration ID</FieldLabel>
 					<Input
-						id="lp-base-url"
-						type="url"
-						value={baseUrl}
-						onChange={(e) => setBaseUrl(e.target.value)}
-						placeholder={baseUrlPlaceholder(type)}
-						disabled={baseUrlLocked}
+						value={registrationId}
+						onChange={(e) => setRegistrationId(e.target.value)}
+						placeholder="gitlab-acme"
+						pattern={REGISTRATION_ID_PATTERN}
+						disabled={isEdit}
 						required={!isEdit}
-						aria-invalid={hasText(errors.baseUrl) ? "true" : undefined}
-						aria-describedby="lp-base-url-description"
+						autoComplete="off"
 					/>
-					<FieldDescription id="lp-base-url-description">
-						{isOidc
-							? "HTTPS only. The issuer that the provider’s discovery document names. You cannot change it after you create the provider."
-							: "HTTPS only. GitHub and Slack are always at a fixed host, so this field applies to self-hosted GitLab and Outline instances."}
+					<FieldDescription>
+						The stable ID in the OAuth callback path. Use lowercase letters, digits, and hyphens.
+						You cannot change it after you create the provider.
 					</FieldDescription>
-					{hasText(errors.baseUrl) && <FieldError>{errors.baseUrl}</FieldError>}
+					<FieldError match="patternMismatch">
+						Use lowercase letters, digits, and hyphens. Start with a letter.
+					</FieldError>
 				</Field>
-			)}
 
-			<Field>
-				<FieldLabel htmlFor="lp-client-id">Client ID</FieldLabel>
-				<Input
-					id="lp-client-id"
-					value={clientId}
-					onChange={(e) => setClientId(e.target.value)}
-					placeholder={isEdit ? "Leave blank to keep the current value" : ""}
-					required={!isEdit}
-					autoComplete="off"
-				/>
-			</Field>
+				<Field>
+					<FieldLabel id="lp-type-label">Provider type</FieldLabel>
+					<Select
+						items={PROVIDER_TYPE_ITEMS}
+						value={type}
+						onValueChange={(v) => setType(toProviderType(v))}
+						disabled={isEdit}
+					>
+						<SelectTrigger>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent aria-labelledby="lp-type-label">
+							{PROVIDER_TYPE_ITEMS.map((item) => (
+								<SelectItem key={item.value} value={item.value}>
+									{item.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					{isSlack && (
+						<FieldDescription>
+							Use the same Slack app client ID and secret. Add this provider’s redirect URI to the
+							Slack app redirect URLs.
+						</FieldDescription>
+					)}
+					{isOidc && (
+						<FieldDescription>
+							People sign in with this provider, and connect it in User settings. Register a
+							confidential client that uses the authorization code flow with PKCE (S256), the scopes{" "}
+							<code>openid profile email</code>, and this redirect URI:{" "}
+							<code className="break-all">{redirectUri}</code>
+						</FieldDescription>
+					)}
+					{isOutline && (
+						<FieldDescription>
+							Outline is <strong>connect-only</strong>: users connect it in User settings so their
+							documents are attributed to them. Nobody signs in to Hephaestus with it. Create an
+							OAuth app in Outline under <strong>Settings → Applications</strong> and register this
+							redirect URI: <code className="break-all">{redirectUri}</code>
+						</FieldDescription>
+					)}
+				</Field>
 
-			<Field>
-				<FieldLabel htmlFor="lp-client-secret">Client secret</FieldLabel>
-				<Input
-					id="lp-client-secret"
-					type="password"
-					value={clientSecret}
-					onChange={(e) => setClientSecret(e.target.value)}
-					placeholder={isEdit ? "Leave blank to keep the current value" : ""}
-					required={!isEdit}
-					autoComplete="off"
-					aria-describedby="lp-client-secret-description"
-				/>
-				<FieldDescription id="lp-client-secret-description">
-					Hephaestus stores it encrypted and never shows it again after you save.
-				</FieldDescription>
-			</Field>
+				<Field>
+					<FieldLabel>Display name</FieldLabel>
+					<Input
+						name="displayName"
+						defaultValue={editing?.displayName ?? undefined}
+						placeholder="Defaults to the registration ID"
+					/>
+				</Field>
 
-			<Field>
-				<FieldLabel htmlFor="lp-scopes">Scopes</FieldLabel>
-				<Input
-					id="lp-scopes"
-					value={scopes}
-					onChange={(e) => setScopes(e.target.value)}
-					placeholder={scopesPlaceholder(type)}
-				/>
-			</Field>
+				{needsBaseUrl && (
+					<Field>
+						<FieldLabel>{isOidc ? "Issuer URL" : "Instance base URL"}</FieldLabel>
+						<Input
+							type="url"
+							pattern="https://.*"
+							value={baseUrl}
+							onChange={(e) => setBaseUrl(e.target.value)}
+							placeholder={baseUrlPlaceholder(type)}
+							disabled={baseUrlLocked}
+							required={!isEdit}
+						/>
+						<FieldDescription>
+							{isOidc
+								? "HTTPS only. The issuer that the provider’s discovery document names. You cannot change it after you create the provider."
+								: "HTTPS only. GitHub and Slack are always at a fixed host, so this field applies to self-hosted GitLab and Outline instances."}
+						</FieldDescription>
+						<FieldError match="patternMismatch">Enter an HTTPS URL.</FieldError>
+					</Field>
+				)}
+
+				<Field>
+					<FieldLabel>Client ID</FieldLabel>
+					<Input
+						value={clientId}
+						onChange={(e) => setClientId(e.target.value)}
+						placeholder={isEdit ? "Leave blank to keep the current value" : ""}
+						required={!isEdit}
+						autoComplete="off"
+					/>
+				</Field>
+
+				<Field>
+					<FieldLabel>Client secret</FieldLabel>
+					<Input
+						type="password"
+						value={clientSecret}
+						onChange={(e) => setClientSecret(e.target.value)}
+						placeholder={isEdit ? "Leave blank to keep the current value" : ""}
+						required={!isEdit}
+						autoComplete="off"
+					/>
+					<FieldDescription>
+						Hephaestus stores it encrypted and never shows it again after you save.
+					</FieldDescription>
+				</Field>
+
+				<Field>
+					<FieldLabel>Scopes</FieldLabel>
+					<Input
+						name="scopes"
+						defaultValue={editing?.scopes ?? undefined}
+						placeholder={scopesPlaceholder(type)}
+					/>
+				</Field>
+
+				{isOidc && (
+					<Field>
+						<FieldLabel>Identifier claim</FieldLabel>
+						<Input
+							name="identifierClaim"
+							defaultValue={initialIdentifierClaim}
+							pattern={IDENTIFIER_CLAIM_PATTERN}
+							autoComplete="off"
+						/>
+						<FieldDescription>
+							Optional. Enter the name of the claim that carries the identifier in the ID token.
+						</FieldDescription>
+						<FieldError match="patternMismatch">
+							Use 1 to 64 letters, digits, underscores, periods, colons, or hyphens.
+						</FieldError>
+					</Field>
+				)}
+			</DialogBody>
 
 			<DialogFooter>
 				<Button type="button" variant="outline" onClick={onCancel}>
 					Cancel
 				</Button>
-				<Button type="submit" disabled={isSubmitting}>
+				<Button type="submit" disabled={pending}>
 					{isEdit ? "Save changes" : "Add provider"}
 				</Button>
 			</DialogFooter>
-		</form>
+		</DialogForm>
 	);
 }

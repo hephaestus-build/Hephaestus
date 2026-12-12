@@ -1,3 +1,4 @@
+# debt: shrink-only
 # legacy-entity-uses: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x3
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
@@ -38,21 +39,16 @@ de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionService -> de.tum.
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModel -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
 de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
 de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
-de.tum.cit.aet.hephaestus.agent.context.providers.conversation.WeeklyDigestContentSource -> de.tum.cit.aet.hephaestus.conversation.Conversation x3
-de.tum.cit.aet.hephaestus.agent.context.providers.conversation.WeeklyDigestContentSource -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x11
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.Conversation x1
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x2
 de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x6
-de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x32
-de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x36
+de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x29
+de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x34
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter$StartedTurn -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x3
 de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunKind -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x13
 de.tum.cit.aet.hephaestus.agent.conversation.web.AppConversationQuestions -> de.tum.cit.aet.hephaestus.conversation.Conversation x2
 de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationQuestionController -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x1
 de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationQuestionController -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x1
-de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestSchedule -> de.tum.cit.aet.hephaestus.conversation.Conversation x1
-de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestNotes -> de.tum.cit.aet.hephaestus.conversation.Conversation x2
-de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestNotes -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x8
 de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
 de.tum.cit.aet.hephaestus.integration.core.connection.Connection -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
@@ -203,8 +199,8 @@ de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreview.GitHubPullReq
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreview.GitHubPullRequestReviewSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x3
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x7
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest x48
-de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment x40
-de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread x29
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment x37
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread x27
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x13
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x4
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest x37
@@ -471,13 +467,10 @@ de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabStoppedProjectS
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamLabelFilter -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamRepositorySettings -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettings -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
-de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspace.Workspace x26
+de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspace.Workspace x23
 de.tum.cit.aet.hephaestus.integration.scm.workspace.team.TeamService -> de.tum.cit.aet.hephaestus.workspace.Workspace x12
 de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
-de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x2
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x13
-de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackWeeklyDigestPointer -> de.tum.cit.aet.hephaestus.conversation.Conversation x3
-de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackWeeklyDigestPointer -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.Conversation x7
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x7
@@ -485,7 +478,7 @@ de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> d
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService$OwnMessage -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x3
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
 de.tum.cit.aet.hephaestus.integration.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x4
-de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x10
+de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x5
 de.tum.cit.aet.hephaestus.integration.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter -> de.tum.cit.aet.hephaestus.workspace.Workspace x2

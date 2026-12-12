@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
+import de.tum.cit.aet.hephaestus.core.WorkReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -111,6 +112,11 @@ public class ConversationTurn implements Persistable<UUID> {
         /** The sandbox's failure details that name the model or its provider. */
         private static final Set<String> MODEL_DETAILS =
                 Set.of("provider_unavailable", "upstream_stalled", "upstream_paused", "model_error");
+
+        /** A failed turn can have an unknown cause even though its conclusion is known. */
+        public WorkReason workReason() {
+            return this == UNKNOWN ? WorkReason.TURN_FAILURE_UNSPECIFIED : WorkReason.valueOf(name());
+        }
 
         /** The reason of a failed turn's {@code failureCause}; {@code null} when the turn recorded none. */
         public static FailureReason of(@Nullable String cause) {

@@ -111,6 +111,7 @@ public class CatalogOriginPresenter {
             Practice practice,
             @Nullable EffectiveCatalog effectiveCatalog,
             @Nullable FeedbackMode mode,
+            boolean workspaceWorkCopy,
             PracticeVersionDTO current) {
         var effective = FeedbackModeResolver.resolvePractice(practice, mode);
         var identity = identity(practice.getCurrentVersion());
@@ -121,7 +122,12 @@ public class CatalogOriginPresenter {
                 current,
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
-                new FeedbackModeAssignmentDTO(practice.getFeedbackMode(), effective.mode(), effective.source()),
+                new FeedbackModeAssignmentDTO(
+                        practice.getFeedbackMode(),
+                        effective.mode(),
+                        effective.source(),
+                        practice.isWorkCopyEnabled(),
+                        FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
                 origin(practice, effectiveCatalog),
                 practice.getEditedIn(),
                 identity,
@@ -140,11 +146,15 @@ public class CatalogOriginPresenter {
         return present(
                 group,
                 group.getCatalogSlug() == null ? null : catalog.effectiveCatalog(),
-                defaults.rawDefaultFeedbackMode(workspaceId));
+                defaults.rawDefaultFeedbackMode(workspaceId),
+                defaults.forWorkspace(workspaceId).workCopyEnabled());
     }
 
     private PracticeGroupDTO present(
-            PracticeGroup group, @Nullable EffectiveCatalog effectiveCatalog, @Nullable FeedbackMode mode) {
+            PracticeGroup group,
+            @Nullable EffectiveCatalog effectiveCatalog,
+            @Nullable FeedbackMode mode,
+            boolean workspaceWorkCopy) {
         var effective = FeedbackModeResolver.resolveGroup(group, mode);
         String source = group.getCatalogSlug();
         var offer = source == null
@@ -169,7 +179,12 @@ public class CatalogOriginPresenter {
                 group.getColor(),
                 group.getPosition(),
                 group.isShownToPeople(),
-                new FeedbackModeAssignmentDTO(group.getFeedbackMode(), effective.mode(), effective.source()),
+                new FeedbackModeAssignmentDTO(
+                        group.getFeedbackMode(),
+                        effective.mode(),
+                        effective.source(),
+                        group.isWorkCopyEnabled(),
+                        FeedbackModeResolver.workCopyOnFollowing(group, mode, workspaceWorkCopy)),
                 new CatalogOriginDTO(source, state, List.of(), null),
                 group.getCreatedAt(),
                 group.getUpdatedAt());
@@ -180,10 +195,15 @@ public class CatalogOriginPresenter {
                 ? catalog.effectiveCatalog()
                 : null;
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var current = currentViews(workspaceId, practices);
         return practices.stream()
                 .map(practice -> present(
-                        practice, effectiveCatalog, mode, Objects.requireNonNull(current.get(practice.getId()))))
+                        practice,
+                        effectiveCatalog,
+                        mode,
+                        workspaceWorkCopy,
+                        Objects.requireNonNull(current.get(practice.getId()))))
                 .toList();
     }
 
@@ -191,8 +211,9 @@ public class CatalogOriginPresenter {
         var effectiveCatalog =
                 groups.stream().anyMatch(group -> group.getCatalogSlug() != null) ? catalog.effectiveCatalog() : null;
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         return groups.stream()
-                .map(group -> present(group, effectiveCatalog, mode))
+                .map(group -> present(group, effectiveCatalog, mode, workspaceWorkCopy))
                 .toList();
     }
 

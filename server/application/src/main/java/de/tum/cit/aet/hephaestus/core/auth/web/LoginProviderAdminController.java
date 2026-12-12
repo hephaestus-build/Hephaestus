@@ -80,7 +80,8 @@ public class LoginProviderAdminController {
                 body.baseUrl(),
                 body.clientId(),
                 body.clientSecret(),
-                body.scopes()));
+                body.scopes(),
+                body.identifierClaim()));
         LoginProviderViewDTO view = toView(created, callbackBase);
         URI location = publicApiUrls.uri("/admin/login-providers/{registrationId}", created.getRegistrationId());
         return ResponseEntity.created(location).body(view);
@@ -100,7 +101,8 @@ public class LoginProviderAdminController {
                         body.clientId(),
                         body.clientSecret(),
                         body.scopes(),
-                        body.enabled()));
+                        body.enabled(),
+                        body.identifierClaim()));
         return ResponseEntity.ok(toView(updated, callbackBase));
     }
 
@@ -121,6 +123,7 @@ public class LoginProviderAdminController {
                 p.getDisplayName(),
                 p.getBaseUrl(),
                 p.getScopes(),
+                p.getIdentifierClaim(),
                 p.isEnabled(),
                 p.isSeededFromEnv(),
                 callbackBase + "/login/oauth2/code/" + p.getRegistrationId(),
@@ -135,6 +138,10 @@ public class LoginProviderAdminController {
             @NonNull String displayName,
             @NonNull String baseUrl,
             @NonNull String scopes,
+
+            @Nullable @Schema(description = "Name of the OpenID Connect ID token claim used as the identifier")
+            String identifierClaim,
+
             boolean enabled,
             boolean seededFromEnv,
 
@@ -169,7 +176,10 @@ public class LoginProviderAdminController {
             String clientSecret,
 
             @Nullable @Schema(description = "Space-separated scopes; defaulted by provider type if omitted")
-            String scopes) {}
+            String scopes,
+
+            @Nullable @Schema(description = "Optional name of an OpenID Connect ID token claim", example = "uid")
+            String identifierClaim) {}
 
     public record UpdateLoginProviderRequestDTO(
             @Nullable String displayName,
@@ -183,5 +193,9 @@ public class LoginProviderAdminController {
             String clientSecret,
 
             @Nullable String scopes,
-            @Nullable Boolean enabled) {}
+            @Nullable Boolean enabled,
+
+            @Nullable
+            @Schema(description = "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.")
+            String identifierClaim) {}
 }

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.core.security.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
+import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

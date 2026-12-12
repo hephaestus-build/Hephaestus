@@ -198,6 +198,7 @@ These values set server settings ([Configuration reference](./configuration-refe
 | Value | Setting | Default |
 | --- | --- | --- |
 | `config.researchOrganization` | `HEPHAESTUS_RESEARCH_ORGANIZATION` | Empty |
+| `config.researchMinPeople` | `HEPHAESTUS_RESEARCH_MIN_PEOPLE` | `20`. The chart refuses a value below 20. |
 | `config.workspaceCreationPolicy` | `HEPHAESTUS_WORKSPACE_CREATIONPOLICY`: `ADMIN_ONLY` or `SELF_SERVICE` ([GitHub integration](./github-integration#who-creates-the-workspace-of-an-installation)) | `ADMIN_ONLY` |
 | `config.publicActivity.enabled` | `HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED` | `false` |
 | `config.publicActivity.repositoryVisibilityMaxAge` | `HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE` | `48h` |
@@ -332,7 +333,7 @@ When that network is not private to the cluster, use a network plugin that encry
 | Server Git mirrors and review clones | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
 | AI spend ledger | Retention | `config.llmUsageRetention` |
 | Conversations, feedback and practice results | Retention | `config.feedbackRetention` |
-| Team work that project teams submitted | Time kept after the course end | `config.teamWorkKeepAfterCourseEnd` |
+| Team work that project teams submitted | Time kept after the default project end | `config.teamWorkKeepAfterProjectEnd` |
 | Temporary files | `emptyDir` size limit | Fixed in the templates |
 
 [Webhook ingestion operations](./webhook-ingestion-operations) gives the durability guarantee of the inbox.

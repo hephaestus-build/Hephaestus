@@ -98,6 +98,28 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     PersonalSpend personalSpend(
             @Param("accountId") long accountId, @Param("from") Instant from, @Param("to") Instant to);
 
+    /**
+     * This UTC month's calls of unknown cost, by source: personal calls, as {@link #personalSpend} reads them, and
+     * probes. The database clock sets the month.
+     */
+    @WorkspaceAgnostic("Counts calls of the whole instance; the count names no workspace")
+    @Query(
+            value = "SELECT e.source_type AS source, count(*) AS calls FROM llm_usage_event e WHERE " + UNKNOWN
+                    + " AND (e.source_type = 'PROBE' OR (e.source_type = 'PERSONAL_CONVERSATION'"
+                    + " AND e.workspace_id IS NULL AND e.funding_source = 'INSTANCE'))"
+                    + " AND e.occurred_at >= date_trunc('month', timezone('UTC', now())) AT TIME ZONE 'UTC'"
+                    + " AND e.occurred_at < (date_trunc('month', timezone('UTC', now())) + interval '1 month')"
+                    + " AT TIME ZONE 'UTC' GROUP BY e.source_type",
+            nativeQuery = true)
+    List<UnknownCostCalls> unknownCostCallsThisMonth();
+
+    /** One row of {@link #unknownCostCallsThisMonth}. */
+    interface UnknownCostCalls {
+        String getSource();
+
+        long getCalls();
+    }
+
     /** One row of {@link #personalSpend}. */
     interface PersonalSpend {
         BigDecimal getShared();
@@ -146,6 +168,41 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("call") LlmUsageRecorder.OpenCall call,
             @Param("costUsd") @Nullable BigDecimal costUsd);
 
+    /**
+     * Writes one personal call {@code OPEN}, dated {@code at}: the grant's own clock, sampled after its locks, so the row
+     * falls in the month whose caps the grant checked. The personal purse pays, and the account is its payer.
+     */
+    @WorkspaceAgnostic("A personal call has no workspace; the personal purse of the instance pays it")
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+        INSERT INTO llm_usage_event (
+            id, workspace_id, lease_epoch, settle_after, initial_pricing_state, call_state, job_type, source_type,
+            source_id, source_attempt, model_kind, model, cost_usd, pricing_state, funding_source, applied_price_id,
+            applied_instance_model_id, applied_per_1m_input_usd, applied_per_1m_output_usd, applied_per_1m_cache_read_usd,
+            applied_per_1m_cache_write_usd, cost_bound_usd, total_calls, payer_account_id, started_at, occurred_at
+        ) VALUES (
+            :#{#call.id()}, NULL, :#{#call.leaseEpoch()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()},
+            'OPEN', 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', :#{#call.attemptId()}, :#{#call.leaseEpoch()},
+            'CHAT', :#{#call.model()}, :costUsd, :#{#call.price().pricingState().name()}, 'INSTANCE',
+            :#{#call.price().appliedPriceId()}, :#{#call.modelId()}, :#{#call.price().per1mInputUsd()},
+            :#{#call.price().per1mOutputUsd()}, :#{#call.price().per1mCacheReadUsd()},
+            :#{#call.price().per1mCacheWriteUsd()}, :#{#call.costBoundUsd()}, 1, :#{#call.payerAccountId()},
+            :#{#call.at()}, :#{#call.at()}
+        )
+        """, nativeQuery = true)
+    int insertPersonalOpen(
+            @Param("call") LlmUsageRecorder.PersonalOpenCall call, @Param("costUsd") @Nullable BigDecimal costUsd);
+
+    /** Raises an open personal call's bound to what its resend may cost, so the increment that a grant checked counts. */
+    @WorkspaceAgnostic("A personal call has no workspace; the personal purse of the instance pays it")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+        UPDATE llm_usage_event SET cost_bound_usd = :bound
+        WHERE id = :id AND workspace_id IS NULL AND source_type = 'PERSONAL_CONVERSATION' AND call_state = 'OPEN'
+            AND cost_bound_usd < :bound
+        """, nativeQuery = true)
+    int raisePersonalBound(@Param("id") UUID id, @Param("bound") BigDecimal bound);
+
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM llm_usage_event
                         WHERE workspace_id IS NULL AND source_type = 'PRODUCT_FEEDBACK_DRAFT'
@@ -153,12 +210,20 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     boolean hasReportDraftCall(@Param("runId") UUID runId, @Param("epoch") int epoch);
 
-    @WorkspaceAgnostic("Recovery settles the expired calls of capability probes")
+    /**
+     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls and mentor
+     * attempts' calls. A settled call keeps its upper bound, so a personal call still counts against both personal caps
+     * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound. None of these kinds
+     * has a run, and {@code run_id IS NULL} lets the query use {@code idx_llm_usage_runless_open}.
+     */
+    @WorkspaceAgnostic(
+            "Recovery settles the expired calls of capability probes, of the personal purse and of mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.source_type='PROBE' AND e.settle_after <= clock_timestamp()
+        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT')
+          AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
 
@@ -229,6 +294,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     ReviewCalls countReviewCalls(
             @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("attempt") int attempt);
+
+    /** The calls that one attempt of a source opened at {@code attempt}, open or ended, measured or not. */
+    @Query(value = """
+        SELECT COUNT(*) FROM llm_usage_event e
+        WHERE e.workspace_id = :workspaceId AND e.source_type = :sourceType AND e.source_id = :sourceId
+          AND e.source_attempt = :attempt
+        """, nativeQuery = true)
+    long countAttemptCalls(
+            @Param("workspaceId") long workspaceId,
+            @Param("sourceType") String sourceType,
+            @Param("sourceId") UUID sourceId,
+            @Param("attempt") int attempt);
 
     /**
      * What one attempt's ended calls of a source cost; {@code null} when it made no call or one of its calls has no
@@ -396,6 +473,27 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             value = "SELECT " + OWN_PROVIDER_CONNECTED + " FROM workspace w WHERE w.id = :workspaceId",
             nativeQuery = true)
     boolean isOwnProviderConnected(@Param("workspaceId") Long workspaceId);
+
+    /**
+     * The upper bounds of a month's calls that are still open, in each purse: the part of {@link #sumCost} and
+     * {@link #sumByoCost} that frees up as those calls end.
+     */
+    @Query(
+            value = "SELECT COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'INSTANCE'), 0)"
+                    + " AS instanceUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'WORKSPACE'), 0)"
+                    + " AS ownProviderUsd"
+                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.occurred_at >= :from"
+                    + " AND e.occurred_at < :to AND e.call_state = 'OPEN' AND e.cost_bound_usd IS NOT NULL",
+            nativeQuery = true)
+    OpenBounds openBounds(@Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
+
+    /** One row of {@link #openBounds}. */
+    interface OpenBounds {
+        BigDecimal getInstanceUsd();
+
+        BigDecimal getOwnProviderUsd();
+    }
 
     /**
      * The measured instance-funded cost of a month ({@link #CONFIRMED}), without the bound of any open or unmeasured

@@ -28,7 +28,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import {
@@ -40,7 +40,11 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { FEEDBACK_MODE_DESCRIPTIONS } from "@/lib/practice-feedback-mode";
+import {
+	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,
+	FEEDBACK_MODE_DESCRIPTIONS,
+	WORKSPACE_DEFAULT_SOURCE,
+} from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
 export type PracticeAdoptionState = PanelState<{
@@ -98,15 +102,17 @@ export function WorkspacePracticeAdoptionPanel({
 			/>
 
 			<DrawerBody className="space-y-6">
-				{action === "stale" && (
-					<Alert variant="warning">
-						<CircleAlert />
-						<AlertTitle>The catalog changed while you were reading</AlertTitle>
-						<AlertDescription>
-							This is the current definition and outcome. Nothing was added.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>
+					{action === "stale" && (
+						<Alert variant="warning">
+							<CircleAlert />
+							<AlertTitle>The catalog changed while you were reading</AlertTitle>
+							<AlertDescription>
+								This is the current definition and outcome. Nothing was added.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				{unavailable && (
 					<Alert variant="warning">
 						<CircleAlert />
@@ -211,6 +217,7 @@ function PracticeAdoptionPlaceholder({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the adoption preview"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				)}
@@ -244,14 +251,24 @@ function GroupOutcome({ preview }: { preview: PracticeAdoptionPreview }) {
 }
 
 function FeedbackModeOutcome({ preview }: { preview: PracticeAdoptionPreview }) {
+	// The adopted practice sets no mode of its own. It follows its group, or else the workspace.
+	const follows =
+		preview.inheritedFeedbackModeSource === "GROUP"
+			? (preview.group.definition?.name ?? "its group")
+			: WORKSPACE_DEFAULT_SOURCE;
+	const postsNothing =
+		preview.inheritedFeedbackMode === "AUTOMATIC" && !preview.inheritedWorkCopyEnabled;
 	return (
 		<Item variant="muted" size="sm" role="listitem">
 			<ItemContent>
-				<ItemTitle>
-					<FeedbackModeBadge feedbackMode={preview.initialFeedbackMode} />
+				<ItemTitle className="flex flex-wrap items-center gap-2">
+					<FeedbackModeBadge feedbackMode={preview.inheritedFeedbackMode} />
+					<span className="text-xs font-normal text-muted-foreground">Follows {follows}</span>
 				</ItemTitle>
 				<ItemDescription className="line-clamp-none">
-					{FEEDBACK_MODE_DESCRIPTIONS[preview.initialFeedbackMode]}
+					{postsNothing
+						? AUTOMATIC_WORK_COPY_OFF_DESCRIPTION
+						: FEEDBACK_MODE_DESCRIPTIONS[preview.inheritedFeedbackMode]}
 				</ItemDescription>
 			</ItemContent>
 		</Item>

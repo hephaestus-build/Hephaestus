@@ -54,15 +54,13 @@ import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-para
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 /** The reads that list an account among the people or the automation. */
 const ACTIVITY_READS = new Set(["getActivityPeople", "getActivityPerson"]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
 const AUTOMATION_MUTATION_KEY = ["activity-automation"] as const;
-
-/** Hiding takes a person out of the timeline as well. */
-const HIDING_READS = new Set([...ACTIVITY_READS, "getActivityWork"]);
 
 /**
  * One hide, or its Undo, with the person it is about as the level named them. The person is for
@@ -205,7 +203,11 @@ function WorkspaceActivity() {
 		},
 		onSuccess: async (_data, { request, subject }) => {
 			const submitted = { path: { workspaceSlug: request.path.workspaceSlug } };
-			await invalidateWorkspaceReads(queryClient, submitted.path.workspaceSlug, HIDING_READS);
+			await invalidateWorkspaceReads(
+				queryClient,
+				submitted.path.workspaceSlug,
+				MEMBER_VISIBILITY_READS,
+			);
 			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(submitted) });
 			const description = inWorkspace(submitted.path.workspaceSlug);
 			if (request.query.hidden) {
@@ -214,28 +216,40 @@ function WorkspaceActivity() {
 				if (showsPerson(submitted.path.workspaceSlug, subject.login)) {
 					stackControls.close(0);
 				}
-				toast.success(`${subject.name} is hidden from activity`, {
+				const id = toast.success(`${subject.name} is hidden from activity`, {
 					description,
 					duration: Number.POSITIVE_INFINITY,
 					action: {
 						label: "Undo",
-						onClick: () =>
-							hiding.mutate({ request: { ...request, query: { hidden: false } }, subject }),
+						onAction: async () => {
+							try {
+								await hiding.mutateAsync({
+									request: { ...request, query: { hidden: false } },
+									subject,
+								});
+							} catch (error) {
+								const title = `We could not show ${subject.name} in activity again`;
+								const details = `${problemDetailOf(error)} ${description}`;
+								if (!toast.update(id, { type: "error", title, description: details })) {
+									toast.error(title, { description: details });
+									return;
+								}
+								throw error;
+							}
+						},
 					},
 				});
 			} else {
 				toast.success(`${subject.name} is shown in activity again`, { description });
 			}
 		},
-		onError: (error, { request, subject }) =>
-			toast.error(
-				request.query.hidden
-					? `We could not hide ${subject.name} from activity`
-					: `We could not show ${subject.name} in activity again`,
-				{
+		onError: (error, { request, subject }) => {
+			if (request.query.hidden) {
+				toast.error(`We could not hide ${subject.name} from activity`, {
 					description: `${problemDetailOf(error)} ${inWorkspace(request.path.workspaceSlug)}`,
-				},
-			),
+				});
+			}
+		},
 	});
 	/** Whether the address shows this person's level on this page of that workspace right now. */
 	const showsPerson = (submittedWorkspace: string, submittedLogin: string) =>

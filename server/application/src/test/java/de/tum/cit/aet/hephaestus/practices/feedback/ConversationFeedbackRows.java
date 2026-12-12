@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,11 +30,11 @@ public final class ConversationFeedbackRows {
     /** {@link #claimedBy(JdbcTemplate, long, long, UUID, String)} with the id the feedback gets. */
     public static UUID claimedBy(
             JdbcTemplate jdbc, long workspaceId, long developerAccountId, UUID turnId, String body, UUID feedback) {
-        Long item = jdbc.queryForObject(
+        long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',"
                         + "(SELECT COALESCE(max(source_id),0)+1 FROM item),now()) RETURNING id",
                 Long.class,
-                workspaceId);
+                workspaceId));
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
@@ -40,6 +42,41 @@ public final class ConversationFeedbackRows {
                 review,
                 workspaceId,
                 item);
+        return claim(jdbc, workspaceId, developerAccountId, turnId, body, feedback, review, item);
+    }
+
+    /** A claim whose basis is a result the turn's developer can read. */
+    public static UUID claimedWithReadableSupport(JdbcTemplate jdbc, Result result, UUID turnId, String body) {
+        long developerAccountId = Objects.requireNonNull(result.getDeveloperId());
+        UUID feedback = claim(
+                jdbc,
+                result.getWorkspaceId(),
+                developerAccountId,
+                turnId,
+                body,
+                UUID.randomUUID(),
+                result.getReviewId(),
+                result.getItemId());
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES (?,?,?,?,?,0)",
+                FeedbackIds.basis(feedback, result.getId(), null),
+                result.getWorkspaceId(),
+                feedback,
+                result.getId(),
+                developerAccountId);
+        return feedback;
+    }
+
+    private static UUID claim(
+            JdbcTemplate jdbc,
+            long workspaceId,
+            long developerAccountId,
+            UUID turnId,
+            String body,
+            UUID feedback,
+            UUID review,
+            long item) {
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,"
                         + "created_at) VALUES (?,?,?,?,?,'CONVERSATION','UNCONFIRMED','DELIVERY_UNCONFIRMED',?,now())",

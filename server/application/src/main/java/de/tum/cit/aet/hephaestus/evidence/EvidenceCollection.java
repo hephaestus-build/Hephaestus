@@ -11,25 +11,36 @@ import java.util.stream.Collectors;
  * Storage paths remain internal to the evaluator.
  */
 public enum EvidenceCollection {
-    SCM_REVIEW_THREADS("scm.review-threads", new SourceKind("scm.review-threads")),
+    SCM_REVIEW_THREADS("scm.review-threads", "Review threads", new SourceKind("scm.review-threads")),
 
-    SCM_INLINE_REVIEW_COMMENTS("scm.inline-review-comments", new SourceKind("scm.pull-request.comments")),
+    SCM_REVIEW_DECISION_BODIES(
+            "scm.review-decision-bodies", "Review decision bodies", new SourceKind("scm.review-threads")),
 
-    SCM_GENERAL_REVIEW_COMMENTS("scm.general-review-comments", new SourceKind("scm.general-review-comments"));
+    SCM_INLINE_REVIEW_COMMENTS(
+            "scm.inline-review-comments", "Inline review comments", new SourceKind("scm.pull-request.comments")),
+
+    SCM_GENERAL_REVIEW_COMMENTS(
+            "scm.general-review-comments", "General review comments", new SourceKind("scm.general-review-comments"));
 
     private final String id;
+    private final String label;
 
     @SuppressWarnings("ImmutableEnumChecker") // SourceKind is a record of one final String
     private final SourceKind sourceKind;
 
-    EvidenceCollection(String id, SourceKind sourceKind) {
+    EvidenceCollection(String id, String label, SourceKind sourceKind) {
         this.id = id;
+        this.label = label;
         this.sourceKind = sourceKind;
     }
 
     @JsonValue
     public String id() {
         return id;
+    }
+
+    public String label() {
+        return label;
     }
 
     public SourceKind sourceKind() {

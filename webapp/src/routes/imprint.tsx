@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { LegalPage } from "@/components/site/LegalPage";
 import { useLegalContent } from "@/hooks/use-legal-content";
 import { LEGAL_PAGE_TITLES } from "@/lib/legal";
@@ -12,5 +13,11 @@ export const Route = createFileRoute("/imprint")({
 
 function ImprintContainer() {
 	const state = useLegalContent("imprint");
-	return <LegalPage title={LEGAL_PAGE_TITLES.imprint} state={state} />;
+	return (
+		<LegalPage
+			back={<PageBack parent={HOME_BACK_PARENT} />}
+			title={LEGAL_PAGE_TITLES.imprint}
+			state={state}
+		/>
+	);
 }

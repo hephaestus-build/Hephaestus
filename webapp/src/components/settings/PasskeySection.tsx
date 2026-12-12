@@ -22,6 +22,7 @@ export interface PasskeySectionProps {
 	recoveryCodes?: string[];
 	supported: boolean;
 	onRetry: () => void;
+	retryPending: boolean;
 	onRegister: (label: string) => void;
 	onVerify: () => void;
 	onProtection: (enabled: boolean) => void;
@@ -136,6 +137,7 @@ export function PasskeySection({
 	recoveryCodes,
 	supported,
 	onRetry,
+	retryPending,
 	onRegister,
 	onVerify,
 	onProtection,
@@ -167,8 +169,8 @@ export function PasskeySection({
 		content = (
 			<>
 				<p role="alert">{error ?? "We could not load your passkeys. Try again."}</p>
-				<Button variant="outline" onClick={onRetry}>
-					Retry
+				<Button variant="outline" pending={retryPending} onClick={onRetry}>
+					{retryPending ? "Retrying…" : "Retry"}
 				</Button>
 			</>
 		);
@@ -232,6 +234,7 @@ export function PasskeySection({
 								<Button
 									variant="outline"
 									aria-label={`Remove ${credential.label}`}
+									data-agent-hidden
 									disabled={unavailable || removal.heldBy !== undefined}
 									focusableWhenDisabled
 									className="aria-disabled:opacity-50"
@@ -291,6 +294,7 @@ export function PasskeySection({
 								? `${id}-register-hint`
 								: `${lockedReasonId} ${id}-register-hint`
 						}
+						data-agent-hidden
 						onClick={() => onRegister(label.trim())}
 					>
 						{pending && pendingAction === "register" ? "Registering passkey…" : "Register passkey"}
@@ -305,6 +309,7 @@ export function PasskeySection({
 								focusableWhenDisabled
 								className="aria-disabled:opacity-50"
 								aria-describedby={lockedReasonId}
+								data-agent-hidden
 								onClick={() =>
 									ask({
 										title: "Create new recovery codes?",
@@ -346,11 +351,10 @@ export function PasskeySection({
 						</div>
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel htmlFor={`${id}-protection`}>Personal admin protection</FieldLabel>
+								<FieldLabel>Personal admin protection</FieldLabel>
 								<FieldDescription>{policyCopy.protection}</FieldDescription>
 							</FieldContent>
 							<Switch
-								id={`${id}-protection`}
 								checked={status.protectionEnabled}
 								disabled={unavailable}
 								aria-describedby={lockedReasonId}
@@ -385,6 +389,7 @@ export function PasskeySection({
 						<Button
 							variant="outline"
 							disabled={pending || recoveryCode.trim().length === 0}
+							data-agent-hidden
 							onClick={() => {
 								ask({
 									title: "Start passkey recovery?",

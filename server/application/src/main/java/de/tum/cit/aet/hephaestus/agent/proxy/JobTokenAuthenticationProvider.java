@@ -55,7 +55,7 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
         } catch (AttemptTokenInvalidException notAnAttempt) {
             return sandbox(token.getToken(), request, notAnAttempt);
         }
-        if (attempt.kind() != AttemptJwt.Kind.REVIEW) throw invalid();
+        if (!request.privateRemoteAddress() || attempt.kind() != AttemptJwt.Kind.REVIEW) throw invalid();
         return review(attempt, request);
     }
 
@@ -90,7 +90,11 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
             throw new BadCredentialsException("Invalid or expired credential", invalid);
         }
         if (request.runtimeJobId() != null || request.turnId() != null) throw invalid();
-        var live = owner.authenticate(token).orElseThrow(JobTokenAuthenticationProvider::invalid);
+        String address = request.sandboxAddress();
+        if (address == null) throw invalid();
+        var checked = owner.authenticate(token, address);
+        if (checked.foreignAddress()) throw new ForeignSandboxAddress();
+        var live = checked.sandbox().orElseThrow(JobTokenAuthenticationProvider::invalid);
         var run = SandboxRunArgumentResolver.resolve(runs, live, request.run(), request.epoch())
                 .orElseThrow(JobTokenAuthenticationProvider::invalid);
         var kind = kinds.get(run.kind());
@@ -114,6 +118,15 @@ final class JobTokenAuthenticationProvider implements AuthenticationProvider {
 
         AttemptLeaseConflict(String message) {
             super(message);
+        }
+    }
+
+    static final class ForeignSandboxAddress extends BadCredentialsException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        ForeignSandboxAddress() {
+            super("Invalid or expired credential");
         }
     }
 

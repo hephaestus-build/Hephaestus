@@ -88,6 +88,50 @@ public class TeamStorageData {
         return id;
     }
 
+    /** A version with the board and its supporting notes, each with a cited element labelled "Cups". */
+    @Transactional
+    public CapturedBoard capturedBoard(Workspace workspace, long teamItem, long account) {
+        return capturedBoard(workspace, teamItem, account, "Cups");
+    }
+
+    /** The same, each element with {@code label}: submitted content never changes, so it is set here. */
+    @Transactional
+    public CapturedBoard capturedBoard(Workspace workspace, long teamItem, long account, String label) {
+        UUID version = version(workspace, teamItem, account);
+        UUID board = snapshot(workspace, version, "board", "MAIN", "sticky", label);
+        UUID notes = snapshot(workspace, version, "notes", "SUPPORTING", "note", label);
+        return new CapturedBoard(version, board, notes);
+    }
+
+    public record CapturedBoard(UUID versionId, UUID boardSnapshotId, UUID notesSnapshotId) {}
+
+    private UUID snapshot(Workspace workspace, UUID version, String key, String role, String elementId, String label) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,
+                  media_type, content_sha256, source_how, limitations)
+                VALUES (:id, :ws, :version, :key, :role, 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',
+                  encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')
+                """)
+                .param("id", id)
+                .param("ws", id(workspace))
+                .param("version", version)
+                .param("key", key)
+                .param("role", role)
+                .update();
+        jdbc.sql("""
+                INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text,
+                  first_line, last_line)
+                VALUES (gen_random_uuid(), :ws, :snapshot, :element, 'note', :label, 'Return the cups', 1, 1)
+                """)
+                .param("ws", id(workspace))
+                .param("label", label)
+                .param("snapshot", id)
+                .param("element", elementId)
+                .update();
+        return id;
+    }
+
     /**
      * A result with no problem on {@code itemId} at {@code itemVersion}, from a review with this audience: a copy of a
      * personal result of the scenario, its review, its pinned practice and its frozen assignment. The copy is ended, so
@@ -124,7 +168,52 @@ public class TeamStorageData {
                 itemVersion,
                 person,
                 recordedAt,
-                false);
+                false,
+                null,
+                null);
+    }
+
+    /** A submitted version's observation with the given evidence already admitted. */
+    @Transactional
+    public UUID resultWithEvidence(
+            ReviewIntegrationData.Scenario scenario, UUID team, long item, UUID version, Instant at, String evidence) {
+        return copy(
+                scenario,
+                ResultOutcome.MET,
+                "TEAM",
+                team,
+                "SUBMITTED_VERSION",
+                item,
+                version.toString(),
+                null,
+                at,
+                false,
+                evidence,
+                null);
+    }
+
+    /** A submitted version's observation that is not met, whose only citations are on its one problem. */
+    @Transactional
+    public UUID resultWithProblemCitations(
+            ReviewIntegrationData.Scenario scenario,
+            UUID team,
+            long item,
+            UUID version,
+            Instant at,
+            String problemCitations) {
+        return copy(
+                scenario,
+                ResultOutcome.NOT_MET,
+                "TEAM",
+                team,
+                "SUBMITTED_VERSION",
+                item,
+                version.toString(),
+                null,
+                at,
+                false,
+                "{\"citations\":[]}",
+                problemCitations);
     }
 
     /** A team review's result on {@code itemVersion} whose review is still running: it has no seal and no close. */
@@ -139,7 +228,9 @@ public class TeamStorageData {
                 itemVersion,
                 null,
                 Instant.now(),
-                true);
+                true,
+                null,
+                null);
     }
 
     /**
@@ -166,7 +257,9 @@ public class TeamStorageData {
                 itemVersion,
                 person,
                 recordedAt,
-                false);
+                false,
+                null,
+                null);
     }
 
     /** The one problem of a result. */
@@ -187,7 +280,9 @@ public class TeamStorageData {
             String itemVersion,
             @Nullable Long person,
             Instant recordedAt,
-            boolean open) {
+            boolean open,
+            @Nullable String evidence,
+            @Nullable String problemCitations) {
         Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
@@ -234,22 +329,27 @@ public class TeamStorageData {
                 INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
                   'id', CAST(:result AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
                   'person_account_id', CAST(:person AS bigint), 'ended_at', r.recorded_at,
-                  'end_reason', 'REPLACED'))).*
+                  'end_reason', 'REPLACED') || CASE WHEN CAST(:evidence AS jsonb) IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object('evidence', CAST(:evidence AS jsonb), 'source_kinds', NULL) END)).*
                 FROM result r WHERE r.id = :base AND r.workspace_id = :ws
                 """)
                 .param("result", result.toString())
                 .param("review", review.toString())
                 .param("item", itemId)
                 .param("person", person)
+                .param("evidence", evidence)
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();
         jdbc.sql("""
                 INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
-                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text)))).*
+                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text))
+                  || CASE WHEN CAST(:citations AS jsonb) IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object('citations', CAST(:citations AS jsonb)) END)).*
                 FROM problem p WHERE p.result_id = :base AND p.workspace_id = :ws
                 """)
                 .param("result", result.toString())
+                .param("citations", problemCitations)
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();

@@ -239,6 +239,23 @@ class ReviewComposeSandboxKindTest {
     }
 
     @Test
+    void shouldServeTheRoutesTheInputsThatItsRestoreVerified() {
+        claim(null);
+        var verified = new ReviewCompositionContinuation.Retained("sealed", Map.of("context/work.md", new byte[] {1}));
+        when(continuation.restore(composing.job()))
+                .thenReturn(new ReviewCompositionContinuation.Restored(
+                        new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null),
+                        verified));
+
+        kind.prepare(run);
+
+        assertThat(custody.retained(composing.identity(), "sealed", () -> {
+                    throw new AssertionError("the restore already read the inputs");
+                }))
+                .isSameAs(verified.files());
+    }
+
+    @Test
     void shouldWithholdWithTheLossWhenTheInputsWereErased() {
         claim(null);
         when(continuation.restore(composing.job()))
@@ -366,6 +383,6 @@ class ReviewComposeSandboxKindTest {
 
     private ReviewCompositionContinuation.Restored restored() {
         return new ReviewCompositionContinuation.Restored(
-                new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null), Map.of());
+                new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null), null);
     }
 }

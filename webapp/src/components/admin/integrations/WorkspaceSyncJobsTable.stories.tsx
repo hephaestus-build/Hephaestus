@@ -132,6 +132,7 @@ const allStatuses: SyncJob[] = [
  */
 const meta = preview.meta({
 	component: WorkspaceSyncJobsTable,
+	args: { pending: false },
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 });
@@ -237,7 +238,7 @@ export const WarningDetail = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { jobs: [], isLoading: true } });
+export const Loading = meta.story({ args: { jobs: [], loading: true } });
 export const ErrorState = meta.story({
 	args: { jobs: [], isError: true, error: new Error("Network error"), onRetry: fn() },
 });

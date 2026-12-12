@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.ReviewJobService;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestSubscriptions;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
@@ -311,8 +310,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 mock(PersonDataCopyFence.class),
                 event -> {},
                 new SlackInteractiveReplyAdapter(slackMessageService),
-                mock(SlackConversationService.class),
-                mock(WeeklyDigestSubscriptions.class));
+                mock(SlackConversationService.class));
     }
 
     @Test

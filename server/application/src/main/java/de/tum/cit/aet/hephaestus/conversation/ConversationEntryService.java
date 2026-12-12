@@ -429,10 +429,7 @@ public class ConversationEntryService {
             conversations
                     .findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId())
                     .ifPresent(accountId -> slackReplies.ended(
-                            turn,
-                            accountId,
-                            entries.findStimulus(turn.getWorkspaceId(), turn.getId())
-                                    .getId()));
+                            turn, accountId, entries.findStimulus(turn.getWorkspaceId(), turn.getId())));
         if (slotsChanged) {
             slotsChanged(turn.getWorkspaceId());
         } else if (turn.getStatus().isTerminal()) {

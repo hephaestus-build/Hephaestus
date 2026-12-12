@@ -230,9 +230,10 @@ function runScenario(name: string): Map<string, string> {
 					PI_PRACTICE_INPUT_TOKENS: "342000",
 					PI_SESSION_LIMIT: "64",
 					LLM_PROXY_URL: "https://unused.invalid",
-					LLM_PROXY_TOKEN: "test-token",
 					LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
 				},
+				// The runner takes its credential on standard input.
+				input: "test-token",
 				encoding: "utf8",
 				timeout: 30_000,
 			},

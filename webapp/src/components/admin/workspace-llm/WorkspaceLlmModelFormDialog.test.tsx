@@ -17,7 +17,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={onCreate}
 				onUpdate={vi.fn()}
 			/>,
@@ -41,7 +41,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={onCreate}
 				onUpdate={vi.fn()}
 			/>,
@@ -81,7 +81,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={editing}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}
 			/>,
@@ -122,7 +122,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={editing}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}
 			/>,
@@ -157,7 +157,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={editing}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}
 			/>,
@@ -197,7 +197,7 @@ describe("WorkspaceLlmModelFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={editing}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={onUpdate}
 			/>,

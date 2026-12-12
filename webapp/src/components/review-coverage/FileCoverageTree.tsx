@@ -28,6 +28,8 @@ export type FileCoverageState = PanelState<{ coverage: ReviewFileCoverage }>;
 
 export interface FileCoverageTreeProps {
 	state: FileCoverageState;
+	/** Heading for practices that cover the whole item. */
+	itemHeading?: string;
 	/** Where one observation of this review opens. */
 	observationHref: (resultId: string) => string;
 }
@@ -40,7 +42,11 @@ const WINDOWED_FROM = 200;
  * practices under it, and each practice row opens its observation when the reader may open it. A
  * row that is not reviewed or withheld says so, and never what the work is like.
  */
-export function FileCoverageTree({ state, observationHref }: FileCoverageTreeProps) {
+export function FileCoverageTree({
+	state,
+	itemHeading = "Whole repository",
+	observationHref,
+}: FileCoverageTreeProps) {
 	const id = useId();
 	if (state.status === "loading") {
 		return <TreeSkeleton />;
@@ -50,6 +56,7 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the files this review covered"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -84,7 +91,7 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 			{wholeRepository.length > 0 && (
 				<section aria-labelledby={`${id}-repository`} className="flex flex-col gap-2">
 					<h4 id={`${id}-repository`} className="text-sm font-medium">
-						Whole repository
+						{itemHeading}
 					</h4>
 					<ul className="flex flex-col gap-1">
 						{wholeRepository.map(({ name, pair }) => (

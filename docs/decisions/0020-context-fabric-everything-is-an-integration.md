@@ -333,6 +333,7 @@ A checked-in, unexpired decision is what authorizes a source for one purpose, an
 operator evidence review each check their own decision, so withdrawing one stops that use without
 widening or rewriting the others. A source whose decision is missing, refused or expired is never
 read, and Hephaestus skips the practice rather than collecting the data.
+Update of 2026-12-09: a decision no longer expires at runtime. ADR 0090 records the change.
 
 A per-deployment override of those decisions was considered and is not part of this decision: a
 deployment that could widen a grant would make the shipped contract unfalsifiable, and one that could

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,18 +57,30 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
         var requestScope = PrivacyJournalShipping.ERASURE_REQUEST;
         @Nullable UUID erasureRequestId = requestScope.isBound() ? requestScope.get() : null;
-        int inserted = jdbc.update("""
+        List<Instant> inserted = jdbc.query(
+                """
                 INSERT INTO privacy_journal(entry_id, kind, refs, erasure_request_id, requires_shipping)
                 VALUES (?, ?, CAST(? AS jsonb), ?, ?)
                 ON CONFLICT (entry_id) DO NOTHING
-                """, entryId, kind.name(), recoveryReferences, erasureRequestId, shipping.enabled());
+                RETURNING recorded_at
+                """,
+                (row, index) -> Objects.requireNonNull(row.getTimestamp(1)).toInstant(),
+                entryId,
+                kind.name(),
+                recoveryReferences,
+                erasureRequestId,
+                shipping.enabled());
         // A fact that recovery replayed keeps its entry ID as a shipped journal row. A writer that records the same
         // entry ID again finds that row, which is the fact: it logs no second event and waits for no second copy.
-        if (inserted == 0) return;
+        if (inserted.isEmpty()) return;
+        Instant recordedAt = inserted.getFirst();
+        // The recording time orders a kind's facts in a recovery without the journal bucket. The event never carries
+        // references: some name a person, and a log line would keep them after the erasure.
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "privacy.journal.recorded")
                 .addKeyValue("privacy.journal.kind", kind)
                 .addKeyValue("privacy.journal.entry.id", entryId)
+                .addKeyValue("privacy.journal.recorded.at", recordedAt)
                 .addKeyValue("privacy.journal.target.ids", targetIds)
                 .log("Recorded a privacy fact"));
         if (replyWaits && shipping.enabled())
@@ -130,7 +143,8 @@ class DatabasePrivacyJournal implements PrivacyJournal {
             case Enum<?> state -> state.name();
             case null, default -> value;
         });
-        if (kind == PrivacyJournalKind.PERSON_ERASED && recovery.get("identities") instanceof List<?> identities) {
+        if ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
+                && recovery.get("identities") instanceof List<?> identities) {
             List<PersonIdentityResolver.Provider> providers = identities.isEmpty()
                     ? List.of()
                     : resolver.orElseThrow(
@@ -143,7 +157,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                                     ? recoveryIdentity(nativeIdentity, providers)
                                     : identity)
                             .toList());
-            recovery.putIfAbsent("externalCopiesRemoved", false);
+            if (kind == PrivacyJournalKind.PERSON_ERASED) recovery.putIfAbsent("externalCopiesRemoved", false);
         }
         return recovery;
     }

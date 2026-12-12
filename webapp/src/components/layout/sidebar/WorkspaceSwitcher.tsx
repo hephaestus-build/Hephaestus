@@ -37,21 +37,21 @@ export function WorkspaceSwitcher({
 	activeWorkspace,
 	onWorkspaceChange,
 	onAddWorkspace,
-	isLoading = false,
+	loading = false,
 	isAppAdmin = false,
 }: {
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
 	onWorkspaceChange?: (workspace: WorkspaceListItem) => void;
 	onAddWorkspace?: () => void;
-	isLoading?: boolean;
+	loading?: boolean;
 	/** Only gates the zero-workspace state, where no workspace exists to carry a membership role. */
 	isAppAdmin?: boolean;
 }) {
 	const { isMobile } = useSidebar();
 	const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<SidebarMenu>
 				<SidebarMenuItem>

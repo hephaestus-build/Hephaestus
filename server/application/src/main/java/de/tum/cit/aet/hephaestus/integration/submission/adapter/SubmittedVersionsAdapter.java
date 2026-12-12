@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.VersionItem;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SubmittedVersionsAdapter implements SubmittedVersions {
+class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots {
     private final TeamItemVersionRepository versions;
 
     @Override
@@ -70,12 +71,55 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
                         .map(row -> Map.entry(new Ref(row.getItemId(), row.getVersionId()), row.getNumber())));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<SnapshotRef, UUID> ids(long workspaceId, Collection<SnapshotRef> refs) {
+        if (refs.isEmpty()) return Map.of();
+        return only(
+                refs,
+                versions
+                        .findSnapshotIds(
+                                workspaceId,
+                                refs.stream()
+                                        .map(SnapshotRef::versionId)
+                                        .distinct()
+                                        .toList(),
+                                refs.stream()
+                                        .map(SnapshotRef::snapshotKey)
+                                        .distinct()
+                                        .toList())
+                        .stream()
+                        .map(row -> Map.entry(
+                                new SnapshotRef(row.getVersionId(), row.getSnapshotKey()), row.getSnapshotId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<ElementRef, String> labels(long workspaceId, Collection<ElementRef> elements) {
+        if (elements.isEmpty()) return Map.of();
+        return only(
+                elements,
+                versions
+                        .findAvailableLabels(
+                                workspaceId,
+                                elements.stream()
+                                        .map(ElementRef::snapshotId)
+                                        .distinct()
+                                        .toList(),
+                                elements.stream()
+                                        .map(ElementRef::elementId)
+                                        .distinct()
+                                        .toList())
+                        .stream()
+                        .map(row -> Map.entry(new ElementRef(row.snapshotId(), row.elementId()), row.label())));
+    }
+
     private static List<UUID> versionIds(Collection<Ref> refs) {
         return refs.stream().map(Ref::versionId).distinct().toList();
     }
 
-    /** The rows whose version belongs to the item that the caller named: a version of another item is absent. */
-    private static <T> Map<Ref, T> only(Collection<Ref> refs, Stream<Map.Entry<Ref, T>> rows) {
+    /** Keeps only the pairs the caller named, since the query selects on each part of the key separately. */
+    private static <K, V> Map<K, V> only(Collection<K> refs, Stream<Map.Entry<K, V>> rows) {
         var wanted = Set.copyOf(refs);
         return rows.filter(row -> wanted.contains(row.getKey()))
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));

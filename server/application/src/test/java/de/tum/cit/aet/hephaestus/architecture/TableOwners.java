@@ -27,7 +27,8 @@ final class TableOwners {
             "auth_rate_limit_bucket", "core",
             "account_public_activity_hidden_by_default", "core",
             "workspace_agent_binding", "agent",
-            "restore_barrier", "core");
+            "restore_barrier", "core",
+            "reply_coverage", "mentor");
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {
@@ -62,7 +63,7 @@ final class TableOwners {
                 : Optional.empty();
     }
 
-    private static String table(JavaClass entity) {
+    static String table(JavaClass entity) {
         String table = entity.isAnnotatedWith(Table.class)
                 ? entity.getAnnotationOfType(Table.class).name()
                 : "";

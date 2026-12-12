@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"gzipBytes": 88123,
+			"acceptedBy": "branch retry-holds-view",
+			"reason": "The source-control page keeps its focused Retry and sync header in place until every read that Retry started has settled (the shared Retry rule from #6158 plus the useRetryView hold from #6164); together about 1 KB gzip on this route"
+		}
+	]
+}

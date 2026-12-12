@@ -23,6 +23,7 @@ const ENTRY = {
 		{
 			id: RESULT1,
 			kind: "RESULT",
+			available: true,
 			text: "Feedback",
 			practiceSlug: "explain-decisions",
 			itemId: 421,

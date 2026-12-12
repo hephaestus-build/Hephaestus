@@ -67,7 +67,7 @@ export function InstancePublicActivityCard({
 						)}
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel htmlFor={id}>Allow public activity pages</FieldLabel>
+								<FieldLabel>Allow public activity pages</FieldLabel>
 								<FieldDescription>
 									{state.allowed
 										? "On. Workspaces can publish their page."

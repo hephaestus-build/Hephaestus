@@ -35,8 +35,10 @@ class SetPracticeFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["slug", "feedbackMode"], "additionalProperties": false,
              "properties": {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
-               "feedbackMode": {"enum": ["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC", null],
-                 "description": "null makes the practice inherit its group's or the workspace's mode"}}}
+               "feedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
+                 "description": "null makes the practice inherit its group's or the workspace's mode"},
+               "workCopyEnabled": {"type": ["boolean", "null"],
+                 "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is. It applies only with a feedbackMode: a null feedbackMode resets the override and this switch, which reads true again"}}}
             """;
 
     private final PracticeService practices;
@@ -57,9 +59,12 @@ class SetPracticeFeedbackModeTool implements McpTool {
                         "set_practice_feedback_mode",
                         "Set a practice's feedback mode",
                         "Sets how a practice's feedback reaches people: OFF, ON_REQUEST (reviewed, but never sent on the"
-                                + " work or unasked), APPROVE_FIRST (an admin approves each one) or AUTOMATIC, or null"
-                                + " to inherit. Undo it with this tool and the earlier feedbackMode.override from"
-                                + " get_practice."),
+                                + " work or unasked) or AUTOMATIC, or null to inherit. Undo it with this tool and the"
+                                + " earlier feedbackMode.override from get_practice. workCopyEnabled turns the copy on the"
+                                + " work on or off for this practice and cannot turn on what a wider scope turned off."
+                                + " It needs a feedbackMode, so changing only the switch of a practice that inherits its"
+                                + " mode also sets the practice to that mode. A null feedbackMode resets the override and"
+                                + " the switch, and ignores workCopyEnabled."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.CHANGES);
@@ -82,9 +87,10 @@ class SetPracticeFeedbackModeTool implements McpTool {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
         Map<String, Object> request = new HashMap<>();
         request.put("feedbackMode", arguments.get("feedbackMode"));
+        request.put("workCopyEnabled", arguments.get("workCopyEnabled"));
         var input = McpTools.input(jsonMapper, validator, request, SetFeedbackModeRequestDTO.class);
-        var changed =
-                practices.setFeedbackMode(context, McpTools.requiredString(arguments, "slug"), input.feedbackMode());
+        var changed = practices.setFeedbackMode(
+                context, McpTools.requiredString(arguments, "slug"), input.feedbackMode(), input.workCopyEnabled());
         return McpTools.result(McpProjections.Practice.of(presenter.present(context.id(), changed)));
     }
 }

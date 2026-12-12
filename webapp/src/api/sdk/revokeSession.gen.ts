@@ -12,7 +12,7 @@ import type {
 /**
  * Revoke a single session
  *
- * Requires a recent sign-in. Any token of an installed-client session, even one it rotated away, ends that session.
+ * Requires a recent sign-in. Ends the session with every token it rotated through. An id that is not one of your sessions is not found.
  */
 export const revokeSession = <ThrowOnError extends boolean = false>(
 	options: Options<RevokeSessionData, ThrowOnError>,
@@ -25,6 +25,6 @@ export const revokeSession = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/sessions/{jti}",
+		url: "/user/sessions/{sessionId}",
 		...options,
 	});

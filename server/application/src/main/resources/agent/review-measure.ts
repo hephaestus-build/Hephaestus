@@ -5,7 +5,7 @@
 // under its work deadline and uploads what it wrote. The runner starts tools and programs in this same container.
 // The server measures the result when it arrives, so the run is done when its upload is confirmed.
 
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { existsSync, symlinkSync } from "node:fs";
 import { chmod, lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -13,6 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { KindRunner, RunContext, RunOutcome } from "./driver.ts";
 import { takeProgramFailure } from "./gateway-capabilities.ts";
+import { CREDENTIAL_HOLDER_NODE_OPTIONS, spawnWithCredential } from "./pi-agent-sandbox.ts";
 import { PI_SDK, VOLUME } from "./sandbox-paths.ts";
 
 /**
@@ -80,17 +81,22 @@ export function parseMeasureContext(value: unknown): MeasureContext {
 	return { command, env, workDeadline, uploadDeadline };
 }
 
-/** The environment that each program of the measurement gets: the server's, the gateway's routes and the claim. */
+/**
+ * The environment that each program of the measurement gets: the server's, the gateway's routes and the claim. The
+ * sandbox token goes to each program on its standard input (`runToEnd`), never in its environment.
+ */
 export function measureEnvironment(
 	run: RunContext,
 	context: MeasureContext,
 ): Record<string, string> {
-	const { authorization = "", ...claim } = run.gateway.headers;
+	const claim = Object.fromEntries(
+		Object.entries(run.gateway.headers).filter(([name]) => name !== "authorization"),
+	);
 	return {
 		...context.env,
 		PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+		NODE_OPTIONS: CREDENTIAL_HOLDER_NODE_OPTIONS,
 		LLM_PROXY_URL: `${run.gateway.url}/internal/llm`,
-		LLM_PROXY_TOKEN: authorization.replace(/^Bearer /u, ""),
 		LLM_PROXY_CLAIM: JSON.stringify(claim),
 		SANDBOX_RUNTIME_URL: `${run.gateway.url}/internal/agent/runs/${run.assignment.runId}/runtime`,
 		SANDBOX_WORK_DEADLINE_MS: String(context.workDeadline),
@@ -112,15 +118,16 @@ async function exitOf(child: ChildProcess, signal: AbortSignal): Promise<number>
 	return exited.promise;
 }
 
-/** Runs one program to its end, or stops it when the run's signal aborts. */
+/** Runs one program to its end with the sandbox token on its standard input, or stops it when the run's signal aborts. */
 export async function runToEnd(
 	command: string,
 	args: string[],
 	env: Record<string, string>,
+	credential: string,
 	signal: AbortSignal,
 ) {
 	signal.throwIfAborted();
-	const child = spawn(command, args, { env, stdio: "inherit" });
+	const child = spawnWithCredential(command, args, { env }, credential);
 	const stop = () => {
 		child.kill("SIGTERM");
 	};
@@ -189,6 +196,28 @@ export async function readMeasureContext(
 	}
 }
 
+/**
+ * Stops every other process in the sandbox. A sandbox also serves its review's next attempt, and a command of an earlier
+ * attempt can outlive it and change the programs that this attempt runs with the token. The driver is the container's
+ * first process, so a signal to -1 reaches every other process there. Elsewhere, as in a test, it would reach every
+ * process of the user, so it is sent only as the first process. With no other process, the signal reaches none.
+ */
+export function stopLeftovers(
+	kill: (pid: number, signal: NodeJS.Signals) => void = (pid, signal) => process.kill(pid, signal),
+	self: number = process.pid,
+): void {
+	if (self !== 1) {
+		return;
+	}
+	try {
+		kill(-1, "SIGKILL");
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
+			throw error;
+		}
+	}
+}
+
 /** The REVIEW kind: it measures the review, and the server admits what the upload brings. */
 export const measureReview: KindRunner = async (run): Promise<RunOutcome> => {
 	const { signal } = run;
@@ -197,14 +226,16 @@ export const measureReview: KindRunner = async (run): Promise<RunOutcome> => {
 		return { leaseLost: true };
 	}
 	const env = measureEnvironment(run, context);
-	// A sandbox also serves its review's next attempt. Each attempt's /workspace starts from its own captured workspace,
-	// never from what an earlier attempt extracted or wrote there.
+	const credential = (run.gateway.headers.authorization ?? "").replace(/^Bearer /u, "");
+	stopLeftovers();
+	// Each attempt's /workspace starts from its own captured workspace, never from what an earlier attempt extracted or
+	// wrote there.
 	await emptyDirectory(VOLUME);
 	if (!existsSync(SDK_LINK)) {
 		symlinkSync(`${PI_SDK}/node_modules`, SDK_LINK);
 	}
 	takeProgramFailure();
-	const prepared = await runToEnd("node", [`${PI_SDK}/gateway-init.js`], env, signal);
+	const prepared = await runToEnd("node", [`${PI_SDK}/gateway-init.js`], env, credential, signal);
 	if (prepared === EXIT_WORKSPACE_UNPREPARED) {
 		return { leaseLost: false, outcome: "completed" };
 	}
@@ -216,6 +247,7 @@ export const measureReview: KindRunner = async (run): Promise<RunOutcome> => {
 		"node",
 		[`${PI_SDK}/gateway-run.js`, ...context.command],
 		env,
+		credential,
 		signal,
 	);
 	if (signal.aborted) {

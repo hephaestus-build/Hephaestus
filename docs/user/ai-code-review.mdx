@@ -61,9 +61,10 @@ A workspace admin can also [mark the observation incorrect](#corrections-by-work
 - On your [Practice profile](./practice-profile.mdx): private guidance about a pattern across your work.
 - In conversation: private feedback that Hephaestus can show when it fits your conversation.
 
-Feedback on the work appears only on GitHub and GitLab: on pull requests, merge requests, and issues that you wrote.
-Hephaestus posts no feedback in a monitored Slack channel or in an Outline document.
+Feedback on the work appears only on GitHub and GitLab: on pull requests and merge requests that you wrote.
+Hephaestus posts no feedback on an issue, in a monitored Slack channel, or in an Outline document.
 Feedback about them goes only to your Practice profile and your conversation with Hephaestus.
+A comment that Hephaestus posted on an issue earlier stays there.
 
 Feedback on the work waits until your pull request or merge request is ready for review.
 While it is a draft, feedback goes only to your Practice profile and your conversation.
@@ -110,8 +111,9 @@ The signature alone does not show that the words next to it are the words that H
 The feedback mode of your workspace decides when feedback reaches you:
 
 - **Off** keeps observations and sends no feedback, on the work, on practice pages, or in conversation. An observation recorded with Off never counts toward your standing, even after feedback is turned on.
-- **Approve first** (the default) keeps feedback on the work until a workspace admin approves it. Feedback on practice pages and in conversations needs no approval.
-- **Automatic** sends feedback without waiting for approval.
+- **Automatic** sends feedback to your practice page and your conversation. A copy on the work appears only while an admin keeps **Post on the work** on.
+
+Approve first has ended. No new feedback waits for approval, and no unsent draft was posted.
 
 Workspace admins can set a different mode for a practice group or a single practice.
 [Practice reviews and feedback mode](./practice-reviews.mdx#choose-the-feedback-mode) explains where they choose it.
@@ -142,7 +144,7 @@ Restoring the card reverses the withdrawal if the card can be shown, and keeps y
 A review can record observations without sending a comment.
 Check these causes:
 
-- The feedback mode is **Approve first**, and a workspace admin has not approved the feedback.
+- A workspace admin has not turned on work copies. Feedback then stays on your practice page and in conversation.
 - The feedback mode is **Off**.
 - You turned off **Comments on your work**.
 - Hephaestus could not capture the evidence, so it recorded no observation.

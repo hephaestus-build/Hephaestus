@@ -406,7 +406,7 @@ export const Loading = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the review time");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();

@@ -36,8 +36,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """)
     List<RetainedAttempt> findRecentAttempts(long workspaceId, Instant since, Pageable page);
 
-    List<ReviewJob> findByWorkspaceIdAndStatusInOrderByAvailableAtAscIdAsc(
-            long workspaceId, Collection<ReviewJobStatus> statuses, Limit limit);
+    List<ReviewJob> findByWorkspaceIdAndStatusInAndReviewIdInOrderByAvailableAtAscIdAsc(
+            long workspaceId, Collection<ReviewJobStatus> statuses, Collection<UUID> reviewIds, Limit limit);
 
     List<ReviewJob> findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(UUID reviewId, long workspaceId);
 
@@ -72,6 +72,15 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT count(j) > 0 FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId"
             + " AND j.reviewId = :reviewId AND j.admissionDigest = :digest")
     boolean holdsAdmission(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("digest") String digest);
+
+    /** The attempt whose results this job of the review admitted, while it still holds the seal's admission. */
+    @Query("SELECT j.admissionAttempt FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId"
+            + " AND j.reviewId = :reviewId AND j.admissionDigest = :digest AND j.admissionAttempt IS NOT NULL")
+    Optional<Integer> admittedAttempt(
             @Param("id") UUID id,
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
@@ -828,6 +837,25 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("runId") UUID runId,
             @Param("key") String key,
             @Param("diagnosis") String diagnosis);
+
+    /**
+     * Appends {@code correction}, a JSON array of one entry, to the list of corrections in a running attempt's capture.
+     * Unrelated capture fields remain unchanged.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = "UPDATE review_job SET capture = jsonb_set(COALESCE(capture, '{}'::jsonb), '{corrections}',"
+                    + " COALESCE(capture -> 'corrections', '[]'::jsonb) || CAST(:correction AS jsonb))"
+                    + " WHERE id = :id AND workspace_id = :workspaceId AND status = 'RUNNING' AND run_id = :runId"
+                    + " AND (SELECT " + ReviewRunKind.ATTEMPT_OF_RUN + " FROM agent_run r WHERE r.id = run_id)"
+                    + " = :attempt",
+            nativeQuery = true)
+    int recordCorrection(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("attempt") int attempt,
+            @Param("runId") UUID runId,
+            @Param("correction") String correction);
 
     /** Its own transaction: a caller may run outside one. */
     @Transactional

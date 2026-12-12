@@ -6,8 +6,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -65,9 +66,8 @@ public class GitHubInstallationRepositoryEnumerationService {
     private static final Pattern LINK_NEXT_PATTERN = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
     /**
-     * Return a lightweight snapshot of every repository visible to the installation.
-     * Handles pagination via GitHub's Link header to fetch all repositories, not just the first page.
-     * Falls back to an empty list if GitHub App credentials are not configured or enumeration fails.
+     * Return the repository snapshot only after the listing reaches its last page and the distinct
+     * repository count agrees with the total on every page. An incomplete listing returns an empty list.
      */
     public List<InstallationRepositorySnapshot> enumerate(long installationId) {
         if (!gitHubAppTokenService.isConfigured()) {
@@ -77,9 +77,9 @@ public class GitHubInstallationRepositoryEnumerationService {
 
         try {
             String installationToken = gitHubAppTokenService.getOrRefreshToken(installationId);
-            List<InstallationRepositorySnapshot> allRepositories = new ArrayList<>();
+            Map<Long, InstallationRepositorySnapshot> repositoriesById = new LinkedHashMap<>();
             String nextUrl = GITHUB_API_BASE_URL + "/installation/repositories?per_page=100";
-            int totalCount = 0;
+            int totalCount = -1;
             int pageCount = 0;
 
             while (nextUrl != null) {
@@ -96,30 +96,69 @@ public class GitHubInstallationRepositoryEnumerationService {
 
                 if (responseEntity == null || responseEntity.getBody() == null) {
                     log.warn("Received empty response: installationId={}, pageNumber={}", installationId, pageCount);
-                    break;
+                    return List.of();
                 }
 
                 InstallationRepositoriesResponse response = responseEntity.getBody();
+                var pageTotalCount = response.totalCount();
+                var repositories = response.repositories();
+                if (pageTotalCount == null || pageTotalCount < 0 || repositories == null) {
+                    log.warn(
+                            "Received incomplete repository page: installationId={}, pageNumber={}",
+                            installationId,
+                            pageCount);
+                    return List.of();
+                }
                 if (pageCount == 1) {
-                    totalCount = response.totalCount();
+                    totalCount = pageTotalCount;
+                } else if (pageTotalCount != totalCount) {
+                    log.warn(
+                            "Installation repository total changed: installationId={}, pageNumber={}, expected={}, actual={}",
+                            installationId,
+                            pageCount,
+                            totalCount,
+                            pageTotalCount);
+                    return List.of();
                 }
 
-                if (response.repositories() != null) {
-                    response.repositories().stream().map(this::toSnapshot).forEach(allRepositories::add);
+                for (var repository : repositories) {
+                    if (repository == null
+                            || repository.id() <= 0
+                            || repository.fullName() == null
+                            || repository.fullName().isBlank()
+                            || repository.name() == null
+                            || repository.name().isBlank()) {
+                        log.warn(
+                                "Received invalid installation repository: installationId={}, pageNumber={}",
+                                installationId,
+                                pageCount);
+                        return List.of();
+                    }
+                    repositoriesById.putIfAbsent(
+                            repository.id(),
+                            new InstallationRepositorySnapshot(
+                                    repository.id(), repository.fullName(), repository.name(), repository.isPrivate()));
                 }
+                nextUrl = parseLinkHeaderForNext(responseEntity.getHeaders());
+            }
 
-                // Parse Link header for next page URL
-                nextUrl = parseLinkHeaderForNext(responseEntity.getHeaders().getFirst("Link"));
+            if (repositoriesById.size() != totalCount) {
+                log.warn(
+                        "Installation repository count differs from total: installationId={}, repoCount={}, totalReported={}",
+                        installationId,
+                        repositoriesById.size(),
+                        totalCount);
+                return List.of();
             }
 
             log.info(
                     "Enumerated installation repositories: installationId={}, repoCount={}, totalReported={}, pageCount={}",
                     installationId,
-                    allRepositories.size(),
+                    repositoriesById.size(),
                     totalCount,
                     pageCount);
 
-            return allRepositories;
+            return List.copyOf(repositoriesById.values());
         } catch (Exception e) {
             log.warn("Failed to enumerate installation repositories: installationId={}", installationId, e);
             return List.of();
@@ -129,32 +168,27 @@ public class GitHubInstallationRepositoryEnumerationService {
     /**
      * Parse the Link header to extract the "next" page URL.
      * GitHub Link header format: {@code <url>; rel="next", <url>; rel="last"}
-     *
-     * @param linkHeader the Link header value, may be null
-     * @return the next page URL, or null if there is no next page
      */
-    private @Nullable String parseLinkHeaderForNext(@Nullable String linkHeader) {
-        if (linkHeader == null) {
-            return null;
+    private static @Nullable String parseLinkHeaderForNext(HttpHeaders headers) {
+        for (String linkHeader : headers.getOrEmpty(HttpHeaders.LINK)) {
+            Matcher matcher = LINK_NEXT_PATTERN.matcher(linkHeader);
+            if (matcher.find()) {
+                return matcher.group(1);
+            }
         }
-        Matcher matcher = LINK_NEXT_PATTERN.matcher(linkHeader);
-        return matcher.find() ? matcher.group(1) : null;
-    }
-
-    private InstallationRepositorySnapshot toSnapshot(RepositoryDto repo) {
-        return new InstallationRepositorySnapshot(repo.id(), repo.fullName(), repo.name(), repo.isPrivate());
+        return null;
     }
 
     public record InstallationRepositorySnapshot(long id, String nameWithOwner, String name, boolean isPrivate) {}
 
     // DTOs for GitHub REST API response
     private record InstallationRepositoriesResponse(
-            @JsonProperty("total_count") int totalCount,
-            @JsonProperty("repositories") List<RepositoryDto> repositories) {}
+            @JsonProperty("total_count") @Nullable Integer totalCount,
+            @JsonProperty("repositories") @Nullable List<@Nullable RepositoryDto> repositories) {}
 
     private record RepositoryDto(
             long id,
-            String name,
-            @JsonProperty("full_name") String fullName,
+            @Nullable String name,
+            @JsonProperty("full_name") @Nullable String fullName,
             @JsonProperty("private") boolean isPrivate) {}
 }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,9 +18,17 @@ final class PrivacyJournalReferences {
 
     private static final Pattern NATIVE_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    // The range of a default project end and the longest keep period, as TeamWorkRetentionService and its properties
+    // accept them.
+    private static final long EARLIEST_PROJECT_END_DAY =
+            LocalDate.of(2000, 1, 1).toEpochDay();
+    private static final long LATEST_PROJECT_END_DAY =
+            LocalDate.of(2100, 12, 31).toEpochDay();
+    private static final long LONGEST_KEEP_DAYS = 3660;
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
             "bindingId",
+            "browserSessionId",
             "connectionId",
             "consentId",
             "datasetId",
@@ -53,10 +62,19 @@ final class PrivacyJournalReferences {
             "closedAt",
             "erasedAt",
             "copiesErasedThrough");
-    private static final Set<String> LONGS =
-            Set.of("workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId");
+    private static final Set<String> LONGS = Set.of(
+            "workspaceId",
+            "accountId",
+            "connectionId",
+            "messageId",
+            "repositoryId",
+            "monitorId",
+            "nativeId",
+            "consentId",
+            "endsOnDay",
+            "keepUntilDay");
     private static final Set<String> BOOLEANS =
-            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected");
+            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared");
     private static final Set<String> TEXTS = Set.of(
             "scope",
             "target",
@@ -64,13 +82,15 @@ final class PrivacyJournalReferences {
             "reason",
             "closure",
             "change",
+            "endScope",
             "policy",
             "collectionId",
             "channelId",
             "rowKey",
             "value",
             "slackTeamId",
-            "slackUserId");
+            "slackUserId",
+            "endedBy");
 
     private PrivacyJournalReferences() {}
 
@@ -96,7 +116,7 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "rowKeys" ->
+            case "rowKeys", "replyDigests" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "identities" ->
                 elements(value).stream()
@@ -136,13 +156,14 @@ final class PrivacyJournalReferences {
         if (!refs.keySet().containsAll(required)
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
+                || (kind == PrivacyJournalKind.TEAM_WORK_END_CHANGED && !validWorkEndChange(refs))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
                 || (kind == PrivacyJournalKind.PERSON_ERASED
                         && Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
                         && refs.containsKey("externalCopiesUnconfirmed"))
-                || (kind == PrivacyJournalKind.PERSON_ERASED
+                || ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
                         && !refs.containsKey("accountId")
                         && refs.get("identities") instanceof List<?> identities
                         && identities.isEmpty())) {
@@ -164,16 +185,43 @@ final class PrivacyJournalReferences {
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
+            case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
-            case SESSION_REVOKED -> Set.of("keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId");
-            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
+            case SESSION_REVOKED ->
+                Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
+            // A fact that an earlier release recorded has no nativeId; recovery cannot stop a project that the restore
+            // lacks.
+            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
+            // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
+            case MEMBERSHIP_ENDED -> Set.of("endedBy");
+            case TEAM_WORK_END_CHANGED -> Set.of("endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
+        // The native ID of a stopped project comes with its item: a removal of kept work or of a monitor has none.
+        if (refs.containsKey("nativeId") && !refs.containsKey("itemId")) return false;
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
+    }
+
+    /**
+     * A set carries both days and a clear neither: a fact that lost its days must not read as a clear. The end lies in
+     * the range that a change accepts. The keep-until follows it by at least a day and at most the longest keep period
+     * (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
+     */
+    private static boolean validWorkEndChange(Map<String, Object> refs) {
+        if (Boolean.TRUE.equals(refs.get("cleared")))
+            return !refs.containsKey("endsOnDay") && !refs.containsKey("keepUntilDay");
+        if (!(refs.get("endsOnDay") instanceof Number endsOn)
+                || !(refs.get("keepUntilDay") instanceof Number keepUntil)) return false;
+        long day = endsOn.longValue();
+        long until = keepUntil.longValue();
+        return day >= EARLIEST_PROJECT_END_DAY
+                && day <= LATEST_PROJECT_END_DAY
+                && until - day >= 1
+                && until - day <= LONGEST_KEEP_DAYS + 1;
     }
 
     private static boolean validRevocation(Map<String, Object> refs) {
@@ -183,6 +231,7 @@ final class PrivacyJournalReferences {
                 refs.size() == 3
                         || (refs.size() == 4 && (refs.containsKey("keepTokenId") || refs.containsKey("keepSessionId")));
             case "SESSION" -> refs.size() == 4 && refs.containsKey("sessionId");
+            case "BROWSER_SESSION" -> refs.size() == 4 && refs.containsKey("browserSessionId");
             case "TOKEN" -> refs.size() == 4 && refs.containsKey("tokenId");
             case "MCP_GRANT" -> refs.size() == 4 && refs.containsKey("grantId");
             default -> false;
@@ -203,6 +252,13 @@ final class PrivacyJournalReferences {
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();
+            // A settled fact names at least one reply, by digest only.
+            case "replyDigests" ->
+                value instanceof List<?> digests
+                        && !digests.isEmpty()
+                        && digests.stream()
+                                .allMatch(digest -> digest instanceof String text
+                                        && SHA256.matcher(text).matches());
             case "rowKeys" ->
                 value instanceof List<?> keys
                         && !keys.isEmpty()
@@ -221,14 +277,33 @@ final class PrivacyJournalReferences {
                         };
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
+            case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
+            // This release applies a workspace's end only. A team project's end comes with its storage and stops
+            // recovery here rather than apply as a change of the whole workspace.
+            case "endScope" -> "WORKSPACE".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
             case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
-            case "workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId" ->
-                positiveLong(value);
-            case "entryId", "keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId", "versionId", "teamId" ->
-                value instanceof UUID;
-            case "externalCopiesRemoved", "collected" -> value instanceof Boolean;
+            case "workspaceId",
+                    "accountId",
+                    "connectionId",
+                    "messageId",
+                    "repositoryId",
+                    "monitorId",
+                    "nativeId",
+                    "consentId",
+                    "endsOnDay",
+                    "keepUntilDay" -> positiveLong(value);
+            case "entryId",
+                    "keepTokenId",
+                    "keepSessionId",
+                    "sessionId",
+                    "browserSessionId",
+                    "tokenId",
+                    "grantId",
+                    "versionId",
+                    "teamId" -> value instanceof UUID;
+            case "externalCopiesRemoved", "collected", "cleared" -> value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->

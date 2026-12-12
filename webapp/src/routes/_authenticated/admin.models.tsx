@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { BrainCircuit, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DocLink } from "@/components/common/DocLink";
+import { readRetry } from "@/components/common/panel-state";
 import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
 
@@ -164,6 +165,7 @@ function AdminLlmPage() {
 	);
 
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
+	const workspacesRetry = readRetry(workspacesQuery);
 	const workspaceOptions = (workspacesQuery.data ?? []).map((w) => ({
 		id: w.id,
 		displayName: w.displayName,
@@ -362,9 +364,7 @@ function AdminLlmPage() {
 				<QueryErrorAlert
 					error={modelsQuery.error}
 					title="We could not load models"
-					onRetry={() => {
-						void modelsQuery.refetch();
-					}}
+					{...readRetry(modelsQuery)}
 				/>
 			);
 		} else {
@@ -373,7 +373,7 @@ function AdminLlmPage() {
 					connection={selectedConnection}
 					workspaceOptions={workspaceOptions}
 					models={modelsForSelectedConnection}
-					isLoading={modelsQuery.isLoading}
+					loading={modelsQuery.isLoading}
 					mutatingIds={mutatingModelIds}
 					addDisabled={addingModelConnectionIds.has(selectedConnection.id)}
 					onAdd={() => setDialog({ kind: "addModel", connectionId: selectedConnection.id })}
@@ -417,12 +417,10 @@ function AdminLlmPage() {
 				connections={connections}
 				modelCounts={modelCounts}
 				modelCountsAvailable={modelsQuery.isSuccess}
-				isLoading={connectionsQuery.isLoading}
+				loading={connectionsQuery.isLoading}
 				isError={connectionsQuery.isError}
 				error={connectionsQuery.error}
-				onRetry={() => {
-					void connectionsQuery.refetch();
-				}}
+				{...readRetry(connectionsQuery)}
 				mutatingIds={mutatingConnectionIds}
 				addDisabled={createConnection.isPending}
 				selectedId={selectedConnection?.id ?? null}
@@ -453,15 +451,13 @@ function AdminLlmPage() {
 				<QueryErrorAlert
 					error={settingsQuery.error}
 					title="We could not load AI settings"
-					onRetry={() => {
-						void settingsQuery.refetch();
-					}}
+					{...readRetry(settingsQuery)}
 				/>
 			) : (
 				<InstanceLlmSettingsCard
 					settings={settingsQuery.data}
-					isLoading={settingsQuery.isLoading}
-					isSubmitting={updateSettings.isPending}
+					loading={settingsQuery.isLoading}
+					pending={updateSettings.isPending}
 					onSave={(body: UpdateInstanceLlmSettingsRequest) => updateSettings.mutate({ body })}
 				/>
 			)}
@@ -475,7 +471,7 @@ function AdminLlmPage() {
 					}
 				}}
 				editing={editingConnection}
-				isSubmitting={connectionFormSubmitting}
+				pending={connectionFormSubmitting}
 				onCreate={(body: CreateLlmConnectionRequest) => {
 					void saveConnectionForm(dialog, createConnection.mutateAsync({ body }));
 				}}
@@ -538,7 +534,7 @@ function AdminLlmPage() {
 						? probedModels.models
 						: []
 				}
-				isSubmitting={modelFormSubmitting}
+				pending={modelFormSubmitting}
 				onSave={(body) => {
 					if (modelDialog !== null) {
 						void handleSaveModel(modelDialog, body);
@@ -557,10 +553,9 @@ function AdminLlmPage() {
 				workspaceOptions={workspaceOptions}
 				isLoadingWorkspaces={workspacesQuery.isLoading}
 				workspacesError={workspacesQuery.error}
-				onRetryWorkspaces={() => {
-					void workspacesQuery.refetch();
-				}}
-				isSubmitting={accessDialog !== null && mutatingModelIds.has(accessDialog.model.id)}
+				workspacesRetryPending={workspacesRetry.pending}
+				onRetryWorkspaces={workspacesRetry.onRetry}
+				pending={accessDialog !== null && mutatingModelIds.has(accessDialog.model.id)}
 				onSave={(body) => {
 					if (accessDialog !== null) {
 						void saveAccess(accessDialog, body);
@@ -580,6 +575,7 @@ function AdminLlmPage() {
 				loading={confirmAccess.loading}
 				error={confirmAccess.error}
 				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
 				onSignIn={confirmAccess.signIn}
 			/>
 		</PageLayout>

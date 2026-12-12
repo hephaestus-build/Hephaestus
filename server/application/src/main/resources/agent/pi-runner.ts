@@ -17,7 +17,9 @@ import { getHeapStatistics } from "node:v8";
 import {
 	admit,
 	AdmissionUnreachableError,
+	checkPractice,
 	isAdmissionServerError,
+	type ResultCheck,
 	stagePractice,
 } from "./pi-admitted-results.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
@@ -40,6 +42,7 @@ import {
 	redactCredentials,
 	SANDBOX_SETTINGS_MANAGER_OPTIONS,
 	TOOL_SPAWN_HOOK,
+	takeCredential,
 } from "./pi-agent-sandbox.ts";
 import { assessmentCacheExtension } from "./pi-assessment-cache.ts";
 import { CHANGE_ROOT, pinnedCheckout, readChange, safeRepositoryPath } from "./pi-change.ts";
@@ -111,7 +114,15 @@ import {
 	VerificationTimeoutError,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { type Work, missingSlugs, shouldRecordNow, spent, workOf } from "./pi-review-turns.ts";
+import {
+	type Work,
+	callBudgetText,
+	callsLeftText,
+	missingSlugs,
+	shouldRecordNow,
+	spent,
+	workOf,
+} from "./pi-review-turns.ts";
 import { outputPath } from "./pi-runner-output.ts";
 import { runScope, type ScopeContext } from "./pi-runner-scope.ts";
 import {
@@ -145,7 +156,10 @@ import { hasText, isBlank } from "./pi-text.ts";
 import { proveSearches } from "./pi-verified-search.ts";
 import { parseDiff } from "./work/practice-scripts/kits/scm/diff-parser.ts";
 import { spawnedLines } from "./work/practice-scripts/kits/scm/grep.ts";
-import { fileRecordSchema } from "./work/practice-scripts/kits/scm/records.ts";
+import {
+	fileRecordSchema,
+	repositoryRecordSchema,
+} from "./work/practice-scripts/kits/scm/records.ts";
 import type { DiffFile } from "./work/practice-scripts/kits/scm/types.ts";
 import {
 	parseCandidate,
@@ -354,6 +368,27 @@ class UnreadEvidenceError extends Error {
 	}
 }
 
+/** What each admission refusal that a correction can answer asks of the corrected result. */
+const CORRECTION_ASKS: Readonly<Record<string, string>> = {
+	met_on_incomplete_capture:
+		"The capture left part of the work out or is partial, so no MET can speak for all of it or say that something is absent from it. Either keep the MET, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
+	citation_element_unresolved:
+		"Cite within one element: each citation stays inside the element that the claim rests on, and a claim that rests on two elements cites each in its own citation.",
+	quote_unverified: "Quote the cited lines exactly as they read.",
+	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
+	absence_not_searched:
+		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
+	absence_hits_unexplained: "Say in the result what the matches of the search are.",
+};
+
+function correctionText(refusals: ResultCheck["refusals"]): string {
+	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
+	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
+		.filter((ask) => ask !== undefined)
+		.join(" ");
+	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
+}
+
 function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: boolean): string {
 	const omissions = coverage.complete ? [] : coverage.omitted;
 	const targets = omissions.flatMap((omission) => omission.items ?? []);
@@ -377,16 +412,28 @@ function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: b
 	);
 }
 
+/**
+ * The pinned tree that a practice judges without a change: a scan's assigned file, or a repository at the scanned
+ * commit. Null for work that has a change or a record of its own.
+ */
+function pinnedTree(inputs: PracticeInputs | undefined): "file" | "repository" | null {
+	if (inputs?.scope.kind === "SCAN") {
+		return "file";
+	}
+	return inputs?.kind === "scm.repository" ? "repository" : null;
+}
+
 function validateDomainBasis(
 	submission: { problems?: readonly Problem[] },
 	assignment: PracticeInputs | undefined,
 ): void {
-	const scan = assignment?.scope.kind === "SCAN";
+	const tree = pinnedTree(assignment);
+	const scan = tree !== null;
 
 	for (const [index, problem] of (submission.problems ?? []).entries()) {
 		if (scan && problem.basis.type !== "state") {
 			throw new Error(
-				`basis_not_allowed: problems.${index}.basis: a scan needs state basis. Corrected field example: ${JSON.stringify({ basis: { type: "state", explanation: problem.basis.explanation } })}. Use only when the pinned file supports the claim.`,
+				`basis_not_allowed: problems.${index}.basis: ${tree === "file" ? "a scan" : "a repository at its commit"} needs state basis. Corrected field example: ${JSON.stringify({ basis: { type: "state", explanation: problem.basis.explanation } })}. Use only when the pinned ${tree === "file" ? "file" : "tree"} supports the claim.`,
 			);
 		}
 		if (!scan && assignment?.kind === "scm.pull_request" && problem.basis.type === "state") {
@@ -559,6 +606,8 @@ export interface ReviewSessionState {
 	tokensPerProblem: number;
 	recordingMessageTokens: number;
 	callOutputLimit: number | null;
+	/** Whether the session is compacting: its summary request is not a call of the practice's own work. */
+	compacting: boolean;
 	lastEventAt: number;
 	modelWait: ModelWait;
 	/** Records the first byte of the call that this session's turn is waiting on. */
@@ -585,6 +634,7 @@ function newSessionState(): ReviewSessionState {
 		tokensPerProblem: 1500,
 		recordingMessageTokens: 0,
 		callOutputLimit: null,
+		compacting: false,
 		lastEventAt: Date.now(),
 		modelWait: newModelWait(),
 		servedTurn: null,
@@ -622,6 +672,9 @@ function assignmentText(inputs: PracticeInputs | undefined): string {
 	let subject = `This result is about the ${inputs.kind} item; its assignment names no person.`;
 	if (inputs.scope.kind === "SCAN") {
 		subject = "This scan judges the assigned file at its pinned commit; it is about no person.";
+	} else if (pinnedTree(inputs) === "repository") {
+		subject =
+			"This review judges the repository's files at the pinned commit as a whole; it is about no person.";
 	} else if (inputs.kind === "chat.thread" && inputs.about !== null) {
 		subject = `This result is about one participant of this chat.thread item, as the ${inputs.about.role} of their own turns: the turns in \`${CONVERSATION_THREAD}\` whose \`accountId\` is ${inputs.about.developerId}. Assess that participant's turns; the other turns are context.`;
 	} else if (inputs.about?.role === "ASSIGNEE") {
@@ -708,11 +761,10 @@ async function runReview(): Promise<void> {
 	const AGENT_BUDGET_MS = positiveIntegerEnv("AGENT_BUDGET_MS");
 	const AGENT_DIR = requiredEnv("PI_CODING_AGENT_DIR");
 	const LLM_PROXY_URL = requiredEnv("LLM_PROXY_URL");
-	const LLM_PROXY_TOKEN = requiredEnv("LLM_PROXY_TOKEN");
+	// The runner passes its credential where it is used. No process that it starts inherits it.
+	const LLM_PROXY_TOKEN = takeCredential();
 	// The claim of the run that the sandbox's driver started this runner for.
 	const LLM_PROXY_CLAIM = parseProxyClaim(process.env.LLM_PROXY_CLAIM);
-	// The runner passes its credential where it is used. No process that it starts inherits it.
-	delete process.env.LLM_PROXY_TOKEN;
 	delete process.env.LLM_PROXY_CLAIM;
 	// Refusal exhaustion leaves the practice NOT_REACHED.
 	const MAX_REFUSALS_PER_PRACTICE = 8;
@@ -871,6 +923,8 @@ async function runReview(): Promise<void> {
 		 * runner that the watchdog stops still names its stuck calls.
 		 */
 		open?: OpenSession[];
+		/** The practices whose session had its one correction, each with the admission refusal codes it answered. */
+		corrections?: Record<string, string[]>;
 	} = {
 		practiceSources: {},
 		attempts: [],
@@ -1145,9 +1199,9 @@ async function runReview(): Promise<void> {
 
 	function citationSources(slug: string): CitationSources {
 		const scan =
-			assignedInputs.get(slug)?.scope.kind === "SCAN"
-				? sourcesForPractice(slug, captureSources())
-				: null;
+			pinnedTree(assignedInputs.get(slug)) === null
+				? null
+				: sourcesForPractice(slug, captureSources());
 		return {
 			sourceFiles: sourceFileSources,
 			capturedTexts,
@@ -1160,13 +1214,35 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateCitationScope(citations: readonly Citation[], slug: string): void {
-		const scope = assignedInputs.get(slug)?.scope;
-		if (scope?.kind !== "SCAN") {
+		const inputs = assignedInputs.get(slug);
+		const tree = pinnedTree(inputs);
+		if (inputs === undefined || tree === null) {
 			return;
 		}
 		const head = citationSources(slug).headRevision;
 		if (citations.some((citation) => citation.commit !== head)) {
-			throw new Error("a scan citation must cite the pinned repository commit");
+			throw new Error(
+				`a ${tree === "file" ? "scan" : "repository"} citation must cite the pinned repository commit`,
+			);
+		}
+		const { scope } = inputs;
+		if (scope.kind !== "SCAN") {
+			// The repository's own pair reads its whole captured tree, and only that tree.
+			if (
+				citations.some(
+					(citation) =>
+						citation.sourceKind === TREE_SOURCE &&
+						!capturedTexts.some(
+							(text) =>
+								text.source === TREE_SOURCE && text.path === citation.path && text.commit === head,
+						),
+				)
+			) {
+				throw new Error(
+					"a repository citation is outside the captured tree. Cite a file that read() returns at the pinned commit, by its path in the repository.",
+				);
+			}
+			return;
 		}
 		const contextPaths = practiceIndex.find((practice) => practice.slug === slug)?.contextPaths;
 		const allowed = new Set([scope.item.path, ...(contextPaths ?? [])]);
@@ -1535,6 +1611,13 @@ async function runReview(): Promise<void> {
 	}
 
 	function citationRepository(citation: Citation): string {
+		// A pinned tree without a checkout is witnessed by its tree record, and staged at the task's repository root.
+		if (
+			citation.sourcePath === `${taskEnvelope.paths.contextRoot}/item.json` &&
+			sourceFileSources.get(citation.sourcePath) === TREE_SOURCE
+		) {
+			return nodePath.resolve(CWD, taskEnvelope.paths.repositoryRoot);
+		}
 		const match = /^repos\/(?<repository>[A-Za-z0-9_-]+)\/\.git\/HEAD$/u.exec(citation.sourcePath);
 		if (!match?.groups || typeof match.groups.repository !== "string") {
 			throw new Error("Repository citation requires a captured repository HEAD");
@@ -1587,6 +1670,15 @@ async function runReview(): Promise<void> {
 	function firstLine(text: string): string {
 		const line = text.replaceAll(/\s+/gu, " ").trim() || "(no reason given)";
 		return line.length > TOOL_ERROR_CHARS ? `${line.slice(0, TOOL_ERROR_CHARS)}…` : line;
+	}
+
+	/** A compaction's summary request runs between compaction_start and compaction_end. */
+	function noteCompacting(scope: ReviewSessionState, event: AgentSessionEvent): void {
+		if (event.type === "compaction_start") {
+			scope.compacting = true;
+		} else if (event.type === "compaction_end") {
+			scope.compacting = false;
+		}
 	}
 
 	// End budget-exhausted turns between model calls so recording tools from the last call can finish.
@@ -1882,13 +1974,87 @@ async function runReview(): Promise<void> {
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
+		const correction = await correctionFor(slug, candidate);
 		review.draft = candidate;
+		if (correction !== null) {
+			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
+			// records its refusal. The correction is admission's, not the runner's: it spends no refusal allowance and
+			// caches no answer, so the same result sent again reaches staging.
+			return { kind: "refused", slug, reason: correction };
+		}
 		return {
 			kind: previous === null ? "stored" : "revised",
 			slug,
 			negative: candidate.outcome === "NOT_MET",
 			filled: notes,
 		};
+	}
+
+	/** The practices whose kept result admission answered a check for: each gets at most one correction. */
+	const checkedPractices = new Set<string>();
+	/** The practices whose check is in flight, so a second submission does not check again meanwhile. */
+	const checkingPractices = new Set<string>();
+
+	/**
+	 * Before a practice keeps its first result, admission checks it read-only. When it would refuse the result for a
+	 * reason that a correction can answer, the session gets that one correction, with the codes and the facts the
+	 * refusal names. A practice counts as checked only once admission answered. The corrected result is not checked
+	 * again: staging admits or withholds it. A check that fails leaves the result to staging, as before.
+	 */
+	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
+		const assigned = assignedInputs.get(slug);
+		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
+			return null;
+		}
+		checkingPractices.add(slug);
+		let check: ResultCheck;
+		try {
+			check = await checkPractice(
+				slug,
+				{
+					contractVersion: 3,
+					reviewId: taskEnvelope.reviewId,
+					jobId: taskEnvelope.jobId,
+					attempt: taskEnvelope.attempt,
+					results: [
+						{
+							practiceSlug: slug,
+							itemId: assigned.scope.item.id,
+							itemVersion: assigned.scope.version,
+							candidate,
+							readReceipts: candidate.coverage.receipts,
+						},
+					],
+					nonResults: [],
+				},
+				async (body, signal) =>
+					fetch(`${LLM_PROXY_URL}/check-result`, {
+						method: "POST",
+						signal,
+						headers: {
+							authorization: `Bearer ${LLM_PROXY_TOKEN}`,
+							...LLM_PROXY_CLAIM,
+							"content-type": "application/json",
+							...(hasText(process.env.TRACEPARENT) ? { traceparent: process.env.TRACEPARENT } : {}),
+						},
+						body: redactCredentials(body),
+					}),
+				SUBMIT_VERIFICATION_MS,
+			);
+		} catch (error) {
+			diagnose("practice.check_failed", { practice: practiceAt(slug), error: errorKind(error) });
+			return null;
+		} finally {
+			checkingPractices.delete(slug);
+		}
+		checkedPractices.add(slug);
+		if (!check.correctable || check.refusals.length === 0) {
+			return null;
+		}
+		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
+		runnerDebug.corrections = { ...runnerDebug.corrections, [slug]: codes };
+		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
+		return correctionText(check.refusals);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2058,7 +2224,14 @@ async function runReview(): Promise<void> {
 
 	function sourcesForPractice(slug: string, sources: EvidenceSources): EvidenceSources {
 		const inputs = assignedInputs.get(slug);
-		if (inputs?.scope.kind !== "SCAN") {
+		const tree = pinnedTree(inputs);
+		if (inputs === undefined || tree === null) {
+			return sources;
+		}
+		if (tree === "repository") {
+			return repositorySources(inputs, sources);
+		}
+		if (inputs.scope.kind !== "SCAN") {
 			return sources;
 		}
 		const contextPaths = practiceIndex.find((practice) => practice.slug === slug)?.contextPaths;
@@ -2091,6 +2264,33 @@ async function runReview(): Promise<void> {
 		};
 	}
 
+	/**
+	 * A repository's own pair reads the whole tree captured at the scanned commit, from its record and nothing else: no
+	 * checkout, no change, and no repository but the reviewed one.
+	 */
+	function repositorySources(inputs: PracticeInputs, sources: EvidenceSources): EvidenceSources {
+		const treeSourceFile = `${taskEnvelope.paths.contextRoot}/item.json`;
+		if (sourceFileSources.get(treeSourceFile) !== TREE_SOURCE) {
+			throw new UnratedError("unavailable", "the repository has no captured item source witness");
+		}
+		const capturedItem = repositoryRecordSchema.parse(
+			JSON.parse(readFileSync(`${INPUT_PATHS.contextRoot}/item.json`, "utf8")),
+		);
+		if (
+			!isDeepStrictEqual(capturedItem, repositoryRecordSchema.parse(inputs.item)) ||
+			capturedItem.commitId !== inputs.scope.version
+		) {
+			throw new UnratedError("unavailable", "the captured repository contradicts its assignment");
+		}
+		return {
+			...sources,
+			repo: INPUT_PATHS.repositoryRoot,
+			headRevision: capturedItem.commitId,
+			treeSourceFile,
+			change: null,
+		};
+	}
+
 	/** The captured sources, other than the tree, that the practice declares in its reads; as a review session requires them. */
 	function requiredSourcesOf(slug: string): RequiredSource[] {
 		if (assignedInputs.get(slug)?.scope.kind === "SCAN") {
@@ -2103,7 +2303,7 @@ async function runReview(): Promise<void> {
 	}
 
 	function jobFiles(inputs: PracticeInputs, evidence: EvidenceSources): JobFiles | null {
-		if (inputs.scope.kind === "SCAN") {
+		if (pinnedTree(inputs) !== null) {
 			return evidence.headRevision === null
 				? null
 				: { head: { commit: evidence.headRevision }, change: null };
@@ -2480,7 +2680,9 @@ ${example.map((result) => `\`\`\`json\n${JSON.stringify(result, null, 1)}\n\`\`\
 
 ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${illustrations}${preparedSectionOf(slug, prepared)}
 
-Submit one result for ${slug} with submit_result: the outcome its criterion above decides through its applicability, Judge and Defer, as the evidence supports it, DOES_NOT_APPLY and COULD_NOT_DETERMINE included. What the brief shows is yours to quote; read more when the criterion needs evidence beyond it. This session submits only this practice's result. For several NOT_MET problems, optionally use upsert_problem with a stable key for each full problem body; remove_problem retracts a draft. Then submit_result selects the ordered problemKeys instead of inline problems. Nothing is admitted until the complete result passes server admission.`;
+Submit one result for ${slug} with submit_result: the outcome its criterion above decides through its applicability, Judge and Defer, as the evidence supports it, DOES_NOT_APPLY and COULD_NOT_DETERMINE included. What the brief shows is yours to quote; read more when the criterion needs evidence beyond it. This session submits only this practice's result. For several NOT_MET problems, optionally use upsert_problem with a stable key for each full problem body; remove_problem retracts a draft. Then submit_result selects the ordered problemKeys instead of inline problems. Nothing is admitted until the complete result passes server admission.
+
+${callBudgetText(PER_PRACTICE_WORK)}`;
 	}
 
 	async function main() {
@@ -2626,6 +2828,7 @@ Submit one result for ${slug} with submit_result: the outcome its criterion abov
 							scope.currentTurn.toolErrorReasons.push(`${tool}: ${reason}`);
 						}
 					}
+					noteCompacting(scope, event);
 					if (event.type === "compaction_end") {
 						diagnose("context.compacted", {
 							...placeOf(label),
@@ -2855,7 +3058,21 @@ Submit one result for ${slug} with submit_result: the outcome its criterion abov
 						trace.budget.outputTokens - trace.outputTokens,
 					);
 					trace.step = "model_dispatch";
-					return stream(requestModel, context, { ...options, maxTokens: scope.callOutputLimit });
+					// The count goes on this request only and is never stored: a tool result that carried it would
+					// no longer match the source that read receipts compare it with, and no earlier message changes.
+					// A compaction's summary request gets no count, so no summary keeps a stale one.
+					const left = scope.compacting ? null : callsLeftText(trace.calls, trace.budget);
+					const request =
+						left === null
+							? context
+							: {
+									...context,
+									messages: [
+										...context.messages,
+										{ role: "user" as const, content: left, timestamp: Date.now() },
+									],
+								};
+					return stream(requestModel, request, { ...options, maxTokens: scope.callOutputLimit });
 				};
 			}
 			if (extensionsResult.errors.length > 0) {

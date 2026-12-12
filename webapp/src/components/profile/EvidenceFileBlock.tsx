@@ -23,6 +23,9 @@ interface EvidenceFileBlockProps {
 }
 
 // Non-code locators point into serialized runner input, not coordinates in the source app.
+// A quoted passage can hold another person's comment or a token that the work committed, so the
+// page tools never read one (ADR 0170 decision 4). Not `data-agent-secret`: UI SDK still reads a
+// secret region's text into the row of a nearby control. The file name and copy buttons stay readable.
 export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 	const titleId = useId();
 	const source = evidenceSourceDef(location.sourceKind);
@@ -85,6 +88,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 						</CodeBlockActions>
 					</CodeBlockHeader>
 					<CodeBlockContent
+						data-agent-hidden
 						className="max-h-36"
 						lineNumbers={locatedByLine && location.startLine !== undefined}
 						startLine={location.startLine}
@@ -103,6 +107,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 						</CodeBlockActions>
 					</CodeBlockHeader>
 					<CodeBlockContent
+						data-agent-hidden
 						className="max-h-36"
 						lineNumbers={locatedByLine && location.startLine !== undefined}
 						startLine={location.startLine}
@@ -113,6 +118,7 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 			)}
 			{change === undefined && snippet !== undefined && (
 				<CodeBlockContent
+					data-agent-hidden
 					className="max-h-36"
 					lineNumbers={locatedByLine && location.startLine !== undefined}
 					startLine={location.startLine}

@@ -411,7 +411,8 @@ public class OpenAPIConfiguration {
                 "connectionId",
                 "jobId",
                 "workspaceBytes",
-                "workspaceByteBudget")) {
+                "workspaceByteBudget",
+                "minPeople")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
         for (String id : List.of("scanId", "activeScanId")) {

@@ -150,6 +150,7 @@ erDiagram
         TIMESTAMPTZ updated_at
         VARCHAR(8) state "NOT NULL"
         VARCHAR(16) edited_in "NOT NULL"
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     PracticeAdvice {
@@ -218,6 +219,7 @@ erDiagram
         JSONB catalog_base
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     PracticeVersion {
@@ -559,6 +561,13 @@ erDiagram
         SMALLINT schema_version "NOT NULL"
     }
 
+    WorkCopyGeneration {
+        BIGINT workspace_id PK,FK
+        TEXT copy_lane PK
+        BIGINT account_id FK "NOT NULL"
+        INTEGER last_generation "NOT NULL"
+    }
+
     WorkspacePracticeRepository {
         BIGINT workspace_id PK,FK
         VARCHAR(255) directory "NOT NULL"
@@ -680,6 +689,8 @@ erDiagram
     Workspace }o--o{ ReviewBatchTarget : reviewed
     Practice }o--o{ ReviewSetupPractice : reviewed
     ReviewSetup }o--o{ ReviewSetupPractice : reviewed
+    Account }o--o{ WorkCopyGeneration : has
+    Workspace }o--o{ WorkCopyGeneration : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

@@ -3,22 +3,33 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,7 +52,10 @@ class PersonDataReplyDeletions {
     static final String LANE_PREFIX = "slack-reply-delete:";
     /** How long a waiting request rests between two cheap checks of its deletes. */
     static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
-    /** The bounded retry: every "not now" ends 24 hours after the first delete. */
+    /**
+     * The erasure's cap on one Slack removal: a reply delete's bounded retry ends 24 hours after its first delete, and
+     * the wait for a mentor post's removal ends 24 hours after its enqueue ({@link PersonDataExternalRemovals}).
+     */
     static final Duration LIMIT = Duration.ofHours(24);
     /** The cap is {@link #LIMIT}; this only keeps the outbox from ending the action first. */
     private static final int MAX_ATTEMPTS = 1_000;
@@ -49,6 +63,8 @@ class PersonDataReplyDeletions {
     private final JdbcTemplate jdbc;
     private final AgentActions actions;
     private final ObjectMapper mapper;
+    private final PrivacyJournal journal;
+    private final PersonDataExternalRemovals removals;
 
     /** What the erasure step of the frozen replies does on this pass. */
     enum Gate {
@@ -59,6 +75,25 @@ class PersonDataReplyDeletions {
         /** Every delete ended, and one reply is neither gone nor resolved. */
         NEEDS_ADMINISTRATOR
     }
+
+    /**
+     * What a recovery run's replayed facts say about the person's frozen replies. A resolution covers a reply whose delete
+     * failed: the restored rows show that failure, so a later Resume listed it. A reply with no outcome had no delete in
+     * the restored timeline, so only a settled fact that names its {@link #digest} covers it (#5979).
+     *
+     * @param settledReplies the digests of every reply that a replayed settled fact names
+     */
+    record Evidence(boolean resolution, Set<String> settledReplies) {
+        Evidence {
+            settledReplies = Set.copyOf(settledReplies);
+        }
+    }
+
+    /**
+     * The most digests that one settled fact carries, about 34 kB of references. An erasure with more settled replies
+     * records several facts, so no fact is truncated and each fits a journal row and a manifest line.
+     */
+    static final int DIGESTS_PER_FACT = 500;
 
     /** One frozen reply as the request records it. */
     record Reply(
@@ -85,11 +120,11 @@ class PersonDataReplyDeletions {
     /**
      * Records the frozen replies, enqueues one delete for each that has no outcome yet, and says what the erasure step
      * does. Runs under the request lock in the step's transaction: the request row, then the outbox action, then the
-     * erasure's feedback (`transactions.mdx` § 6). A recovery run enqueues nothing, because no outbox runs during it: a
-     * reply that is not gone needs the manifest's resolution.
+     * erasure's feedback (`transactions.mdx` § 6). A recovery run ({@code recovery} not null) enqueues nothing and never
+     * waits, because no outbox runs during it: a reply that is not gone needs the replayed facts' evidence.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Gate gate(UUID request, PersonDataSelection frozen, boolean recovery, boolean manifestResolved) {
+    public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
         for (var row : frozen.rows()) {
             long workspace = Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")));
             String locator = Objects.requireNonNull(row.columns().get("locator"));
@@ -101,24 +136,96 @@ class PersonDataReplyDeletions {
                     workspace,
                     locator);
         }
-        if (!recovery)
+        if (recovery == null)
             jdbc.query(
                             "SELECT id,workspace_id FROM person_data_reply_deletion WHERE request_id=? AND outcome IS NULL"
                                     + " ORDER BY created_at,id",
                             (rs, n) -> new Object[] {rs.getObject(1, UUID.class), rs.getLong(2)},
                             request)
                     .forEach(open -> enqueue(request, (UUID) open[0], (Long) open[1]));
+        else {
+            if (recovery.resolution()) resolveFailedDeletes(request);
+            // Only the replies that a settled fact names: the restore can hold a reply that the original erasure never
+            // froze, for example one whose rows retention removed before it ran.
+            if (!recovery.settledReplies().isEmpty())
+                jdbc
+                        .query(
+                                "SELECT id,workspace_id,locator FROM person_data_reply_deletion WHERE request_id=?"
+                                        + " AND resolved_at IS NULL AND outcome IS NULL",
+                                (rs, n) -> new Object[] {
+                                    rs.getObject(1, UUID.class), digest(rs.getLong(2), rs.getString(3))
+                                },
+                                request)
+                        .stream()
+                        .filter(open -> recovery.settledReplies().contains((String) open[1]))
+                        .forEach(open -> jdbc.update(
+                                "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE id=?",
+                                open[0]));
+            // The restored attempt time belongs to a run that never finished. Without this, the first "not now" after
+            // the administrator resumes would end the delete at once, because the 24 h cap counts from it.
+            jdbc.update(
+                    "UPDATE person_data_reply_deletion SET first_attempt_at=NULL WHERE request_id=? AND outcome IS NULL",
+                    request);
+        }
         var replies = recorded(request).values();
         if (replies.stream().allMatch(reply -> reply.removed() || reply.resolvedAt() != null)) return Gate.READY;
-        if (recovery) {
-            if (!manifestResolved) return Gate.NEEDS_ADMINISTRATOR;
-            jdbc.update(
-                    "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
-                            + " AND resolved_at IS NULL AND (outcome IS NULL OR outcome NOT IN ('DELETED','ALREADY_GONE'))",
-                    request);
-            return Gate.READY;
-        }
+        if (recovery != null) return Gate.NEEDS_ADMINISTRATOR;
         return replies.stream().anyMatch(reply -> reply.outcome() == null) ? Gate.WAITING : Gate.NEEDS_ADMINISTRATOR;
+    }
+
+    /**
+     * Records that the request's reply gate passed: it names the digest of each frozen reply that is gone or that an
+     * administrator resolved. A later recovery replays the fact, so it needs no administrator for exactly these replies
+     * (#5979). The step that passes the gate calls it once, in its transaction, so the fact never outlives a rolled-back
+     * pass. The person's account and identities stay in the fact for the person's export.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settled(UUID request, PersonScope person) {
+        journalSettled(
+                jdbc
+                        .query(
+                                "SELECT workspace_id,locator FROM person_data_reply_deletion WHERE request_id=?"
+                                        + " AND (resolved_at IS NOT NULL OR outcome IN ('DELETED','ALREADY_GONE'))"
+                                        + " ORDER BY workspace_id,locator",
+                                (rs, n) -> digest(rs.getLong(1), rs.getString(2)),
+                                request)
+                        .stream()
+                        .distinct()
+                        .toList(),
+                person);
+    }
+
+    /**
+     * Records the copies that a store removed itself, once their step is through, so that a recovery after a restore
+     * does not ask the administrator about them again (#5979).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settledRemovals(UUID request, String store, PersonScope person) {
+        journalSettled(removals.settledDigests(request, store), person);
+    }
+
+    private void journalSettled(List<String> digests, PersonScope person) {
+        for (int from = 0; from < digests.size(); from += DIGESTS_PER_FACT) {
+            Map<String, Object> refs = new HashMap<>();
+            if (person.accountId() != null) refs.put("accountId", person.accountId());
+            refs.put("identities", person.identities());
+            refs.put("replyDigests", digests.subList(from, Math.min(from + DIGESTS_PER_FACT, digests.size())));
+            journal.record(PrivacyJournalKind.SLACK_REPLIES_SETTLED, refs);
+        }
+    }
+
+    /**
+     * Names one reply in a settled fact without its locator: the SHA-256 of its workspace and locator. The workspace is
+     * digits, so the first line break ends it and two replies never share the hashed text.
+     */
+    static String digest(long workspaceId, String locator) {
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256")
+                            .digest((workspaceId + "\n" + locator).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("Every Java runtime provides SHA-256", impossible);
+        }
     }
 
     /**
@@ -126,7 +233,7 @@ class PersonDataReplyDeletions {
      * key returns the action that exists.
      */
     private void enqueue(UUID request, UUID reply, long workspace) {
-        actions.enqueue(new ActionRequest(
+        actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_REPLY_DELETE,
                 workspace,
                 // One lane per reply: a reply that keeps answering "not now" holds back no other reply's delete, so
@@ -134,10 +241,7 @@ class PersonDataReplyDeletions {
                 LANE_PREFIX + request + ":" + reply,
                 KEY_PREFIX + reply,
                 mapper.valueToTree(new Payload(reply)),
-                null,
-                MAX_ATTEMPTS,
-                null,
-                null));
+                new ActionRequest.Options(null, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     /**
@@ -203,11 +307,11 @@ class PersonDataReplyDeletions {
      */
     @Transactional(readOnly = true)
     public boolean stillDeleting(UUID request) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
+        return removals.stillRemoving(request) || Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM person_data_request q
                   JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
                   JOIN agent_action a ON a.idempotency_key='erasure-reply:'||r.id::text AND a.ended_at IS NULL
-                  WHERE q.id=? AND q.state='ERASING' AND q.waiting_for IS NOT NULL)
+                  WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='SLACK_REPLY_DELETION')
                 """, Boolean.class, request));
     }
 
@@ -224,6 +328,17 @@ class PersonDataReplyDeletions {
     /** Resolves every reply that Hephaestus could not delete and that the administrator was shown. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void resolve(UUID request) {
+        resolveFailedDeletes(request);
+        removals.resolve(request);
+    }
+
+    /** Resolves only the replies, for a replayed resolution: see {@link PersonDataService#requestErasureInRecovery}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void resolveReplies(UUID request) {
+        resolveFailedDeletes(request);
+    }
+
+    private void resolveFailedDeletes(UUID request) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
                         + " AND resolved_at IS NULL AND outcome IS NOT NULL AND outcome NOT IN ('DELETED','ALREADY_GONE')",
@@ -234,6 +349,37 @@ class PersonDataReplyDeletions {
     @Transactional(propagation = Propagation.MANDATORY)
     public void forget(UUID request) {
         jdbc.update("DELETE FROM person_data_reply_deletion WHERE request_id=?", request);
+        removals.forget(request);
+    }
+
+    /** What the erasure step of a store that removes copies itself does on this pass ({@link PersonDataExternalRemovals}). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Gate removalGate(UUID request, String store, List<ExternalRemoval> removed, @Nullable Evidence recovery) {
+        return removals.gate(request, store, removed, recovery);
+    }
+
+    /** Records a store's removals on the request right after its preparation ({@link PersonDataExternalRemovals}). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordRemovals(UUID request, String store, List<ExternalRemoval> removed) {
+        removals.record(request, store, removed);
+    }
+
+    /** Whether a removal of the store may still run now, so its wait checks again soon. */
+    @Transactional(readOnly = true)
+    public boolean removing(UUID request, String store) {
+        return removals.removing(request, store);
+    }
+
+    /** Takes the removals' current outcomes where the request is locked, for example on the administrator's resume. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settleRemovals(UUID request, List<ExternalRemoval> removed) {
+        removals.settle(request, removed);
+    }
+
+    /** The copies that the request's stores removed themselves, with who acts on each. */
+    @Transactional(readOnly = true)
+    public List<ListedCopy> listedRemovals(UUID request, Map<UUID, ExternalRemoval> live) {
+        return removals.listed(request, live);
     }
 
     /**

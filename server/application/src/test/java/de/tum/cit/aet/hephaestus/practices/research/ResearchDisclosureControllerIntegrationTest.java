@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.core.auth.consent.ResearchConsentTestSupport;
@@ -9,6 +10,8 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureController.CloseResearchDisclosureDTO;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureController.RecordResearchRemovalsDTO;
 import de.tum.cit.aet.hephaestus.practices.research.ResearchDisclosureController.ReleaseResearchDatasetDTO;
@@ -23,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +46,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real signed browser/client tokens, native assurance and the actual disclosure/consent database. */
@@ -53,6 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
         })
 class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTest {
     private static final String BASE = "/admin/research-disclosures";
+    /** ADR 0141 decision 2: the smallest dataset that a release may hold. */
+    private static final int FLOOR = 20;
 
     @Autowired
     private WebTestClient client;
@@ -71,6 +78,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
 
     @Autowired
     private ResearchDisclosureService service;
+
+    @Autowired
+    private PracticeVersionService versions;
 
     @Autowired
     private ResearchDisclosureRepository disclosures;
@@ -92,6 +102,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private LocalDate day;
     private UUID existingDataset;
     private String participantKey;
+    private final List<Account> members = new ArrayList<>();
 
     enum Entry {
         RELEASE,
@@ -110,12 +121,94 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         Instant recorded = Instant.now().minus(2, ChronoUnit.DAYS);
         day = recorded.atOffset(ZoneOffset.UTC).toLocalDate();
         data.result(course, ResultOutcome.NOT_MET, recorded);
+        // The course account and FLOOR - 1 more consenting members: the smallest dataset a release may hold.
+        for (int i = 1; i < FLOOR; i++) {
+            Account member = data.member(workspaceId());
+            members.add(member);
+            grant(member, true);
+            data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
+        }
         // This is domain fixture setup, not an HTTP allowed-path assurance stand-in.
         existingDataset =
                 service.release(workspaceId(), day, day, useUntil(), adminId()).datasetId();
-        participantKey = subjects.findForDisclosure(workspaceId(), existingDataset)
-                .getFirst()
+        participantKey = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
+                .filter(subject ->
+                        Objects.equals(subject.getAccountId(), course.account().getId()))
+                .findFirst()
+                .orElseThrow()
                 .getParticipantKey();
+    }
+
+    private Scenario forPractice(Account developer) {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                course.workspace().getId(),
+                "research-" + UUID.randomUUID(),
+                course.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                developer.getId()));
+        return new Scenario(course.workspace(), developer, practice, course.item());
+    }
+
+    /**
+     * ADR 0141 decision 2: a dataset has at least 20 participants. Below that floor a release is refused with
+     * {@code research-too-few-participants}, and nothing is recorded. The problem names the floor, never the number of
+     * participants (ADR 0125 decision 14).
+     */
+    @Test
+    void shouldRefuseAReleaseBelowTheMinimumOfTwentyParticipants() {
+        Scenario small = data.scenario();
+        grant(small.account(), true);
+        data.result(
+                small,
+                ResultOutcome.NOT_MET,
+                day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
+        long workspace = Objects.requireNonNull(small.workspace().getId());
+
+        assertThatThrownBy(() -> service.release(workspace, day, day, useUntil(), adminId()))
+                .isInstanceOfSatisfying(ErrorResponseException.class, refused -> {
+                    assertThat(refused.getBody().getType()).isEqualTo(ProblemType.RESEARCH_TOO_FEW_PARTICIPANTS.uri());
+                    assertThat(refused.getBody().getDetail())
+                            .isEqualTo("After every filter, it would have fewer than 20 participants. A research"
+                                    + " dataset needs at least 20 participants, so nothing was exported.");
+                });
+        request(Entry.RELEASE, token(admin, Instant.now()))
+                .bodyValue(new ReleaseResearchDatasetDTO(Long.toString(workspace), day, day, useUntil()))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.RESEARCH_TOO_FEW_PARTICIPANTS.uri().toString())
+                .jsonPath("$.minPeople")
+                .isEqualTo(FLOOR);
+        assertThat(releasedIn(workspace)).isZero();
+    }
+
+    /**
+     * The floor counts the subjects whose rows leave in the file (ADR 0141 decision 2: "after every filter"), not the
+     * people who hold a grant. Here 20 people consent, but only 19 have a row in the window.
+     */
+    @Test
+    void shouldRefuseNineteenParticipantsWithRowsWhenATwentiethOnlyHoldsAGrant() {
+        Instant other =
+                day.minusDays(3).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
+        LocalDate otherDay = day.minusDays(3);
+        data.result(forPractice(course.account()), ResultOutcome.NOT_MET, other);
+        for (Account member : members.subList(0, FLOOR - 2)) {
+            data.result(forPractice(member), ResultOutcome.NOT_MET, other);
+        }
+        long before = releasedIn(workspaceId());
+
+        assertThatThrownBy(() -> service.release(workspaceId(), otherDay, otherDay, useUntil(), adminId()))
+                .isInstanceOf(ResearchTooFewParticipantsException.class);
+        assertThat(releasedIn(workspaceId())).isEqualTo(before);
+    }
+
+    private long releasedIn(long workspaceId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM research_disclosure WHERE workspace_id=?", Long.class, workspaceId));
     }
 
     @ParameterizedTest
@@ -238,9 +331,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(dataset.schema()).isEqualTo(ResearchDataset.SCHEMA);
         assertThat(dataset.research())
                 .isEqualTo(new ResearchDataset.Research("AET", ResearchConsentTestSupport.wordingVersion()));
-        assertThat(dataset.results()).hasSize(1);
-        assertThat(dataset.problems()).hasSize(1);
-        assertThat(dataset.participants()).hasSize(1);
+        assertThat(dataset.results()).hasSize(FLOOR);
+        assertThat(dataset.problems()).hasSize(FLOOR);
+        assertThat(dataset.participants()).hasSize(FLOOR);
         assertThat(new String(bytes, StandardCharsets.UTF_8))
                 .doesNotContain(
                         "The captured change supports this result.",
@@ -254,8 +347,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(receipt.getCreatedByAccountId()).isEqualTo(adminId());
         assertThat(receipt.getContentSha256()).isEqualTo(ResearchDisclosureService.sha256(bytes));
         assertThat(subjects.findForDisclosure(workspaceId(), datasetId))
-                .singleElement()
-                .satisfies(s ->
+                .hasSize(FLOOR)
+                .anySatisfy(s ->
                         assertThat(s.getAccountId()).isEqualTo(course.account().getId()));
         assertThat(auditCount(datasetId, "RESEARCH_DATASET_RELEASED")).isOne();
     }
@@ -297,10 +390,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectStatus()
                 .isEqualTo(405)
                 .expectBody(Void.class);
-        assertThat(subjects.findForDisclosure(workspaceId(), existingDataset)
-                        .getFirst()
-                        .getRemovalReason())
-                .isNull();
+        assertThat(subjects.findForDisclosure(workspaceId(), existingDataset))
+                .allSatisfy(subject -> assertThat(subject.getRemovalReason()).isNull());
 
         send(Entry.CHECK_REMOVALS, request(Entry.CHECK_REMOVALS, fresh))
                 .expectStatus()
@@ -327,7 +418,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectBody()
                 .jsonPath("$.recorded")
                 .isEqualTo(1);
-        var removed = subjects.findForDisclosure(workspaceId(), existingDataset).getFirst();
+        var removed = subjects.findForDisclosure(workspaceId(), existingDataset).stream()
+                .filter(subject -> participantKey.equals(subject.getParticipantKey()))
+                .findFirst()
+                .orElseThrow();
         assertThat(removed.getRemovedAt()).isNotNull();
         assertThat(removed.getAccountId()).isNull();
         assertThat(removed.getGrantDecisionId()).isNull();
@@ -364,10 +458,8 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
-        assertThat(subjects.findForDisclosure(workspaceId(), existingDataset)
-                        .getFirst()
-                        .getRemovedAt())
-                .isNull();
+        assertThat(subjects.findForDisclosure(workspaceId(), existingDataset))
+                .allSatisfy(subject -> assertThat(subject.getRemovedAt()).isNull());
         assertThat(auditCount(existingDataset, "RESEARCH_REMOVAL_RECORDED")).isZero();
     }
 
@@ -530,11 +622,13 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(disclosures.findById(existingDataset).orElseThrow().isClosed())
                 .isFalse();
         assertThat(subjects.findForDisclosure(workspaceId(), existingDataset))
-                .singleElement()
-                .satisfies(s -> {
+                .hasSize(FLOOR)
+                .allSatisfy(s -> {
                     assertThat(s.getRemovalReason()).isNull();
                     assertThat(s.getRemovedAt()).isNull();
-                    assertThat(s.getAccountId()).isEqualTo(course.account().getId());
-                });
+                    assertThat(s.getAccountId()).isNotNull();
+                })
+                .anySatisfy(s ->
+                        assertThat(s.getAccountId()).isEqualTo(course.account().getId()));
     }
 }

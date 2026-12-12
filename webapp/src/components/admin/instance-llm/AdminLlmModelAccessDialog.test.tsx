@@ -35,11 +35,12 @@ describe("AdminLlmModelAccessDialog", () => {
 	it("makes an access reduction and its immediate effect explicit", () => {
 		render(
 			<AdminLlmModelAccessDialog
+				workspacesRetryPending={false}
 				open
 				onOpenChange={vi.fn()}
 				model={model}
 				workspaceOptions={workspaces}
-				isSubmitting={false}
+				pending={false}
 				onSave={vi.fn()}
 			/>,
 		);
@@ -53,11 +54,12 @@ describe("AdminLlmModelAccessDialog", () => {
 		const onSave = vi.fn<AdminLlmModelAccessDialogProps["onSave"]>();
 		render(
 			<AdminLlmModelAccessDialog
+				workspacesRetryPending={false}
 				open
 				onOpenChange={vi.fn()}
 				model={{ ...model, visibility: "GRANTED", grantedWorkspaceIds: [10] }}
 				workspaceOptions={workspaces}
-				isSubmitting={false}
+				pending={false}
 				onSave={onSave}
 			/>,
 		);
@@ -87,10 +89,12 @@ describe("AdminLlmModelAccessDialog", () => {
 			open: true as const,
 			onOpenChange: vi.fn(),
 			workspaceOptions: workspaces,
-			isSubmitting: false,
+			pending: false,
 			onSave: vi.fn(),
 		};
-		const { rerender } = render(<AdminLlmModelAccessDialog {...props} model={granted} />);
+		const { rerender } = render(
+			<AdminLlmModelAccessDialog workspacesRetryPending={false} {...props} model={granted} />,
+		);
 
 		await act(settle);
 		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
@@ -101,6 +105,7 @@ describe("AdminLlmModelAccessDialog", () => {
 
 		rerender(
 			<AdminLlmModelAccessDialog
+				workspacesRetryPending={false}
 				{...props}
 				model={{ ...granted, grantedWorkspaceIds: [10, 11] }}
 			/>,
@@ -115,11 +120,12 @@ describe("AdminLlmModelAccessDialog", () => {
 	it("distinguishes future restrictions from removing current workspace access", async () => {
 		render(
 			<AdminLlmModelAccessDialog
+				workspacesRetryPending={false}
 				open
 				onOpenChange={vi.fn()}
 				model={model}
 				workspaceOptions={workspaces}
-				isSubmitting={false}
+				pending={false}
 				onSave={vi.fn()}
 			/>,
 		);
@@ -138,12 +144,13 @@ describe("AdminLlmModelAccessDialog", () => {
 		const onSave = vi.fn<AdminLlmModelAccessDialogProps["onSave"]>();
 		render(
 			<AdminLlmModelAccessDialog
+				workspacesRetryPending={false}
 				open
 				onOpenChange={vi.fn()}
 				model={{ ...model, visibility: "GRANTED", grantedWorkspaceIds: [10] }}
 				workspaceOptions={[]}
 				workspacesError={{ status: 503, detail: "Directory unavailable." }}
-				isSubmitting={false}
+				pending={false}
 				onSave={onSave}
 			/>,
 		);

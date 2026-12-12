@@ -85,11 +85,12 @@ export interface LinkedAccountsSectionProps {
 	onUnlink: (identityId: number) => void;
 	/** Id of the identity currently being disconnected — shows a spinner and blocks repeat clicks. */
 	unlinkingId?: number | null;
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	/** The thrown query error behind `isError`. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 /**
@@ -106,10 +107,11 @@ export function LinkedAccountsSection({
 	onLink,
 	onUnlink,
 	unlinkingId = null,
-	isLoading = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: LinkedAccountsSectionProps) {
 	// A disconnect unmounts the row and its trigger, and focus would otherwise drop to <body>.
 	const headingRef = useRef<HTMLHeadingElement>(null);
@@ -121,7 +123,7 @@ export function LinkedAccountsSection({
 		prevIdentityCount.current = identities.length;
 	}, [identities.length]);
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<LinkedAccountsFrame headingRef={headingRef}>
 				<ItemGroup aria-busy="true" aria-label="Loading connected accounts…">
@@ -149,6 +151,7 @@ export function LinkedAccountsSection({
 				<QueryErrorAlert
 					error={error}
 					title="We could not load your connected accounts"
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			</LinkedAccountsFrame>
@@ -431,6 +434,7 @@ function UnlinkControl({
 						aria-busy={isUnlinking}
 						aria-disabled={isUnlinking}
 						aria-label={isUnlinking ? `Disconnecting… ${name}` : `Disconnect ${name}`}
+						data-agent-hidden
 						className="shrink-0 hover:text-destructive"
 					>
 						<Unlink className="mr-1.5 size-3.5" aria-hidden="true" />

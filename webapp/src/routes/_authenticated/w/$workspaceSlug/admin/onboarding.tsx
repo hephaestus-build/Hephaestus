@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { combineReadFailures } from "@/components/common/panel-state";
 
 import {
 	getMemberOnboardingLinkOptionsOptions,
@@ -54,16 +55,10 @@ function OnboardingSettingsRoute() {
 		submission = { status: "error", message: problemDetailOf(save.error) };
 	}
 	let state: WorkspaceOnboardingSettingsPageProps["state"];
-	if (settings.isError || links.isError) {
-		state = {
-			status: "error",
-			error: settings.error ?? links.error,
-			onRetry: () => {
-				void settings.refetch();
-				void links.refetch();
-			},
-		};
-	} else if (settings.isPending || links.isPending) {
+	const failure = combineReadFailures([settings, links]);
+	if (failure !== undefined) {
+		state = failure;
+	} else if (settings.data === undefined || links.data === undefined) {
 		state = { status: "loading" };
 	} else {
 		state = {

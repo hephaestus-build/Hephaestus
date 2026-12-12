@@ -46,11 +46,11 @@ export interface WorkspacePracticeReviewScheduleProps {
 	workspaceSlug: string;
 	schedules: ReviewSchedule[];
 	recentBatches: ReviewBatch[];
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 	isRunStatusError: boolean;
 	onRetry: () => void;
-	isSaving: boolean;
+	pending: boolean;
 	onCreate: (input: ReviewScheduleInput) => void;
 	onReplace: (schedule: ReviewSchedule, input: ReviewScheduleInput) => void;
 	onSetEnabled: (schedule: ReviewSchedule, enabled: boolean) => void;
@@ -112,11 +112,11 @@ export function WorkspacePracticeReviewSchedule({
 	workspaceSlug,
 	schedules,
 	recentBatches,
-	isLoading,
+	loading,
 	isError,
 	isRunStatusError,
 	onRetry,
-	isSaving,
+	pending,
 	onCreate,
 	onReplace,
 	onSetEnabled,
@@ -131,7 +131,7 @@ export function WorkspacePracticeReviewSchedule({
 	let scheduleList: ReactNode;
 	if (unknown) {
 		scheduleList = null;
-	} else if (isLoading) {
+	} else if (loading) {
 		scheduleList = (
 			<div className="space-y-2" aria-hidden>
 				<Skeleton className="h-16 w-full" />
@@ -161,7 +161,7 @@ export function WorkspacePracticeReviewSchedule({
 						key={schedule.id}
 						schedule={schedule}
 						recentBatch={recentBatches.find((batch) => batch.scheduleId === schedule.id)}
-						isSaving={isSaving}
+						pending={pending}
 						onReplace={onReplace}
 						onSetEnabled={onSetEnabled}
 						onDelete={onDelete}
@@ -224,8 +224,8 @@ export function WorkspacePracticeReviewSchedule({
 					<ScheduleForm
 						kinds={availableKinds}
 						initial={null}
-						isSaving={isSaving}
-						disabled={isLoading || unknown}
+						pending={pending}
+						disabled={loading || unknown}
 						onSubmit={onCreate}
 					/>
 				</section>
@@ -237,14 +237,14 @@ export function WorkspacePracticeReviewSchedule({
 function ScheduleRow({
 	schedule,
 	recentBatch,
-	isSaving,
+	pending,
 	onReplace,
 	onSetEnabled,
 	onDelete,
 }: {
 	schedule: ReviewSchedule;
 	recentBatch: ReviewBatch | undefined;
-	isSaving: boolean;
+	pending: boolean;
 	onReplace: WorkspacePracticeReviewScheduleProps["onReplace"];
 	onSetEnabled: WorkspacePracticeReviewScheduleProps["onSetEnabled"];
 	onDelete: WorkspacePracticeReviewScheduleProps["onDelete"];
@@ -295,7 +295,7 @@ function ScheduleRow({
 				<Button
 					variant="outline"
 					size="sm"
-					disabled={isSaving}
+					disabled={pending}
 					onClick={() => onSetEnabled(schedule, !schedule.enabled)}
 				>
 					{schedule.enabled ? "Pause" : "Resume"}{" "}
@@ -304,13 +304,13 @@ function ScheduleRow({
 				<Button
 					variant="outline"
 					size="sm"
-					disabled={isSaving}
+					disabled={pending}
 					aria-expanded={editing}
 					onClick={() => setEditing((open) => !open)}
 				>
 					Edit <span className="sr-only">the recurring check on {kindNoun}</span>
 				</Button>
-				<Button variant="ghost" size="sm" disabled={isSaving} onClick={() => setDeleting(schedule)}>
+				<Button variant="ghost" size="sm" disabled={pending} onClick={() => setDeleting(schedule)}>
 					Delete <span className="sr-only">the recurring check on {kindNoun}</span>
 				</Button>
 			</ItemActions>
@@ -333,7 +333,7 @@ function ScheduleRow({
 						key={schedule.version}
 						kinds={[{ value: schedule.itemKind, label: kind }]}
 						initial={schedule}
-						isSaving={isSaving}
+						pending={pending}
 						disabled={false}
 						onSubmit={(input) => {
 							onReplace(schedule, input);
@@ -350,14 +350,14 @@ function ScheduleRow({
 function ScheduleForm({
 	kinds,
 	initial,
-	isSaving,
+	pending,
 	disabled,
 	onSubmit,
 	onCancel,
 }: {
 	kinds: { value: string; label: string }[];
 	initial: ReviewSchedule | null;
-	isSaving: boolean;
+	pending: boolean;
 	disabled: boolean;
 	onSubmit: (input: ReviewScheduleInput) => void;
 	onCancel?: () => void;
@@ -405,9 +405,7 @@ function ScheduleForm({
 				{initial === null ? (
 					<Field orientation="responsive">
 						<FieldContent>
-							<FieldLabel id={`${id}-kind-label`} htmlFor={`${id}-kind`}>
-								Kind of work
-							</FieldLabel>
+							<FieldLabel id={`${id}-kind-label`}>Kind of work</FieldLabel>
 							<FieldDescription>One schedule per kind.</FieldDescription>
 						</FieldContent>
 						<Select items={kinds} value={itemKind} onValueChange={setItemKind}>
@@ -427,9 +425,7 @@ function ScheduleForm({
 
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id={`${id}-cadence-label`} htmlFor={`${id}-cadence`}>
-							How often
-						</FieldLabel>
+						<FieldLabel id={`${id}-cadence-label`}>How often</FieldLabel>
 						<FieldDescription>Runs on its own. There is nothing to start by hand.</FieldDescription>
 					</FieldContent>
 					<Select items={CADENCES} value={cadence} onValueChange={changeCadence}>
@@ -447,30 +443,21 @@ function ScheduleForm({
 				</Field>
 
 				{scan ? (
-					<Field orientation="responsive" data-invalid={showBudgetError || undefined}>
+					<Field orientation="responsive" invalid={showBudgetError}>
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-budget`}>Budget for all repositories (USD)</FieldLabel>
-							<FieldDescription id={`${id}-budget-description`}>
+							<FieldLabel>Budget for all repositories (USD)</FieldLabel>
+							<FieldDescription>
 								Each scheduled check scans one repository at a time, up to this amount in total.
 								Spending it ends only that run.
 							</FieldDescription>
-							{showBudgetError ? (
-								<FieldError id={`${id}-budget-error`}>{budgetProblem}</FieldError>
-							) : null}
+							{showBudgetError ? <FieldError match>{budgetProblem}</FieldError> : null}
 						</FieldContent>
 						<Input
-							id={`${id}-budget`}
 							name="schedule-budget"
 							inputMode="decimal"
 							autoComplete="off"
 							placeholder="25"
 							value={budget}
-							aria-invalid={showBudgetError || undefined}
-							aria-describedby={
-								showBudgetError
-									? `${id}-budget-description ${id}-budget-error`
-									: `${id}-budget-description`
-							}
 							onChange={(event) => setBudget(event.currentTarget.value)}
 							onBlur={() => setBudgetTouched(true)}
 							className="w-full @md/field-group:w-56"
@@ -479,9 +466,7 @@ function ScheduleForm({
 				) : (
 					<Field orientation="responsive">
 						<FieldContent>
-							<FieldLabel id={`${id}-window-label`} htmlFor={`${id}-window`}>
-								How far back each time
-							</FieldLabel>
+							<FieldLabel id={`${id}-window-label`}>How far back each time</FieldLabel>
 							<FieldDescription>
 								Overlapping on purpose: work missed once still gets a second chance, and work
 								already reviewed is never paid for twice.
@@ -505,7 +490,7 @@ function ScheduleForm({
 				{initial === null ? null : (
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-enabled`}>Keep checking</FieldLabel>
+							<FieldLabel>Keep checking</FieldLabel>
 							<FieldDescription>
 								Turn this off to pause the schedule without losing it.
 							</FieldDescription>
@@ -516,11 +501,11 @@ function ScheduleForm({
 			</FieldGroup>
 
 			<div className="flex flex-wrap items-center gap-3">
-				<Button pending={isSaving} disabled={isSaving || disabled} onClick={submit}>
+				<Button pending={pending} disabled={pending || disabled} onClick={submit}>
 					{initial === null ? `Start checking ${chosenKind}` : "Save schedule"}
 				</Button>
 				{onCancel ? (
-					<Button variant="outline" disabled={isSaving} onClick={onCancel}>
+					<Button variant="outline" disabled={pending} onClick={onCancel}>
 						Cancel
 					</Button>
 				) : null}

@@ -28,7 +28,7 @@ const meta = preview.meta({
 	component: ChangeRoleDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	args: { onOpenChange: fn(), onConfirm: fn(), isPending: false },
+	args: { onOpenChange: fn(), onConfirm: fn(), pending: false },
 });
 
 /** Granting Instance admin — destructive-styled "Grant instance admin" action; confirming reports the next role. */
@@ -57,7 +57,7 @@ export const RevokeAdmin = meta.story({
 
 /** In flight: the confirm action blocks a double-submit, and Cancel still lets the reader leave (ADR 0027). */
 export const Pending = meta.story({
-	args: { user: regularUser, icon: ShieldCheck, isPending: true },
+	args: { user: regularUser, icon: ShieldCheck, pending: true },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
 		await expect(screen.getByRole("button", { name: /grant instance admin/iu })).toHaveAttribute(

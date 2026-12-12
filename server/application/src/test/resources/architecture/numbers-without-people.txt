@@ -91,6 +91,7 @@ CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
 DutyBasis.event
+ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
 ExportCreatedDTO.id  # identifier
@@ -110,6 +111,7 @@ FeedbackCopyDTO.startLine
 FeedbackItemDTO.issueNumber
 FeedbackModeRollupDTO.approveFirst  # practices
 FeedbackModeRollupDTO.automatic  # practices
+FeedbackModeRollupDTO.automaticWorkCopyOff  # practices
 FeedbackModeRollupDTO.off  # practices
 FeedbackModeRollupDTO.onRequest  # practices
 FeedbackSendDTO.attemptCount
@@ -134,6 +136,8 @@ IntroducedBasis.head
 JudgedScanReportItemDTO.problemCount
 LabelInfoDTO.id  # identifier
 LabelParamDTO.count  # work count in a label template
+LineNote.endLine
+LineNote.startLine
 LlmCallPoolDTO.baselineFirstTokenMs
 LlmCallPoolDTO.conversationReserve
 LlmCallPoolDTO.effectiveLimit
@@ -279,6 +283,7 @@ ResourceCountsDTO.stale
 ResourceCountsDTO.total
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
+ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
@@ -341,6 +346,10 @@ ReviewStatusCountsDTO.queued
 ReviewStatusCountsDTO.running
 ReviewSummaryDTO.activeJobCount
 ReviewSummaryDTO.jobCount
+ReviewTabCountsDTO.feedback
+ReviewTabCountsDTO.problems
+ReviewTabCountsDTO.results
+ReviewTabCountsDTO.reviews
 ReviewTimeSharesDTO.asked
 ReviewTimeSharesDTO.model
 ReviewTimeSharesDTO.posted
@@ -389,6 +398,7 @@ ScanProgressDTO.terminalPairs
 ScanSummaryDTO.practiceCount
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
+SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 SlackUserWorkspacePreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
@@ -463,3 +473,9 @@ WorkspaceOnboardingSettingsDTO.revision
 WorkspaceTileDTO.yours  # the reader's own figure
 WorsenedBasis.base
 WorsenedBasis.head
+TeamEntryDTO.seq  # the position of a message in its discussion
+TeamAnchorDTO.versionSequence  # the number of a version in its team item
+TeamAnswerUseDTO.decisions  # sources of a message, counted by kind; no people
+TeamAnswerUseDTO.messages  # sources of a message, counted by kind; no people
+TeamAnswerUseDTO.observations  # sources of a message, counted by kind; no people
+TeamAuthorDTO.accountId  # identifier of the account that wrote a message; no count of people

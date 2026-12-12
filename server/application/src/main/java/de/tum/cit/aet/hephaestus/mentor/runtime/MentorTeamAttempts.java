@@ -23,9 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Lock order: the workspace row shared, the copy fence shared, the team's owner row, then for a review the review
  * row for its key, the request and its attempts. An ending then takes the team, the team feedback and the thread last.
- * The workspace comes first because its purge locks it before the results and teams. The review comes before the
- * request because its retention locks it and then deletes the request. A claim and the control pass never wait: each of
- * these is a try-lock, and a held one leaves its work to the next pass.
+ * The workspace comes first because its purge locks it before every other row. The purge then locks the mentor rows
+ * before the reviews, the reverse of this order, but this work never runs beside it: the purge holds the workspace row.
+ * A claim and the control pass never wait: each of these is a try-lock, and a held one leaves its work to the next
+ * pass.
  */
 @Component
 @ConditionalOnServerRole
@@ -100,6 +101,8 @@ public class MentorTeamAttempts {
     /**
      * Extends a lease that still runs while its request is live at its version; false when the holder lost it. A renew
      * holds a lease that is running, so it waits for the workspace row rather than lose the lease to a settings change.
+     * It holds the attempt before the update reads the time, so a lease that lapsed while the lock waited is not
+     * extended.
      */
     @Transactional
     public boolean renew(TeamAttemptLease lease, Duration duration) {
@@ -107,7 +110,14 @@ public class MentorTeamAttempts {
         if (!workspaces.holdActive(team.workspaceId())) return false;
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         if (attempts.shareLiveRequest(team.workspaceId(), team.teamId(), lease.requestId(), lease.requestVersion())
-                .isEmpty()) return false;
+                        .isEmpty()
+                || attempts.lockHeldLease(
+                                team.workspaceId(),
+                                team.teamId(),
+                                lease.attemptId(),
+                                lease.leaseEpoch(),
+                                lease.leaseToken())
+                        .isEmpty()) return false;
         return attempts.renew(
                         team.workspaceId(),
                         team.teamId(),
@@ -122,7 +132,9 @@ public class MentorTeamAttempts {
      * The control pass over one team's live requests of one kind (R2 § 2.2), with the personal precedence: a request
      * whose deadline passed expires; one whose current attempt ran out of work time, or out of claims after its lease
      * lapsed, fails. Its attempts end first, and the request settles only once none is left. A review request records
-     * its team post as not run, and its ending as withheld with the request's reason, in the same transaction.
+     * its team post as not run, and its ending as withheld with the request's reason, in the same transaction. The
+     * candidate read takes no lock, so the pass reads each request's rule again after it holds the request, and that
+     * read decides.
      *
      * @throws TeamReviewEndings.Busy when an ending finds its team or thread held; nothing of this pass commits
      */
@@ -133,12 +145,14 @@ public class MentorTeamAttempts {
         UUID id = team.teamId();
         if (attempts.lockOwnerOrSkip(workspace, id).isEmpty()) return 0;
         int settled = 0;
-        for (var overdue : attempts.overdue(workspace, id, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
-            UUID request = overdue.getRequest();
-            @Nullable UUID review = overdue.getReview();
+        for (var candidate : attempts.overdue(workspace, id, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
+            UUID request = candidate.getRequest();
+            @Nullable UUID review = candidate.getReview();
             if (review != null && !feedback.tryHoldReview(workspace, review)) continue;
             if (attempts.lockLiveOrSkip(workspace, id, request).isEmpty()) continue;
-            var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
+            var overdue = attempts.overdueHeld(workspace, id, request, MentorAttempt.MAX_CLAIMS);
+            if (overdue.isEmpty()) continue;
+            var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
                 case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
@@ -158,7 +172,8 @@ public class MentorTeamAttempts {
 
     /** The workspace and the copy fence, shared and without waiting, then the team's binding. */
     private boolean held(ReviewScope.Team team) {
-        if (!workspaces.tryHoldActive(team.workspaceId()) || !copies.tryHoldForCapture()) return false;
+        if (workspaces.tryHold(team.workspaceId()) != WorkspaceLocks.Hold.ACTIVE || !copies.tryHoldForCapture())
+            return false;
         owners.ofTeamJob(team.workspaceId(), team.teamId());
         return true;
     }

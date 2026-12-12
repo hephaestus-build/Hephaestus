@@ -6,12 +6,12 @@ import { groupFacetOptions, type PracticeFacetOption, practiceFacetOptions } fro
 /** The options of the shared scope's facets, loaded, for the stories of every review list. */
 export const STORY_GROUPS: FacetSource = {
 	options: groupFacetOptions(practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 
 export const STORY_PRACTICES: FacetSource<PracticeFacetOption> = {
 	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };

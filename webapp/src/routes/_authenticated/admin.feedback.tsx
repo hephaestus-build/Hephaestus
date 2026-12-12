@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -169,9 +170,7 @@ function AdminProductFeedbackPage() {
 		destinationsState = {
 			status: "error",
 			error: destinationsQuery.error,
-			onRetry: () => {
-				void destinationsQuery.refetch();
-			},
+			...readRetry(destinationsQuery),
 		};
 	} else {
 		const savedModel = destinationsQuery.data.llmModelId;
@@ -180,7 +179,7 @@ function AdminProductFeedbackPage() {
 			destinations: destinationsQuery.data,
 			// The saved model stays selectable after it was turned off, so a save does not drop it silently.
 			models: (modelsQuery.data ?? []).filter((model) => model.enabled || model.id === savedModel),
-			saving: saveDestinations.isPending,
+			pending: saveDestinations.isPending,
 			onSave: (body) => saveDestinations.mutate({ body }),
 		};
 	}
@@ -225,9 +224,7 @@ function AdminProductFeedbackPage() {
 		needsActionState = {
 			status: "error",
 			error: needsActionQuery.error,
-			onRetry: () => {
-				void needsActionQuery.refetch();
-			},
+			...readRetry(needsActionQuery),
 		};
 	} else {
 		needsActionState = {
@@ -248,9 +245,7 @@ function AdminProductFeedbackPage() {
 		state = {
 			status: "error",
 			error: feedbackQuery.error,
-			onRetry: () => {
-				void feedbackQuery.refetch();
-			},
+			...readRetry(feedbackQuery),
 		};
 	} else {
 		state = {
@@ -342,6 +337,7 @@ function AdminProductFeedbackPage() {
 				loading={confirmAccess.loading}
 				error={confirmAccess.error}
 				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
 				onSignIn={confirmAccess.signIn}
 			/>
 		</PageLayout>

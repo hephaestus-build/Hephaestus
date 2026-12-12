@@ -11,6 +11,10 @@ import org.jspecify.annotations.Nullable;
 public interface ReviewAssignmentQuery {
     Optional<ReviewAssignmentSnapshot> find(long workspaceId, ReviewAssignmentId assignment);
 
+    /** Reads only the requested practices of one review and item, keyed by practice ID. */
+    Map<Long, ReviewAssignmentSnapshot> findForItem(
+            long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds);
+
     List<ReviewAssignmentId> executable(long workspaceId, UUID reviewId, long itemId);
 
     /**

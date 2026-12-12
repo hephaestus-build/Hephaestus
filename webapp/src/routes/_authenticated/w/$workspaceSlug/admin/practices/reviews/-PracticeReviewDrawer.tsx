@@ -46,7 +46,7 @@ import { useTraceDisplay } from "@/components/admin/practice-reviews/trace-displ
 import { ALL_STEPS, type TraceFilter } from "@/components/admin/practice-reviews/trace-filter";
 import { type TraceChainState, TraceLevel } from "@/components/admin/practice-reviews/TraceLevel";
 import { WorkLevel } from "@/components/admin/practice-reviews/WorkLevel";
-import { panelState } from "@/components/common/panel-state";
+import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { detailStackKey, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
@@ -56,6 +56,7 @@ import { RefusalFixLink } from "@/components/practice-trace/RefusalFixLink";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/components/practice-trace/TraceRefusalAlert";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { AlertRegion } from "@/components/ui/alert";
 import {
 	useApprovalQueue,
 	useFeedbackController,
@@ -192,26 +193,27 @@ export function RequestOutcome({
 	/** Each level is keyed by its record and asks with its own hook, so its answer is about its work. */
 	accepted: AcceptedReviewRequest | undefined;
 }) {
-	if (refusal !== undefined) {
-		return (
-			<TraceRefusalAlert
-				refusal={refusal}
-				fix={
-					refusal.reason !== undefined && (
-						<RefusalFixLink workspaceSlug={workspaceSlug} reason={refusal.reason} />
-					)
-				}
-			/>
-		);
-	}
-	if (accepted !== undefined) {
-		return (
-			<ReviewRequestedNotice
-				review={<DetailStackLink entry={reviewLevel(accepted.reviewId)} single />}
-			/>
-		);
-	}
-	return null;
+	return (
+		<>
+			<AlertRegion>
+				{refusal !== undefined && (
+					<TraceRefusalAlert
+						refusal={refusal}
+						fix={
+							refusal.reason !== undefined && (
+								<RefusalFixLink workspaceSlug={workspaceSlug} reason={refusal.reason} />
+							)
+						}
+					/>
+				)}
+			</AlertRegion>
+			{refusal === undefined && accepted !== undefined && (
+				<ReviewRequestedNotice
+					review={<DetailStackLink entry={reviewLevel(accepted.reviewId)} single />}
+				/>
+			)}
+		</>
+	);
 }
 
 function useEventLabel(workspaceSlug: string): (name: string) => string {
@@ -459,14 +461,8 @@ function TraceLevelRead({
 			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
 		}
 	});
-	if (chain.status === "ready" && reviewQuery.isError) {
-		chain = {
-			status: "error",
-			error: reviewQuery.error,
-			onRetry: () => {
-				void reviewQuery.refetch();
-			},
-		};
+	if (chain.status === "ready") {
+		chain = combineReadFailures([reviewQuery]) ?? chain;
 	}
 	const practice = practices?.find((candidate) => candidate.slug === record.id);
 	return (
@@ -666,16 +662,10 @@ function PracticeLevelRead({
 		listPracticeVersionsOptions({ path: { workspaceSlug, practiceSlug } }),
 	);
 	const practice = practicesQuery.data?.find((candidate) => candidate.slug === practiceSlug);
+	const failure = combineReadFailures([practicesQuery, optionsQuery]);
 	let state: PracticeLevelProps["practice"];
-	if (practicesQuery.isError || optionsQuery.isError) {
-		state = {
-			status: "error",
-			error: practicesQuery.error ?? optionsQuery.error,
-			onRetry: () => {
-				void practicesQuery.refetch();
-				void optionsQuery.refetch();
-			},
-		};
+	if (failure !== undefined) {
+		state = failure;
 	} else if (practicesQuery.data === undefined || optionsQuery.data === undefined) {
 		state = { status: "loading" };
 	} else {

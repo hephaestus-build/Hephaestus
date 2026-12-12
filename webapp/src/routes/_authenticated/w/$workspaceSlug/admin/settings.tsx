@@ -14,6 +14,7 @@ import { WorkspaceSettingsPage } from "@/components/admin/settings/WorkspaceSett
 import { WorkspaceSetupSummary } from "@/components/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/components/admin/settings/WorkspaceSupportResourcesSection";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,13 +38,32 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 	component: AdminSettings,
 });
 
-const PAGE_HEADER = (
-	<PageHeader
-		icon={<Settings2 />}
-		title="Workspace settings"
-		description="What this workspace offers its members, and its lifecycle."
-	/>
-);
+/**
+ * An instance operator who administers the workspace without membership returns to the instance list.
+ * Every page of a suspended workspace leads its member admins back here, so they get no parent.
+ */
+function SettingsHeader({ suspended = false }: { suspended?: boolean }) {
+	const { workspaceSlug } = Route.useParams();
+	const { administrationWorkspaceSlug } = useWorkspaceAccess();
+	let back: ReactNode;
+	if (administrationWorkspaceSlug !== undefined) {
+		back = <PageBack parent={{ path: "/admin/workspaces", name: "Workspaces" }} />;
+	} else if (!suspended) {
+		back = (
+			<PageBack
+				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }}
+			/>
+		);
+	}
+	return (
+		<PageHeader
+			back={back}
+			icon={<Settings2 />}
+			title="Workspace settings"
+			description="What this workspace offers its members, and its lifecycle."
+		/>
+	);
+}
 
 function AdminSettings() {
 	const {
@@ -88,7 +108,7 @@ function SuspendedSettings({
 	});
 	return (
 		<PageLayout>
-			{PAGE_HEADER}
+			<SettingsHeader suspended />
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
@@ -117,6 +137,7 @@ function ActiveSettings() {
 		administrationWorkspaceSlug,
 		chromeWorkspace,
 		error,
+		retryPending,
 		refetch,
 	} = useWorkspaceAccess();
 	const workspace =
@@ -143,6 +164,7 @@ function ActiveSettings() {
 				<QueryErrorAlert
 					error={error}
 					title="We could not load workspace settings"
+					pending={retryPending}
 					onRetry={refetch}
 				/>
 			</div>
@@ -174,7 +196,7 @@ function ActiveSettings() {
 
 	return (
 		<PageLayout>
-			{PAGE_HEADER}
+			<SettingsHeader />
 			{settings}
 		</PageLayout>
 	);

@@ -34,7 +34,7 @@ const meta = preview.meta({
 		groups: mockGroups,
 		definitionOptions: mockDefinitionOptions,
 		onSubmit: createSubmit,
-		isPending: false,
+		pending: false,
 		cancel: <LevelCancel />,
 	},
 	argTypes: { cancel: { control: false } },
@@ -163,8 +163,8 @@ export const EditConflict = meta.story({
 		),
 	},
 	play: async () => {
-		await settledDrawerPanel();
-		await expect(screen.getByRole("alert")).toHaveTextContent(/Nothing was saved/u);
+		const panel = await settledDrawerPanel();
+		await expect(within(panel).getByRole("alert")).toHaveTextContent(/Nothing was saved/u);
 	},
 });
 
@@ -206,6 +206,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh the practice editor"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),
@@ -221,7 +222,7 @@ export const RefreshFailed = meta.story({
 });
 
 export const Submitting = meta.story({
-	args: { isPending: true, onSubmit: fn() },
+	args: { pending: true, onSubmit: fn() },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByRole("textbox", { name: /Name/u })).toBeDisabled();

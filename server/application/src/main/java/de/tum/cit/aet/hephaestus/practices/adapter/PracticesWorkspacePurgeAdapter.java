@@ -21,6 +21,8 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
     public void deleteWorkspaceData(Long ws) {
         custody.requireAcknowledged(ws, rows.workspaceFeedbackIds(ws));
         // The lock order of this step: versions, reviews, results, then the redaction lock (lock_team_redaction).
+        // The mentor cleanup runs earlier and deletes every mentor row of the workspace, so the review deletion
+        // cascades into no mentor row (transactions.mdx § 6).
         // The Outline and connection cleanups run earlier in the same transaction and lock reviews and results in
         // their own passes, so this order alone does not keep a purge out of a cycle with retention there.
         // Versions first, so a job that ends one waits for the purge. Then the reviews in id order and the results in

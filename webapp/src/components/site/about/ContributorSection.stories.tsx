@@ -13,7 +13,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: {
 		contributors: STORY_CONTRIBUTORS.slice(0, 4),
-		isLoading: false,
+		loading: false,
 		isError: false,
 	},
 });
@@ -21,7 +21,7 @@ export const Default = meta.story({
 export const IsLoading = meta.story({
 	args: {
 		contributors: [],
-		isLoading: true,
+		loading: true,
 		isError: false,
 	},
 });
@@ -29,7 +29,7 @@ export const IsLoading = meta.story({
 export const IsError = meta.story({
 	args: {
 		contributors: [],
-		isLoading: false,
+		loading: false,
 		isError: true,
 	},
 });
@@ -37,7 +37,7 @@ export const IsError = meta.story({
 export const SingleContributor = meta.story({
 	args: {
 		contributors: [STORY_CONTRIBUTOR],
-		isLoading: false,
+		loading: false,
 		isError: false,
 	},
 });
@@ -45,7 +45,7 @@ export const SingleContributor = meta.story({
 export const ManyContributors = meta.story({
 	args: {
 		contributors: STORY_CONTRIBUTORS,
-		isLoading: false,
+		loading: false,
 		isError: false,
 	},
 });

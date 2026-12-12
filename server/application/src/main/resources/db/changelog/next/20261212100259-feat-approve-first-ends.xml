@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796770452000-1" author="hephaestus">
+        <comment>Each scope that stores a feedback mode also stores whether a copy may appear on the work: the workspace default, a group override and a practice override. False keeps Results and the private destinations and drops only the work. Existing rows keep today's behavior until the data corrections below. A new workspace stores no default mode, so its switch starts off, which is what it shows.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE workspace ADD COLUMN work_copy_enabled BOOLEAN NOT NULL DEFAULT true;
+            ALTER TABLE workspace ALTER COLUMN work_copy_enabled SET DEFAULT false;
+            ALTER TABLE practice_group ADD COLUMN work_copy_enabled BOOLEAN NOT NULL DEFAULT true;
+            ALTER TABLE practice ADD COLUMN work_copy_enabled BOOLEAN NOT NULL DEFAULT true;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE practice DROP COLUMN work_copy_enabled;
+                ALTER TABLE practice_group DROP COLUMN work_copy_enabled;
+                ALTER TABLE workspace DROP COLUMN work_copy_enabled;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796770452000-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.feedback'::regclass AND conname = 'ck_feedback_stop_reason' AND pg_get_constraintdef(oid) LIKE '%''APPROVAL_RETIRED''%'</sqlCheck>
+        </preConditions>
+        <comment>Feedback accepts the stop reasons APPROVAL_RETIRED (Approve first ended before the draft was sent) and WORK_COPY_OFF (the copy on the work is turned off for the scope). NOT VALID adds the check without a table scan; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+                  ADD CONSTRAINT ck_feedback_stop_reason
+                  CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796770452000-3" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.feedback_copy'::regclass AND conname = 'ck_feedback_copy_stop_reason' AND pg_get_constraintdef(oid) LIKE '%''APPROVAL_RETIRED''%'</sqlCheck>
+        </preConditions>
+        <comment>A copy accepts the same two stop reasons. NOT VALID adds the check without a table scan; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+                  ADD CONSTRAINT ck_feedback_copy_stop_reason
+                  CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796770452000-4" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback VALIDATE CONSTRAINT ck_feedback_stop_reason;
+            ALTER TABLE feedback_copy VALIDATE CONSTRAINT ck_feedback_copy_stop_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796770452000-5" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="workspace" columnName="practice_default_feedback_mode"/>
+            <columnExists tableName="workspace" columnName="work_copy_enabled"/>
+            <columnExists tableName="workspace" columnName="practice_config_version"/>
+        </preConditions>
+        <comment>Approve first ends in one cutover (ADR 0121 and ADR 0137, amendments of 2026-12-06). A workspace default of Approve first, and a default that was never stored and so resolved to Approve first through the instance fallback, becomes an explicit Automatic default with the copy on the work off. The workspace keeps its Results and its private destinations, and no automatic post surprises anyone until an admin turns the copy on. Other defaults stay. The config version moves so that a settings page opened before the upgrade is refused as stale.</comment>
+        <sql>
+            UPDATE workspace
+            SET practice_default_feedback_mode = 'AUTOMATIC',
+                work_copy_enabled = false,
+                practice_config_version = practice_config_version + 1
+            WHERE practice_default_feedback_mode IS NULL OR practice_default_feedback_mode = 'APPROVE_FIRST';
+        </sql>
+        <rollback>
+            <stop>A rewritten default cannot be told apart from one that an admin stored. Restore the verified pre-upgrade database backup to bring back the Approve first defaults.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796770452000-6" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="practice_group" columnName="feedback_mode"/>
+            <columnExists tableName="practice_group" columnName="work_copy_enabled"/>
+            <columnExists tableName="practice" columnName="feedback_mode"/>
+            <columnExists tableName="practice" columnName="work_copy_enabled"/>
+        </preConditions>
+        <comment>A group or practice override of Approve first becomes an Automatic override with the copy on the work off, so it keeps its Results and its private destinations and posts nothing on the work until an admin turns the copy on. Overrides of other modes stay.</comment>
+        <sql>
+            UPDATE practice_group SET feedback_mode = 'AUTOMATIC', work_copy_enabled = false WHERE feedback_mode = 'APPROVE_FIRST';
+            UPDATE practice SET feedback_mode = 'AUTOMATIC', work_copy_enabled = false WHERE feedback_mode = 'APPROVE_FIRST';
+        </sql>
+        <rollback>
+            <stop>A rewritten override cannot be told apart from one that an admin stored. Restore the verified pre-upgrade database backup to bring back the Approve first overrides.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796770452000-7" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="feedback" columnName="state"/>
+            <columnExists tableName="feedback" columnName="destination"/>
+            <columnExists tableName="feedback" columnName="stop_reason"/>
+            <columnExists tableName="feedback_copy" columnName="state"/>
+            <columnExists tableName="feedback_copy" columnName="stop_reason"/>
+            <columnExists tableName="feedback_copy" columnName="write_started_at"/>
+        </preConditions>
+        <comment>Each unsent Approve first draft closes with its own stop reason and is never posted. A draft is a copy on the work that waits for approval: feedback in the state AWAITING_APPROVAL (FeedbackDeliveryPolicy.prepared). The server ends a withheld piece as WITHHELD with its reason, and withholds its planned copies the same way (FeedbackCopyRepository.withholdPlanned; FeedbackSendStateMachine.project). A piece with a copy whose write started keeps its state, receipt and readback. A draft that waits for approval has no send queued (FeedbackDeliveryPolicy.prepared), so no action changes. Results, private feedback and past approval decisions stay.</comment>
+        <sql>
+            WITH closed AS (
+                UPDATE feedback f
+                SET state = 'WITHHELD', stop_reason = 'APPROVAL_RETIRED'
+                WHERE f.state = 'AWAITING_APPROVAL'
+                  AND f.destination = 'ON_WORK'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM feedback_copy c
+                      WHERE c.workspace_id = f.workspace_id AND c.feedback_id = f.id
+                        AND (c.write_started_at IS NOT NULL
+                           OR c.state IN ('WRITE_STARTED', 'POSTED', 'FAILED', 'RETRACTED')))
+                RETURNING f.workspace_id, f.id
+            )
+            UPDATE feedback_copy c
+            SET state = 'WITHHELD', stop_reason = 'APPROVAL_RETIRED'
+            FROM closed
+            WHERE c.workspace_id = closed.workspace_id AND c.feedback_id = closed.id AND c.state = 'PLANNED';
+        </sql>
+        <rollback>
+            <stop>A closed draft cannot be told apart from a piece that was withheld for the same reason. Restore the verified pre-upgrade database backup to bring back the drafts that waited for approval.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

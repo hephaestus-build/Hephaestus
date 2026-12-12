@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRe
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -137,8 +139,11 @@ public class MergeReadinessContentSource implements ContentSource {
 
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
-    public Optional<JsonNode> read(long workspaceId, long accountId, String path) {
-        return pullRequestIdOf(path).map(id -> inspectPayload(workspaceId, accountId, id));
+    public Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
+        return pullRequestIdOf(path)
+                .map(id ->
+                        inspectPayload(workspaceId, accountId, id, repository -> sources.repository(repository, path)));
     }
 
     public static Optional<Long> pullRequestIdOf(String key) {
@@ -157,10 +162,15 @@ public class MergeReadinessContentSource implements ContentSource {
      */
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode inspect(long workspaceId, long developerId, long pullRequestId) {
-        return inspectPayload(workspaceId, developerId, pullRequestId);
+        return inspectPayload(workspaceId, developerId, pullRequestId, repository -> {});
     }
 
-    private ObjectNode inspectPayload(long workspaceId, long developerId, long pullRequestId) {
+    /**
+     * The document, telling {@code repositories} the pull request's repository. Its closing issues are of the same
+     * repository ({@link ConversationContextQueryRepository}), so they add none.
+     */
+    private ObjectNode inspectPayload(
+            long workspaceId, long developerId, long pullRequestId, LongConsumer repositories) {
         return build(workspaceId, developerId, (root, providerId) -> {
             // A list: two monitor rows with one path would make a single-result query throw.
             Optional<PullRequest> pr = queryRepository
@@ -176,6 +186,8 @@ public class MergeReadinessContentSource implements ContentSource {
                                 + "of an entry in recent_authored_work.json or merge_readiness.json.");
                 return;
             }
+            Repository repository = pr.get().getRepository();
+            if (repository != null && repository.getId() != null) repositories.accept(repository.getId());
             root.putArray("pullRequests").add(describe(workspaceId, developerId, providerId, pr.get(), true));
             root.putArray("notLoaded");
         });

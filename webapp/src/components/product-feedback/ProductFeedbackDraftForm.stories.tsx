@@ -8,7 +8,7 @@ const meta = preview.meta({
 	component: ProductFeedbackDraftForm,
 	args: {
 		draft: { title: heldReport.draftTitle, description: heldReport.draftDescription },
-		saving: false,
+		pending: false,
 		onSave: fn(async () => true),
 		onCancel: fn(),
 	},
@@ -36,7 +36,7 @@ export const EmptyTitle = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { saving: true },
+	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",

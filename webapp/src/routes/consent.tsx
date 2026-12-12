@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	completeFirstLoginConsentMutation,
@@ -52,7 +53,8 @@ function ConsentRoute() {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const { logout } = useAuth();
-	const { data, isError, error, refetch } = useQuery(getConsentStatusOptions({}));
+	const statusQuery = useQuery(getConsentStatusOptions({}));
+	const { data, isError, error } = statusQuery;
 	const mutation = useMutation({
 		...completeFirstLoginConsentMutation(),
 		onError: () => {
@@ -77,9 +79,7 @@ function ConsentRoute() {
 				state={{
 					status: "error",
 					error,
-					onRetry: () => {
-						void refetch();
-					},
+					...readRetry(statusQuery),
 				}}
 				onSignOut={() => {
 					void logout();
@@ -108,9 +108,6 @@ function ConsentRoute() {
 	}
 	return (
 		<ConsentPage
-			// Remount when the question changes, not just the wording: a draft "yes" chosen for one
-			// research organisation must never be submitted against another one's name.
-			key={`${data.noticeVersion}\u0000${data.researchOrganization ?? ""}`}
 			state={{
 				status: "ready",
 				notice: data,

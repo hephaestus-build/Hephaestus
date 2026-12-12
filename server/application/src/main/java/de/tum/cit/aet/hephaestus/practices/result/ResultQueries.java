@@ -21,6 +21,10 @@ public interface ResultQueries {
     Page<Result> list(
             long workspaceId, ResultQueryFilter filter, ResultSort sort, boolean displayableOnly, Pageable page);
 
+    long countMatching(long workspaceId, ResultQueryFilter filter, boolean displayableOnly);
+
+    long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child);
+
     Page<Problem> problems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page);
 
     /**

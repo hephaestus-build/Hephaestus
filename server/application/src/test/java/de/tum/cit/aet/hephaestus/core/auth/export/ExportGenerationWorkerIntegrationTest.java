@@ -324,10 +324,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 repository,
                 accountRepository,
                 assembler,
-                conversations,
-                accountId -> List.of(),
-                feedback,
-                ignored -> null,
+                new ErasableExportSources(
+                        conversations, accountId -> List.of(), feedback, ignored -> null, ignored -> List.of()),
                 objectMapper,
                 new AccountExportWriter(repository, accountRepository, clock),
                 new PrivacyJobMetrics(registry),
@@ -359,7 +357,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                null);
+                null,
+                List.of());
     }
 
     private long seedExport(long accountId) {

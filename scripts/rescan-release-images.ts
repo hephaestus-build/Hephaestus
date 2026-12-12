@@ -14,7 +14,11 @@ import {
 	parseReleaseImageLock,
 	verifyLockAgainstEvidence,
 } from "./release-image-lock.ts";
-import { requiresSignedEvidence, validateManifest } from "./verify-release-evidence.ts";
+import {
+	PLATFORM_INVENTORY,
+	requiresSignedEvidence,
+	validateManifest,
+} from "./verify-release-evidence.ts";
 
 /** Authenticate the complete subject set before any archived judgment or fresh registry scan. */
 async function authenticateSubjects(directory: string, release: string) {
@@ -42,6 +46,9 @@ async function authenticateSubjects(directory: string, release: string) {
 		manifestValue,
 		readJsonFileSync(path.join(directory, "release-images.json")),
 		releaseIdentityFor(release).namespace,
+		isRecord(manifestValue) && sbomInventoryVersion(manifestValue, "platformEvidence", false) >= 1
+			? readJsonFileSync(path.join(directory, PLATFORM_INVENTORY))
+			: undefined,
 	);
 	// A release whose evidence covers the web app in the server image keeps it covered: a rescan that cannot find the
 	// web app fails instead of passing on the image alone.
@@ -101,7 +108,8 @@ export async function rescanReleaseImages(directory: string, reports: string, re
 	}
 	const outcomes: ScanOutcome[] = [];
 	for (const platform of ["linux/amd64", "linux/arm64"] as const) {
-		const subjects = manifest.subjects
+		// The installer's platform images are rescanned like the chart images: a refusal fails the same way.
+		const subjects = [...manifest.subjects, ...manifest.platformSubjects]
 			.filter((subject) => subject.platform === platform)
 			.map((subject) => ({
 				image: subject.image,
@@ -126,6 +134,7 @@ export async function rescanReleaseImages(directory: string, reports: string, re
 		archiveAssurance,
 		currentSecurity,
 		subjects: manifest.subjects,
+		platformSubjects: manifest.platformSubjects,
 		outcomes,
 		status:
 			archiveAssurance.status !== "fail" && currentSecurity.status === "pass" ? "pass" : "fail",

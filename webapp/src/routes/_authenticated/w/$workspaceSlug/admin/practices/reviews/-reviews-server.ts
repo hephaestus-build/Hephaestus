@@ -324,6 +324,19 @@ export function reviewHandlers({
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/queue", () =>
 			HttpResponse.json(busyReviewQueue),
 		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", ({ request }) => {
+			const resultsScope = new URL(request.url);
+			const problemsScope = new URL(resultsScope);
+			resultsScope.searchParams.delete("resultId");
+			const reviewsScope = new URL(resultsScope);
+			reviewsScope.searchParams.delete("itemKind");
+			return HttpResponse.json({
+				reviews: filterReviews(reviews, reviewsScope).length,
+				results: filterResults(resultRows, resultsScope).length,
+				problems: filterProblems(reviewProblems, problemsScope).length,
+				feedback: filterFeedback(feedbackRows, resultsScope).length,
+			});
+		}),
 		...resultHandlers(resultRows, requireResultSort),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", ({ request }) =>
 			offsetPage(

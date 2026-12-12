@@ -118,10 +118,14 @@ Since JDK 24, a monitor no longer pins a virtual thread ([JEP 491](https://openj
 A virtual thread that blocks in a native frame or a class initializer still keeps its carrier.
 A few such threads can stall every virtual thread, the waiters of a connection pool among them.
 The JDK records each such park, and the failure prints its call path.
-The tier leaves out two parks that only the JDK causes:
+The tier leaves out these parks, which only the JDK causes:
 
 - A thread that resolves a class waits while another thread loads that class.
 - On Linux, the loop of a JDK socket sub-poller is reported as a pinned park.
+- A thread waits less than 100 ms for another thread to initialize a library class.
+- A thread waits under 100 ms for a JDK lock that pins it, such as a class-linking lock.
+
+`PinnedParks.shortLibraryInitializationWait` and `PinnedParks.shortVmLockWait` test the two short-wait rules.
 
 `PinnedParks.during` asserts in a unit test that a call pins no virtual thread.
 `PinnedParks.during` leaves out the JDK parks that `PinnedParks.ownedByJdk` names.
@@ -218,6 +222,37 @@ as values.
 If you fix a call site or query in either baseline, remove its baseline entry in the same change.
 
 ## Webhook fixtures and tooling
+
+### Replay an adapter exchange
+
+`ScmAdapterReplayIntegrationTest` replays the same milestone changes through GitHub and GitLab.
+The files in `server/application/src/test/resources/adapter-kit/<provider>/` contain synthetic data.
+Each `.derived.json` file names the provider, API version, date and scrubber version.
+It supplies webhook headers and bodies and the final HTTP responses to GraphQL queries.
+
+The test signs GitHub deliveries at run time.
+For GitLab, it uses the test profile’s server URL and issues a route credential.
+Do not store credentials in a recording.
+
+The test posts each webhook to the application, claims the row from the inbox and calls the registered handler.
+The GitLab route fixture supplies the project confirmation.
+The GraphQL client reads the recorded responses without a network call.
+The test checks the cursor on each request.
+The `.golden.json` file shows the result, the events that the core received and the stored milestones after each step.
+It omits database IDs and local timestamps.
+
+To check the files, run `./gradlew :application:integrationTest --tests ScmAdapterReplayIntegrationTest --rerun` from `server/`.
+After an intentional change, run this command from the same directory to update both files.
+
+```sh
+UPDATE_ADAPTER_GOLDENS=1 ./gradlew :application:integrationTest --tests ScmAdapterReplayIntegrationTest --rerun
+```
+
+Review the diff and run the check again without the variable.
+An expected failure names an issue and checks the current result even when you update the files.
+When the fix ships, replace that check with the required result and update the golden files.
+
+### Record a webhook
 
 Reusable webhook JSON lives in `server/application/src/test/resources/github` and `…/gitlab`, named after the event it records. Load one with a `ClassPathResource`.
 

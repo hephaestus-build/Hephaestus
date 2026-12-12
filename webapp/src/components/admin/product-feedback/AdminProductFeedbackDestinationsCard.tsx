@@ -46,12 +46,12 @@ export type DraftingModel = Pick<LlmModel, "id" | "displayName" | "connectionDis
 
 export type AdminProductFeedbackDestinationsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			destinations: ProductFeedbackDestinations;
 			models: DraftingModel[];
-			saving: boolean;
+			pending: boolean;
 			onSave: (update: UpdateProductFeedbackDestinations) => void;
 	  };
 
@@ -95,6 +95,7 @@ export function AdminProductFeedbackDestinationsCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the product feedback destinations"
+						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
 				</CardContent>
@@ -120,7 +121,7 @@ function savedKey(saved: ProductFeedbackDestinations): string {
 function DestinationsForm({
 	destinations: saved,
 	models,
-	saving,
+	pending,
 	onSave,
 }: Extract<AdminProductFeedbackDestinationsState, { status: "ready" }>) {
 	const id = useId();
@@ -151,10 +152,10 @@ function DestinationsForm({
 	return (
 		<form
 			aria-label="Product feedback destinations"
-			aria-busy={saving}
+			aria-busy={pending}
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (publicInvalid || privateInvalid || limitInvalid || saving) {
+				if (publicInvalid || privateInvalid || limitInvalid || pending) {
 					return;
 				}
 				onSave({
@@ -177,7 +178,7 @@ function DestinationsForm({
 						saved={saved.publicRepository}
 						check={saved.publicCheck}
 						invalid={publicInvalid}
-						disabled={saving}
+						disabled={pending}
 						onChange={setPublicRepository}
 					/>
 					<RepositoryField
@@ -188,19 +189,19 @@ function DestinationsForm({
 						saved={saved.privateRepository}
 						check={saved.privateCheck}
 						invalid={privateInvalid}
-						disabled={saving}
+						disabled={pending}
 						onChange={setPrivateRepository}
 					/>
 					<Field orientation="responsive">
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-model`}>Model</FieldLabel>
+							<FieldLabel>Model</FieldLabel>
 							<FieldDescription>
 								Drafts each issue. Without a model, every report stays private and is filed as it
 								was written, with the details Hephaestus finds removed.
 							</FieldDescription>
 						</FieldContent>
-						<Select items={modelItems} value={model} disabled={saving} onValueChange={setModel}>
-							<SelectTrigger id={`${id}-model`} className="w-full @md/field-group:w-56">
+						<Select items={modelItems} value={model} disabled={pending} onValueChange={setModel}>
+							<SelectTrigger className="w-full @md/field-group:w-56">
 								<SelectValue placeholder="Select a model" />
 							</SelectTrigger>
 							<SelectContent aria-label="Model">
@@ -212,33 +213,30 @@ function DestinationsForm({
 							</SelectContent>
 						</Select>
 					</Field>
-					<Field orientation="responsive" data-invalid={limitInvalid || undefined}>
+					<Field orientation="responsive" invalid={limitInvalid}>
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-limit`}>Daily draft limit</FieldLabel>
-							<FieldDescription id={`${id}-limit-detail`}>
+							<FieldLabel>Daily draft limit</FieldLabel>
+							<FieldDescription>
 								Drafts today: {saved.draftsToday} of {saved.dailyDraftLimit}. Over the limit,
 								reports stay private and are filed without a draft.
 							</FieldDescription>
-							{limitInvalid && <FieldError>Enter a whole number from 0 to 1000.</FieldError>}
+							{limitInvalid && <FieldError match>Enter a whole number from 0 to 1000.</FieldError>}
 						</FieldContent>
 						<Input
-							id={`${id}-limit`}
 							type="number"
 							inputMode="numeric"
 							min={0}
 							max={DAILY_LIMIT_MAX}
 							step={1}
 							value={limit}
-							disabled={saving}
-							aria-invalid={limitInvalid || undefined}
-							aria-describedby={`${id}-limit-detail`}
+							disabled={pending}
 							className="w-full @md/field-group:w-56"
 							onChange={(event) => setLimit(event.target.value)}
 						/>
 					</Field>
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-paused`}>Pause</FieldLabel>
+							<FieldLabel>Pause</FieldLabel>
 							<FieldDescription>
 								While paused, new and unfiled reports stay saved in the admin console, not on
 								GitHub.
@@ -247,19 +245,18 @@ function DestinationsForm({
 						<Switch
 							id={`${id}-paused`}
 							checked={paused}
-							readOnly={saving}
+							readOnly={pending}
 							onCheckedChange={setPaused}
 						/>
 					</Field>
 					<Field orientation="horizontal">
 						<Checkbox
-							id={`${id}-notice`}
 							checked={newNoticeVersion}
-							disabled={saving}
+							disabled={pending}
 							onCheckedChange={setNewNoticeVersion}
 						/>
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-notice`}>Ask everyone to choose again</FieldLabel>
+							<FieldLabel>Ask everyone to choose again</FieldLabel>
 							<FieldDescription>
 								Raises the notice version from {saved.noticeVersion} to {saved.noticeVersion + 1}.
 								Use this when your privacy notice names a new recipient or purpose.
@@ -271,11 +268,11 @@ function DestinationsForm({
 			</CardContent>
 			<CardFooter className="justify-end">
 				<Button
-					pending={saving}
+					pending={pending}
 					type="submit"
-					disabled={publicInvalid || privateInvalid || limitInvalid || saving}
+					disabled={publicInvalid || privateInvalid || limitInvalid || pending}
 				>
-					{saving ? "Saving…" : "Save destinations"}
+					{pending ? "Saving…" : "Save destinations"}
 				</Button>
 			</CardFooter>
 		</form>
@@ -309,10 +306,10 @@ function RepositoryField({
 	const changed = value.trim() !== (saved ?? "");
 	const def = definitionFor(REPOSITORY_CHECK_DEFS, check);
 	return (
-		<Field orientation="responsive" data-invalid={invalid || undefined}>
+		<Field orientation="responsive" invalid={invalid}>
 			<FieldContent>
-				<FieldLabel htmlFor={id}>{label}</FieldLabel>
-				<FieldDescription id={`${id}-detail`}>{description}</FieldDescription>
+				<FieldLabel>{label}</FieldLabel>
+				<FieldDescription>{description}</FieldDescription>
 				{changed ? (
 					<FieldDescription>Hephaestus checks it after you save.</FieldDescription>
 				) : (
@@ -323,7 +320,7 @@ function RepositoryField({
 						</div>
 					)
 				)}
-				{invalid && <FieldError>Enter the repository as owner/name.</FieldError>}
+				{invalid && <FieldError match>Enter the repository as owner/name.</FieldError>}
 			</FieldContent>
 			<Input
 				id={id}
@@ -332,8 +329,6 @@ function RepositoryField({
 				spellCheck={false}
 				autoComplete="off"
 				disabled={disabled}
-				aria-invalid={invalid || undefined}
-				aria-describedby={`${id}-detail`}
 				className="w-full @md/field-group:w-56"
 				onChange={(event) => onChange(event.target.value)}
 			/>

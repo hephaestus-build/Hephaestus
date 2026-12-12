@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatch } from "@tanstack/react-router";
 
 import { getWorkspaceOptions, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { failedReadInFlight } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -20,6 +21,7 @@ export function useWorkspaceAccess() {
 		workspaces,
 		isLoading: workspacesLoading,
 		error: workspacesError,
+		retryPending: workspacesRetryPending,
 	} = useActiveWorkspaceSlug();
 	const queryClient = useQueryClient();
 	const { isAuthenticated, isLoading: authLoading, isAppAdmin, username } = useAuth();
@@ -58,6 +60,11 @@ export function useWorkspaceAccess() {
 	const membership = administrationTarget === undefined ? membershipQuery.data : undefined;
 	const role = membership?.role;
 	const provider = chromeWorkspace?.providerType;
+	const accessQuery = administrationTarget === undefined ? membershipQuery : administrationQuery;
+	// Pending while any failed read that Retry starts runs, whichever error shows meanwhile.
+	const retryPending =
+		failedReadInFlight(accessQuery) ||
+		(administrationTarget === undefined && workspacesError !== null && workspacesRetryPending);
 
 	return {
 		chromeWorkspaceSlug,
@@ -83,12 +90,25 @@ export function useWorkspaceAccess() {
 			(administrationTarget === undefined
 				? (workspacesError ?? membershipQuery.error)
 				: administrationQuery.error) ?? undefined,
+		retryPending,
 		refetch: () => {
+			if (retryPending) {
+				return;
+			}
 			if (administrationTarget === undefined) {
-				void queryClient.refetchQueries({ queryKey: listWorkspacesQueryKey(), exact: true });
-				void membershipQuery.refetch();
+				// Only what failed reads again: a healthy read that failed now would take the error over
+				// from the read still running, and re-enable Retry before it settles.
+				if (workspacesError !== null) {
+					void queryClient.refetchQueries(
+						{ queryKey: listWorkspacesQueryKey(), exact: true },
+						{ cancelRefetch: false },
+					);
+				}
+				if (chromeWorkspaceSlug !== undefined && membershipQuery.isError) {
+					void membershipQuery.refetch({ cancelRefetch: false });
+				}
 			} else {
-				void administrationQuery.refetch();
+				void administrationQuery.refetch({ cancelRefetch: false });
 			}
 		},
 	};

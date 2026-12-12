@@ -28,7 +28,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		settings: released,
-		isPending: false,
+		pending: false,
 		onEngage: fn(),
 		onRelease: fn(),
 	},
@@ -64,7 +64,7 @@ export const Engaged = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { settings: engaged, isPending: true },
+	args: { settings: engaged, pending: true },
 });
 
 export const ReleaseUnavailable = meta.story({

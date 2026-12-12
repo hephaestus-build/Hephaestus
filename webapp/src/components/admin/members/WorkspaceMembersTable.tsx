@@ -82,7 +82,7 @@ interface WorkspaceMembersTableProps {
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	teams: TeamInfo[];
-	isLoading?: boolean;
+	loading?: boolean;
 	/**
 	 * Previous rows stay readable while the next answer loads. Hide their count until it arrives,
 	 * and announce a wait only if it lasts longer than a second.
@@ -166,6 +166,8 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 				size="sm"
 				pending={pending}
 				aria-label={`Role of ${member.name}`}
+				// A role is a grant: ADR 0170 decision 4 keeps it from page tools.
+				data-agent-hidden
 			>
 				<SelectValue />
 			</SelectTrigger>
@@ -202,6 +204,8 @@ function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: Ro
 					variant="link"
 					size="inline"
 					aria-label={`Use ${providerLabel} role for ${member.name}`}
+					// A role is a grant: ADR 0170 decision 4 keeps it from page tools.
+					data-agent-hidden
 					onClick={() => onFollowProvider(member)}
 				>
 					Use {providerLabel} role
@@ -314,7 +318,7 @@ export function WorkspaceMembersTable({
 	members,
 	rowCount,
 	teams,
-	isLoading = false,
+	loading = false,
 	updating = false,
 	onToggleHidden,
 	onRoleChange,
@@ -447,6 +451,7 @@ export function WorkspaceMembersTable({
 								<Button
 									variant="ghost"
 									size="icon-xs"
+									data-agent-confirm={`Hides or shows ${row.original.name} in workspace activity.`}
 									onClick={() =>
 										onToggleHidden(
 											row.original.membership.account.id,
@@ -677,9 +682,9 @@ export function WorkspaceMembersTable({
 				</div>
 			</div>
 
-			<Table bordered aria-label="Workspace members" aria-busy={isLoading || updating || undefined}>
+			<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
 				<DataTableHeader table={table} />
-				{isLoading ? (
+				{loading ? (
 					// A page of placeholder rows under the real header, one cell per visible column.
 					<TableRowsSkeleton
 						columns={table
@@ -697,7 +702,7 @@ export function WorkspaceMembersTable({
 			<div className="flex flex-col items-center justify-between space-y-4 py-4 sm:flex-row sm:space-y-0 sm:space-x-2">
 				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">
 					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
-					{!isLoading && (
+					{!loading && (
 						<div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
 							<span>
 								{updating ? (

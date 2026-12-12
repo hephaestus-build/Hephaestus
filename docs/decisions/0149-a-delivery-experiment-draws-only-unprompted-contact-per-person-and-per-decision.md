@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** [ADR 0160 amendment of 2026-12-06](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems), item 6: a practice that requires validation is not in an experiment. The [amendment of 2026-12-06](#amendment-of-2026-12-06-the-steward-sees-no-private-disagreement) (accepted, Felix 12-05 call: D-1) changes the steward's view in decision 10.
+
 **Builds on:**
 
 - ADR 0139 (proposed in #4865): delivery decisions.
@@ -202,3 +204,24 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 - Klasnja et al., [Microrandomized trials](https://doi.org/10.1037/hea0000305). Each decision is randomized for each person, and availability is recorded. This gives decisions 2 and 3, and the delivery decision of ADR 0139.
 - Boruvka et al., [Assessing time-varying causal effect moderation in mobile health](https://doi.org/10.1080/01621459.2017.1305274). The analysis needs the randomization probability of each decision. This gives the probability and draw columns of decision 6.
+
+## Amendment of 2026-12-06: the steward sees no private disagreement
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): D-1, a private disagreement stays private ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-05).
+
+This amendment replaces the third bullet of decision 10. The other decisions do not change.
+
+- **The steward sees no private disagreement.** No count, no existence and no text of a private disagreement reaches the steward.
+- **A flag can count, only if the experiment needs it.** An experiment can show its steward the number of flags for each experiment practice.
+  - A flag is a report that a person sent through **Something's wrong**, after seeing its readers.
+  - [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), amendment of 2026-12-06, item 5, defines it.
+  - The readers that the person sees then include the steward, with the words "the steward sees only an anonymous count".
+  - The count counts the flag action under its final name.
+  - The count follows the disclosure rule of ADR 0125 decision 14. The steward never sees a person, a text or a later outcome.
+  - An experiment that does not need the count shows none.
+- **Consequences.** The steward can still stop a practice. The person who runs an experiment still cannot keep it going against flags that the steward sees.
+
+**Confirmation of this amendment** (added by its implementing issue):
+
+- A test fails when the steward's view holds any count, existence or text of a private disagreement.
+- A test fails when a flag counts without the steward among the readers that the person saw.

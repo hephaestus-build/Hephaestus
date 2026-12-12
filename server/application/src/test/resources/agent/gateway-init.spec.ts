@@ -37,7 +37,6 @@ void test("the initializer refuses to start without the run's claim, before any 
 			env: {
 				PATH: process.env.PATH,
 				SANDBOX_RUNTIME_URL: "http://gateway.invalid/runtime",
-				LLM_PROXY_TOKEN: "attempt-token",
 				SANDBOX_WORK_DEADLINE_MS: String(Date.now() + 60_000),
 			},
 			encoding: "utf8",

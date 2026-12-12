@@ -26,48 +26,13 @@ export function useUpdateWorkspaceFeatures(
 		...updateFeaturesMutation(),
 		mutationKey,
 		scope: { id: `workspace:${workspaceSlug}:features` },
-		onMutate: async (variables) => {
+		onMutate: async () => {
 			await Promise.all([
 				queryClient.cancelQueries({ queryKey: workspaceQueryKey }),
 				queryClient.cancelQueries({ queryKey: workspacesQueryKey }),
 			]);
-			const previousWorkspace = queryClient.getQueryData<Workspace>(workspaceQueryKey);
-			const previousWorkspaces = queryClient.getQueryData<WorkspaceListItem[]>(workspacesQueryKey);
-			const previousWorkspacePatch = previousWorkspace
-				? selectWorkspaceFeatures(previousWorkspace, variables.body)
-				: undefined;
-			const previousListItem = previousWorkspaces?.find(
-				(workspace) => workspace.workspaceSlug === workspaceSlug,
-			);
-			const previousListPatch = previousListItem
-				? selectWorkspaceListFeatures(previousListItem, variables.body)
-				: undefined;
-			const listPatch = selectWorkspaceListFeatures(variables.body);
-			queryClient.setQueryData<Workspace>(workspaceQueryKey, (workspace) =>
-				workspace ? { ...workspace, ...variables.body } : workspace,
-			);
-			queryClient.setQueryData<WorkspaceListItem[]>(workspacesQueryKey, (workspaces) =>
-				workspaces?.map((workspace) =>
-					workspace.workspaceSlug === workspaceSlug ? { ...workspace, ...listPatch } : workspace,
-				),
-			);
-			return { previousWorkspacePatch, previousListPatch };
 		},
-		onError: (error, _variables, context) => {
-			if (context?.previousWorkspacePatch) {
-				queryClient.setQueryData<Workspace>(workspaceQueryKey, (workspace) =>
-					workspace ? { ...workspace, ...context.previousWorkspacePatch } : workspace,
-				);
-			}
-			if (context?.previousListPatch) {
-				queryClient.setQueryData<WorkspaceListItem[]>(workspacesQueryKey, (workspaces) =>
-					workspaces?.map((workspace) =>
-						workspace.workspaceSlug === workspaceSlug
-							? { ...workspace, ...context.previousListPatch }
-							: workspace,
-					),
-				);
-			}
+		onError: (error) => {
 			toast.error(messages.error, {
 				description: error instanceof Error ? error.message : undefined,
 			});
@@ -95,8 +60,8 @@ export function useUpdateWorkspaceFeatures(
 }
 
 function selectWorkspaceFeatures(
-	source: UpdateWorkspaceFeaturesRequest | Workspace,
-	request: UpdateWorkspaceFeaturesRequest = source,
+	source: Workspace,
+	request: UpdateWorkspaceFeaturesRequest,
 ): UpdateWorkspaceFeaturesRequest {
 	return {
 		...("practiceReviewEventEnabled" in request
@@ -111,8 +76,8 @@ function selectWorkspaceFeatures(
 }
 
 function selectWorkspaceListFeatures(
-	source: UpdateWorkspaceFeaturesRequest | Workspace | WorkspaceListItem,
-	request: UpdateWorkspaceFeaturesRequest = source,
+	source: Workspace,
+	request: UpdateWorkspaceFeaturesRequest,
 ): Partial<WorkspaceListItem> {
 	return "practicesEnabled" in request ? { practicesEnabled: source.practicesEnabled } : {};
 }

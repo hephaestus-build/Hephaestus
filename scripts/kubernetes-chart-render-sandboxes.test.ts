@@ -1115,6 +1115,10 @@ await test("each sandbox kind has a cold-start template of one container, behind
 		// The Job sandboxes' RuntimeClass (sandbox.runtime) is not the templates'; they have their own.
 		assert.equal(get(pod, "runtimeClassName"), undefined);
 		assert.equal(get(pod, "hostUsers"), false);
+		// No group may open an ICMP echo socket under runc.
+		assert.deepEqual(get(pod, "securityContext", "sysctls"), [
+			{ name: "net.ipv4.ping_group_range", value: "1 0" },
+		]);
 		assert.deepEqual(get(pod, "securityContext", "seccompProfile"), { type: "RuntimeDefault" });
 		assert.deepEqual(get(pod, "nodeSelector"), sandboxRuntime.nodeSelector);
 		assert.equal(get(pod, "initContainers"), undefined);
@@ -1160,6 +1164,8 @@ await test("each sandbox kind has a cold-start template of one container, behind
 		assert.equal(get(pod, "runtimeClassName"), "gvisor");
 		// gVisor does not support user namespaces (google/gvisor#13303).
 		assert.equal(get(pod, "hostUsers"), undefined);
+		// gVisor ignores the sysctl; the sandbox nodes drop ICMP echo requests instead.
+		assert.equal(get(pod, "securityContext", "sysctls"), undefined);
 	}
 
 	// The sandbox nodes hold the agent image before any claim needs it, on the templates' class.

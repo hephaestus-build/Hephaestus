@@ -1,16 +1,17 @@
-import { paginationRange } from "@ui-sdk/core/pagination";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
-import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	Pagination,
-	PaginationContent,
 	PaginationEllipsis,
 	PaginationItem,
+	PaginationLink,
+	PaginationList,
+	PaginationNext,
+	PaginationPrevious,
 } from "@/components/ui/pagination";
 
 interface TablePaginationCommonProps {
+	/** The current page, from 0. */
 	page: number;
 	totalPages: number;
 	className?: string;
@@ -23,50 +24,20 @@ export type TablePaginationProps = TablePaginationCommonProps &
 				renderPageLink?: never;
 		  }
 		| {
+				/** The link for a page, from 0. It sets the `href`, and takes the part's props as they are. */
 				renderPageLink: (page: number, props: ComponentProps<"a">) => ReactElement;
 				onPageChange?: never;
 		  }
 	);
 
-interface PageControlProps {
-	page: number;
-	label: string;
-	current?: boolean;
-	size?: "default" | "icon";
-	children: ReactNode;
-	onPageChange?: (page: number) => void;
-	renderPageLink?: (page: number, props: ComponentProps<"a">) => ReactElement;
-}
+/**
+ * UI SDK renders anchors only when it has a `getHref`. The caller's link replaces the element, and
+ * owns the real URL, so this one is never followed: it is dropped from the props before they reach
+ * the caller (a router link takes an `href` for an external address).
+ */
+const placeholderHref = () => "#";
 
-function PageControl({
-	page,
-	label,
-	current,
-	size = "icon",
-	children,
-	onPageChange,
-	renderPageLink,
-}: PageControlProps) {
-	if (renderPageLink) {
-		return renderPageLink(page, {
-			"aria-current": current === true ? "page" : undefined,
-			"aria-label": label,
-			className: buttonVariants({ variant: current === true ? "outline" : "ghost", size }),
-			children,
-		});
-	}
-	return (
-		<Button
-			variant={current === true ? "outline" : "ghost"}
-			size={size}
-			aria-label={label}
-			aria-current={current === true ? "page" : undefined}
-			onClick={() => onPageChange?.(page)}
-		>
-			{children}
-		</Button>
-	);
-}
+const withoutHref = ({ href: _href, ...props }: ComponentProps<"a">) => props;
 
 export function TablePagination({
 	page,
@@ -78,68 +49,56 @@ export function TablePagination({
 	if (totalPages <= 1) {
 		return null;
 	}
-	const currentPage = page + 1;
-	const items = paginationRange({ page: currentPage, pageCount: totalPages });
+
+	// As buttons, the parts keep `Button`'s `tabIndex={0}`: Safari's default Tab order skips a
+	// `<button>`. Links need none, and UI SDK takes a step at its end out of the Tab order there.
+	const asButton = { tabIndex: 0 };
+	const link = (target: number) =>
+		renderPageLink
+			? {
+					render: (props: ComponentProps<"a">): ReactElement =>
+						renderPageLink(target - 1, withoutHref(props)),
+				}
+			: asButton;
+	// A step at its end renders as UI SDK defines it: an anchor with no `href`, `aria-disabled`.
+	const step = (target: number) =>
+		renderPageLink
+			? {
+					render: (props: ComponentProps<"a">, state: { disabled: boolean }): ReactElement =>
+						state.disabled ? <a {...props} /> : renderPageLink(target - 1, withoutHref(props)),
+				}
+			: asButton;
 
 	return (
-		<Pagination className={className}>
-			<PaginationContent className="flex-wrap justify-center gap-y-1">
-				<PaginationItem>
-					{page <= 0 ? (
-						<Button variant="ghost" aria-label="Go to previous page" disabled>
-							<ChevronLeftIcon data-icon="inline-start" />
-							<span className="hidden sm:block">Previous</span>
-						</Button>
-					) : (
-						<PageControl
-							page={page - 1}
-							label="Go to previous page"
-							size="default"
-							onPageChange={onPageChange}
-							renderPageLink={renderPageLink}
-						>
-							<ChevronLeftIcon data-icon="inline-start" />
-							<span className="hidden sm:block">Previous</span>
-						</PageControl>
-					)}
-				</PaginationItem>
-				{items.map((item) => (
-					<PaginationItem key={item}>
-						{typeof item === "number" ? (
-							<PageControl
-								page={item - 1}
-								label={`Go to page ${item}`}
-								current={item === currentPage}
-								onPageChange={onPageChange}
-								renderPageLink={renderPageLink}
-							>
-								{item}
-							</PageControl>
-						) : (
-							<PaginationEllipsis />
-						)}
-					</PaginationItem>
-				))}
-				<PaginationItem>
-					{page >= totalPages - 1 ? (
-						<Button variant="ghost" aria-label="Go to next page" disabled>
-							<span className="hidden sm:block">Next</span>
-							<ChevronRightIcon data-icon="inline-end" />
-						</Button>
-					) : (
-						<PageControl
-							page={page + 1}
-							label="Go to next page"
-							size="default"
-							onPageChange={onPageChange}
-							renderPageLink={renderPageLink}
-						>
-							<span className="hidden sm:block">Next</span>
-							<ChevronRightIcon data-icon="inline-end" />
-						</PageControl>
-					)}
-				</PaginationItem>
-			</PaginationContent>
+		<Pagination
+			className={className}
+			page={page + 1}
+			pageCount={totalPages}
+			{...(renderPageLink
+				? { getHref: placeholderHref }
+				: { onPageChange: (next: number) => onPageChange(next - 1) })}
+		>
+			<PaginationList>
+				{({ items }) => (
+					<>
+						<PaginationItem>
+							<PaginationPrevious {...step(page)} />
+						</PaginationItem>
+						{items.map((item) => (
+							<PaginationItem key={item}>
+								{typeof item === "number" ? (
+									<PaginationLink page={item} {...link(item)} />
+								) : (
+									<PaginationEllipsis />
+								)}
+							</PaginationItem>
+						))}
+						<PaginationItem>
+							<PaginationNext {...step(page + 2)} />
+						</PaginationItem>
+					</>
+				)}
+			</PaginationList>
 		</Pagination>
 	);
 }

@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.core.ModelLinks;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,19 +28,23 @@ class SlackConversationPostsTest extends BaseUnitTest {
 
     @Test
     void shouldRecognizeAPostByItsMetadataWhenTheHistoryReturnsIt() {
-        UUID entryId = UUID.randomUUID();
+        String key = "slack:v1:" + "a".repeat(40);
+        var payload = new SlackPayload(SlackKind.ANSWER, key, List.of("1700000000.000001"), null);
         Message tagged = new Message();
-        tagged.setMetadata(SlackConversationPosts.metadata(entryId));
+        tagged.setMetadata(SlackConversationPosts.metadata(payload));
         Message other = new Message();
-        other.setMetadata(new Message.Metadata(
-                "heph_entry", Map.of("entry_id", UUID.randomUUID().toString())));
+        other.setMetadata(new Message.Metadata("another-app", Map.of("key", key)));
 
         Message untagged = new Message();
         untagged.setBotId("B1");
 
-        assertThat(SlackConversationPosts.isPostOf(tagged, entryId)).isTrue();
-        assertThat(SlackConversationPosts.isPostOf(other, entryId)).isFalse();
-        assertThat(SlackConversationPosts.isPostOf(untagged, entryId)).isFalse();
+        assertThat(tagged.getMetadata().getEventType()).isEqualTo("hephaestus_delivery");
+        assertThat(tagged.getMetadata().getEventPayload())
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of("v", 1, "kind", "answer", "key", key, "covers", payload.covers()));
+        assertThat(SlackConversationPosts.payload(tagged)).contains(payload);
+        assertThat(SlackConversationPosts.payload(other)).isEmpty();
+        assertThat(SlackConversationPosts.payload(untagged)).isEmpty();
     }
 
     @Test
@@ -193,12 +199,14 @@ class SlackConversationPostsTest extends BaseUnitTest {
         ConversationLinkDTO feedback = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.FEEDBACK,
                 feedbackId,
+                true,
                 "Your description says what changed.\nSay why, too.",
                 null,
                 421L);
         ConversationLinkDTO result = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.RESULT,
                 UUID.randomUUID(),
+                true,
                 "The tests cover the cache.",
                 "explain-decisions",
                 421L);
@@ -228,13 +236,50 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 .isEmpty();
     }
 
+    /** B29: Slack quotes nothing of a link that the reader can no longer read, and counts it as not shown. */
+    @Test
+    void shouldQuoteNothingOfAnUnavailableLinkWhenAReplyIsRendered() {
+        UUID gone = UUID.randomUUID();
+        ConversationLinkDTO unavailable =
+                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null);
+        ConversationLinkDTO result = new ConversationLinkDTO(
+                ConversationLinkDTO.Kind.RESULT, UUID.randomUUID(), true, "The tests cover the cache.", null, 421L);
+
+        SlackConversationPosts.Reply reply =
+                SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", unavailable, result)), Set.of());
+
+        assertThat(reply.text()).isEqualTo("""
+                        Here is what I saw.
+
+                        > The tests cover the cache.""");
+        assertThat(reply.shown())
+                .extracting(SlackConversationPosts.Reply.Shown::id)
+                .doesNotContain(gone);
+        assertThat(reply.shownIn(reply.text()).whole()).isEmpty();
+        assertThat(reply.withheld()).isTrue();
+    }
+
+    /** An answer whose only content was a source the reader lost leaves an empty reply that says it withheld it. */
+    @Test
+    void shouldLeaveAnEmptyReplyThatWithheldItsSourceWhenTheOnlyLinkIsUnavailable() {
+        ConversationLinkDTO unavailable =
+                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null);
+
+        SlackConversationPosts.Reply reply =
+                SlackConversationPosts.reply(List.of(hephaestus("", unavailable)), Set.of());
+
+        assertThat(reply.text()).isBlank();
+        assertThat(reply.shown()).isEmpty();
+        assertThat(reply.withheld()).isTrue();
+    }
+
     @Test
     void shouldShowFeedbackOnlyPartlyWhenSlackCutsTheSecondOfItsTwoQuotes() {
         UUID feedbackId = UUID.randomUUID();
         ConversationLinkDTO first = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, "Your description says what changed.", null, 421L);
+                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, true, "Your description says what changed.", null, 421L);
         ConversationLinkDTO again = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, "Say why you chose it, too.", null, 421L);
+                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, true, "Say why you chose it, too.", null, 421L);
         SlackConversationPosts.Reply reply =
                 SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", first, again)), Set.of());
 

@@ -96,7 +96,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
         SELECT new de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository$QueueCounts(
           COALESCE(SUM(CASE WHEN j.status='RUNNING' THEN 1L ELSE 0L END),0L),
           COALESCE(SUM(CASE WHEN j.status='QUEUED' AND (j.holdReason IS NULL OR j.holdReason<>'BUDGET') THEN 1L ELSE 0L END),0L),
-          MIN(CASE WHEN j.status='QUEUED' AND (j.holdReason IS NULL OR j.holdReason<>'BUDGET') THEN j.availableAt ELSE null END),
           COALESCE(SUM(CASE WHEN j.status='QUEUED' AND j.holdReason='BUDGET' THEN 1L ELSE 0L END),0L),
           COALESCE(SUM(CASE WHEN j.completedAt>=:hour AND j.completedAt<=:asOf THEN 1L ELSE 0L END),0L),
           COALESCE(SUM(CASE WHEN j.completedAt>=:day AND j.completedAt<=:asOf THEN 1L ELSE 0L END),0L))
@@ -107,6 +106,14 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             @Param("asOf") Instant asOf,
             @Param("hour") Instant hour,
             @Param("day") Instant day);
+
+    /** When the longest waiting job of {@code reviewIds} became available, waiting as {@link #queueCountsAt} counts. */
+    @Query("""
+        SELECT MIN(j.availableAt) FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.reviewId IN :reviewIds
+          AND j.status='QUEUED' AND (j.holdReason IS NULL OR j.holdReason<>'BUDGET')
+        """)
+    @Nullable
+    Instant oldestWait(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.agent.job.ReviewRuntimeRepository$TimingJob(
@@ -170,7 +177,7 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             @Nullable Instant completedAt,
             @Nullable String holdReason) {}
 
-    record QueueCounts(long running, long waiting, @Nullable Instant oldest, long held, long hour, long day) {}
+    record QueueCounts(long running, long waiting, long held, long hour, long day) {}
 
     record Spend(BigDecimal cost, boolean priced) {}
 }

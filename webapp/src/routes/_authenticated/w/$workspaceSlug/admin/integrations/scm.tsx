@@ -20,6 +20,7 @@ import { WorkspaceSyncResourcesTable } from "@/components/admin/integrations/Wor
 import { WorkspaceSyncStatusHeader } from "@/components/admin/integrations/WorkspaceSyncStatusHeader";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -28,6 +29,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useScmIntegration } from "@/hooks/use-scm-integration";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { scmProviderOf } from "@/lib/scm-provider";
+import { useSearchState } from "@/lib/search-params";
 
 const SCM_ICONS = { GITHUB: GitHubIcon, GITLAB: GitLabIcon };
 const SYNC_HISTORY_ID = "scm-sync-history";
@@ -80,6 +82,7 @@ function followSyncJob(
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
 		repairConnection: z.number().int().positive().optional().catch(undefined),
+		repository: z.string().min(1).optional().catch(undefined),
 	}),
 	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
 	// knows it; when its list read failed, the scoped details the page reads anyway supply it.
@@ -100,6 +103,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
+	const { repository, repairConnection } = Route.useSearch();
+	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, (job, path) => {
 		setReceipt((current) =>
@@ -124,16 +129,30 @@ function ScmIntegrationPage() {
 		} else if (history.isError || history.refreshFailure) {
 			runDetails = "Details could not load.";
 		} else if (
-			!history.isLoading &&
+			!history.loading &&
 			!header.triggeringType &&
 			!history.jobs.some((job) => job.id === followedJob.id)
 		) {
 			runDetails = "This run is outside this page.";
 		}
 	}
-	const repairId = Route.useSearch().repairConnection ?? scm.repairConnectionId;
+	const repairId = repairConnection ?? scm.repairConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
+
+	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
+	const { triggeringType, isCancelling, onSync, onBackfill, onCancel, ...headerReads } = header;
+	const { view: shownHeader, failure: headerRetry } = useRetryView(
+		slug,
+		{
+			connectionId,
+			label,
+			header: headerReads,
+			isAppInstallationWorkspace,
+			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
+		},
+		scm.syncHeaderRetry,
+	);
 
 	let credentialRecovery = "Reconnect this source-control integration before you replace its token";
 	if (isAppInstallationWorkspace) {
@@ -161,10 +180,10 @@ function ScmIntegrationPage() {
 			)}
 
 			<WorkspaceSyncStatusHeader
-				key={connectionId}
-				label={label}
+				key={shownHeader.connectionId}
+				label={shownHeader.label}
 				actions={
-					isAppInstallationWorkspace ? (
+					shownHeader.isAppInstallationWorkspace ? (
 						<a
 							href="https://github.com/settings/installations"
 							target="_blank"
@@ -176,12 +195,15 @@ function ScmIntegrationPage() {
 						</a>
 					) : undefined
 				}
-				{...header}
-				syncRun={{
-					job: followedJob,
-					details: runDetails,
-					historyHref: `#${SYNC_HISTORY_ID}`,
-				}}
+				{...shownHeader.header}
+				triggeringType={triggeringType}
+				isCancelling={isCancelling}
+				onSync={onSync}
+				onBackfill={onBackfill}
+				onCancel={onCancel}
+				pending={headerRetry?.pending ?? false}
+				onRetry={headerRetry?.onRetry}
+				syncRun={shownHeader.syncRun}
 			/>
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
@@ -194,7 +216,17 @@ function ScmIntegrationPage() {
 						<WorkspaceIntegrationCardHeading>Repository sync state</WorkspaceIntegrationCardHeading>
 					</CardHeader>
 					<CardContent>
-						<WorkspaceSyncResourcesTable {...scm.syncResourcesProps} />
+						<WorkspaceSyncResourcesTable
+							{...scm.syncResourcesProps}
+							search={{
+								query: repository ?? "",
+								onChange: (query) => {
+									void setSearch((previous) => ({ ...previous, repository: query || undefined }), {
+										replace: true,
+									});
+								},
+							}}
+						/>
 					</CardContent>
 				</Card>
 			)}

@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-completed-review-can-stay-in-results) (accepted, Felix 12-05 call).
 **Amended by:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md), [ADR 0137](0137-on-request-is-a-feedback-mode.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)
 
 **Supersedes:** [ADR 0061](0061-review-seals-then-feedback-composes.md), [ADR 0062](0062-the-item-is-the-review-scope.md), [ADR 0063](0063-each-practice-is-staged-when-it-ends.md), [ADR 0069](0069-practices-run-when-ready-and-stay-current-by-their-sources.md)
@@ -245,7 +246,7 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldCallAStalePracticeReplacedWhileANewerOpenReviewCanStillMeasureIt`
 - `ResultAdmissionIntegrationTest#shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWithheldIt`
 - `ResultAdmissionIntegrationTest#shouldAskOnceForAFollowUpThatReadsTheReviewsOwnOccasionWhenReviewsEndOwingPractices`
-- `ResultAdmissionServiceTest#shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryFindsTheSourcesStale`
+- `ReviewEndToEndIntegrationTest#shouldAdmitTheStagedPracticeWhenAPushMovesTheVersionBeforeTheContinuation`
 - `ReviewJobCompletionServiceTest#shouldCarryEveryPracticeOfARunThatTimedOutBeforeItMeasuredOne`
 
 ## Update — 2026-11-21: a push measures only practices whose feedback reaches someone
@@ -558,3 +559,28 @@ Enforced by:
 - `FeedbackHistoryQueryIntegrationTest#shouldGiveEachNoteTheStateOfItsThreadAsTheMirrorOfTheProviderHoldsIt`
 - `ScmMirroredThreadStateQueryIntegrationTest`
 - `ProblemIdentityMigrationTest`
+
+## Amendment of 2026-12-06: a completed review can stay in Results
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W4.2, produced and delivered stay distinct.
+
+This amendment separates review completion from composition and delivery.
+It keeps the rules for evidence, admission and the seal.
+
+1. A Practice Review records its triggering occasion and the reviewed version.
+   Each Result records its practice version, criteria and evidence.
+2. The seal admits a Result with its Problems when the evidence supports it.
+   A practice that cannot finish keeps its reason. The same seal can admit a Result from another practice.
+   A planned practice that was not reviewed leaves the review Partial. Review completion decides Partial. This changes decision 14, where an unconfirmed composition closes the review Partial.
+3. A complete review can stay in Results.
+   Review completion, validation and delivery each have their own state.
+4. [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) defines when the seal or a later validation hands off an eligible reference.
+   [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) defines validation and when Hephaestus can send feedback on the work.
+
+**Planned check.** Seal a Result for one practice when evidence capture fails for another.
+The review records both outcomes. An internal review starts no delivery.
+
+## Update — 2026-12-06: two migration tests go with the upgrade floor
+
+`ProblemLineageIdentityMigrationTest` and `ProblemIdentityMigrationTest` were removed with the upgrade floor of 1.0.0-rc.26.
+They covered only the conversion of rows from before their change sets. No other decision or confirmation changes.

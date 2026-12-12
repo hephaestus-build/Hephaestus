@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow)
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow). The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-private-disagreement-stays-private) (accepted, Felix 12-05 call) for decision 4. The [amendment of 2026-12-06](#amendment-of-2026-12-06-an-operator-is-not-a-default-reader) (accepted) for decision 8 and for elevation.
 
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md)
 
@@ -70,7 +70,7 @@ Option 4.
 ### What this changes in other ADRs
 
 - [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 2: the audit rows of View as user stay.
-- ADR 0125 decision 3: the 30 days of a correction count from the person's disagreement.
+- ADR 0125 decision 3: a correction starts with the person's flag (amendment of 2026-12-05).
 - ADR 0125 decision 7: the delivery goes into the person's own data exports.
 - ADR 0125 decision 9: the support snapshot is a share of one turn that copies no text.
 - [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8: `support_share_mark_read` is not needed, so the list has four definer functions. The share holds no person content, and its read counts with one update of the share.
@@ -94,7 +94,7 @@ Option 4.
 - `AccountErasureIntegrationTest` fails when an erasure leaves a support share of the person, as its sharer or its recipient.
 - `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
 - `FeedbackReviewControllerIntegrationTest` and `PracticeReviewOutputControllerIntegrationTest` fail when a disagreement's explanation shows after 30 days.
-- `PerPersonResultsRemovalMigrationTest` fails when the removal does not record one audit row for each workspace that had the setting on.
+- `PerPersonResultsColumnDropMigrationTest` fails when the upgrade that drops the setting's column also removes the audit rows that recorded the removal.
 
 ## Revisit trigger
 
@@ -125,3 +125,45 @@ The privacy journal keeps the link between a code and an account after the datas
 
 [Practice feedback language](../contributor/practice-feedback-language.mdx#tagline-and-lead) holds the rule for public copy.
 [Privacy](../user/privacy.mdx#who-can-see-what) tells people what an instance admin can see and export.
+
+## Amendment of 2026-12-05: a private disagreement stays private
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): D-1.
+
+It replaces two clauses: the 30-day correction-text clause of ADR 0125 decision 3, and the matching clause of decision 4 here, with its confirmation. Everything else stays, including the person's support share.
+
+- **A private disagreement is owner-only, its existence included.** Staff see neither its text nor that it exists. The original result is kept.
+- **A flag goes to named readers.** When the person wants someone to act, they send a flag, such as **Something's wrong** ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), amendment of 2026-12-06, item 5). Before the send, the person sees who will read it. A flag starts the correction of ADR 0125 decision 3.
+- **A light Not helpful stays private.** Keep it apart from a flag only if people understand the difference.
+- **The staff correction mark stays** as an item-scoped act (ADR 0125 decision 3). A staff member records their own reason. The mark never needed the person's private text.
+
+**Dependencies, and the transition:**
+
+- **Read side.** Staff routes stop returning a person's private disagreement, its text and its existence. `CorrectionWindow` and `ResultPresentation.disagreements` change with them.
+- **Write side.** Today `FeedbackResponseService` rejects a blank Disagree explanation, and both web forms require it. Validation, `FeedbackResponseRequestDTO` and the forms change so the text is optional.
+- **Contract text.** The descriptions of both DTOs change. The spec and the web and extension clients are then regenerated.
+- **Tests and stories.** `PracticeReviewOutputControllerIntegrationTest` changes its day-29 assertion. The staff drawer story (`ResultLevel`) stops showing the disagreement.
+- **Promises.** The user guide (privacy, Practice profile), the admin intended-purpose page, the contributor mentoring framework and the Practice profile's "Who can see this page" text change in the same pull request.
+- **Existing disagreements.** The change narrows access, so it applies at once. No disagreement becomes visible to anyone new.
+
+**Planned check.** Its implementing issue adds the test. None has run. A test fails when any staff route returns a private disagreement, its text or its existence.
+
+## Amendment of 2026-12-06: an operator is not a default reader
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W5.7 and W5.9.
+
+- **Decision 8 keeps one staff route that returns a person's words:** the read of a support share by its one recipient.
+  - A separate staff route into private content (ADR 0181, proposed) is deferred until a real unmet case exists.
+  - No staff route returns a person's words, except the support share read. Team routes serve members, and an admin who is a member reads as a member ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
+- **Elevation.** An instance admin can enter a team workspace without membership.
+  - The admin can then configure the workspace, repair its membership and read content-free diagnostics.
+  - Elevation returns no Result, Problem, Feedback or quote about a person. This applies [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1.
+- **The support share stays for support.** It permits no model use, no research use and no reuse as an evaluation case. A person can choose an example and send it through it, with its readers shown.
+- **No sharing prompt and no sharing workflow.** Hephaestus never asks a person to share, and never shares on its own. A person can show their own content directly.
+- **Quality work stays inside existing access.** An authorized person searches the reviews and evidence that they may read ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), amendment of 2026-12-06, item 6).
+- **Staff reads of observations about a person's own work** follow ADR 0125, amendment of 2026-12-06, item 5.
+
+## Update — 2026-12-06: the removal test goes with the upgrade floor
+
+`PerPersonResultsRemovalMigrationTest` was removed with the upgrade floor of 1.0.0-rc.26.
+It covered only the one-time conversion that recorded the removal. The confirmation now names `PerPersonResultsColumnDropMigrationTest`, which proves that those audit rows stay. No other decision changes.

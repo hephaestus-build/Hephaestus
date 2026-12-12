@@ -141,9 +141,9 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 		"extension",
 		"webapp",
 	]);
-	// Every lint loads the plugin, so it runs everything. The spec runs the server and both of its clients.
+	// Every lint loads the plugin, so it runs everything. The spec runs the server and the trees of its three clients.
 	assert.deepEqual(scopesFor(["webapp/tools/oxlint/rules/a.ts"]), ["full"]);
-	assert.deepEqual(scopesFor(["server/openapi.yaml"]), ["extension", "server", "webapp"]);
+	assert.deepEqual(scopesFor(["server/openapi.yaml"]), ["agents", "extension", "server", "webapp"]);
 });
 
 await test("generated files select the trees that read them, not every scope", () => {
@@ -317,6 +317,15 @@ await test("selects the server and its image for the feedback writing guide that
 			`the ${filter} filter must select ${FEEDBACK_WRITING_GUIDE}`,
 		);
 	}
+});
+
+await test("a change to the personal-data map selects the server tests that verify it", () => {
+	const map = "docs/admin/dsms/personal-data-map.mdx";
+	assert.deepEqual(
+		scopesFor([map]),
+		["docs", "server"],
+		"Keep the personal-data map in serverDocs (docs/contributor/database-migration.mdx, Personal-data map).",
+	);
 });
 
 await test("selects documentation changes", () => {

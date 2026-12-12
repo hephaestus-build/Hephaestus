@@ -62,21 +62,24 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      * Listener ({@code Type.method(Parameter)}) to the domain exceptions that escape it today, and why. Each name is
      * qualified below {@code BASE_PACKAGE}, so two types with one simple name cannot share an entry. It may only
      * shrink: settle a failure in its listener and remove it here.
+     *
+     * <p>The walk cannot see this remainder (#5196): {@code ConversationTurnCompletion.settle}, through {@code
+     * FeedbackStoreService.lock}, can still retry on a feedback deleted after its claim was read ({@code
+     * EntityNotFoundException}), or on one already gone ({@code NoSuchElementException}, which it does not track).
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
-            Map.entry(
-                    "agent.conversation.turn.ConversationTurnCompletion.billTakenBack(conversation.ConversationLedgerEvents$AttemptTakenBack)",
-                    new Escape(Set.of("core.exception.EntityNotFoundException"), "#5196: the turn is gone")),
-            Map.entry(
-                    "agent.conversation.turn.ConversationTurnCompletion.settle(agent.conversation.turn.ConversationReceiptsDue)",
-                    new Escape(Set.of("core.exception.EntityNotFoundException"), "#5196: the turn is gone")),
             Map.entry(
                     "integration.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(integration.core.events.ConnectionLifecycleEvent$Deactivated)",
                     new Escape(
                             Set.of(
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException"),
-                            "#5196: the stored token cannot be read")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The token read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which catches"
+                                    + " CredentialUnreadableException and MissingCredentialKeyException and goes on"
+                                    + " without a token. CredentialReader turns each other EncryptionException into"
+                                    + " CredentialUnreadableException, so none reaches the listener. The repair then"
+                                    + " stops as NEEDS_AUTHORIZATION")),
             Map.entry(
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemEventRecorded)",
                     new Escape(
@@ -85,17 +88,28 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "core.exception.InvalidInputException",
                                     "integration.core.spi.ItemCaptureException",
-                                    "agent.catalog.LlmModelUnavailableException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),
-                            "#5196: review request failures, and capture faults that #5190 retries while the occasion stays open")),
+                            "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
+                                    + " missing occasion evidence, evidence that is too large (SOURCE_TOO_LARGE) and each"
+                                    + " refusal that has a reason. The rest repeats only while its cause lasts, or it"
+                                    + " names no truthful reason. A capture fault (SOURCE_NOT_READY, CAPTURE_FAILED,"
+                                    + " CONSENT_WITHHELD, CHECKOUT_UNVERIFIED: a failed fetch can clear), a Git fetch"
+                                    + " failure, a busy mirror and a full disk retry while the occasion stays open"
+                                    + " (#5190). A missing non-item dependency"
+                                    + " and a broken invariant (no unambiguous source, an unsupported item kind) have"
+                                    + " no occasion reason. ReviewRequestRefused is thrown only for a member's"
+                                    + " request, never for an event's, but the walk cannot tell")),
             Map.entry(
                     "practices.review.ItemEventReviewListener.on(integration.core.api.ItemSourceObserved)",
                     new Escape(
                             Set.of(
                                     "integration.core.spi.ItemCaptureException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException"),
-                            "#5196: capture failures")),
+                            "#5196: kept on purpose. The freshness read already turns a capture failure into an"
+                                    + " unverifiable source, but the walk sees only catches in this class. A Git fetch"
+                                    + " failure is an outage or a busy mirror that the next attempt survives, and no"
+                                    + " occasion is involved")),
             Map.entry(
                     "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.events.ConnectionCredentialsReplacedEvent)",
                     new Escape(
@@ -103,7 +117,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException",
                                     "core.exception.InvalidInputException"),
-                            "#5196: the stored credential cannot be read, or the input is invalid")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " credential as a repair without a token, and the adapter stops it as"
+                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
+                                    + " constructor, when withoutWebhooks copies a configuration that"
+                                    + " already passed it.")),
             Map.entry(
                     "integration.core.connection.repair.ProviderResourceRepairDispatcher.on(integration.core.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
@@ -111,7 +130,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.core.connection.CredentialUnreadableException",
                                     "core.security.EncryptionException",
                                     "core.exception.InvalidInputException"),
-                            "#5196: the stored credential cannot be read, or the input is invalid")),
+                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
+                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " credential as a repair without a token, and the adapter stops it as"
+                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
+                                    + " constructor, when withoutWebhooks copies a configuration that"
+                                    + " already passed it.")),
             Map.entry(
                     "integration.core.connection.ProviderTeardown.on(integration.core.connection.ProviderTeardownRequested)",
                     new Escape(
@@ -133,8 +157,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "integration.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "integration.scm.domain.common.exception.InstallationNotFoundException",
                                     "integration.scm.domain.common.exception.InstallationSuspendedException",
-                                    "core.exception.InvalidInputException",
-                                    "agent.catalog.LlmModelUnavailableException",
                                     "integration.core.egress.OutboundEgressSuppressedException",
                                     "integration.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "practices.review.ReviewRequestRefused"),

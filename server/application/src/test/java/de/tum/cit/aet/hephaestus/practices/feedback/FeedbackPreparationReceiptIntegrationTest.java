@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackProgress;
@@ -248,6 +249,94 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         assertThat(send.getAction() + "|" + send.getState()).isEqualTo("POST|PENDING"));
     }
 
+    @Test
+    void shouldQueueNoSummaryWriteWhenTheReviewedItemIsAnIssue() {
+        reviewAnIssue();
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    /** An issue's review keeps its feedback on the practice page and in conversation, as a thread's review does. */
+    @Test
+    void shouldPrepareThePrivateFeedbackOfAnIssueReviewAndNoCopyOnTheIssue() {
+        reviewAnIssue();
+        when(pageRouter.supportsPattern(any(), anyList())).thenReturn(true);
+        var job = new ReviewJob();
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(workspace.getId());
+        job.setReviewId(reviewId);
+        job.setInput(new ReviewJobInput(itemId, List.of()));
+        var composed = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                List.of(supportingResult.getId()),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.SUMMARY, 0, support(supportingResult))),
+                        List.of(),
+                        null,
+                        null),
+                new ComposedFeedback.Page(
+                        "Describe the failure",
+                        "The issue does not say how the failure shows.",
+                        "Add the steps that reproduce the failure."));
+        var card = FeedbackDraftBuilder.build(
+                        job,
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        List.of(snapshot(supportingResult)),
+                        List.of(),
+                        Map.of())
+                .getFirst();
+        var chat = conversation(developerId);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false), chat));
+        store.prepareAll(workspace.getId(), reviewId, List.of(card));
+
+        var onPage = feedback.findById(card.id()).orElseThrow();
+        assertThat(onPage.getDestination()).isEqualTo(FeedbackDestination.PRACTICE_PAGE);
+        assertThat(onPage.getReviewId()).isEqualTo(reviewId);
+        assertThat(onPage.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(onPage.getStopReason()).isNull();
+        var inConversation = feedback.findById(chat.id()).orElseThrow();
+        assertThat(inConversation.getDestination()).isEqualTo(FeedbackDestination.CONVERSATION);
+        assertThat(inConversation.getItemId()).isEqualTo(itemId);
+        assertThat(inConversation.getState()).isEqualTo(FeedbackState.READY);
+        assertThat(inConversation.getStopReason()).isNull();
+        assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children())
+                .extracting(copy -> copy.getState())
+                .doesNotContain(FeedbackCopyState.PLANNED, FeedbackCopyState.WRITE_STARTED, FeedbackCopyState.POSTED);
+        for (var piece : List.of(card.id(), chat.id()))
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), piece))
+                    .as("a private piece has no copy for the issue")
+                    .extracting(copy -> copy.getKind())
+                    .doesNotContain(FeedbackCopyKind.SUMMARY, FeedbackCopyKind.LINE_NOTE, FeedbackCopyKind.FILE_NOTE);
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    /** An item's kind is immutable, so the issue is its own item with its own review. */
+    private void reviewAnIssue() {
+        itemKind = "scm.issue";
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT))));
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        supportingResult = negativeResult();
+    }
+
     /** The stored words carry a record that this instance signed, which marks exactly those words (Art. 50(2)). */
     @Test
     void shouldSignTheWordsItPreparesWithARecordThatVerifies() {
@@ -387,6 +476,118 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(children()).hasSize(1);
     }
 
+    /**
+     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed, the older review's package is refused
+     * as superseded and nothing is stored. A newer review that is still running, or one that was cancelled, supersedes
+     * nothing.
+     */
+    @Test
+    void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
+        sealForMentor("MENTOR");
+        UUID newer = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                newer,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT.plusSeconds(3600)),
+                Timestamp.from(AT.plusSeconds(3600)));
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that is still running")
+                .isNotNull();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
+                        + "completed_at,sealed_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
+                        + "'ITEM_REVISION','PERSONAL')",
+                UUID.randomUUID(),
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT.plusSeconds(7200)),
+                Timestamp.from(AT.plusSeconds(7200)));
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that was cancelled")
+                .isNotNull();
+
+        jdbc.update(
+                "UPDATE review SET sealed_at = now(), status = 'COMPLETE', completed_at = now() WHERE id = ?", newer);
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.SUPERSEDED);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** Follow-up 20: a recipient whose processing is suppressed refuses the mentor's package by that reason. */
+    @Test
+    void shouldRefuseTheMentorsPackageForARecipientWhoseProcessingIsSuppressed() {
+        sealForMentor("MENTOR");
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.RECIPIENT_UNAVAILABLE);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** Follow-up 20: a piece that would hold back only the note on an answered problem is no longer publishable. */
+    @Test
+    void shouldRefuseTheMentorsPackageThatIsNoLongerPublishable() {
+        sealForMentor("MENTOR");
+        var concerns = twoProblems();
+        disagreeWith(concerns.getFirst());
+
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_PUBLISHABLE);
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /**
+     * Follow-up 20: the copy deadline counts from the seal, so a mentor package prepared more than two hours after the
+     * seal is accepted with a send whose deadline has already passed.
+     */
+    @Test
+    void shouldAcceptALateMentorsPackageWithASendThatIsBornPastItsDeadline() {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() - interval '3 hours',"
+                        + " status = 'COMPLETE', completed_at = now() WHERE id = ?",
+                reviewId);
+
+        inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) AND a.expires_at < now()"
+                                + " FROM agent_action a JOIN review r ON r.workspace_id = a.workspace_id"
+                                + " WHERE starts_with(a.idempotency_key, ?) AND r.id = ?",
+                        Boolean.class,
+                        OnWorkCopyDeadline.AFTER_SEAL.toSeconds(),
+                        "feedback:" + feedbackId + ":",
+                        reviewId))
+                .isTrue();
+    }
+
+    /**
+     * Follow-up 20: a closed review with no seal time takes no mentor package; once its seal time is recorded, a partial
+     * seal takes it.
+     */
+    @Test
+    void shouldTakeThePackageOfAPartialSealAndRefuseAReviewWithNoSealTime() {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', status = 'PARTIAL', stop_reason = 'EXECUTION_INCOMPLETE',"
+                        + " completed_at = now() WHERE id = ?",
+                reviewId);
+        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
+
+        jdbc.update("UPDATE review SET sealed_at = now() WHERE id = ?", reviewId);
+
+        assertThat(inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))))
+                        .pieces())
+                .extracting(PreparedFeedback::feedbackId)
+                .containsExactly(feedbackId);
+    }
+
     /** The commit holds the review as preparation does, before its own rows; a review that is gone holds nothing. */
     @Test
     void shouldHoldTheReviewForTheMentorsCommitOnlyWhileItExists() {
@@ -407,6 +608,15 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     private <T> T inTransaction(Supplier<T> work) {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> work.get()));
+    }
+
+    /** The work in a transaction that is then rolled back, so it stores nothing. */
+    private <T> T rolledBack(Supplier<T> work) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            T result = work.get();
+            status.setRollbackOnly();
+            return result;
+        }));
     }
 
     private OnWorkFeedback.Reason refusal(Supplier<?> work) {
@@ -491,8 +701,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                             10 + position,
                             10 + position,
                             CitationSide.NEW,
-                            copyId.toString(),
-                            FeedbackIds.writeMarker(copyId));
+                            copyId.toString());
                 })
                 .toList();
         return new FeedbackDraft(
@@ -541,7 +750,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 "Discuss the token boundary.",
                 previous.basis(),
                 List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)),
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
                 Map.of(),
                 trace,
                 null);
@@ -981,7 +1190,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 "Discuss a focused regression test.",
                 List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
                 List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString(), null)),
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
                 Map.of(),
                 null,
                 null);

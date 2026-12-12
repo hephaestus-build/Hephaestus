@@ -196,6 +196,8 @@ Before the install, the cluster needs these items:
   Without it, the Gateway rejects the route, and every request returns `404`.
 - An idle timeout of at least 60 seconds for the Hephaestus live stream.
 
+To see whether your Gateway offers a hybrid key exchange, [check it](./threat-model#check-the-key-exchange-of-an-endpoint) after the install.
+
 Also set a request body limit of 25 MiB at the Gateway, if your controller has one.
 The server refuses a webhook body over 25 MiB before it reads the body, but it has no such limit on `/api`.
 The route of the chart adds no filter of a specific controller, so set the limit on the Gateway or its controller.

@@ -10,7 +10,7 @@ import { TeamDecisionRecord } from "./TeamDecisionRecord";
 
 export type TeamDecisionListState =
 	| { status: "loading"; rows: number }
-	| { status: "error"; error: unknown; onRetry?: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
 	| { status: "ready"; records: readonly TeamDecisionData[] };
 
 export interface TeamDecisionListProps {
@@ -57,6 +57,7 @@ function DecisionListBody({ state, questionLink }: TeamDecisionListProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="Team decisions could not load"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			);

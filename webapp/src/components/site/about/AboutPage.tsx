@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { Contributor } from "@/components/common/ContributorGrid";
 import { Separator } from "@/components/ui/separator";
 
@@ -8,7 +10,8 @@ import { AboutTeamSection } from "./AboutTeamSection";
 import type { ProjectManager } from "./ProjectManagerCard";
 
 interface AboutPageProps {
-	isPending: boolean;
+	back?: ReactNode;
+	loading: boolean;
 	isError: boolean;
 	error?: Error;
 	projectManager: ProjectManager;
@@ -16,20 +19,24 @@ interface AboutPageProps {
 }
 
 export function AboutPage({
-	isPending,
+	back,
+	loading,
 	isError,
 	projectManager,
 	otherContributors,
 }: AboutPageProps) {
 	return (
 		<div className="mx-auto max-w-4xl space-y-16">
-			<AboutHeroSection />
+			<div>
+				{back}
+				<AboutHeroSection />
+			</div>
 			<AboutMissionSection />
 			<Separator />
 			<AboutTeamSection
 				projectManager={projectManager}
 				contributors={otherContributors}
-				isContributorsLoading={isPending}
+				isContributorsLoading={loading}
 				isContributorsError={isError}
 			/>
 			<AboutCallToActionSection />

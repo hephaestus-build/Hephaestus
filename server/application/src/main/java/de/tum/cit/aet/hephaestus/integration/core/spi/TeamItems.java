@@ -4,8 +4,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Which project team a submitted team item belongs to (ADR 0165). The module that stores submitted work implements it,
- * so a reader does not depend on that module. A reader that finds no implementation refuses.
+ * Which project team a submitted team item belongs to, and its newest version (ADR 0165). The module that stores
+ * submitted work implements it, so a reader does not depend on that module. A reader that finds no implementation
+ * refuses.
  */
 public interface TeamItems {
     /**
@@ -14,4 +15,10 @@ public interface TeamItems {
      * that.
      */
     Optional<UUID> teamOf(long workspaceId, long teamItemId);
+
+    /**
+     * The newest version of the item that can still be read. Empty for an item with none, a removed item, an unknown id
+     * and an item of another workspace.
+     */
+    Optional<UUID> newestAvailableVersion(long workspaceId, long teamItemId);
 }

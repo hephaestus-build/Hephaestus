@@ -202,6 +202,7 @@ export function FeedbackLevel({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this feedback"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					) : (
@@ -609,6 +610,8 @@ function sendEvent(
 	// instead be making its first write, and the record does not say which.
 	const checking = send.action === "POST" && check === "checking";
 	const writing = checking && send.state === "SENDING";
+	const waitingForCheck =
+		send.action === "RETRACT" && send.state === "PENDING" && check === "available";
 	let title: string;
 	let action = FEEDBACK_SEND_ACTION_LABELS[send.action];
 	if (writing) {
@@ -620,6 +623,8 @@ function sendEvent(
 				? "Waiting to check"
 				: definitionFor(FEEDBACK_SEND_STATE_DEFS, send.state).label;
 		action = "Read the work for the unconfirmed comment";
+	} else if (waitingForCheck) {
+		title = "Waiting for delivery check";
 	} else if (!done) {
 		title = definitionFor(FEEDBACK_SEND_STATE_DEFS, send.state).label;
 	} else if (
@@ -651,7 +656,7 @@ function sendEvent(
 				{send.state === "UNCERTAIN" && (
 					<span className="block">{FEEDBACK_SEND_STATE_DEFS.UNCERTAIN.description}</span>
 				)}
-				{!done && (
+				{!done && !waitingForCheck && (
 					<span className="block">
 						Next attempt <ReviewDayTime at={send.nextAttemptAt} className="tabular-nums" />
 					</span>

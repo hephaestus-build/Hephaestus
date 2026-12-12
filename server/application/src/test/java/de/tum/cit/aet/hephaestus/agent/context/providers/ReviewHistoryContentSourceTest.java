@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
@@ -66,24 +67,12 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
     private final Instant deliveredAt = Instant.parse("2026-10-14T00:00:00Z");
 
     @Test
-    void shouldIncludeOnlyDeliveredPublicFeedbackForTheViewerFromOtherReviews() {
+    void shouldReadEachViewersDeliveredCopiesOnTheWorkFromOtherReviewsOnly() {
         var job = RuntimeReviewTestData.job();
         var visible = entry(5, FeedbackDestination.ON_WORK, deliveredAt, "Public feedback", UUID.randomUUID(), true);
-        when(feedback.forItem(1, 2, 5, 100))
+        when(feedback.deliveredOnWork(1, 2, 5, job.getReviewId(), 100))
                 .thenReturn(List.of(
-                        entry(6, FeedbackDestination.ON_WORK, deliveredAt, "Other developer", UUID.randomUUID(), false),
-                        entry(
-                                5,
-                                FeedbackDestination.CONVERSATION,
-                                deliveredAt,
-                                "Private feedback",
-                                UUID.randomUUID(),
-                                false),
-                        entry(5, FeedbackDestination.ON_WORK, null, "Undelivered feedback", UUID.randomUUID(), false),
-                        entry(5, FeedbackDestination.ON_WORK, deliveredAt, null, UUID.randomUUID(), false),
-                        entry(5, FeedbackDestination.ON_WORK, deliveredAt, "Current review", job.getReviewId(), false),
-                        visible,
-                        visible));
+                        entry(5, FeedbackDestination.ON_WORK, deliveredAt, null, UUID.randomUUID(), false), visible));
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         var read = source.publicSameItemFeedback(
                 job, List.of(assignment, assignment, RuntimeReviewTestData.assignment(null, null)));
@@ -97,16 +86,20 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
             assertThat(item.parentId()).isNull();
             assertThat(item.title()).isNull();
         });
-        verify(feedback).forItem(1, 2, 5, 100);
+        // The query selects the rows: one read per viewer, never a broader one that the source filters.
+        verify(feedback).deliveredOnWork(1, 2, 5, job.getReviewId(), 100);
+        verify(feedback).publicationContext(1, 2, job.getReviewId(), List.of(5L));
+        verifyNoMoreInteractions(feedback);
     }
 
     @Test
     void shouldRefusePublicHistoryWhenTheOwnerCannotVouchForItsCopy() {
-        when(feedback.forItem(1, 2, 5, 100))
+        var job = RuntimeReviewTestData.job();
+        when(feedback.deliveredOnWork(1, 2, 5, job.getReviewId(), 100))
                 .thenReturn(List.of(entry(
                         5, FeedbackDestination.ON_WORK, deliveredAt, "Public feedback", UUID.randomUUID(), false)));
-        assertThatThrownBy(() -> source.publicSameItemFeedback(
-                        RuntimeReviewTestData.job(), List.of(RuntimeReviewTestData.assignment(5L, null))))
+        assertThatThrownBy(
+                        () -> source.publicSameItemFeedback(job, List.of(RuntimeReviewTestData.assignment(5L, null))))
                 .isInstanceOf(ResultAdmissionService.PublicHistoryRefusedException.class)
                 .hasMessage("Historical feedback has no complete copy authority");
     }
@@ -204,6 +197,7 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
                 List.of(20L),
                 null,
                 complete,
-                projection);
+                projection,
+                true);
     }
 }

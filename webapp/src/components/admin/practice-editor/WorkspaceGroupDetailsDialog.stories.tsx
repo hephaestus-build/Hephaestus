@@ -30,6 +30,10 @@ export const Creating = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByRole("heading", { name: "Create group" }));
 		await userEvent.type(screen.getByLabelText("Name"), "Documentation");
+		await expect(screen.getByRole("button", { name: "Create group" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Creates this practice group in this workspace.",
+		);
 		await userEvent.click(screen.getByRole("button", { name: "Create group" }));
 		await expect(args.onSubmit).toHaveBeenCalledWith({
 			name: "Documentation",
@@ -69,6 +73,10 @@ export const Renaming = meta.story({
 		await expect(screen.getByRole("heading", { name: "Edit group" })).toBeVisible();
 		await userEvent.clear(field);
 		await userEvent.type(field, "Review-ready work");
+		await expect(screen.getByRole("button", { name: "Save group" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves the name, icon and color of this practice group.",
+		);
 		await userEvent.click(screen.getByRole("button", { name: "Save group" }));
 		await expect(args.onSubmit).toHaveBeenCalledWith({
 			name: "Review-ready work",

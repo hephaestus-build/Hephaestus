@@ -91,7 +91,7 @@ export type PracticeDefinitionSubmission = Omit<PracticeDefinitionValue, "defini
 
 interface PracticeDefinitionFormBaseProps {
 	groups: readonly PracticeDefinitionGroupOption[];
-	isPending: boolean;
+	pending: boolean;
 	disabled?: boolean;
 	isSubmitDisabled?: boolean;
 	/** Sits at the top of the scrolling body, so a host's banner shares the fields' padding. */
@@ -131,18 +131,29 @@ function initialDraft(
 	return blankDraft(orderedItemTypes(definitionOptions)[0]);
 }
 
-function submitLabel(mode: PracticeDefinitionFormProps["mode"], isPending: boolean): string {
+/**
+ * The sentence that marks the submit as a control that saves (ADR 0170 decision 3), so page tools
+ * report that only the person creates or saves here. Both admin consoles use this form.
+ */
+function submitConfirm(mode: PracticeDefinitionFormProps["mode"]): string {
 	if (mode === "create") {
-		return isPending ? "Creating…" : "Create practice";
+		return "Creates this practice.";
 	}
-	return isPending ? "Saving…" : "Save changes";
+	return "Saves your changes to this practice.";
+}
+
+function submitLabel(mode: PracticeDefinitionFormProps["mode"], pending: boolean): string {
+	if (mode === "create") {
+		return pending ? "Creating…" : "Create practice";
+	}
+	return pending ? "Saving…" : "Save changes";
 }
 
 export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	const {
 		mode,
 		groups,
-		isPending,
+		pending,
 		disabled = false,
 		isSubmitDisabled,
 		beforeFields,
@@ -151,7 +162,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		initialData,
 		definitionOptions,
 	} = props;
-	const formDisabled = isPending || disabled;
+	const formDisabled = pending || disabled;
 	const [draft, setDraft] = useState(() => initialDraft(definitionOptions, initialData));
 	// Counts refused submits, not "has submitted": it re-keys the summary so a second refusal
 	// focuses it again.
@@ -273,18 +284,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									/>
 
 									<Field>
-										<FieldLabel id="practice-group-label" htmlFor="practice-group">
-											Practice group
-										</FieldLabel>
+										<FieldLabel id="practice-group-label">Practice group</FieldLabel>
 										<Select
 											items={groupItems}
 											value={draft.groupSlug}
 											onValueChange={(value) => update({ groupSlug: value })}
 										>
-											<SelectTrigger
-												id="practice-group"
-												aria-describedby="practice-group-description"
-											>
+											<SelectTrigger id="practice-group">
 												<SelectValue />
 											</SelectTrigger>
 											<SelectContent aria-labelledby="practice-group-label">
@@ -295,7 +301,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 												))}
 											</SelectContent>
 										</Select>
-										<FieldDescription id="practice-group-description">
+										<FieldDescription>
 											Optional. A group collects related practices.
 										</FieldDescription>
 									</Field>
@@ -353,9 +359,9 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										Explain the practice in plain language before you choose how it is reviewed.
 									</p>
 								</div>
-								<Field data-invalid={hasText(fieldError(FIELD_IDS.criteria)) ? "true" : undefined}>
-									<FieldLabel htmlFor={FIELD_IDS.criteria}>What to look for *</FieldLabel>
-									<FieldDescription id="practice-criteria-description">
+								<Field invalid={hasText(fieldError(FIELD_IDS.criteria))}>
+									<FieldLabel>What to look for *</FieldLabel>
+									<FieldDescription>
 										Describe what shows this practice and when a reviewer should stay silent. Do not
 										ask the reviewer to infer intent or facts outside the selected work. For
 										example: “Look for a description that explains the behavior change and why. Stay
@@ -369,15 +375,9 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										className="min-h-56"
 										required
 										maxLength={50_000}
-										aria-invalid={hasText(fieldError(FIELD_IDS.criteria))}
-										aria-describedby={`practice-criteria-description${
-											hasText(fieldError(FIELD_IDS.criteria)) ? " practice-criteria-error" : ""
-										}`}
 									/>
 									{hasText(fieldError(FIELD_IDS.criteria)) && (
-										<FieldError id="practice-criteria-error">
-											{fieldError(FIELD_IDS.criteria)}
-										</FieldError>
+										<FieldError match>{fieldError(FIELD_IDS.criteria)}</FieldError>
 									)}
 								</Field>
 
@@ -525,7 +525,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 											readOnly={formDisabled}
 										/>
 										{hasText(fieldError(FIELD_IDS.script)) && (
-											<FieldError id={FIELD_IDS.script}>{fieldError(FIELD_IDS.script)}</FieldError>
+											<div
+												role="alert"
+												className="text-sm font-normal text-destructive"
+												id={FIELD_IDS.script}
+											>
+												{fieldError(FIELD_IDS.script)}
+											</div>
 										)}
 									</CollapsibleSection>
 								</>
@@ -550,15 +556,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								/>
 								<Field orientation="horizontal">
 									<Switch
-										id="practice-line-notes"
 										checked={draft.lineNotes}
 										disabled={formDisabled}
 										onCheckedChange={(lineNotes) => update({ lineNotes })}
-										aria-describedby="practice-line-notes-description"
 									/>
 									<FieldContent>
-										<FieldLabel htmlFor="practice-line-notes">Line notes</FieldLabel>
-										<FieldDescription id="practice-line-notes-description">
+										<FieldLabel>Line notes</FieldLabel>
+										<FieldDescription>
 											Show this practice’s feedback beside the lines it is about. Off keeps it in
 											the summary.
 										</FieldDescription>
@@ -571,8 +575,13 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 
 				<DrawerFooter>
 					{cancelAction}
-					<Button pending={isPending} type="submit" disabled={formDisabled || isSubmitDisabled}>
-						{submitLabel(mode, isPending)}
+					<Button
+						pending={pending}
+						type="submit"
+						disabled={formDisabled || isSubmitDisabled}
+						data-agent-confirm={submitConfirm(mode)}
+					>
+						{submitLabel(mode, pending)}
 					</Button>
 				</DrawerFooter>
 			</form>
@@ -602,19 +611,17 @@ function TextField({
 	error,
 }: TextFieldProps) {
 	return (
-		<Field data-invalid={hasText(error) ? "true" : undefined}>
-			<FieldLabel htmlFor={id}>{label}</FieldLabel>
+		<Field invalid={hasText(error)}>
+			<FieldLabel>{label}</FieldLabel>
 			<Input
 				id={id}
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
 				placeholder={placeholder}
 				maxLength={maxLength}
-				aria-invalid={hasText(error)}
-				aria-describedby={`${id}-description${hasText(error) ? ` ${id}-error` : ""}`}
 			/>
-			<FieldDescription id={`${id}-description`}>{description}</FieldDescription>
-			{hasText(error) && <FieldError id={`${id}-error`}>{error}</FieldError>}
+			<FieldDescription>{description}</FieldDescription>
+			{hasText(error) && <FieldError match>{error}</FieldError>}
 		</Field>
 	);
 }
@@ -638,7 +645,7 @@ function GuidanceField({
 }: GuidanceFieldProps) {
 	return (
 		<Field>
-			<FieldLabel htmlFor={id}>{label}</FieldLabel>
+			<FieldLabel>{label}</FieldLabel>
 			<Textarea
 				id={id}
 				value={value}
@@ -646,7 +653,6 @@ function GuidanceField({
 				placeholder={placeholder}
 				className="min-h-24"
 				maxLength={MAX_GUIDANCE_LENGTH}
-				aria-describedby={`${id}-description`}
 			/>
 			<FieldDescription id={`${id}-description`}>{description}</FieldDescription>
 		</Field>
@@ -677,10 +683,10 @@ function AboutField({ itemType, about, onChange, error }: AboutFieldProps) {
 	];
 	return (
 		<FieldGroup>
-			<Field orientation="responsive" data-invalid={hasText(error) ? "true" : undefined}>
+			<Field orientation="responsive" invalid={hasText(error)}>
 				<FieldContent>
-					<FieldLabel htmlFor={FIELD_IDS.about}>About</FieldLabel>
-					<FieldDescription id="practice-about-description">
+					<FieldLabel>About</FieldLabel>
+					<FieldDescription>
 						Whose work an observation is about. The work means no developer.
 					</FieldDescription>
 				</FieldContent>
@@ -689,12 +695,7 @@ function AboutField({ itemType, about, onChange, error }: AboutFieldProps) {
 					value={about ?? ABOUT_THE_WORK}
 					onValueChange={(value) => onChange(roles.find((role) => role === value) ?? null)}
 				>
-					<SelectTrigger
-						id={FIELD_IDS.about}
-						aria-invalid={hasText(error)}
-						aria-describedby={`practice-about-description${hasText(error) ? " practice-about-error" : ""}`}
-						className="w-full @md/field-group:w-56"
-					>
+					<SelectTrigger id={FIELD_IDS.about} className="w-full @md/field-group:w-56">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent aria-label="About">
@@ -705,7 +706,7 @@ function AboutField({ itemType, about, onChange, error }: AboutFieldProps) {
 						))}
 					</SelectContent>
 				</Select>
-				{hasText(error) && <FieldError id="practice-about-error">{error}</FieldError>}
+				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
 		</FieldGroup>
 	);
@@ -767,8 +768,8 @@ function PracticeIdentifierField({
 }: PracticeIdentifierFieldProps) {
 	const wasEdited = mode === "create" && slug !== generateSlug(name);
 	return (
-		<Field data-invalid={hasText(error) ? "true" : undefined}>
-			<FieldLabel htmlFor={FIELD_IDS.slug}>Identifier</FieldLabel>
+		<Field invalid={hasText(error)}>
+			<FieldLabel>Identifier</FieldLabel>
 			<div className="flex items-center gap-2">
 				<Input
 					id={FIELD_IDS.slug}
@@ -778,8 +779,6 @@ function PracticeIdentifierField({
 					required={mode === "create"}
 					minLength={3}
 					maxLength={64}
-					aria-invalid={hasText(error)}
-					aria-describedby={`practice-slug-description${hasText(error) ? " practice-slug-error" : ""}`}
 				/>
 				{wasEdited && (
 					<Button
@@ -793,10 +792,10 @@ function PracticeIdentifierField({
 					</Button>
 				)}
 			</div>
-			<FieldDescription id="practice-slug-description">
+			<FieldDescription>
 				Generated from the name for URLs and integrations. It cannot be changed later.
 			</FieldDescription>
-			{hasText(error) && <FieldError id="practice-slug-error">{error}</FieldError>}
+			{hasText(error) && <FieldError match>{error}</FieldError>}
 		</Field>
 	);
 }

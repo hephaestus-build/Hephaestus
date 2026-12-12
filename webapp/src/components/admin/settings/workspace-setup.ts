@@ -222,30 +222,62 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	if (fact.status === "unknown") {
 		return row("feedbackMode", title, "unknown", UNKNOWN_SUMMARY);
 	}
+	// Set up means an admin chose a default mode, with the work copy on or off. With no choice, nothing is
+	// posted on the work.
+	if (!fact.defaultModeChosen) {
+		return row(
+			"feedbackMode",
+			title,
+			"incomplete",
+			"No default mode is chosen yet, so nothing is posted on the work.",
+		);
+	}
 	const counts: [FeedbackMode, number][] = [
 		["APPROVE_FIRST", fact.approveFirst],
-		["AUTOMATIC", fact.automatic],
+		["AUTOMATIC", fact.automatic + fact.automaticWorkCopyOff],
 		["OFF", fact.off],
 		["ON_REQUEST", fact.onRequest],
 	];
 	const used = counts.filter(([, count]) => count > 0);
+	let summary: string;
 	if (used.length <= 1) {
 		// With no practice yet, the workspace default is what the first practices get.
 		const mode = used[0]?.[0] ?? fact.defaultMode;
-		const summary = `${FEEDBACK_MODE_LABELS[mode]}. ${FEEDBACK_MODE_DESCRIPTIONS[mode]}`;
-		return row("feedbackMode", title, mode === "OFF" ? "incomplete" : "done", summary);
+		summary = `${FEEDBACK_MODE_LABELS[mode]}. ${FEEDBACK_MODE_DESCRIPTIONS[mode]}`;
+	} else {
+		const parts = used.map(
+			([mode, count]) =>
+				`${FEEDBACK_MODE_LABELS[mode].toLowerCase()} for ${count} ${count === 1 ? "practice" : "practices"}`,
+		);
+		const list = andList.format(parts);
+		summary = `${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
 	}
-	const parts = used.map(
-		([mode, count]) =>
-			`${FEEDBACK_MODE_LABELS[mode].toLowerCase()} for ${count} ${count === 1 ? "practice" : "practices"}`,
-	);
-	const summary = andList.format(parts);
-	return row(
-		"feedbackMode",
-		title,
-		"done",
-		`${summary.charAt(0).toUpperCase()}${summary.slice(1)}.`,
-	);
+	summary += workCopySentence(fact, used.length === 0);
+	return row("feedbackMode", title, "done", summary);
+}
+
+// Only Automatic posts on the work, so the sentence follows the Automatic practices, not the workspace switch alone:
+// a group or practice can turn its copy off under a workspace that has it on.
+function workCopySentence(
+	fact: Extract<FeedbackModeFact, { status: "known" }>,
+	noPractices: boolean,
+): string {
+	const automatic = fact.automatic + fact.automaticWorkCopyOff;
+	if (automatic === 0) {
+		if (!noPractices || fact.defaultMode !== "AUTOMATIC") {
+			return "";
+		}
+		return fact.defaultWorkCopyEnabled
+			? " Copies on the work are on."
+			: " Copies on the work are off, so nothing is posted there.";
+	}
+	if (fact.automaticWorkCopyOff === 0) {
+		return " Copies on the work are on.";
+	}
+	if (fact.automatic === 0) {
+		return " Copies on the work are off, so nothing is posted there.";
+	}
+	return ` Copies on the work are on for ${fact.automatic} of ${automatic} Automatic practices.`;
 }
 
 function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {

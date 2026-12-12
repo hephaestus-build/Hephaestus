@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -20,9 +21,14 @@ import tools.jackson.databind.ObjectMapper;
     "slack_message",
     "slack_participant_consent",
     "slack_channel_consent_event",
-    "slack_monitored_channel"
+    "slack_monitored_channel",
+    "slack_personal_context_grant"
 })
-@ErasesColumns({"slack_message.author_slack_user_id", "slack_participant_consent.slack_user_id"})
+@ErasesColumns({
+    "slack_message.author_slack_user_id",
+    "slack_participant_consent.slack_user_id",
+    "slack_personal_context_grant.slack_user_id"
+})
 public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -41,6 +47,16 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         -60),
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "slack_personal_context_grant",
+                        "slack_personal_context_grant",
+                        "t.account_id = :account",
+                        "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
+                        "id",
+                        "",
+                        -45),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

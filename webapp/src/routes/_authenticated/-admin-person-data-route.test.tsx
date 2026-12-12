@@ -168,17 +168,25 @@ describe("instance person data delivery", () => {
 		);
 		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
 
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Deliver to the person" }, ROUTE_RENDER_WAIT),
+		const deliver = await screen.findByRole(
+			"button",
+			{ name: "Deliver to the person" },
+			ROUTE_RENDER_WAIT,
 		);
+		const regions = screen.getAllByRole("status");
+		fireEvent.click(deliver);
 
-		await expect(screen.findByText("Delivered to the person")).resolves.not.toBeNull();
+		const deliveredNotice = await screen.findByText("Delivered to the person");
+		expect(regions).toContain(deliveredNotice.closest('[role="status"]'));
 		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delivered" }).disabled).toBe(
 			true,
 		);
 	});
 
-	it("keeps the preview on screen when the server refuses the delivery", async () => {
+	it.each([
+		{ status: 409, role: "status" },
+		{ status: 500, role: "alert" },
+	])("keeps the preview on screen when delivery fails with $status", async ({ status, role }) => {
 		server.use(
 			http.get(`*/admin/person-data/${deliveryPreview.id}`, () =>
 				HttpResponse.json(deliveryPreview),
@@ -186,21 +194,29 @@ describe("instance person data delivery", () => {
 			http.post(`*/admin/person-data/${deliveryPreview.id}/delivery`, () =>
 				HttpResponse.json(
 					{
-						status: 409,
-						title: "Conflict",
+						status,
+						title: "Delivery failed",
 						detail: "The preview names an identity that the account does not hold.",
 					},
-					{ status: 409 },
+					{ status },
 				),
 			),
 		);
 		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
 
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Deliver to the person" }, ROUTE_RENDER_WAIT),
+		const deliver = await screen.findByRole(
+			"button",
+			{ name: "Deliver to the person" },
+			ROUTE_RENDER_WAIT,
 		);
+		const regions = screen.getAllByRole("status");
+		fireEvent.click(deliver);
 
-		await expect(screen.findByText(/does not hold/u)).resolves.not.toBeNull();
+		const refusal = await screen.findByText(/does not hold/u);
+		const announcement = refusal.closest(`[role="${role}"]`);
+		expect(announcement).not.toBeNull();
+		expect(regions.some((region) => region === announcement)).toBe(role === "status");
+		expect(announcement?.parentElement?.closest('[role="status"]')).toBeNull();
 		expect(screen.getByRole("cell", { name: "slack_message" }).textContent).toBe("slack_message");
 	});
 });

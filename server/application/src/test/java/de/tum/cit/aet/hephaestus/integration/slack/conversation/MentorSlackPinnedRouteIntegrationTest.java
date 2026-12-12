@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -38,8 +39,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ObservationTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -134,7 +137,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(admitted.getId()),
                 9L,
                 "U1");
-        UUID action = actions.enqueue(new ActionRequest(
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 workspaceId,
                 key,
@@ -142,10 +145,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance
                         .objectNode()
                         .put("effectId", ref.effectId().toString()),
-                null,
-                3,
-                null,
-                null));
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
         if (connectionReplaced) {
             // The workspace's Slack connection changes after the effect was queued.
             ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
@@ -174,6 +174,102 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                     .asString()
                     .startsWith("Bearer xoxb-admitted ")
                     .contains("channel=D1", "thread_ts=90.000001");
+            verify(runtime).settleAction(action, new EffectOutcome.Delivered("110.000001"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"same connection", "replaced connection", "refused at the fence"})
+    void shouldDeleteOnlyOnTheRouteTheOriginalWasPostedOn(String state) throws IOException {
+        boolean connectionReplaced = state.equals("replaced connection");
+        boolean refusedAtTheFence = state.equals("refused at the fence");
+        Workspace workspace =
+                workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("pin-" + UUID.randomUUID()));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        String team = "T" + UUID.randomUUID().toString().replace("-", "");
+        Connection admitted = slackConnection(workspace, team, "xoxb-admitted");
+        var ref = new EffectRef(UUID.randomUUID());
+        String key = "retract:" + ref.effectId();
+        var route = new Route(
+                Transport.SLACK,
+                team,
+                "D1",
+                "90.000001",
+                "100.000001",
+                workspaceId,
+                Objects.requireNonNull(admitted.getId()),
+                9L,
+                "U1");
+        UUID action = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.MENTOR_EFFECT,
+                workspaceId,
+                key,
+                key,
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("effectId", ref.effectId().toString()),
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
+        if (connectionReplaced) {
+            ConnectionFixtures.reachState(admitted, IntegrationState.UNINSTALLED);
+            connections.saveAndFlush(admitted);
+            slackConnection(workspace, team + "NEW", "xoxb-replacement");
+        }
+        var allowed = new Proof.Allowed(
+                new EffectIntent(
+                        ref,
+                        key,
+                        EffectKind.RETRACT,
+                        new RequestRef(UUID.randomUUID(), 1),
+                        new Audience(Transport.SLACK, route.connectionId(), "D1", "90.000001"),
+                        route,
+                        new ScopeStamp(
+                                9L,
+                                0L,
+                                5L,
+                                0L,
+                                new AuthorityScope.Slack(route.workspaceId(), route.connectionId(), 0L, "U1")),
+                        null,
+                        Instant.now().plusSeconds(120),
+                        "marker-" + ref.effectId()),
+                // An erasure has no age limit, and this receipt is as old as the fixture's question.
+                new RenderProjection.Retract(
+                        new EffectRef(UUID.randomUUID()), "original-marker", "110.000001", RetractReason.ERASURE));
+        MentorEffectProof runtime = mock();
+        when(runtime.observationTarget(ref))
+                .thenAnswer(call -> Optional.of(new ObservationTarget(
+                        ref,
+                        route,
+                        EffectKind.RETRACT,
+                        Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT lease_epoch FROM agent_action WHERE id = ?", Long.class, action)),
+                        5L)));
+        if (refusedAtTheFence) {
+            when(runtime.check(any(), any())).thenReturn(allowed, new Proof.Refused(ProofRefusal.STOPPED));
+        } else {
+            when(runtime.check(any(), any())).thenReturn(allowed);
+        }
+
+        var writes = new CopyOnWriteArrayList<String>();
+        try (MockWebServer slackApi = slackApi(team, writes);
+                var slack = new SlackMessageService(
+                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
+                        new OutboundEgressGuard(() -> false, () -> false),
+                        new SlackMetrics(new SimpleMeterRegistry()),
+                        new SlackProperties(slackApi.url("/").toString()))) {
+            assertThat(executor(slack, runtime).runNow(action)).isPresent();
+        }
+
+        if (connectionReplaced || refusedAtTheFence) {
+            assertThat(writes).isEmpty();
+            verify(runtime)
+                    .settleAction(action, new EffectOutcome.Refused(connectionReplaced ? "NO_CONNECTION" : "STOPPED"));
+        } else {
+            assertThat(writes)
+                    .singleElement()
+                    .asString()
+                    .startsWith("Bearer xoxb-admitted ")
+                    .contains("channel=D1", "ts=110.000001");
             verify(runtime).settleAction(action, new EffectOutcome.Delivered("110.000001"));
         }
     }
@@ -208,6 +304,11 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                             {"ok":true,"has_more":false,
                             "messages":[{"ts":"100.000001","user":"U1","thread_ts":"90.000001"}]}
                             """);
+                    case "/api/chat.delete" -> {
+                        posts.add(request.getHeaders().get("Authorization") + " "
+                                + URLDecoder.decode(body, StandardCharsets.UTF_8));
+                        yield json("{\"ok\":true,\"channel\":\"D1\",\"ts\":\"110.000001\"}");
+                    }
                     case "/api/chat.postMessage" -> {
                         posts.add(request.getHeaders().get("Authorization") + " "
                                 + URLDecoder.decode(body, StandardCharsets.UTF_8));
@@ -255,6 +356,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> Optional.of(new ObservationTarget(
                         ref,
                         route,
+                        EffectKind.RECEIPT,
                         Objects.requireNonNull(jdbc.queryForObject(
                                 "SELECT lease_epoch FROM agent_action WHERE id = ?", Long.class, action)),
                         5L)));

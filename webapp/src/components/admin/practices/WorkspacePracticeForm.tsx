@@ -24,7 +24,7 @@ interface PracticeFormCreateProps {
 	groups: PracticeGroup[];
 	/** Rejects when the save failed, which is what keeps the unsaved-changes guard honest. */
 	onSubmit: (request: CreatePracticeRequest) => void | Promise<void>;
-	isPending: boolean;
+	pending: boolean;
 	definitionOptions: PracticeDefinitionOptions;
 	initialData?: never;
 	notice?: never;
@@ -41,7 +41,7 @@ interface PracticeFormEditProps {
 	 * Rejects when the save failed, which is what keeps the unsaved-changes guard honest.
 	 */
 	onSubmit: (request: UpdatePracticeRequest, groupSlug: string | null) => void | Promise<void>;
-	isPending: boolean;
+	pending: boolean;
 	definitionOptions: PracticeDefinitionOptions;
 	notice?: ReactNode;
 	/** Saving is off while the notice says why the server would refuse it; the fields stay to copy from. */
@@ -70,13 +70,13 @@ export function WorkspacePracticeForm(props: WorkspacePracticeFormProps) {
 	if (props.mode === "edit") {
 		return <EditPracticeForm {...props} />;
 	}
-	const { groups, isPending, definitionOptions, cancel, refreshAlert, onSubmit } = props;
+	const { groups, pending, definitionOptions, cancel, refreshAlert, onSubmit } = props;
 	return (
 		<PracticeDefinitionForm
 			beforeFields={refreshAlert}
 			mode="create"
 			groups={groups}
-			isPending={isPending}
+			pending={pending}
 			definitionOptions={definitionOptions}
 			cancelAction={cancel}
 			// Preserve a void return; the unsaved-changes guard tracks only an actual save promise.
@@ -90,7 +90,7 @@ export function WorkspacePracticeForm(props: WorkspacePracticeFormProps) {
 function EditPracticeForm({
 	workspaceSlug,
 	groups,
-	isPending,
+	pending,
 	definitionOptions,
 	cancel,
 	refreshAlert,
@@ -106,7 +106,7 @@ function EditPracticeForm({
 			mode="edit"
 			initialData={asDefinitionValue(practice, seeded)}
 			groups={groups}
-			isPending={isPending}
+			pending={pending}
 			isSubmitDisabled={isSubmitDisabled}
 			definitionOptions={definitionOptions}
 			cancelAction={cancel}

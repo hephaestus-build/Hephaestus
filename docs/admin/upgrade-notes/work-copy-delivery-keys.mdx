@@ -1,0 +1,25 @@
+---
+title: Drain copies on the work before upgrade
+description: Complete writes to GitHub and GitLab before the work-copy marker changes.
+page_type: how-to
+---
+
+This release changes the marker on copies that Hephaestus writes to GitHub and GitLab.
+A provider write that started on the old release must settle before the upgrade.
+
+1. Pause the admission of new reviews and let queued copies on the work settle on the old release.
+2. Resolve any copy whose write started and still has an unknown outcome.
+   Use [the feedback delivery controls](../remove-feedback-from-a-provider) to check the copy.
+3. Follow the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades).
+   Keep every runtime role stopped until the migration completes.
+4. Start the new release and resume reviews.
+
+## Check that it worked
+
+After the first review on the new release, read the delivery key of the newest copy on the work:
+
+```sql
+SELECT delivery_key FROM agent_action WHERE kind = 'DELIVER_FEEDBACK' ORDER BY created_at DESC LIMIT 1;
+```
+
+The key starts with `work:v1:`. Actions that ended before the upgrade keep a key that starts with `v0:`. That is expected.

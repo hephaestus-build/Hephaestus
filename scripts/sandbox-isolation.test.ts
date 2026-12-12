@@ -115,6 +115,7 @@ const inside: Inside = {
 	reached: { "the gateway": true, "the Kubernetes API": false },
 	dns: false,
 	publicDns: false,
+	icmpEcho: "unanswered",
 	firstApi: "closed after 120 ms",
 	pids: { refused: true, held: 3102 },
 };
@@ -156,6 +157,24 @@ void test("from inside, a sandbox reaches the gateway alone, as a non-root user 
 		insideFailures({ ...inside, uidMap: "0 0 4294967295", kernel: "4.19.0-gvisor" }, targets, true),
 		[],
 	);
+});
+
+void test("no ICMP echo request from a sandbox gets a reply from the internet", () => {
+	assert.deepEqual(insideFailures({ ...inside, icmpEcho: "refused" }, targets, false), []);
+	assert.deepEqual(insideFailures({ ...inside, icmpEcho: "unanswered" }, targets, true), [
+		"kernel 6.12.0 is not gVisor",
+	]);
+	for (const gvisor of [false, true]) {
+		const failures = insideFailures({ ...inside, icmpEcho: "answered" }, targets, gvisor);
+		assert.ok(failures.includes("an ICMP echo request to the internet gets a reply"));
+	}
+	assert.deepEqual(insideFailures({ ...inside, icmpEcho: null }, targets, false), [
+		"recorded no check of ICMP echo",
+	]);
+	const report = { uid: 1000, gid: 1000, kernel: "6.12.0", reached: {} };
+	assert.equal(parseInside({ ...report, icmpEcho: "refused" }).icmpEcho, "refused");
+	assert.equal(parseInside({ ...report, icmpEcho: "replied" }).icmpEcho, null);
+	assert.equal(parseInside(report).icmpEcho, null);
 });
 
 void test("a sandbox's tasks stop at the PID bound, except under gVisor, where the probe cannot see the node's limit", () => {
@@ -422,10 +441,21 @@ await test(
 			"--input-type=module",
 			"-e",
 			program("probe"),
-			JSON.stringify({ targets: probed, dns: "", firstApi: "/nonexistent", pidBound: null }),
+			JSON.stringify({
+				targets: probed,
+				dns: "",
+				internet: "127.0.0.1",
+				firstApi: "/nonexistent",
+				pidBound: null,
+			}),
 		]);
 		const report = parseInside(parseJson(stdout));
 		assert.deepEqual(report.reached, { open: true, closed: false });
+		// The loopback address answers every echo that the kernel lets the probe send.
+		assert.ok(
+			report.icmpEcho === "refused" || report.icmpEcho === "answered",
+			report.icmpEcho ?? "",
+		);
 		assert.equal(report.firstApi, null);
 		assert.equal(report.pids, null);
 	},

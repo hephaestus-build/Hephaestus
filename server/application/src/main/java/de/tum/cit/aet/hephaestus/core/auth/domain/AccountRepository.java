@@ -215,6 +215,10 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             nativeQuery = true)
     List<AccountStatusRow> lockStatusesForShare(@Param("ids") Collection<Long> ids);
 
+    /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
+    @Query(value = "SELECT status FROM account WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
+    Optional<String> tryLockStatusForShare(@Param("id") long id);
+
     /** Share-locks the account for a token issuance; whether it may be issued one. */
     default boolean lockForIssuance(Long id) {
         return lockStatusForShare(id).map(Account.Status.ACTIVE.name()::equals).orElse(false);

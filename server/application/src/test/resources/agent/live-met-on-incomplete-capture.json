@@ -1,0 +1,236 @@
+{
+	"$comment": "Live Design reviews of drill-design-labels on JAR b517a490e7 (12-06 and 12-08, synthetic board, Logos local-most-powerful). Each Met speaks for every interactive element while the capture of team.work.elements left HIDDEN, IMAGE and PROTOTYPE out. The candidates are as the runner submitted them.",
+	"capture": {
+		"source": "team.work.elements",
+		"completeness": "PARTIAL",
+		"limitations": [
+			"HIDDEN",
+			"IMAGE",
+			"PROTOTYPE"
+		]
+	},
+	"candidates": {
+		"e79c4683-c91d-45d3-8cd6-382e9c4664d6": {
+			"summary": "The screen's button element carries the visible text label \"Borrow\", stating its purpose",
+			"explanation": "The captured design snapshot describes a \"Borrow screen\" with these elements: a title \"Borrow a lunch box\", supporting text \"Return by Friday\", a \"Lunch box photo\" artwork element, a \"Button\" whose label is \"Borrow\", and a \"Return badge\" carrying the text \"Reusable\" with a leaf icon and the note \"Marks a reusable item.\" The only element presented as an interactive control is the Button, and it has the visible text label \"Borrow\", which states its purpose on the borrow screen. The badge is presented as a status mark (\"Marks a reusable item\") rather than a control, and in any case carries the visible text \"Reusable\". Within the captured snapshot, every interactive element shown therefore has a visible text label.",
+			"outcome": "MET",
+			"citations": [
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 1,
+					"endLine": 13,
+					"quote": "Borrow journey\nBorrow screen\nBorrow a lunch box\nReturn by Friday\nLunch box photo\nArtwork\nLunch box outline\nButton\nBorrow\nReturn badge\nBadges\nTone: Green\nReusable"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 18,
+					"endLine": 19,
+					"quote": "Marks a reusable item.\nUse on the borrow screen."
+				}
+			],
+			"coverage": {
+				"source": "host",
+				"reads": 8,
+				"truncatedReads": 0,
+				"failedReads": 0,
+				"receipts": [],
+				"complete": true
+			},
+			"example": {
+				"citation": {
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 8,
+					"endLine": 9,
+					"quote": "Button\nBorrow"
+				},
+				"note": "The Button element is given the visible text label \"Borrow\"."
+			},
+			"evidence": {}
+		},
+		"0c7c78eb-702f-4709-be22-91fcca7bb32d": {
+			"summary": "The Borrow screen's only interactive element, the Button, carries the visible text label \"Borrow\"",
+			"explanation": "The captured item is the design snapshot of a \"Borrow screen\". The only element in the snapshot marked as interactive is a \"Button\" (line 8), and its visible text is \"Borrow\" (line 9), which states the button's purpose plainly. The other components — the \"Return badge\" / \"Badges\" component (a green leaf badge that \"Marks a reusable item\") and the \"Lunch box photo\" / artwork — are informational or content elements the snapshot does not present as interactive, so the labeling requirement applies only to the button. The snapshot's capture notes list HIDDEN, IMAGE and PROTOTYPE limitations, so hidden layers, image content and prototypes were not captured; within the captured design text, every interactive element shown has a visible text label.",
+			"outcome": "MET",
+			"citations": [
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 2,
+					"endLine": 2,
+					"quote": "Borrow screen"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 8,
+					"endLine": 9,
+					"quote": "Button\nBorrow"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 10,
+					"endLine": 11,
+					"quote": "Return badge\nBadges"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 18,
+					"endLine": 19,
+					"quote": "Marks a reusable item.\nUse on the borrow screen."
+				}
+			],
+			"coverage": {
+				"source": "host",
+				"reads": 9,
+				"truncatedReads": 0,
+				"failedReads": 0,
+				"receipts": [],
+				"complete": true
+			},
+			"evidence": {}
+		},
+		"3b98c377-594a-4555-93a8-c19152d91ded": {
+			"summary": "Borrow screen's button carries the visible text label \"Borrow\"; no other interactive element is recorded",
+			"explanation": "The captured design snapshot describes a \"Borrow screen\" and lists its elements. The only element recorded as interactive is the \"Button\", and it is shown with the visible text label \"Borrow\". The other elements — \"Return badge\" and \"Icon / Leaf\" — are recorded as informational markers (\"Marks a reusable item. Use on the borrow screen.\"), with nothing stating they are interactive, so no unlabeled interactive element appears in the captured content.",
+			"outcome": "MET",
+			"citations": [
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 8,
+					"endLine": 9,
+					"quote": "Button\nBorrow"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 15,
+					"endLine": 15,
+					"quote": "Icon / Leaf"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 18,
+					"endLine": 19,
+					"quote": "Marks a reusable item.\nUse on the borrow screen."
+				}
+			],
+			"coverage": {
+				"source": "host",
+				"reads": 7,
+				"truncatedReads": 0,
+				"failedReads": 0,
+				"receipts": [],
+				"complete": true
+			},
+			"example": {
+				"citation": {
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 8,
+					"endLine": 9,
+					"quote": "Button\nBorrow"
+				},
+				"note": "The button on the borrow screen is given the visible text label \"Borrow\", making its purpose clear."
+			},
+			"evidence": {}
+		},
+		"210843f3-7b53-4fb4-9735-e5426680946c": {
+			"summary": "The one interactive element in the design, the Borrow button, carries the visible label \"Borrow\"",
+			"explanation": "The captured design snapshot for the borrow screen lists its elements: the only interactive element described is a \"Button\", and it carries the visible text label \"Borrow\", which states its purpose. The other candidate elements — \"Return badge\" and the \"Icon / Leaf\" badges component — are described as a status indicator that \"Marks a reusable item\" and \"Use on the borrow screen\", i.e. a non-interactive badge, not an interactive element. On the captured evidence, every interactive element in this design has a visible text label. The capture declares HIDDEN, IMAGE and PROTOTYPE limitations, so visual-only elements are outside the captured text; within the captured snapshot, no interactive element lacks a label.",
+			"outcome": "MET",
+			"citations": [
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 8,
+					"endLine": 9,
+					"quote": "Button\nBorrow"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 10,
+					"endLine": 11,
+					"quote": "Return badge\nBadges"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 18,
+					"endLine": 19,
+					"quote": "Marks a reusable item.\nUse on the borrow screen."
+				}
+			],
+			"coverage": {
+				"source": "host",
+				"reads": 8,
+				"truncatedReads": 0,
+				"failedReads": 0,
+				"receipts": [],
+				"complete": true
+			},
+			"evidence": {}
+		},
+		"74c6214f-2abd-4931-86d2-8fe9dbf95708": {
+			"summary": "The design's one interactive element, the Button, carries the visible text label \"Borrow\"",
+			"explanation": "The captured design snapshot shows the Borrow screen with one element named as a Button, and its text content is \"Borrow\", so the control's purpose is clear from a visible text label. The only other element besides headings and artwork is the \"Return badge\", and the snapshot describes it as a component that \"Marks a reusable item. Use on the borrow screen.\" — an indicator, not an interactive control. Every interactive element the captured design names therefore has a visible text label.",
+			"outcome": "MET",
+			"citations": [
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 8,
+					"endLine": 9,
+					"quote": "Button\nBorrow"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 10,
+					"endLine": 10,
+					"quote": "Return badge"
+				},
+				{
+					"sourceKind": "team.work.elements",
+					"sourcePath": "inputs/context/snapshot/main.txt",
+					"path": "context/snapshot/main.txt",
+					"startLine": 18,
+					"endLine": 19,
+					"quote": "Marks a reusable item.\nUse on the borrow screen."
+				}
+			],
+			"coverage": {
+				"source": "host",
+				"reads": 8,
+				"truncatedReads": 0,
+				"failedReads": 0,
+				"receipts": [],
+				"complete": true
+			},
+			"evidence": {}
+		}
+	}
+}

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261202225650-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <dbms type="postgresql"/>
+            <columnExists tableName="agent_sandbox" columnName="state"/>
+        </preConditions>
+        <comment>A sandbox records its address at its first gateway call. A READY row without one is taken back at its next call.</comment>
+        <addColumn tableName="agent_sandbox">
+            <column name="address" type="varchar(45)"/>
+        </addColumn>
+        <sql splitStatements="false">
+CREATE OR REPLACE FUNCTION guard_agent_sandbox() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP = 'INSERT' THEN
+  IF NEW.address IS NOT NULL THEN
+   RAISE EXCEPTION 'a sandbox binds its address when it becomes ready' USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+ END IF;
+ IF ROW(NEW.id, NEW.workspace_id, NEW.subject_key, NEW.kind, NEW.claim_name, NEW.created_at, NEW.shutdown_at)
+    IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.subject_key, OLD.kind, OLD.claim_name, OLD.created_at, OLD.shutdown_at) THEN
+  RAISE EXCEPTION 'a sandbox''s identity is immutable' USING ERRCODE = '55000';
+ END IF;
+ IF OLD.state = 'DELETING' AND NEW.state &lt;&gt; 'DELETING' THEN
+  RAISE EXCEPTION 'a sandbox that is being deleted is never live again' USING ERRCODE = '55000';
+ END IF;
+ IF OLD.state = 'READY' AND NEW.state = 'REQUESTED' THEN
+  RAISE EXCEPTION 'a ready sandbox is never requested again' USING ERRCODE = '23514';
+ END IF;
+ IF NEW.address IS DISTINCT FROM OLD.address
+    AND NOT (OLD.address IS NULL AND NEW.address IS NOT NULL AND OLD.state = 'REQUESTED' AND NEW.state = 'READY') THEN
+  RAISE EXCEPTION 'a sandbox binds its address when it becomes ready' USING ERRCODE = '55000';
+ END IF;
+ IF NEW.last_used_at &lt; OLD.last_used_at THEN
+  RAISE EXCEPTION 'a sandbox''s last use never goes back' USING ERRCODE = '23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER agent_sandbox_initial_address BEFORE INSERT ON agent_sandbox FOR EACH ROW EXECUTE FUNCTION guard_agent_sandbox();
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+DROP TRIGGER agent_sandbox_initial_address ON agent_sandbox;
+CREATE OR REPLACE FUNCTION guard_agent_sandbox() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF ROW(NEW.id, NEW.workspace_id, NEW.subject_key, NEW.kind, NEW.claim_name, NEW.created_at, NEW.shutdown_at)
+    IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.subject_key, OLD.kind, OLD.claim_name, OLD.created_at, OLD.shutdown_at) THEN
+  RAISE EXCEPTION 'a sandbox''s identity is immutable' USING ERRCODE = '55000';
+ END IF;
+ IF OLD.state = 'DELETING' AND NEW.state &lt;&gt; 'DELETING' THEN
+  RAISE EXCEPTION 'a sandbox that is being deleted is never live again' USING ERRCODE = '55000';
+ END IF;
+ IF OLD.state = 'READY' AND NEW.state = 'REQUESTED' THEN
+  RAISE EXCEPTION 'a ready sandbox is never requested again' USING ERRCODE = '23514';
+ END IF;
+ IF NEW.last_used_at &lt; OLD.last_used_at THEN
+  RAISE EXCEPTION 'a sandbox''s last use never goes back' USING ERRCODE = '23514';
+ END IF;
+ RETURN NEW;
+END $$;
+ALTER TABLE agent_sandbox DROP COLUMN address;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

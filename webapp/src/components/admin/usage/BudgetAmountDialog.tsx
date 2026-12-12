@@ -1,4 +1,4 @@
-import { type ReactNode, type SubmitEvent, useId, useState } from "react";
+import { type ReactNode, type SubmitEvent, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,7 @@ export interface BudgetAmountDialogProps {
 	fieldLabel: string;
 	/** The cap in force today, in USD; `null`/`undefined` means uncapped (no "Remove cap"). */
 	currentValueUsd?: number | null;
-	isPending: boolean;
+	pending: boolean;
 	/** Rendered as this field's error, not a toast: the value that was rejected is still on screen. */
 	serverError?: string | null;
 	submitLabel: string;
@@ -44,7 +44,7 @@ export interface BudgetAmountDialogProps {
  */
 export function BudgetAmountDialog({
 	open,
-	isPending,
+	pending,
 	onOpenChange,
 	...contentProps
 }: BudgetAmountDialogProps) {
@@ -54,7 +54,7 @@ export function BudgetAmountDialog({
 			{open && (
 				<BudgetAmountDialogContent
 					key={contentProps.currentValueUsd ?? "none"}
-					isPending={isPending}
+					pending={pending}
 					{...contentProps}
 				/>
 			)}
@@ -69,7 +69,7 @@ function BudgetAmountDialogContent({
 	description,
 	fieldLabel,
 	currentValueUsd,
-	isPending,
+	pending,
 	serverError,
 	submitLabel,
 	removeLabel,
@@ -77,9 +77,6 @@ function BudgetAmountDialogContent({
 	isCurrentMonth = false,
 	onSubmit,
 }: BudgetAmountDialogContentProps) {
-	const fieldId = useId();
-	const fxHintId = useId();
-	const errorId = useId();
 	const [value, setValue] = useState(currentValueUsd == null ? "" : String(currentValueUsd));
 	// Withheld until the first submit so the field isn't red before anything was attempted.
 	const [showError, setShowError] = useState(false);
@@ -126,38 +123,31 @@ function BudgetAmountDialogContent({
 				{/* The footer stacks on a narrow viewport, so the body scrolls rather than the dialog. */}
 				<DialogBody className="py-1">
 					<FieldGroup>
-						<Field data-invalid={isInvalid}>
-							<FieldLabel htmlFor={fieldId}>{fieldLabel}</FieldLabel>
+						<Field invalid={isInvalid}>
+							<FieldLabel>{fieldLabel}</FieldLabel>
 							<Input
-								id={fieldId}
 								type="number"
 								inputMode="decimal"
 								min={0}
 								step={0.01}
 								placeholder="e.g. 25.00"
 								value={value}
-								aria-invalid={isInvalid}
-								aria-describedby={
-									[fxHint == null ? null : fxHintId, isInvalid ? errorId : null]
-										.filter(Boolean)
-										.join(" ") || undefined
-								}
 								onChange={(event) => {
 									setValue(event.target.value);
 									setShowError(false);
 									setDismissedServerError(serverError ?? null);
 								}}
-								disabled={isPending}
+								disabled={pending}
 								// oxlint-disable-next-line jsx-a11y/no-autofocus -- The budget-cap dialog opens to collect this one amount and holds no other writable control.
 								autoFocus
 							/>
 							{fxHint != null && (
-								<FieldDescription id={fxHintId}>
+								<FieldDescription>
 									<FxApprox conversion={fxHint.conversion} />
 									{fxHint.tail}
 								</FieldDescription>
 							)}
-							{errorMessage != null && <FieldError id={errorId}>{errorMessage}</FieldError>}
+							{errorMessage != null && <FieldError match>{errorMessage}</FieldError>}
 						</Field>
 					</FieldGroup>
 				</DialogBody>
@@ -167,16 +157,16 @@ function BudgetAmountDialogContent({
 							type="button"
 							variant="destructive-outline"
 							className="sm:mr-auto"
-							disabled={isPending}
+							disabled={pending}
 							onClick={() => onSubmit(null)}
 						>
 							{removeLabel}
 						</Button>
 					)}
-					<DialogClose render={<Button type="button" variant="outline" disabled={isPending} />}>
+					<DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
 						Cancel
 					</DialogClose>
-					<Button pending={isPending} type="submit">
+					<Button pending={pending} type="submit">
 						{submitLabel}
 					</Button>
 				</DialogFooter>

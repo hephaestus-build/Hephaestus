@@ -136,13 +136,13 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         var scan = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now());
         scans.result(scanned, scan);
         reviews.accept(2);
-        var fewList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
+        var fewList = reads.measure(() -> summaries.list(ws, everything, null, null, PageRequest.of(0, 100)));
         var fewTrace = reads.measure(() -> traces.trace(ws, itemId));
         reviews.accept(8);
         var onOtherFile = otherFile(scanned);
         var laterScan = scans.scan(onOtherFile, ReviewStatus.COMPLETE, Instant.now());
         scans.result(onOtherFile, laterScan);
-        var manyList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
+        var manyList = reads.measure(() -> summaries.list(ws, everything, null, null, PageRequest.of(0, 100)));
         var manyTrace = reads.measure(() -> traces.trace(ws, itemId));
 
         assertThat(fewList.value().getContent()).hasSize(3);

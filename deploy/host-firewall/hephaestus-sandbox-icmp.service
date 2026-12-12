@@ -1,0 +1,15 @@
+[Unit]
+Description=Drop ICMP echo requests from the Pod network to outside the cluster
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Wants=network-pre.target
+Before=network-pre.target k3s.service k3s-agent.service
+ConditionPathExists=/etc/hephaestus/host-firewall-sandbox-icmp.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft
+
+[Install]
+WantedBy=sysinit.target

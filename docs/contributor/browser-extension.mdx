@@ -375,8 +375,11 @@ startup. Do not add a second reload mechanism.
 It also selects it for webapp files imported by path, including their imports.
 These include the brand mark, vocabulary registries, status definitions, item kinds and slugs, and sign-in providers. A change to the
 shared palette, `webapp/src/styles/theme-tokens.css`, selects the webapp, extension and docs scopes,
-because all three depend on it. A change to the webapp lint plugin, `extension/src/api` or
-`server/openapi.yaml` runs the whole gate.
+because all three depend on it.
+
+A change to the webapp lint plugin runs the whole gate, because every lint loads it.
+A change to `extension/src/api` selects the extension scope.
+A change to `server/openapi.yaml` selects the server, webapp, extension and agents scopes, because the spec and the clients generated from it must agree.
 
 ### Styles
 

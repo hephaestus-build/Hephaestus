@@ -15,7 +15,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Section } from "@/components/layout/Section";
 import { MODEL_READINESS_DEFS } from "@/components/practice-vocabulary/model-readiness-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Empty,
@@ -119,6 +119,8 @@ export function WorkspaceLlmProviderPanel({
 		setDisconnecting(null);
 	}
 	const connections = state.status === "ready" ? state.connections : [];
+	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
+	const failure = state.status === "error" ? state : refreshFailure;
 
 	return (
 		<Section
@@ -133,25 +135,22 @@ export function WorkspaceLlmProviderPanel({
 				) : undefined
 			}
 		>
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not load your AI providers"
-					onRetry={state.onRetry}
-				/>
-			)}
 			{state.status === "loading" && <ProviderPanelSkeleton />}
-			{state.status === "ready" && (
+			{state.status !== "loading" && (
 				<div className="space-y-8">
-					{state.refreshFailure !== undefined && (
+					{failure !== undefined && (
 						<QueryErrorAlert
-							error={state.refreshFailure.error}
-							title="We could not refresh your AI providers"
-							pending={state.refreshFailure.pending}
-							onRetry={state.refreshFailure.onRetry}
+							error={failure.error}
+							title={
+								state.status === "error"
+									? "We could not load your AI providers"
+									: "We could not refresh your AI providers"
+							}
+							pending={failure.pending}
+							onRetry={failure.onRetry}
 						/>
 					)}
-					{!registrationAllowed && (
+					{state.status === "ready" && !registrationAllowed && (
 						<Alert>
 							<CircleAlert aria-hidden />
 							<AlertTitle>New workspace providers and models are disabled</AlertTitle>
@@ -161,45 +160,46 @@ export function WorkspaceLlmProviderPanel({
 							</AlertDescription>
 						</Alert>
 					)}
-					{connections.length === 0 ? (
-						<Empty variant="outlined">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<Plug />
-								</EmptyMedia>
-								<EmptyTitle>Connect your own provider</EmptyTitle>
-								<EmptyDescription>
-									The API key is encrypted and used only for this workspace. Usage is billed by the
-									provider account that owns the key.
-								</EmptyDescription>
-							</EmptyHeader>
-							{registrationAllowed && (
-								<Button disabled={addingConnection} onClick={onAddConnection}>
-									<Plus className="size-4" aria-hidden /> Add provider
-								</Button>
-							)}
-						</Empty>
-					) : (
-						connections.map((connection) => (
-							<ProviderSection
-								key={connection.id}
-								connection={connection}
-								models={state.models.filter((model) => model.connectionId === connection.id)}
-								registrationAllowed={registrationAllowed}
-								test={testResults.get(connection.id)}
-								testing={testingConnectionIds.has(connection.id)}
-								writing={writingConnectionIds.has(connection.id)}
-								writingModelIds={writingModelIds}
-								addingModel={addingModelConnectionIds.has(connection.id)}
-								onEdit={() => onEditConnection(connection)}
-								onTest={() => onTestConnection(connection)}
-								onDisconnect={() => setDisconnecting(connection)}
-								onAddModel={() => onAddModel(connection)}
-								onEditModel={onEditModel}
-								onDeleteModel={onDeleteModel}
-							/>
-						))
-					)}
+					{state.status === "ready" &&
+						(connections.length === 0 ? (
+							<Empty variant="outlined">
+								<EmptyHeader>
+									<EmptyMedia variant="icon">
+										<Plug />
+									</EmptyMedia>
+									<EmptyTitle>Connect your own provider</EmptyTitle>
+									<EmptyDescription>
+										The API key is encrypted and used only for this workspace. Usage is billed by
+										the provider account that owns the key.
+									</EmptyDescription>
+								</EmptyHeader>
+								{registrationAllowed && (
+									<Button disabled={addingConnection} onClick={onAddConnection}>
+										<Plus className="size-4" aria-hidden /> Add provider
+									</Button>
+								)}
+							</Empty>
+						) : (
+							connections.map((connection) => (
+								<ProviderSection
+									key={connection.id}
+									connection={connection}
+									models={state.models.filter((model) => model.connectionId === connection.id)}
+									registrationAllowed={registrationAllowed}
+									test={testResults.get(connection.id)}
+									testing={testingConnectionIds.has(connection.id)}
+									writing={writingConnectionIds.has(connection.id)}
+									writingModelIds={writingModelIds}
+									addingModel={addingModelConnectionIds.has(connection.id)}
+									onEdit={() => onEditConnection(connection)}
+									onTest={() => onTestConnection(connection)}
+									onDisconnect={() => setDisconnecting(connection)}
+									onAddModel={() => onAddModel(connection)}
+									onEditModel={onEditModel}
+									onDeleteModel={onDeleteModel}
+								/>
+							))
+						))}
 				</div>
 			)}
 
@@ -321,13 +321,13 @@ function ProviderSection({
 		>
 			{/* Mounted empty, so a result is announced when it arrives (ARIA22). Polite: an assertive
 			    one would cut across whatever is being read (SC 4.1.3). */}
-			<div role="status" className="empty:hidden">
+			<AlertRegion>
 				{outcome?.tone === "ok" && (
-					<Alert variant="success" role="none">
+					<Alert variant="success">
 						<AlertDescription>{outcome.message}</AlertDescription>
 					</Alert>
 				)}
-			</div>
+			</AlertRegion>
 			{/* A failure still earns an assertive alert. */}
 			{outcome?.tone === "failed" && (
 				<Alert variant="destructive">

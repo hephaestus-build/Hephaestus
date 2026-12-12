@@ -124,6 +124,18 @@ It comes only with a 409 response: an instance admin must finish the erasure.
 When the recovery copy is still pending, the server answers 503 with [`journal-pending`](#journal-pending) instead.
 Send the person to the sign-in page with the corresponding notice.
 
+### account-not-active
+
+The account that sent the request is not active, so it cannot approve an editor's pairing request.
+
+### attempt-limit
+
+The account picked too many wrong pairing codes. `Retry-After` tells when it can try again.
+
+### grant-unavailable
+
+The account cannot disconnect this editor grant. Refresh the list of connected editors.
+
 ### journal-pending
 
 The server accepted a privacy change and put the affected data on hold. It returns `503` while
@@ -151,6 +163,10 @@ The CSRF filter refused the request before the endpoint ran. The web app does no
 ### feedback-withheld
 
 The publication context does not permit approval. `withholdingReason` names the reason and `state` the feedback state.
+
+### grant-invalid
+
+An editor host's team grant is missing, unknown, ended, or belongs to an account that is not active. The host drops its grant and pairs again.
 
 ### llm-call-pool-in-use
 
@@ -228,9 +244,17 @@ Outline limits the requests. `Retry-After` tells when to try again.
 
 The server could not reach Outline.
 
+### pairing-unavailable
+
+The pairing request cannot be read, approved or refused. The answer is the same for an unknown, expired or approved request and for a wrong pick. A wrong pick also ends the request. The answer is also the same for a workspace that is not active and for a team project without the caller as a current member.
+
 ### passkey-required
 
 The action needs a passkey verification.
+
+### research-too-few-participants
+
+The research dataset would have fewer participants than the floor. `minPeople` names the floor. Nothing was exported or recorded. The problem never states the number of participants.
 
 ### retention-shortens
 
@@ -243,6 +267,10 @@ The request conflicts with a review batch that is already open.
 ### review-schedule-conflict
 
 The request conflicts with the current review schedule.
+
+### session-refused
+
+A request to the editor host API carries the Hephaestus session cookie. The host API takes a team grant only.
 
 ### step-up-required
 

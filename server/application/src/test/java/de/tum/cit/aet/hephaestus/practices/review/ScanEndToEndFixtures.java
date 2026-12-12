@@ -266,6 +266,12 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        // A sync confirmed the repository public now, so its scans export (PublicRepositoryVisibility).
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
+                        + " WHERE workspace_id=? AND name_with_owner=?",
+                workspace.getId(),
+                repository.getNameWithOwner());
 
         Path source = Files.createDirectories(ROOT.resolve("upstream-" + repository.getId()));
         String commit;

@@ -45,14 +45,15 @@ export function FeedbackModeLadder({
 			data-agent-confirm={confirm}
 			value={value}
 			disabled={disabled}
-			onValueChange={(next) => {
+			onValueChange={(next, details) => {
+				details.cancel();
 				if (next !== value) {
 					onChange(next);
 				}
 			}}
 			className={cn(
 				"grid min-w-0 grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border",
-				"sm:grid-cols-3",
+				"sm:grid-cols-2",
 				muted && "opacity-70",
 				className,
 			)}

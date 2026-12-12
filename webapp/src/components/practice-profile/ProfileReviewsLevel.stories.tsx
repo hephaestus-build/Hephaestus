@@ -702,7 +702,7 @@ export const Loading = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { feed: { status: "error", error: new Error("offline"), onRetry: fn() } },
+	args: { feed: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() } },
 	play: async () => {
 		await settledDrawerPanel();
 		await expect(screen.getByText("We could not load reviews of your work")).toBeVisible();

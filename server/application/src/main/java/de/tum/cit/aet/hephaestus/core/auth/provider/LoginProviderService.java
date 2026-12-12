@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
@@ -63,6 +65,8 @@ public class LoginProviderService implements SystemSecretOwner {
     private static final Logger log = LoggerFactory.getLogger(LoginProviderService.class);
 
     private final LoginProviderRepository repository;
+    private final IdentityRepository identities;
+    private final GitProviderRegistry providerRegistry;
     private final LoginProviderClientRegistrationRepository registrationCache;
     private final AuthProperties authProperties;
     private final AuthEventLogger authEventLogger;
@@ -75,6 +79,8 @@ public class LoginProviderService implements SystemSecretOwner {
 
     public LoginProviderService(
             LoginProviderRepository repository,
+            IdentityRepository identities,
+            GitProviderRegistry providerRegistry,
             LoginProviderClientRegistrationRepository registrationCache,
             AuthProperties authProperties,
             AuthEventLogger authEventLogger,
@@ -85,6 +91,8 @@ public class LoginProviderService implements SystemSecretOwner {
             OidcDiscovery oidcDiscovery,
             PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.identities = identities;
+        this.providerRegistry = providerRegistry;
         this.oidcDiscovery = oidcDiscovery;
         this.transactions = new TransactionTemplate(transactionManager);
         this.secrets = secrets;
@@ -143,16 +151,17 @@ public class LoginProviderService implements SystemSecretOwner {
      * discovery document is read first, with no transaction open.
      */
     public LoginProvider create(Draft draft) {
+        String identifierClaim = validateIdentifierClaim(draft.type(), draft.identifierClaim());
         if (draft.type() == LoginProvider.ProviderType.OIDC) {
             OidcDiscovery.Result discovered = oidcDiscovery.refresh(resolveBaseUrl(draft.type(), draft.baseUrl()));
             if (discovered.endpoints() == null) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, discovered.reason());
             }
         }
-        return Objects.requireNonNull(transactions.execute(status -> insert(draft)));
+        return Objects.requireNonNull(transactions.execute(status -> insert(draft, identifierClaim)));
     }
 
-    private LoginProvider insert(Draft draft) {
+    private LoginProvider insert(Draft draft, @Nullable String identifierClaim) {
         String registrationId =
                 draft.registrationId() == null ? "" : draft.registrationId().trim();
         if (!registrationId.matches("^[a-z][a-z0-9-]{1,62}$")) {
@@ -174,6 +183,7 @@ public class LoginProviderService implements SystemSecretOwner {
         provider.setClientId(requireValue(draft.clientId(), "clientId"));
         provider.replaceClientSecret(requireValue(draft.clientSecret(), "clientSecret"), secrets);
         provider.setScopes(resolveScopes(draft.type(), draft.scopes()));
+        provider.setIdentifierClaim(identifierClaim);
         provider.setEnabled(true);
         provider.setSeededFromEnv(false);
         LoginProvider saved = persist(provider);
@@ -222,6 +232,20 @@ public class LoginProviderService implements SystemSecretOwner {
             provider.setScopes(sanitizeScopesOrThrow(provider.getType(), patch.scopes()));
             changed.add("scopes");
         }
+        if (patch.identifierClaim() != null) {
+            String claim = validateIdentifierClaim(provider.getType(), patch.identifierClaim());
+            if (!Objects.equals(claim, provider.getIdentifierClaim())) {
+                provider.setIdentifierClaim(claim);
+                changed.add("identifierClaim");
+                if (provider.getType() == LoginProvider.ProviderType.OIDC) {
+                    // A stored value came from the old claim and must not answer for the new one. Each person's next
+                    // sign-in captures it again. The row lock and the version check keep an in-flight sign-in out.
+                    providerRegistry
+                            .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                            .ifPresent(identities::clearOidcIdentifiers);
+                }
+            }
+        }
         if (patch.enabled() != null && !patch.enabled() && provider.isEnabled()) {
             requireNotLastEnabled(registrationId, "disable");
             provider.setEnabled(false);
@@ -241,9 +265,18 @@ public class LoginProviderService implements SystemSecretOwner {
      */
     @Transactional
     public void delete(String registrationId) {
-        LoginProvider provider = loadRequired(registrationId);
+        LoginProvider provider = repository
+                .findByRegistrationIdForUpdate(registrationId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
         if (provider.isEnabled()) {
             requireNotLastEnabled(registrationId, "delete");
+        }
+        if (provider.getType() == LoginProvider.ProviderType.OIDC) {
+            // The issuer's identities survive provider deletion. A new registration must capture its own identifiers.
+            providerRegistry
+                    .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                    .ifPresent(identities::clearOidcIdentifiers);
         }
         repository.delete(provider);
         registrationCache.evict(registrationId);
@@ -504,6 +537,38 @@ public class LoginProviderService implements SystemSecretOwner {
         return value.trim();
     }
 
+    /**
+     * Claims that never name a team placement (J5): the subject is the account key and never crosses clients, email is
+     * never a key, and the registered ID token claims describe the token, not the person.
+     */
+    private static final Set<String> RESERVED_IDENTIFIER_CLAIMS = Set.of(
+            "sub", "email", "email_verified", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp");
+
+    private static @Nullable String validateIdentifierClaim(LoginProvider.ProviderType type, @Nullable String claim) {
+        if (claim == null) {
+            return null;
+        }
+        if (type != LoginProvider.ProviderType.OIDC) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "The identifier claim applies only to OpenID Connect providers.");
+        }
+        if (claim.isEmpty()) {
+            return null;
+        }
+        if (!claim.matches("[A-Za-z0-9_.:-]{1,64}")) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Enter 1 to 64 letters, digits, underscores, periods, colons, or hyphens for the identifier claim.");
+        }
+        if (RESERVED_IDENTIFIER_CLAIMS.contains(claim)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Choose a claim that names the person at this provider, such as uid. The subject, the email and the"
+                            + " token's own claims cannot identify a team placement.");
+        }
+        return claim;
+    }
+
     /** Create command (instance admin). {@code scopes} may be null → defaulted by {@code type}. */
     public record Draft(
             String registrationId,
@@ -512,7 +577,8 @@ public class LoginProviderService implements SystemSecretOwner {
             @Nullable String baseUrl,
             String clientId,
             String clientSecret,
-            @Nullable String scopes) {}
+            @Nullable String scopes,
+            @Nullable String identifierClaim) {}
 
     /** Partial-update command; every field null = leave unchanged. */
     public record Patch(
@@ -521,7 +587,8 @@ public class LoginProviderService implements SystemSecretOwner {
             @Nullable String clientId,
             @Nullable String clientSecret,
             @Nullable String scopes,
-            @Nullable Boolean enabled) {}
+            @Nullable Boolean enabled,
+            @Nullable String identifierClaim) {}
 
     @Override
     @Transactional

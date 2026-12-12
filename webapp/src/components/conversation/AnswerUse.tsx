@@ -24,7 +24,6 @@ const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
 	PRACTICE_CATALOG: "The workspace’s practices and their guidance",
 	SLACK_CONVERSATIONS: "Slack threads you took part in",
 	OUTLINE_DOCS: "Team documentation",
-	WEEKLY_DIGEST: "This weekly digest",
 };
 
 function times(count: number, one: string, many: string): string {

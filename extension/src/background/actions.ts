@@ -5,6 +5,7 @@ import type { ReviewRequestOutcome } from "~/api/types.gen";
 import {
 	type ContextApi,
 	type ContextEnvironment,
+	type ReadyItemContext,
 	requireReady,
 	sameItem,
 } from "~/background/context";
@@ -16,7 +17,6 @@ import {
 	type ReviewAction,
 	reviewActionSchema,
 } from "~/shared/review-actions";
-import type { ReadyContext } from "~/shared/review-context";
 
 /**
  * Review changes started from a provider page. The page's frame can be covered or moved by the page
@@ -190,7 +190,7 @@ function expired(): WorkerError {
 }
 
 /** Whether the reader may ask for a review of this work now, by the server's current answer. */
-function allowed(context: ReadyContext): void {
+function allowed(context: ReadyItemContext): void {
 	if (!context.requestAllowed) {
 		throw forbidden("Your account cannot request a review of this work.");
 	}
@@ -363,7 +363,7 @@ export async function confirmAction(
 
 async function send(
 	env: ContextEnvironment<ActionApi>,
-	context: ReadyContext,
+	context: ReadyItemContext,
 ): Promise<ActionOutcome> {
 	const outcome = await env.api.requestReview(context.workspace.slug, context.item.id);
 	if (outcome.status === "SUBMITTED") {

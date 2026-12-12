@@ -26,7 +26,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * Pins {@link GitLabMrResolver}'s own branching: the pure external-id parsers (every malformed shape →
- * {@link FeedbackDeliveryException}) and the resolve / resolveIssueGid round-trips (null response, MR/issue
+ * {@link FeedbackDeliveryException}) and the resolve round-trips (null response, MR
  * not found, and the documented null-diffRefs case). Every caller test mocks this resolver, so without this
  * suite its error and null-tolerance paths are unexercised.
  */
@@ -110,35 +110,6 @@ class GitLabMrResolverTest extends BaseUnitTest {
         assertThat(info.baseSha()).isNull();
         assertThat(info.headSha()).isNull();
         assertThat(info.startSha()).isNull();
-    }
-
-    @Test
-    void resolveIssueGid_nullResponseThrows() {
-        stubExecute(Mono.empty());
-        assertThatThrownBy(() -> resolver().resolveIssueGid(1L, "group/project", 7))
-                .isInstanceOf(FeedbackDeliveryException.class)
-                .hasMessageContaining("returned no response");
-    }
-
-    @Test
-    void resolveIssueGid_missingGidThrows() {
-        ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-        stubField(response, "project.issue.id", null);
-        when(response.getErrors()).thenReturn(List.of());
-        stubExecute(Mono.just(response));
-
-        assertThatThrownBy(() -> resolver().resolveIssueGid(1L, "group/project", 7))
-                .isInstanceOf(FeedbackDeliveryException.class)
-                .hasMessageContaining("Issue not found");
-    }
-
-    @Test
-    void resolveIssueGid_returnsGid() {
-        ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-        stubField(response, "project.issue.id", "gid://gitlab/Issue/55");
-        stubExecute(Mono.just(response));
-
-        assertThat(resolver().resolveIssueGid(1L, "group/project", 7)).isEqualTo("gid://gitlab/Issue/55");
     }
 
     private void stubExecute(Mono<ClientGraphQlResponse> result) {

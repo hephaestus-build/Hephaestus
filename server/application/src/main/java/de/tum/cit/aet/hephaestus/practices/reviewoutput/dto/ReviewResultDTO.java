@@ -56,9 +56,12 @@ public record ReviewResultDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProblemSummaryDTO> problems,
 
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewAnchorDTO> anchors,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int problemCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewFeedbackCountsDTO feedback) {
     public ReviewResultDTO {
         problems = List.copyOf(problems);
+        anchors = List.copyOf(anchors);
     }
 }

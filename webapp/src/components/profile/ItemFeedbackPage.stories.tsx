@@ -1,6 +1,13 @@
 import type { ComponentProps } from "react";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+
+import { buttonVariants } from "@/components/ui/button";
+import {
+	expectNoPageOverflow,
+	expectReachableControls,
+	expectReachableInlineLinks,
+} from "@/stories/reflow";
 
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
@@ -55,7 +62,13 @@ export const Default = meta.story({
 
 /** A reader who arrives from a comment on the work finds the way to all their feedback. */
 export const WithProfileLink = meta.story({
-	args: { profileLink: <a href="#practice-profile">See all your feedback</a> },
+	args: {
+		profileLink: (
+			<a href="#practice-profile" className={buttonVariants({ variant: "outline", size: "sm" })}>
+				See all your feedback
+			</a>
+		),
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "See all your feedback" })).toBeVisible();
 	},
@@ -86,6 +99,7 @@ export const LoadFailed = meta.story({
 	args: {
 		feed: {
 			status: "error",
+			pending: false,
 			error: { status: 500, detail: "The review history is temporarily unavailable." },
 			onRetry: fn(),
 		},
@@ -108,5 +122,27 @@ export const ReadOnly = meta.story({
 		// No responses here, so the page does not tell the reader how to give one.
 		await expect(canvas.queryByText(/Mark feedback addressed/u)).toBeNull();
 		await expect(canvas.queryByText(/Workspace admins read your reason/u)).toBeNull();
+	},
+});
+
+export const Reflow = meta.story({
+	...WithProfileLink.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableControls([canvas.getByRole("link", { name: "See all your feedback" })]);
+		for (const review of canvas.getAllByRole("group", {
+			name: /^Your response to the feedback/u,
+		})) {
+			await expectReachableControls(
+				within(review).getAllByRole("button", {
+					name: /Addressed|Disagree|Not applicable|Clear response/u,
+				}),
+			);
+		}
+		await expectReachableInlineLinks(
+			canvas.getAllByRole("link", { name: /^(?!See all your feedback$)\S/u }),
+		);
 	},
 });

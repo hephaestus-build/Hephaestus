@@ -58,6 +58,7 @@ const meta = preview.meta({
 				loading: false,
 				error: false,
 				onSignIn: fn(),
+				retrying: false,
 				onRetry: fn(),
 			},
 		},
@@ -108,6 +109,7 @@ export const WithConnectedMcpClients = meta.story({
 	args: {
 		mcpClients: (
 			<WorkspaceMcpClientGrantsSection
+				pending={false}
 				grants={[
 					{
 						id: "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b",

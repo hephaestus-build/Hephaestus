@@ -6,6 +6,8 @@
 // the files, so the proof also names the digest of the bytes it searched, and admission compares that with the capture.
 
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
@@ -19,10 +21,20 @@ const TERMINATE_TIMEOUT_MS = 250;
 /** The most bytes of a checkout that a proof reads. */
 const PROOF_BYTES = 512 * 1024 * 1024;
 
-// Each proof loads this file again, so the commands that a session runs must not be able to write it: a replaced worker
-// could name the captured digest for any files. The runtime's workspace is read-only here; a sandbox whose commands
-// share the loop's user loads it from the image.
-const WORKER = new URL(`pi-search-worker${path.extname(import.meta.filename)}`, import.meta.url);
+const WORKER = loadedWorker(
+	new URL(`pi-search-worker${path.extname(import.meta.filename)}`, import.meta.url),
+);
+
+/**
+ * A worker's code, read once when the loop starts, before any command runs. The commands that a session runs share the
+ * loop's user and can write the staged files. A worker loaded from its file at each call would run what a command wrote
+ * there: inside the loop, beside its credential, and as the search that a proof trusts.
+ */
+export function loadedWorker(file: URL): URL {
+	const source = readFileSync(file, "utf8");
+	const code = file.pathname.endsWith(".ts") ? stripTypeScriptTypes(source) : source;
+	return new URL(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+}
 
 /** Waits for the worker's answer and gives it a bounded time to stop. */
 export async function onWorker(

@@ -1,9 +1,10 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { LARGE_PEOPLE, PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
 import { withProvider, withStandardPage } from "@/stories/decorators";
+import { recordScrollIntoView } from "@/stories/motion-preference";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -235,7 +236,7 @@ export const Loading = meta.story({
 const onRetry = fn();
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
+	args: { state: { status: "error", pending: false, error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
@@ -640,6 +641,20 @@ export const LoadingNarrow = meta.story({
 	},
 });
 
+const sortScroll = recordScrollIntoView();
+
+async function expectInstantSortReveal({
+	canvas,
+	userEvent,
+}: StoryContext<ActivityPeopleTableProps>) {
+	await expectKeyboardSortReveal({ canvas, userEvent }, /^Pull requests/u);
+	const sort = canvas.getByRole("button", { name: /^Pull requests/u });
+	await expect(sortScroll.behaviorsFor(sort)).toEqual(["instant", "instant"]);
+	await waitFor(async () => {
+		await expect(sort).toHaveFocus();
+	});
+}
+
 export const KeyboardFocusWide = meta.story({
 	parameters: {
 		layout: "fullscreen",
@@ -651,13 +666,19 @@ export const KeyboardFocusWide = meta.story({
 	},
 	globals: { viewport: { value: "narrowDesktop" } },
 	args: { state: busyPeople },
+	beforeEach: sortScroll.beforeEach(false),
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(700);
-		await expectKeyboardSortReveal(context, /^Pull requests/u);
+		await expectInstantSortReveal(context);
 		await context.userEvent.click(context.canvas.getByRole("button", { name: "Person" }));
 		await expectKeyboardSortReveal(context, /^Pull requests/u);
 		await expectNoPageOverflow();
 	},
+});
+
+export const KeyboardFocusWideUnderReducedMotion = meta.story({
+	...KeyboardFocusWide.input,
+	beforeEach: sortScroll.beforeEach(true),
 });
 
 export const KeyboardFocusWideSparse = meta.story({

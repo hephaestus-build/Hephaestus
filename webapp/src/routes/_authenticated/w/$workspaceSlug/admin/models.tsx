@@ -6,7 +6,6 @@ import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/Quer
 import { definitionFor } from "@/components/common/status-def";
 import { toolChoiceTestState } from "@/lib/llm-tool-choice-test";
 import { toast } from "@/lib/toast";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import {
@@ -53,7 +52,11 @@ import {
 	type ProviderTestResult,
 	WorkspaceLlmProviderPanel,
 } from "@/components/admin/workspace-llm/WorkspaceLlmProviderPanel";
-import type { LoadState } from "@/components/common/panel-state";
+import {
+	combineReadFailures,
+	failedReadInFlight,
+	type LoadState,
+} from "@/components/common/panel-state";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,
@@ -118,6 +121,10 @@ function slotRefusalOf(error: unknown): string {
 		: problemDetailOf(error);
 }
 
+function isRefusal(error: unknown): boolean {
+	return !queryErrorIsRetryable(error);
+}
+
 function ModelsContainer() {
 	const { workspaceSlug } = Route.useParams();
 	const { purpose: focusPurpose } = Route.useSearch();
@@ -170,18 +177,11 @@ function ModelsContainer() {
 		availableModelsQuery,
 		onboardingSettingsQuery,
 	];
-	const failedQueries = pageQueries.filter((query) => query.isError);
+	const failure = combineReadFailures(pageQueries, isRefusal);
 	const loaded = pageQueries.every((query) => query.data !== undefined);
 	// A refusal hides the page even over cached data. Any other failure leaves loaded rows, and the
 	// drafts in them, on screen beside the retry; a failure before anything loaded still blocks.
-	const blockingFailure =
-		failedQueries.find((query) => !queryErrorIsRetryable(query.error)) ??
-		(loaded ? undefined : failedQueries[0]);
-	const retryFailed = () => {
-		for (const query of failedQueries) {
-			void query.refetch();
-		}
-	};
+	const blockingFailure = failure !== undefined && (!loaded || isRefusal(failure.error));
 
 	const invalidateBindings = async () =>
 		Promise.all([
@@ -275,18 +275,11 @@ function ModelsContainer() {
 
 	let pageState: LoadState = { status: "loading" };
 	if (blockingFailure) {
-		pageState = { status: "error", error: blockingFailure.error, onRetry: retryFailed };
+		pageState = failure;
 	} else if (loaded) {
 		pageState = { status: "ready" };
 	}
-	const refreshFailure: RefreshFailure | undefined =
-		!blockingFailure && failedQueries.length > 0
-			? {
-					error: failedQueries[0]?.error,
-					pending: failedQueries.some((q) => q.isFetching),
-					onRetry: retryFailed,
-				}
-			: undefined;
+	const refreshFailure = blockingFailure ? undefined : failure;
 	return (
 		<ModelAssignmentsPage
 			workspaceSlug={workspaceSlug}
@@ -391,26 +384,20 @@ function WorkspaceProviders({
 	const modelsOptions = workspaceListLlmModelsOptions({ path });
 	const modelsQuery = useQuery({ ...modelsOptions, enabled: connections.length > 0 });
 	useQueryReadRefusal(modelsOptions.queryKey, modelsQuery.isError, modelsQuery.error);
-	const requiredReads =
-		connections.length > 0 ? [connectionsQuery, modelsQuery] : [connectionsQuery];
-	const failedReads = requiredReads.filter((read) => read.isError);
+	// A refused connection read clears the cached connections while the models read can still run.
+	const failure = combineReadFailures(
+		[
+			connectionsQuery,
+			connections.length > 0 || failedReadInFlight(modelsQuery) ? modelsQuery : undefined,
+		],
+		isRefusal,
+	);
 	const loaded =
 		connectionsQuery.data !== undefined &&
 		(connections.length === 0 || modelsQuery.data !== undefined);
-	const blockingFailure =
-		failedReads.find((read) => !queryErrorIsRetryable(read.error)) ??
-		(loaded ? undefined : failedReads[0]);
-	const retryPending = failedReads.some((read) => read.isFetching);
-	const retryFailedReads = () => {
-		for (const read of failedReads) {
-			void read.refetch();
-		}
-	};
-	if (
-		blockingFailure !== undefined &&
-		!queryErrorIsRetryable(blockingFailure.error) &&
-		(connectionForm !== null || modelForm !== null)
-	) {
+	const refused = failure !== undefined && isRefusal(failure.error);
+	const blockingFailure = failure !== undefined && (!loaded || refused);
+	if (refused && !failure.pending && (connectionForm !== null || modelForm !== null)) {
 		setConnectionForm(null);
 		setModelForm(null);
 	}
@@ -539,23 +526,20 @@ function WorkspaceProviders({
 		);
 	};
 
-	const refreshFailure: RefreshFailure | undefined =
-		blockingFailure === undefined && failedReads.length > 0
-			? { error: failedReads[0]?.error, pending: retryPending, onRetry: retryFailedReads }
-			: undefined;
+	const refreshFailure = blockingFailure ? undefined : failure;
 	const formOpen = connectionForm !== null || modelForm !== null;
 	const refreshNotice =
-		refreshFailure === undefined ? undefined : (
+		failure === undefined ? undefined : (
 			<QueryErrorAlert
-				error={refreshFailure.error}
+				error={failure.error}
 				title="We could not refresh your AI providers"
-				pending={refreshFailure.pending}
-				onRetry={refreshFailure.onRetry}
+				pending={failure.pending}
+				onRetry={failure.onRetry}
 			/>
 		);
 	let providersState: ProviderPanelState = { status: "loading" };
-	if (blockingFailure !== undefined) {
-		providersState = { status: "error", error: blockingFailure.error, onRetry: retryFailedReads };
+	if (blockingFailure) {
+		providersState = formOpen ? { status: "loading" } : failure;
 	} else if (loaded) {
 		providersState = {
 			status: "ready",
@@ -598,7 +582,7 @@ function WorkspaceProviders({
 					}
 				}}
 				editing={connectionForm?.kind === "edit" ? connectionForm.connection : null}
-				isSubmitting={connectionFormSubmitting}
+				pending={connectionFormSubmitting}
 				onCreate={(body) =>
 					saveConnectionForm(connectionForm, createConnection.mutateAsync({ path, body }))
 				}
@@ -635,7 +619,7 @@ function WorkspaceProviders({
 							}
 						: undefined
 				}
-				isSubmitting={modelFormSubmitting}
+				pending={modelFormSubmitting}
 				onCreate={(body) => {
 					if (modelForm?.kind !== "create") {
 						return;

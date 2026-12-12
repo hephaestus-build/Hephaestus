@@ -2,6 +2,12 @@ import { type ComponentProps, useState } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import {
+	expectNoPageOverflow,
+	expectReachableControls,
+	expectReachableInlineLinks,
+} from "@/stories/reflow";
+
 import type { ProfileReview } from "@/api/types.gen";
 import {
 	detailReview,
@@ -10,7 +16,7 @@ import {
 	searchedAndFoundNothing,
 } from "@/stories/practice-detail-story-mock-data";
 import { conversation } from "@/stories/practice-profile-story-mock-data";
-import { daysBefore } from "@/stories/story-clock";
+import { inStoryYear } from "@/stories/story-clock";
 
 import { ReviewTimeline } from "./ReviewTimeline";
 
@@ -19,7 +25,7 @@ const THREAD_REVIEW = "00000000-0000-0000-0000-000000000201";
 const reviews: ProfileReview[] = [
 	detailReview,
 	{
-		review: reviewRef(THREAD_REVIEW, conversation("#releases"), daysBefore(5)),
+		review: reviewRef(THREAD_REVIEW, conversation("#releases"), inStoryYear("08-28T14:03")),
 		positionOnWork: 1,
 		totalOnWork: 1,
 		results: [
@@ -116,5 +122,75 @@ export const ArrivalTargetMoves = meta.story({
 			"aria-expanded",
 			"false",
 		);
+	},
+});
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expectReachableControls([
+			canvas.getByRole("button", { name: /The refactor and the fix/u }),
+			canvas.getByRole("button", { name: /The question leaves out/u }),
+		]);
+		await expectReachableInlineLinks(canvas.getAllByRole("link", { name: /\S/u }));
+	},
+});
+
+/**
+ * Each review is one event with one tab stop. Arrow keys move between reviews, Tab goes from a review
+ * to the links and buttons in it, and an arrow key pressed on one of them stays with it.
+ */
+export const KeyboardAcrossReviews = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const timeline = canvas.getByRole("list", { name: "Reviews" });
+		// A review's own rows are list items too, so take only the timeline's events.
+		const [newest, earlier] = timeline.querySelectorAll<HTMLElement>(":scope > [role=listitem]");
+		if (newest === undefined || earlier === undefined) {
+			throw new Error("Expected two reviews.");
+		}
+		// The review is named by the work it reviewed and described by its day.
+		await expect(newest).toHaveAccessibleName("#902");
+		await expect(earlier).toHaveAccessibleName("#releases");
+		await expect(earlier).toHaveAccessibleDescription("28 Aug 2:03 pm");
+		await expect(
+			[...timeline.querySelectorAll<HTMLElement>(":scope > [role=listitem]")].filter(
+				(review) => review.tabIndex === 0,
+			),
+		).toHaveLength(1);
+
+		/** Tab walks every link and button in a review, in order; an arrow key on one leaves focus there. */
+		const walk = async (review: HTMLElement) => {
+			const controls = [...review.querySelectorAll<HTMLElement>("a[href], button")];
+			await expect(controls.length).toBeGreaterThan(0);
+			for (const control of controls) {
+				await userEvent.tab();
+				await expect(control).toHaveFocus();
+				await userEvent.keyboard("{ArrowUp}");
+				await expect(control).toHaveFocus();
+			}
+			// Shift+Tab walks back to the review itself, where the arrows move again.
+			for (const _control of controls) {
+				await userEvent.tab({ shift: true });
+			}
+			await expect(review).toHaveFocus();
+		};
+
+		await userEvent.tab();
+		await expect(newest).toHaveFocus();
+		await expect(newest.querySelector("a[href]")).not.toBeNull();
+		await walk(newest);
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(earlier).toHaveFocus();
+		await walk(earlier);
+		await userEvent.keyboard("{ArrowUp}");
+		await expect(newest).toHaveFocus();
+		// The list does not wrap: Down on the last loaded review stays there, since earlier reviews load below.
+		await userEvent.keyboard("{End}");
+		await expect(earlier).toHaveFocus();
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(earlier).toHaveFocus();
 	},
 });

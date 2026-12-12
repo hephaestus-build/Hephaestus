@@ -157,6 +157,7 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toBe(radios[2]);
 		const submit = canvas.getByRole("button", { name: "Save AI choice" });
 		await expect(submit).toBeEnabled();
+		await expect(submit).toHaveAttribute("data-agent-hidden");
 		await expect(submit).toHaveAccessibleDescription("Choose an answer to continue.");
 		await expect(canvas.queryByRole("button", { name: "From your team" })).toBeNull();
 		const [first, second, third] = radios.map((radio) => radio.getBoundingClientRect());
@@ -889,7 +890,7 @@ export const RefreshFailed = meta.story({
 		state: {
 			...ready,
 			data: { ...welcome, aiChoice: "NO_AI" },
-			refresh: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
+			refresh: { pending: false, status: "error", error: new Error("Unavailable"), onRetry: fn() },
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
@@ -915,7 +916,13 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), onLeave: fn() },
+		state: {
+			pending: false,
+			status: "error",
+			error: new Error("Unavailable"),
+			onRetry: fn(),
+			onLeave: fn(),
+		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("Your setup did not load.")).toBeVisible();

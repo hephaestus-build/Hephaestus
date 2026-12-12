@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -184,7 +185,7 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .position(0)
                 .state(FeedbackCopyState.POSTED)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .writeStartedAt(AT)
                 .postedAt(AT)
                 .externalRef("copy-" + copyId)

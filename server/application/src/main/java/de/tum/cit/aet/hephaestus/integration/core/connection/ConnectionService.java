@@ -127,12 +127,23 @@ public class ConnectionService {
                 workspaceId, IntegrationState.ACTIVE, List.of(kind));
     }
 
+    /**
+     * The workspace that owns a provider instance: the one ACTIVE connection or, when none is active and
+     * {@code includeSuspended} is set, the only SUSPENDED one. A suspended connection holds its credentials and returns
+     * to ACTIVE on a new authorization, so an uninstall must reach it. One read decides, so a connection that changes
+     * state while it runs counts once. Two owners of the same rank name none.
+     */
     @Transactional(readOnly = true)
-    public Optional<Long> findUniqueActiveWorkspaceId(IntegrationKind kind, String instanceKey) {
+    public Optional<Long> findOwningWorkspaceId(IntegrationKind kind, String instanceKey, boolean includeSuspended) {
         if (instanceKey.isBlank()) return Optional.empty();
-        var matches = connectionRepository.findWorkspaceIdsByKindAndInstanceKeyAndState(
-                kind, instanceKey, IntegrationState.ACTIVE, Limit.of(2));
-        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+        var live = connectionRepository.findLiveOwners(kind, instanceKey, Limit.of(3));
+        var active = live.stream()
+                .filter(owner -> owner.state() == IntegrationState.ACTIVE)
+                .toList();
+        if (active.size() > 1) return Optional.empty();
+        if (active.size() == 1) return Optional.of(active.getFirst().workspaceId());
+        if (!includeSuspended || live.size() != 1) return Optional.empty();
+        return Optional.of(live.getFirst().workspaceId());
     }
 
     /**
@@ -277,15 +288,6 @@ public class ConnectionService {
                     ref.workspaceId(), ref.kind(), ref.instanceKey());
         }
         return connectionRepository.findActive(ref.workspaceId(), ref.kind());
-    }
-
-    @Transactional(readOnly = true)
-    public boolean hasOtherInstalledConnection(IntegrationRef ref) {
-        if (ref.connectionId() == null || ref.instanceKey() == null) {
-            return false;
-        }
-        return connectionRepository.existsByKindAndInstanceKeyAndStateNotAndIdNot(
-                ref.kind(), ref.instanceKey(), IntegrationState.UNINSTALLED, ref.connectionId());
     }
 
     /**

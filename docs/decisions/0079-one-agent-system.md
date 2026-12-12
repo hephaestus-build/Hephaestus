@@ -791,3 +791,58 @@ Three checks hold this. [The session factory](../contributor/unified-pi-runtime.
 - `pi-session-dispatch.spec.ts` runs each run kind in the cases that the guide names. In those cases, a kind fails it when it builds a Pi session past `openRunSession` or a composer `ModelSession`. `REVIEW_COMPOSE` is exempt until CF-18.
 
 This replaces the last sentence of the update "the JVM composer is gone" of 2026-11-10.
+
+## Update — 2026-12-02: no tool can read the sandbox token
+
+This update replaces the update "a tool may hold the sandbox token" of 2026-11-09. Its four limits on the token stay, and so does the isolation gate's proof of item 4.
+
+That update holds that a process of the loop's user can read the loop's environment and its memory.
+The environment is readable. The memory is not.
+The kernel lets a process read the memory of its descendants only: Yama ptrace scope 1, which gVisor enforces in its own kernel.
+Every tool is a descendant of the processes that hold the token. So the token can be out of every tool's reach:
+
+1. The claim can pass the token only as an environment variable. The image's entrypoint (`sandbox-entry.sh`) removes it from the environment and gives it to the driver on standard input before Node starts.
+2. The driver gives the token to each program of a review (`gateway-init`, `gateway-run`, the runner) on that program's standard input. No process holds it in its environment.
+3. Each process that holds the token runs with `--disable-sigusr1`. Otherwise a signal from a tool opens the Node.js inspector, which reads the process's memory.
+4. No process that holds the token runs code that a tool can write after the process starts.
+   The runner reads its workers' code once, at its start.
+   Before an attempt, the review kind stops every other process in the sandbox.
+   So a command of an earlier attempt cannot change the programs of the next one.
+5. The entrypoint sets the core file size to 0, so no process that holds the token leaves a core file.
+
+Under runc, the node sets the Yama ptrace scope, and the admin guide requires 1 or higher ([The sandbox token](../admin/sandboxes.mdx#the-sandbox-token)).
+The driver does not refuse a lower scope: the local k3d clusters on Docker Desktop have no Yama, and their sandboxes must still run.
+
+`tool-environment.spec.ts` and the sandbox security replay run a tool that reads every process environment that it can, and neither finds the token.
+The replay also signals the runner, and its inspector stays closed.
+
+## Update — 2026-12-03: a sandbox that received a repository serves no later run
+
+The rule "a follow-up turn in a warm sandbox starts at once" has one exception.
+A conversation sandbox that received a repository's content through a fetch or a `load_context` serves no later run.
+
+- **Trigger:** the handoff that releases the content marks the sandbox (`agent_sandbox.carries_source`) in the same transaction, before the bytes leave. The next claim revokes a marked sandbox (`CARRIES_SOURCE`). The next run then gets a new sandbox.
+- **Reason:** the tool user is the driver's user. A process that a tool call started can keep the content after the attempt ends, and a file can too. A later attempt could then read the content with no record of the source. So an erasure of the source could not find what that attempt wrote ([#5277](https://github.com/hephaestus-build/Hephaestus/issues/5277)). A cleanup of files cannot end a process.
+- **Pre-warm:** the run's end retires the sandbox, after its end commits. Below the cap, it then requests a new sandbox for the subject. It counts the retired sandbox as occupied until its Pod is gone. An earlier sandbox of the subject may still be in deletion. Then the dispatch of the next turn requests the new one. At the cap, the next turn waits for a slot as any queued run does. The claim still takes back a marked sandbox whose run did not end. A conversation sandbox's Pod has a configured grace period of 5 s. Under load, a retired Pod still took up to 54 s to disappear.
+- **Cost:** a reply that comes before the new sandbox boots waits for the boot. The spike above measured that boot (see Cold start). Its p95 was 1.00 s on runc and 2.83 s on gVisor. On a loaded test host without the pre-warm, a cold start added 6.79 s at p95 on runc. Turns that fetch or load nothing keep their warm sandbox.
+- **Rejected:** copying the sources of earlier attempts onto each later attempt's basis. That needs the same mark and a list of sources. It also still trusts a sandbox that can keep content alive.
+
+## Update — 2026-12-08: a sandbox token works only from its sandbox
+
+This update adds a fifth limit to [a tool may hold the sandbox token](#update--2026-11-09-a-tool-may-hold-the-sandbox-token).
+The gateway binds the token to the address of the sandbox's first call.
+The gateway uses the connection peer's address.
+It takes back the sandbox when the peer address changes.
+
+The server issues the token before Kubernetes assigns an address to the sandbox.
+So the first call binds it, and only that call can: a `READY` sandbox without an address is taken back at its next call.
+[Sandboxes](../contributor/agent-runs.mdx#sandboxes) describes the binding.
+
+Under runc, the token in the holder's memory relies on the node's Yama ptrace scope.
+The one-host installer sets the scope to 1 (`k3s-sysctl.conf`), refuses a kernel without Yama, and `--check-platform` reports a lower scope.
+The driver itself does not refuse a lower scope, because local k3d clusters on Docker Desktop have no Yama.
+`SandboxTokenOutOfTurnIntegrationTest` checks the refusal and the change to the sandbox row on both gateway paths.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer runs. No code enqueues a `DIGEST` run. The kind stays in `AgentRunKind` for finished runs and for the erasure of a queued run that an earlier server left. Every other run kind and rule here stands.

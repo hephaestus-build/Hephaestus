@@ -29,6 +29,7 @@ import { useSupportShare } from "@/hooks/use-support-share";
 import { rememberCarriedPage, useCarriedPages } from "@/lib/carried-pages";
 import { copyToClipboard } from "@/lib/clipboard";
 import { mainConversationDraftKey, useHasDraft, writeDraft } from "@/lib/composer-drafts";
+import { hadUsefulInteraction } from "@/lib/first-agreement";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -53,6 +54,10 @@ const AttachPageToggle = lazy(async () => {
 	const { AttachPageToggle: toggle } = await import("@/components/conversation/AttachPageToggle");
 	return { default: toggle };
 });
+
+// The first agreement card shows once for each person, after a Helpful answer, so its reads and its code
+// load then, not with every conversation.
+const FirstAgreementOfferContainer = lazy(async () => import("./-FirstAgreementOfferContainer"));
 
 function LazySupportShareDialog(props: SupportShareDialogProps) {
 	return props.open ? (
@@ -152,6 +157,8 @@ export function MainConversation({
 	// header button's dot, for answers in its threads too.
 	useMarkConversationRead(workspaceSlug);
 	const stoppable = stoppableTurn(state);
+	const offersFirstAgreement =
+		canAsk && state.status === "ready" && hadUsefulInteraction(state.entries);
 	const draftKey = mainConversationDraftKey(workspaceSlug);
 	const drafting = useHasDraft(draftKey);
 	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
@@ -177,6 +184,13 @@ export function MainConversation({
 				carriedPages={carriedPages}
 				actions={offeredActions(actions, canAsk, support.open)}
 				empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
+				trail={
+					offersFirstAgreement ? (
+						<Suspense fallback={null}>
+							<FirstAgreementOfferContainer />
+						</Suspense>
+					) : undefined
+				}
 				composer={
 					canAsk ? (
 						<ConversationComposer

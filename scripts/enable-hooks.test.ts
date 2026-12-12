@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	cpSync,
 	existsSync,
@@ -59,7 +60,31 @@ function clone(): { repository: string; git: (...args: string[]) => string } {
 	cpSync(path.join(REPO_ROOT, ".vite-hooks"), path.join(repository, ".vite-hooks"), {
 		recursive: true,
 	});
+	// The pre-push hook first checks the install against the lockfile.
+	mkdirSync(path.join(repository, "scripts"));
+	cpSync(
+		path.join(REPO_ROOT, "scripts", "check-install.ts"),
+		path.join(repository, "scripts", "check-install.ts"),
+	);
+	writeFileSync(path.join(repository, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
 	return { repository, git };
+}
+
+/**
+ * A worktree's install: its `vp`, a script with `body`, and the workspace state with which pnpm records
+ * that it installed from the worktree's lockfile.
+ */
+function fakeInstall(tree: string, body: string): void {
+	const bin = path.join(tree, "node_modules", ".bin");
+	mkdirSync(bin, { recursive: true });
+	writeFileSync(path.join(bin, "vp"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+	const lockfile = readFileSync(path.join(tree, "pnpm-lock.yaml"));
+	writeFileSync(
+		path.join(tree, "node_modules", ".pnpm-workspace-state-v1.json"),
+		JSON.stringify({
+			validation: { lockfile: createHash("sha256").update(lockfile).digest("hex").slice(0, 32) },
+		}),
+	);
 }
 
 /** The shared `core.hooksPath`, or "" when it is unset. */
@@ -328,10 +353,8 @@ void test("a fresh worktree runs the repository's hooks without an install, and 
 	assert.match(refused.stderr, /has no install, so its pre-push checks cannot run/u);
 
 	// Once the worktree has its own `vp`, the hook runs it.
-	const bin = path.join(worktree, "node_modules", ".bin");
-	mkdirSync(bin, { recursive: true });
 	const calls = path.join(worktree, "calls");
-	writeFileSync(path.join(bin, "vp"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+	fakeInstall(worktree, `echo "$*" >> "${calls}"`);
 	const pushed = push();
 	assert.equal(pushed.status, 0, pushed.stderr);
 	assert.equal(readFileSync(calls, "utf8").trim(), "run check:push");
@@ -344,11 +367,9 @@ void test("a push runs the checks only when it sends a commit the remote does no
 	git("config", "user.email", "test@example.invalid");
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
 	install(repository);
-	const bin = path.join(repository, "node_modules", ".bin");
-	mkdirSync(bin, { recursive: true });
 	const calls = path.join(repository, "calls");
 	writeFileSync(calls, "");
-	writeFileSync(path.join(bin, "vp"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+	fakeInstall(repository, `echo "$*" >> "${calls}"`);
 	const remote = mkdtempSync(path.join(tmpdir(), "enable-hooks-remote-"));
 	temporaries.push(remote);
 	execFileSync("git", ["init", "--quiet", "--bare", remote], { env: hookFreeEnv() });
@@ -393,11 +414,9 @@ void test("through the dispatcher, a push skips the checks with --no-verify and 
 	git("config", "user.email", "test@example.invalid");
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
 	install(repository);
-	const bin = path.join(repository, "node_modules", ".bin");
-	mkdirSync(bin, { recursive: true });
 	const calls = path.join(repository, "calls");
 	writeFileSync(calls, "");
-	writeFileSync(path.join(bin, "vp"), `#!/bin/sh\necho "$*" >> "${calls}"\n`, { mode: 0o755 });
+	fakeInstall(repository, `echo "$*" >> "${calls}"`);
 	const remote = mkdtempSync(path.join(tmpdir(), "enable-hooks-remote-"));
 	temporaries.push(remote);
 	execFileSync("git", ["init", "--quiet", "--bare", remote], { env: hookFreeEnv() });
@@ -415,6 +434,34 @@ void test("through the dispatcher, a push skips the checks with --no-verify and 
 	const checked = push(pushAsGitHub(remote, "HEAD:refs/heads/checked"));
 	assert.equal(checked.status, 0, checked.stderr);
 	assert.equal(readFileSync(calls, "utf8").trim(), "run check:push");
+});
+
+void test("an install from an older lockfile stops the push in one line before vp starts", () => {
+	const { repository, git } = clone();
+	git("add", "--all");
+	git("config", "user.name", "Hooks Test");
+	git("config", "user.email", "test@example.invalid");
+	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "hooks");
+	install(repository);
+	const calls = path.join(repository, "calls");
+	writeFileSync(calls, "");
+	fakeInstall(repository, `echo "$*" >> "${calls}"`);
+	// The lockfile moves on after the install, as a rebase onto a newer main does.
+	writeFileSync(path.join(repository, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nimporters: {}\n");
+	const remote = mkdtempSync(path.join(tmpdir(), "enable-hooks-remote-"));
+	temporaries.push(remote);
+	execFileSync("git", ["init", "--quiet", "--bare", remote], { env: hookFreeEnv() });
+	const pushed = spawnSync("git", pushAsGitHub(remote, "HEAD:refs/heads/stale"), {
+		cwd: repository,
+		encoding: "utf8",
+		env: hookFreeEnv(),
+	});
+	assert.notEqual(pushed.status, 0);
+	assert.match(
+		pushed.stderr,
+		/^node_modules is older than pnpm-lock\.yaml: run pnpm install --frozen-lockfile\n/mu,
+	);
+	assert.equal(readFileSync(calls, "utf8"), "", "vp did not start");
 });
 
 void test("a worktree whose branch has no tracked hook runs none", () => {
@@ -452,9 +499,7 @@ void test("each worktree runs its own hooks, whichever worktree last ran an inst
 		const tree = path.join(parent, name);
 		git("worktree", "add", "--quiet", "-b", name, tree);
 		// Each worktree's own install: a `vp` that says which worktree it belongs to.
-		const bin = path.join(tree, "node_modules", ".bin");
-		mkdirSync(bin, { recursive: true });
-		writeFileSync(path.join(bin, "vp"), `#!/bin/sh\necho ${name} >> "${calls}"\n`, { mode: 0o755 });
+		fakeInstall(tree, `echo ${name} >> "${calls}"`);
 		return tree;
 	};
 	const first = add("first");

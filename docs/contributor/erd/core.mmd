@@ -30,6 +30,7 @@ erDiagram
         VARCHAR(64) time_zone
         TIMESTAMPTZ ai_personal_scope_at
         BIGINT authority_generation "NOT NULL"
+        TIMESTAMPTZ first_agreement_answered_at
     }
 
     AccountExport {
@@ -68,7 +69,7 @@ erDiagram
         VARCHAR(32) stop_reason
         BIGINT subject_account_id FK
         TIMESTAMPTZ updated_at "NOT NULL"
-        BIGINT workspace_id FK
+        BIGINT workspace_id FK,UK
         TIMESTAMPTZ write_started_at
         JSONB native_recipient
         TIMESTAMPTZ restore_barrier_at
@@ -77,6 +78,9 @@ erDiagram
         TIMESTAMPTZ check_leased_until
         UUID check_token
         INTEGER checks "NOT NULL"
+        TEXT restore_reason
+        TEXT delivery_key UK "NOT NULL"
+        VARCHAR(16) uncertainty_resolution
     }
 
     AuthEvent {
@@ -163,6 +167,7 @@ erDiagram
         TIMESTAMPTZ linked_at "NOT NULL"
         TIMESTAMPTZ last_login_at
         TIMESTAMPTZ disabled_at
+        VARCHAR(64) identifier
     }
 
     IdentityRestriction {
@@ -203,6 +208,7 @@ erDiagram
         UUID session_id FK
         UUID predecessor_jti
         TIMESTAMPTZ used_at
+        UUID browser_session_id
     }
 
     JwtSigningKey {
@@ -227,6 +233,7 @@ erDiagram
         BOOLEAN seeded_from_env "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) identifier_claim
     }
 
     McpClientGrant {
@@ -269,6 +276,21 @@ erDiagram
     PasskeyRecoveryCode {
         VARCHAR(64) hash PK
         BIGINT account_id FK "NOT NULL"
+    }
+
+    PersonDataExternalRemoval {
+        UUID id PK
+        UUID action_id
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ enqueued_at "NOT NULL"
+        VARCHAR(48) last_code
+        VARCHAR(512) locator "NOT NULL"
+        VARCHAR(32) outcome
+        UUID removal_id UK "NOT NULL"
+        UUID request_id FK,UK "NOT NULL"
+        TIMESTAMPTZ resolved_at
+        VARCHAR(64) store "NOT NULL"
+        BIGINT workspace_id "NOT NULL"
     }
 
     PersonDataReplyDeletion {
@@ -355,6 +377,13 @@ erDiagram
         VARCHAR(128) version "NOT NULL"
     }
 
+    RestoreTargetRead {
+        BIGINT workspace_id PK
+        TEXT provider_target PK
+        TIMESTAMPTZ barrier_held_since PK
+        TIMESTAMPTZ read_at "NOT NULL"
+    }
+
     SystemSecret {
         VARCHAR(64) name PK
         BYTEA sealed_value "NOT NULL"
@@ -396,6 +425,7 @@ erDiagram
     Account ||--o{ PasskeyChallenge : has
     Account ||--o{ PasskeyCredential : has
     Account ||--o{ PasskeyRecoveryCode : has
+    PersonDataRequest ||--o{ PersonDataExternalRemoval : has
     PersonDataRequest ||--o{ PersonDataReplyDeletion : has
     Account ||--o{ PersonDataRequest : has
 

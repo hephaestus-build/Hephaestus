@@ -45,7 +45,7 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembership, 
      * but not in {@code organization_membership}, and students who are members only of a project, whom the team
      * of the project's group lists. Another instance can host the same path.
      *
-     * @param organization the root group full path (e.g., {@code "ase/introcourse"})
+     * @param organization the root group full path (e.g., {@code "training.fixture.invalid/workshop"})
      * @param providerId   the provider instance the teams were synced from
      * @return distinct user IDs of all members of teams under that root group
      */

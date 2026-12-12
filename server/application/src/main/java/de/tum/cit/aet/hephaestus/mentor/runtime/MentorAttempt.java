@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -50,7 +51,10 @@ import org.jspecify.annotations.Nullable;
             @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"),
             @Index(name = "idx_mentor_attempt_request", columnList = "account_id, request_id, owner_kind"),
             @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at")
+            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at"),
+            @Index(
+                    name = "idx_mentor_attempt_work_place_request",
+                    columnList = "work_place_id, workspace_id, request_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -64,7 +68,7 @@ public class MentorAttempt {
     @Id
     private UUID id;
 
-    /** The request's account, copied at insert. Only a team's review attempt has none. */
+    /** The request's account, copied at insert. Only a team's or a work place's review attempt has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
@@ -74,6 +78,9 @@ public class MentorAttempt {
 
     /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
     private @Nullable UUID teamId;
+
+    /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
+    private @Nullable Long workPlaceId;
 
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
@@ -119,6 +126,17 @@ public class MentorAttempt {
     private @Nullable Long routeModelId;
 
     private @Nullable Long routeConnectionId;
+
+    /** A personal route's frozen data-handling tier, price row and limits, so a reclaim rebuilds the same route. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private @Nullable DataHandlingTier routeTier;
+
+    private @Nullable Long routePriceId;
+
+    private @Nullable Integer routeContextWindowTokens;
+
+    private @Nullable Integer routeMaxOutputTokens;
 
     /** The provider observation that proved the asker, bound to the lease epoch it was taken for. */
     private @Nullable Long observedEpoch;
@@ -172,6 +190,12 @@ public class MentorAttempt {
         BASIS_CHANGED,
         CONSENT_CHANGED,
         TEMPORARY,
-        NOT_ADMITTED
+        NOT_ADMITTED,
+        /** The workspace's budget or the call bound refused the model call. */
+        LIMIT_REACHED,
+        /** The provider refused the model call with a final client error, such as a revoked key. */
+        PROVIDER_UNAVAILABLE,
+        /** Another Slack post already answers the request's source, so the attempt posts nothing. */
+        ALREADY_ANSWERED
     }
 }

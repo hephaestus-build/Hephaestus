@@ -8,6 +8,8 @@
 
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work, in place of ADR 0120
 
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-shared-thread-turn-uses-review-references-that-fit-its-audience) (accepted, Felix 12-05 call).
+
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (runs, leases and the outbox), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery identity and readback)
 
 **Relates to:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the shared composer), [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) (contact), [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) (what the person saves)
@@ -151,3 +153,23 @@ Not enforced. The mentor runtime's units add these checks beside the code, and t
 - A heartbeat loop that looks for work ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 3).
 - Interrupt on every message ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 4).
 - Queue only, with no steering ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 5).
+
+## Amendment of 2026-12-06: a shared-thread turn uses review references that fit its audience
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W4.2, one effect for each input.
+
+This amendment applies only to a shared-thread Conversation, the work place of [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md).
+Decisions of this ADR keep the order of commitments per person, of answers per request, and of sealed outcomes. The personal and private conversations keep them unchanged.
+
+1. A Conversation has an audience. One turn at a time writes to that Conversation. Each turn has one output route.
+2. The source writes a typed reference with a stable key. The reference keeps its purpose, audience and route.
+   The reader checks its authority before use.
+3. A review reference can wait under [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md).
+   A turn can combine references when their purposes, readers and routes permit the same output.
+4. The writer commits the consumed inputs, decision and effects in one transaction.
+   A repeated input keeps the effect key of the first decision.
+   Silence completes a decision without an effect.
+   When one output combines inputs, each input keeps its own identity and its own disposition.
+
+**Planned check.** Replay two references for one audience and a third for another audience.
+Only the two compatible references can share one effect.

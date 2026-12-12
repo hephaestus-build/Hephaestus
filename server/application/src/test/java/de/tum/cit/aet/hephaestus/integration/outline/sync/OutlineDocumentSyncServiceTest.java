@@ -128,8 +128,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
-                mock(OutlineDocumentEventRecorder.class),
-                people);
+                mock(OutlineDocumentEventRecorder.class));
     }
 
     @BeforeEach
@@ -296,11 +295,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     }
 
     /**
-     * #5774 A10: a tree-only node carries no authorship, so the sync reads {@code documents.info} first. A document of an
-     * erased person is then not exported.
+     * #5774 A10: a tree-only node carries no authorship, so the sync reads {@code documents.info} first. The write needs
+     * the people to admit them: the write fence takes a person under an erasure restriction off the document there.
      */
     @Test
-    void treeOnlyNode_ofAnErasedPerson_readsItsAuthorshipAndIsNotExported() {
+    void treeOnlyNode_readsItsAuthorshipForTheWriteAndIsExported() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
         when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
@@ -316,21 +315,19 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         COLLECTION_ID,
                         null,
                         null,
-                        List.of("erased-person"),
+                        List.of("collaborator"),
                         null)));
-        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), eq(List.of("erased-person"))))
-                .thenReturn(true);
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-tree")).thenReturn("# team words");
 
         service(10).syncWorkspace(WORKSPACE);
 
-        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
         verify(documentRepository).saveAndFlush(argThat(d -> {
             List<String> collaborators = d.getCollaboratorSubjects();
-            // The listed people reach the write, which admits them and strips the erased one.
+            // The listed people reach the write, which admits them.
             return "doc-tree".equals(d.getDocumentId())
-                    && d.getBodyMarkdown() == null
+                    && "# team words".equals(d.getBodyMarkdown())
                     && collaborators != null
-                    && collaborators.contains("erased-person");
+                    && collaborators.contains("collaborator");
         }));
     }
 
@@ -348,12 +345,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         verify(documentRepository, never()).saveAndFlush(argThat(d -> "doc-tree".equals(d.getDocumentId())));
     }
 
-    /**
-     * An archived document of an erased person is not exported and uses no budget. Its listed people reach the write,
-     * which strips them with the words.
-     */
+    /** An archived document without a body is exported once, and its listed people reach the write that admits them. */
     @Test
-    void archivedDocument_ofAnErasedPerson_isNotExportedAndKeepsTheBudget() {
+    void archivedDocument_withoutABody_isExportedWithItsPeople() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
         when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(List.of(OutlineClientModels.document(
@@ -367,21 +361,19 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         COLLECTION_ID,
                         null,
                         null,
-                        List.of("erased-person"),
+                        List.of("collaborator"),
                         T2)));
-        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), eq(List.of("erased-person"))))
-                .thenReturn(true);
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-archived"))
+                .thenReturn("# archived words");
 
-        service(0).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(WORKSPACE);
 
-        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-archived"));
-        assertThat(collection.getExportsSkippedForBudget()).isZero();
         verify(documentRepository).saveAndFlush(argThat(d -> {
             List<String> collaborators = d.getCollaboratorSubjects();
             return "doc-archived".equals(d.getDocumentId())
-                    && d.getBodyMarkdown() == null
+                    && "# archived words".equals(d.getBodyMarkdown())
                     && collaborators != null
-                    && collaborators.contains("erased-person");
+                    && collaborators.contains("collaborator");
         }));
     }
 
@@ -829,24 +821,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
 
         verify(documentRepository)
                 .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
-    }
-
-    /** #5774 A9: a document of an erased person is not exported, and the budget stays for the others. */
-    @Test
-    void refreshDocument_withheldDocument_isNotExported() {
-        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
-                .thenReturn(Optional.empty());
-        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
-        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), any()))
-                .thenReturn(true);
-
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
-
-        verify(outlineApiClient, never()).exportDocument(any(), any(), any());
-        verify(documentRepository)
-                .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId())
-                        && d.getBodyMarkdown() == null
-                        && d.getContentHash() == null));
     }
 
     @Test

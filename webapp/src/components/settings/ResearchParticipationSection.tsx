@@ -12,6 +12,7 @@ export interface ResearchParticipationSectionProps {
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 export function ResearchParticipationSection({
@@ -22,6 +23,7 @@ export function ResearchParticipationSection({
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: ResearchParticipationSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="research-heading">
@@ -38,6 +40,7 @@ export function ResearchParticipationSection({
 				<QueryErrorAlert
 					title="We could not load your research choice"
 					error={error}
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			) : (
@@ -46,9 +49,7 @@ export function ResearchParticipationSection({
 					<ResearchDetails organization={organization} />
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor="research-participation">
-								Allow research use of my data
-							</FieldLabel>
+							<FieldLabel>Allow research use of my data</FieldLabel>
 							<FieldDescription>
 								Turn this off to withdraw. Hephaestus records your answer with the date and the
 								version of the text you saw.

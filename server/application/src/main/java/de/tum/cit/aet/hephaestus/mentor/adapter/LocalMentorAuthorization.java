@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.core.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.core.authority.spi.BindingGenerations;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.core.authority.spi.PersonalContextGrants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -30,9 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The local authority of a mentor admission: the account generation, then the workspace generation for a workspace or
- * Slack scope, then the binding generation for a Slack scope, each read under the row lock that its narrowing writers
- * take. Capture and recheck take the same guards in that order and lock nothing else: never the connection or a source
- * row, which a Slack receive transaction can hold. Only a missing or a stale proof refuses.
+ * Slack scope, then the binding generation for a Slack scope, then the person's personal context grant in a Slack DM,
+ * each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in that order
+ * and lock nothing else: never the connection or a source row, which a Slack receive transaction can hold. Only a
+ * missing or a stale proof refuses.
  *
  * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account or the
  * workspace row holds it, also an unrelated edit such as a profile change, so a skipped guard is read again after a
@@ -42,10 +44,14 @@ import org.springframework.transaction.annotation.Transactional;
  * that fails the caller's work, {@code retried} when the caller tries again within its own short limit
  * ({@link OnBusy#RETRY}).
  *
- * <p>No audience has a local reader policy or a personal grant yet: a stamp with another reader or consent epoch is
- * refused, because neither record exists. A Slack actor's exact link is checked at capture; a later unlink raises the
- * account generation, so the recheck needs only the generation. A hidden member is a member: hiding is a display
- * setting, not an authority change.
+ * <p>No audience has a local reader policy yet: a stamp with another reader epoch is refused. A Slack actor's exact
+ * link is checked at capture; a later unlink raises the account generation, so the recheck needs only the generation.
+ * A hidden member is a member: hiding is a display setting, not an authority change.
+ *
+ * <p>The grant is optional (ADR 0161). Capture takes it last, and only in a one-to-one DM: an active grant puts its
+ * generation in the stamp's consent epoch, and none admits with {@link ScopeStamp#NO_GRANT}. A recheck of a stamp that
+ * names a grant holds it again after every other guard; a grant that no longer holds at that generation ends the grant,
+ * not the request ({@link Recheck#GRANT_ENDED}). An app stamp never names a grant.
  *
  * <p>A Slack recheck refuses one person without touching the others on the same connection. It compares that
  * person's account generation, which their unlink and every narrowing of their membership raise, and it requires a
@@ -71,6 +77,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
     private final AccountGenerations accounts;
     private final AuthorityGenerations workspaces;
     private final BindingGenerations bindings;
+    private final PersonalContextGrants grants;
     private final GitProviderRegistry providers;
     private final MeterRegistry meters;
 
@@ -78,11 +85,13 @@ class LocalMentorAuthorization implements MentorAuthorization {
             AccountGenerations accounts,
             AuthorityGenerations workspaces,
             BindingGenerations bindings,
+            PersonalContextGrants grants,
             GitProviderRegistry providers,
             MeterRegistry meters) {
         this.accounts = accounts;
         this.workspaces = workspaces;
         this.bindings = bindings;
+        this.grants = grants;
         this.providers = providers;
         this.meters = meters;
         for (Guard guard : Guard.values()) {
@@ -136,22 +145,37 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 () -> bindings.holdActive(binding.workspaceId(), binding.connectionId()));
         if (!(guard instanceof Hold.Held<BindingGenerations.ActiveBinding>(var held))) return refused(guard);
         if (!held.teamId().equals(binding.teamId())) return new Capture.Refused();
-        return stamped(
+        long consentEpoch = ScopeStamp.NO_GRANT;
+        if (isDirectMessage(audience)) {
+            Hold<Long> grant = hold(
+                    Guard.GRANT,
+                    OnBusy.FAIL_WORK,
+                    () -> grants.holdActive(
+                            asker,
+                            binding.workspaceId(),
+                            binding.connectionId(),
+                            binding.teamId(),
+                            actor.nativeActorId()));
+            if (grant instanceof Hold.Busy<Long>) return new Capture.Busy();
+            if (grant instanceof Hold.Held<Long>(Long generation)) consentEpoch = generation;
+        }
+        return new Capture.Stamped(new ScopeStamp(
                 asker,
                 accountGeneration,
+                ScopeStamp.NO_READER_POLICY,
+                consentEpoch,
                 new AuthorityScope.Slack(
-                        binding.workspaceId(), binding.connectionId(), held.generation(), actor.nativeActorId()));
+                        binding.workspaceId(), binding.connectionId(), held.generation(), actor.nativeActorId())));
     }
 
     @Override
     public Recheck recheck(ScopeStamp stamp, Audience audience, OnBusy onBusy) {
-        if (stamp.readerEpoch() != ScopeStamp.NO_READER_POLICY || stamp.consentEpoch() != ScopeStamp.NO_GRANT) {
-            return Recheck.STALE;
-        }
+        if (stamp.readerEpoch() != ScopeStamp.NO_READER_POLICY) return Recheck.STALE;
+        boolean app = isApp(audience) && stamp.consentEpoch() == ScopeStamp.NO_GRANT;
         return switch (stamp.authority()) {
-            case AuthorityScope.Personal() -> isApp(audience) ? currentAccount(stamp, onBusy) : Recheck.STALE;
+            case AuthorityScope.Personal() -> app ? currentAccount(stamp, onBusy) : Recheck.STALE;
             case AuthorityScope.Workspace(long workspace, long generation) ->
-                isApp(audience)
+                app
                         ? then(
                                 currentAccount(stamp, onBusy),
                                 () -> matches(
@@ -170,7 +194,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
                                                 Guard.WORKSPACE,
                                                 onBusy,
                                                 () -> workspaces.holdMember(slack.workspaceId(), stamp.accountId()))),
-                                        () -> currentBinding(slack, onBusy)))
+                                        () -> currentSlack(stamp, slack, audience, onBusy)))
                         : Recheck.STALE;
         };
     }
@@ -181,14 +205,30 @@ class LocalMentorAuthorization implements MentorAuthorization {
                 hold(Guard.ACCOUNT, onBusy, () -> accounts.holdActive(stamp.accountId())), stamp.accountGeneration());
     }
 
-    private Recheck currentBinding(AuthorityScope.Slack slack, OnBusy onBusy) {
+    /** The binding guard, then the grant that the stamp names, if any: the grant is the last authority row. */
+    private Recheck currentSlack(ScopeStamp stamp, AuthorityScope.Slack slack, Audience audience, OnBusy onBusy) {
         Hold<BindingGenerations.ActiveBinding> guard =
                 hold(Guard.BINDING, onBusy, () -> bindings.holdActive(slack.workspaceId(), slack.bindingId()));
-        return switch (guard) {
-            case Hold.Held<BindingGenerations.ActiveBinding>(var held) ->
-                held.generation() == slack.bindingGeneration() ? Recheck.CURRENT : Recheck.STALE;
-            case Hold.Missing<BindingGenerations.ActiveBinding> _ -> Recheck.STALE;
-            case Hold.Busy<BindingGenerations.ActiveBinding> _ -> Recheck.BUSY;
+        if (!(guard instanceof Hold.Held<BindingGenerations.ActiveBinding>(var held))) {
+            return guard instanceof Hold.Busy<?> ? Recheck.BUSY : Recheck.STALE;
+        }
+        if (held.generation() != slack.bindingGeneration()) return Recheck.STALE;
+        if (stamp.consentEpoch() == ScopeStamp.NO_GRANT) return Recheck.CURRENT;
+        if (!isDirectMessage(audience)) return Recheck.GRANT_ENDED;
+        Hold<Long> grant = hold(
+                Guard.GRANT,
+                onBusy,
+                () -> grants.holdActive(
+                        stamp.accountId(),
+                        slack.workspaceId(),
+                        slack.bindingId(),
+                        held.teamId(),
+                        slack.nativeActorId()));
+        return switch (grant) {
+            case Hold.Held<Long>(Long current) ->
+                current == stamp.consentEpoch() ? Recheck.CURRENT : Recheck.GRANT_ENDED;
+            case Hold.Missing<Long> _ -> Recheck.GRANT_ENDED;
+            case Hold.Busy<Long> _ -> Recheck.BUSY;
         };
     }
 
@@ -276,6 +316,14 @@ class LocalMentorAuthorization implements MentorAuthorization {
         return audience.transport() == Transport.SLACK && Objects.equals(audience.connectionId(), connectionId);
     }
 
+    /**
+     * Whether the Slack audience is a one-to-one DM, the only place a personal grant applies (ADR 0161 decision 7).
+     * Slack names a direct message channel with a leading {@code D}; a group DM or a channel never gets one.
+     */
+    private static boolean isDirectMessage(Audience audience) {
+        return audience.containerId().startsWith("D");
+    }
+
     private static Counter counter(MeterRegistry meters, Guard guard, String outcome) {
         return Counter.builder(MentorMetrics.AUTHORITY_BUSY)
                 .description("Mentor authority guards that a writer held, by guard and outcome")
@@ -288,7 +336,8 @@ class LocalMentorAuthorization implements MentorAuthorization {
     private enum Guard {
         ACCOUNT,
         WORKSPACE,
-        BINDING;
+        BINDING,
+        GRANT;
 
         String label() {
             return name().toLowerCase(Locale.ROOT);

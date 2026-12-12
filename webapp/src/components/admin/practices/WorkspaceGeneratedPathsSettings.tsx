@@ -30,7 +30,7 @@ import {
 export interface WorkspaceGeneratedPathsSettingsProps {
 	settings: PracticeReviewSettings;
 	repositories: RepositoryScopeOptions;
-	isSaving: boolean;
+	pending: boolean;
 	onSave: (patch: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 }
 
@@ -52,7 +52,6 @@ function countText(matched: number, loaded: number, total: number | undefined, s
 
 export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSettingsProps) {
 	const { repositories } = props;
-	const searchId = useId();
 	const [search, setSearch] = useState("");
 	const needle = search.trim().toLowerCase();
 	return (
@@ -72,6 +71,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 			{repositories.status === "error" && (
 				<QueryErrorAlert
 					error={repositories.error}
+					pending={repositories.pending}
 					onRetry={repositories.onRetry}
 					title="We could not load generated-path settings"
 				/>
@@ -88,16 +88,14 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 						/>
 					)}
 					<Field>
-						<FieldLabel htmlFor={searchId}>Search repositories</FieldLabel>
+						<FieldLabel>Search repositories</FieldLabel>
 						<Input
-							id={searchId}
 							type="search"
 							value={search}
 							placeholder="Name or ID"
-							aria-describedby={`${searchId}-count`}
 							onChange={(event) => setSearch(event.currentTarget.value)}
 						/>
-						<FieldDescription id={`${searchId}-count`} aria-live="polite">
+						<FieldDescription aria-live="polite">
 							{countText(
 								repositories.options.filter((repository) => matches(repository, needle)).length,
 								repositories.options.length,
@@ -161,6 +159,7 @@ function MoreRepositories({ more }: { more: MorePages }) {
 					error={more.loadMoreError}
 					title="We could not load more repositories"
 					onRetry={more.onLoadMore}
+					pending={more.isLoadingMore}
 				/>
 			)}
 			{more.hasMore && more.loadMoreError === undefined && (
@@ -176,7 +175,7 @@ function RepositoryGeneratedPaths({
 	settings,
 	repository,
 	matched,
-	isSaving,
+	pending,
 	onSave,
 }: WorkspaceGeneratedPathsSettingsProps & { repository: RepositoryOption; matched: boolean }) {
 	const id = useId();
@@ -191,7 +190,7 @@ function RepositoryGeneratedPaths({
 	const dirty = text !== persisted;
 	const conflicted = unmerged && stored.base !== persisted;
 	const sourceEtag = conflicted ? stored.etag : settings.etag;
-	const busy = state === "saving" || isSaving;
+	const busy = state === "saving" || pending;
 	const patterns = [
 		...new Set(
 			text
@@ -265,17 +264,13 @@ function RepositoryGeneratedPaths({
 				</ItemActions>
 				{/* Kept mounted while closed, so collapsing a row never discards its draft. */}
 				<CollapsibleContent keepMounted className="w-full">
-					<Field data-invalid={invalid || undefined} className="pt-2">
-						<FieldLabel htmlFor={id} className="break-all">
-							{name}
-						</FieldLabel>
+					<Field invalid={invalid} className="pt-2">
+						<FieldLabel className="break-all">{name}</FieldLabel>
 						<Textarea
 							id={id}
 							value={text}
 							disabled={busy}
 							readOnly={removed}
-							aria-invalid={invalid || undefined}
-							aria-describedby={`${id}-description${invalid || conflicted || state === "error" ? ` ${id}-error` : ""}`}
 							onChange={(event) => {
 								setStored({
 									text: event.currentTarget.value,
@@ -285,7 +280,7 @@ function RepositoryGeneratedPaths({
 								setState("editing");
 							}}
 						/>
-						<FieldDescription id={`${id}-description`}>
+						<FieldDescription>
 							{removed ? (
 								"The workspace removed this repository, so its generated paths cannot be saved."
 							) : (
@@ -297,7 +292,7 @@ function RepositoryGeneratedPaths({
 							)}
 						</FieldDescription>
 						{invalid || conflicted || state === "error" ? (
-							<FieldError id={`${id}-error`}>
+							<FieldError match>
 								{invalid
 									? "Use at most 100 patterns, each no longer than 512 characters."
 									: errorMessage}

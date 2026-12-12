@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-review-triggers-and-feedback-destinations-have-separate-controls) (accepted, Felix 12-05 call).
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (the feedback modes that bound delivery)
 
@@ -111,3 +112,44 @@ Not enforced. The implementing issues add the checks below, and review of each i
 ## Sources
 
 - Cursor, [Bugbot](https://cursor.com/docs/bugbot). Bugbot "runs automatically on each PR update or manually when triggered". Common practice uses "on request" for when a review runs. Decision 12 keeps that meaning in "Reviews here start only on request" and gives this mode its own name.
+
+## Amendment of 2026-12-06: review triggers and feedback destinations have separate controls
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W4.2.
+
+This amendment separates what starts a review from how Hephaestus can use its Results.
+
+1. A review trigger is Off, On request or Automatic.
+2. Workspace policy sets whether Hephaestus can answer a question and whether it can offer feedback after a review.
+   A workspace can keep Results without enabling either use of that review.
+3. An enabled interaction has a set of allowed destinations.
+   The workspace sets the default. A practice can use a narrower choice.
+   A policy change applies to new decisions. A copy already withheld stays closed.
+4. For existing **On request** feedback, keep authorized answers on request.
+   Keep work copies and unprompted feedback off. Preserve the existing **Off** rule for standing during migration.
+5. Before use or delivery, check the interaction, destination, authority and host capability.
+   If a check fails, keep its reason and intended route.
+   A different audience, purpose or channel requires its own authorized decision.
+
+6. **One owner of eligibility.** This policy decides which interaction can use a Result. [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) and [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) apply it at consideration and before delivery.
+   - **Automatic** maps to feedback after a review, with its current destinations.
+   - **On request** maps as item 4 says.
+   - **Off** maps to Results kept, with both interactions off.
+   - **Approve first** maps as the ADR 0121 amendment of 2026-12-06, item 4, says. Results and private destinations stay.
+     Work copies stay off until an admin turns them on.
+
+7. **Configure once.** A workspace sets once whether team mentoring may speak without a question, and where it may go. No host has its own matrix of settings.
+   - A host shows only the actions and destinations that it supports and that the policy allows.
+   - A private question stays private. Its answer never goes to a shared place.
+
+**Decided (Felix, 12-05 call).** The visible controls are by interaction, with its allowed destinations, set once for the workspace (item 7).
+
+**Planned check.** Run the same policy cases for internal review, feedback on work with chat off, and a private question about one exact review.
+Pausing one destination keeps the other authorized destinations available.
+
+## Update — 2026-12-09: Approve first ended at the cutover (C8)
+
+Item 6 took effect in one migration, with no compatibility mode.
+A former Approve first scope keeps its Results and its private destinations, and its work copies are off until an admin turns them on (`work_copy_enabled`).
+Each unsent draft closed with the stop reason `APPROVAL_RETIRED` and was never posted.
+[ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md#update--2026-12-09-approve-first-ended-at-the-cutover-c8) has the details.

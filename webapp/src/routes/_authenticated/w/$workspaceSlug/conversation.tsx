@@ -7,6 +7,7 @@ import { conversationSearchSchema } from "@/lib/conversation-search";
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import type { ThreadFocus } from "@/components/conversation/ConversationTimeline";
 import { pixelsPerRem, ThreadPanel } from "@/components/conversation/ThreadPanel";
+import { PageBack } from "@/components/layout/PageBack";
 import { WorkspaceConversationNotice } from "@/components/onboarding/WorkspaceConversationNotice";
 import { useConversationLive } from "@/hooks/use-conversation-live";
 import { conversationNotice } from "@/lib/conversation-availability";
@@ -41,6 +42,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 /** The signed-in developer's conversation. A thread opens beside it from `?thread=`. */
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
+	const { workspace } = Route.useRouteContext();
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
 	const { thread, entry } = Route.useSearch();
@@ -68,10 +70,22 @@ function ConversationPage() {
 	}, []);
 	const livePaused = useConversationLive(workspaceSlug);
 	const canAsk = notice === undefined;
+	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
+	const home = { path: workspacePath, name: "workspace home" };
+	const profile =
+		workspace?.practicesEnabled === true
+			? { path: `${workspacePath}/practice-profile`, name: "Practice profile" }
+			: undefined;
+	const preferProfile = entry !== undefined && profile !== undefined;
 
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+				<PageBack
+					parent={preferProfile ? profile : home}
+					alternateParent={preferProfile ? home : profile}
+					className="ms-3 mt-2"
+				/>
 				{notice ? (
 					<WorkspaceConversationNotice
 						workspaceSlug={workspaceSlug}

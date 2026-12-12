@@ -22,11 +22,50 @@ function unavailable(detail: string) {
 	return HttpResponse.json({ status: 503, detail }, { status: 503 });
 }
 
+export function holdReadRetry(endpoint: string, success: () => Response) {
+	const release = deferred();
+	let reads = 0;
+	server.use(
+		http.get(endpoint, async () => {
+			reads += 1;
+			if (reads === 1) {
+				return unavailable("The service is starting.");
+			}
+			await release.promise;
+			return success();
+		}),
+	);
+	return { readCount: () => reads, finish: release.resolve };
+}
+
+export async function expectPendingRetry(
+	retry: HTMLElement,
+	readCount: () => number,
+	user = userEvent.setup(),
+	start?: () => void,
+) {
+	const expectedReads = readCount() + 1;
+	retry.focus();
+	expect(document.activeElement).toBe(retry);
+	if (start === undefined) {
+		await user.keyboard("{Enter}");
+	} else {
+		start();
+	}
+	await waitFor(() => expect(readCount()).toBe(expectedReads));
+	await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
+	expect(screen.getAllByRole("button", { name: "Retrying…" })).toContain(retry);
+	expect(document.activeElement).toBe(retry);
+
+	await user.keyboard("{Enter}");
+	expect(readCount()).toBe(expectedReads);
+}
+
 export function testReadRetry(fixture: ReadRetryFixture) {
 	const { path, endpoint, heading, loaded, refusalTitle, prepare, success } = fixture;
 	const attempts = 1 + QUERY_RETRIES;
 
-	async function startRetry(answer: () => Response) {
+	async function startRetry(answer: () => Response, background = false) {
 		prepare();
 		const user = userEvent.setup();
 		const release = deferred();
@@ -42,23 +81,26 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 				return answer();
 			}),
 		);
-		renderRouteAt(path, testQueryClient({ retry: retryQuery }));
+		const client = renderRouteAt(path, testQueryClient({ retry: retryQuery }));
 
 		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		screen.getByText(new RegExp(firstReason, "u"));
 		expect(reads).toBe(attempts);
-		retry.focus();
-
 		try {
-			await user.keyboard("{Enter}");
-			await waitFor(() => expect(reads).toBe(attempts + 1));
-			await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
-			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
-			expect(document.activeElement).toBe(retry);
+			await expectPendingRetry(
+				retry,
+				() => reads,
+				user,
+				background
+					? () => {
+							void client.refetchQueries({
+								type: "active",
+								predicate: (query) => query.state.status === "error",
+							});
+						}
+					: undefined,
+			);
 			screen.getByText(new RegExp(firstReason, "u"));
-
-			await user.keyboard("{Enter}");
-			expect(reads).toBe(attempts + 1);
 		} catch (error) {
 			release.resolve();
 			throw error;
@@ -70,6 +112,17 @@ export function testReadRetry(fixture: ReadRetryFixture) {
 	describe(`the first read for ${heading}`, () => {
 		it("moves focus to the heading on success", async () => {
 			const { retry, finish, readCount } = await startRetry(success);
+			finish();
+
+			await screen.findByRole(loaded.role, { name: loaded.name });
+			expect(retry.isConnected).toBe(false);
+			const destination = screen.getByRole("heading", { name: heading });
+			await waitFor(() => expect(document.activeElement).toBe(destination));
+			expect(readCount()).toBe(attempts + 1);
+		});
+
+		it("keeps Retry focused during a background refetch and moves focus on success", async () => {
+			const { retry, finish, readCount } = await startRetry(success, true);
 			finish();
 
 			await screen.findByRole(loaded.role, { name: loaded.name });

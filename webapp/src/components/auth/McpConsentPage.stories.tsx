@@ -1,6 +1,8 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
+
 import { McpConsentPage } from "./McpConsentPage";
 
 const request = {
@@ -212,7 +214,28 @@ export const Error = meta.story({
 	},
 });
 
-export const Expired = meta.story({ args: { state: { status: "gone" } } });
+export const Expired = meta.story({
+	args: { state: { status: "gone" } },
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<McpConsentPage
+					{...args}
+					state={
+						updated
+							? args.state
+							: { status: "error", message: "We could not load the request", onRetry: fn() }
+					}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "This request has expired", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
+	},
+});
 
 export const InvalidRedirect = meta.story({
 	args: { state: { status: "invalid", reason: "INVALID_REDIRECT_URI" } },
@@ -229,6 +252,7 @@ export const AsksForARecentSignIn = meta.story({
 			error: false,
 			maxAgeSeconds: 300,
 			onSignIn: fn(),
+			retrying: false,
 			onRetry: fn(),
 		},
 	},

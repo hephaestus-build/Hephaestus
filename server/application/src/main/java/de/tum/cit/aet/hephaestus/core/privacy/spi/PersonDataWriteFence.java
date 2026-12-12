@@ -21,6 +21,14 @@ public interface PersonDataWriteFence {
     @CheckReturnValue
     boolean holdForAccountRecordWrite(long accountId);
 
+    /**
+     * Admits as {@link #holdForAccountRecordWrite} does, and locks the account row for an update of the row itself. The
+     * row lock comes after the identity locks, in the order that erasure takes them, so the writer never holds the row
+     * while it waits for an identity.
+     */
+    @CheckReturnValue
+    boolean holdForAccountRecordUpdate(long accountId);
+
     /** Finish admitted writers before checking the preview and installing permanent controls. */
     void holdForErasure(List<PersonIdentity> identities);
 }

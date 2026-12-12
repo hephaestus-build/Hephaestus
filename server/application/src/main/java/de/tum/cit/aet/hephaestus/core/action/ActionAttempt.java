@@ -20,6 +20,7 @@ public record ActionAttempt(
         @Nullable Long workspaceId,
         ActionKind kind,
         String idempotencyKey,
+        String deliveryKey,
         JsonNode payload,
         int attempt,
         long epoch,

@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +41,7 @@ class PostedCopyCorrectorTest {
             1L,
             ActionKind.RETRACT_FEEDBACK,
             "feedback:" + UUID.randomUUID() + ":1:RETRACT",
+            "v0:key",
             JsonNodeFactory.instance.objectNode(),
             1,
             1,
@@ -74,7 +75,7 @@ class PostedCopyCorrectorTest {
                 .state(FeedbackCopyState.POSTED)
                 .externalRef("note-17")
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .build();
         var repository = mock(FeedbackCopyRepository.class);
         when(repository.incorrectCopyIds(1, id)).thenReturn(Set.of(copyId));
@@ -90,7 +91,6 @@ class PostedCopyCorrectorTest {
         verify(writer).updateSummary(eq(target), eq(new SummaryHandle("note-17", null)), content.capture());
         assertThat(content.getValue().writeMarker()).isEqualTo(copy.getWriteMarker());
         assertThat(content.getValue().body()).doesNotContain("Original guidance.");
-        verify(writer, never()).postSummary(any(), any());
         verify(transactions).correction(1, id, OWNER, copyId, FeedbackCopyState.RETRACTED.name());
         assertThat(copy.getBody()).isNull();
         assertThat(feedback.getBody()).isEqualTo("Original guidance.");
@@ -117,6 +117,5 @@ class PostedCopyCorrectorTest {
                         mock(FeedbackTarget.class),
                         OWNER);
         verify(writer, never()).updateSummary(any(), any(), any());
-        verify(writer, never()).postSummary(any(), any());
     }
 }

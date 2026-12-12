@@ -24,11 +24,11 @@ Nothing runs continuously, and nothing needs a paid rating budget.
 Two rules hold for every layer:
 
 - **No engagement metric is a target.** Reply rates and **Not now** rates are never goals.
-- **No staff or product surface measures a person.** Each figure that staff, the steward or a research recipient sees follows one disclosure rule. ADR 0125 (proposed in #4863) owns it. Each figure also has a floor:
+- **No admin or product surface measures a person.** Each figure that an admin, the steward or a research recipient sees follows one disclosure rule. ADR 0125 (proposed in #4863) owns it. Each figure also has a floor:
 
   | Figure | Who sees it | Floor | Owner |
   | --- | --- | --- | --- |
-  | A staff-visible aggregate | Workspace staff | 5 people in each cell | ADR 0125 |
+  | An aggregate that admins see | Workspace owners and admins | 5 people in each cell | ADR 0125 |
   | An instance-level online quality signal | The maintainers and the operator | 20 people | ADR 0142 |
   | A research dataset release | A named research recipient | 20 participants, with the delivery experiment exception | ADR 0141 |
 
@@ -76,7 +76,7 @@ Authenticate as an instance administrator to call these routes:
 
 | Request | Body | Result |
 | --- | --- | --- |
-| `POST /internal/evaluation/clock` | `{"instant":"2030-01-01T00:00:00Z"}` | Sets the application clock and offers due item events, weekly digests and Slack thread events. See [run clocks](./agent-runs.mdx#clocks) for conversation deadlines and digest cutoffs. Access token lifetimes use real time. |
+| `POST /internal/evaluation/clock` | `{"instant":"2030-01-01T00:00:00Z"}` | Sets the application clock and offers due item events and Slack thread events. See [run clocks](./agent-runs.mdx#clocks) for conversation deadlines. Access token lifetimes use real time. |
 | `POST /internal/evaluation/settle` | `{"timeoutMillis":10000}` | Returns the collector watermark and future due times. If the wait expires, the response sets `settled` to `false` and lists the blocking queues and IDs. |
 
 The collector receives one JSON event per POST. It acknowledges each event with a successful HTTP status.
@@ -170,16 +170,17 @@ A person can share one conversation with the maintainers. This is the main sourc
 - Citations become placeholders. No other person's text is included.
 - The share expires after seven days. The person can revoke it and sees when it was read.
 
-The share is a [support share](./instance-admin.mdx#support-shares) with the maintainers as its readers. It adds no new staff path.
+The share is a [support share](./instance-admin.mdx#support-shares) with the maintainers as its readers. It adds no new admin path.
 
 ## Experts first in a pilot
 
-In the first weeks of a pilot, copies on the work run in the Approve first feedback mode.
-An expert approves, edits or rejects each copy before it posts. Each decision becomes an expert label.
-Later cycles do not use Approve first, because it changes the treatment that a delivery experiment compares (ADR 0149).
-The early group of a pilot is staff, or people who chose to join. It is never the students of a running course.
+Approve first ended at the cutover (C8), so no pilot uses it.
+An earlier pilot kept each expert decision as an expert label, and those labels stay as history.
+Approve first changed the treatment that a delivery experiment compares (ADR 0149).
+The early group of a pilot is workspace owners and admins, or people who chose to join. It is never the members of a running course or project.
 
-When the researcher is also course staff, a colleague operates the instance or holds the steward role, and operator access is logged (ADR 0149).
+The researcher can also be an owner or admin of the workspace.
+Then a colleague operates the instance or holds the steward role, and operator access is logged (ADR 0149).
 Uptake is a research outcome, never a product goal.
 
 ## The contact simulation
@@ -207,7 +208,7 @@ The journey evaluation checks a sequence of turns as one unit, because the value
 | Step | What must hold |
 | --- | --- |
 | First answer | It answers a real question about the person's own work first. **What Hephaestus used** names what it cited and read. |
-| Later attempt | The next review of the same practice shows on the goal's line, from rows. |
+| Later attempt | The next review of the same practice shows on the goal's line, from rows. It is named as later work only when it is a different item ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md)). |
 | Disagreement | Hephaestus asks for the evidence, says what it is not sure about, and offers **Disagree**. A conversation alone changes no observation. |
 | Next step | One next step that the person can take, as a hint first when the person chose **Give me a hint first** |
 | Agreed follow-up | A fixed-text notice at the agreed time. The model runs only when the person opens it. |
@@ -229,7 +230,7 @@ The review scores five dimensions:
 
 The first useful week is the release walk of the journey.
 It runs the steps above on one synthetic account over seven simulated days, with a goal that the person saves, undoes and saves again.
-Learning outcomes are research questions. They need the person's consent, and no staff view counts the outcomes of one person.
+Learning outcomes are research questions. They need the person's consent, and no admin view counts the outcomes of one person.
 
 ## The release check
 

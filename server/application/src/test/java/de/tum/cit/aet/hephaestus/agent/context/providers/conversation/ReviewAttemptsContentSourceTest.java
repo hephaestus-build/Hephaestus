@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewAttemptHistory.RetainedAttempt;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
@@ -190,7 +191,11 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                                 new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
                 jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
-        var detail = reader.read(1, 5, "inputs/context/review_attempts/pull_request/42.json")
+        var detail = reader.read(
+                        1,
+                        5,
+                        "inputs/context/review_attempts/pull_request/42.json",
+                        ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
 
         for (var payload : List.of(reader.overview(1, 5), detail)) {
@@ -319,7 +324,8 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         var attempts = new ReviewAttemptsContentSource(
                 jobs, assignments, assessments, List.of(source), labels, new JsonMapper());
 
-        var answer = attempts.read(1, 5, "inputs/context/review_attempts/pull_request/42.json");
+        var answer = attempts.read(
+                1, 5, "inputs/context/review_attempts/pull_request/42.json", ConversationContextRequest.Sources.NONE);
 
         assertThat(answer).hasValueSatisfying(node -> {
             assertThat(node.path("status").asString())
@@ -336,10 +342,15 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         var attempts =
                 new ReviewAttemptsContentSource(jobs, assignments, assessments, List.of(), labels, new JsonMapper());
 
-        assertThat(attempts.read(1, 5, "inputs/context/review_attempts/pull_request/42.json"))
+        assertThat(attempts.read(
+                        1,
+                        5,
+                        "inputs/context/review_attempts/pull_request/42.json",
+                        ConversationContextRequest.Sources.NONE))
                 .hasValueSatisfying(
                         node -> assertThat(node.path("status").asString()).isEqualTo("NOT_FOUND"));
-        assertThat(attempts.read(1, 5, "inputs/context/merge_readiness/42.json"))
+        assertThat(attempts.read(
+                        1, 5, "inputs/context/merge_readiness/42.json", ConversationContextRequest.Sources.NONE))
                 .isEmpty();
         assertThat(ReviewAttemptsContentSource.resourceOf(new ItemKind("scm.issue"), 21))
                 .isEqualTo("inputs/context/review_attempts/issue/21.json");

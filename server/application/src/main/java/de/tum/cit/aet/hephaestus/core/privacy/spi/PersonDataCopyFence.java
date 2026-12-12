@@ -28,5 +28,11 @@ public interface PersonDataCopyFence {
 
         @Override
         void close();
+
+        /**
+         * The creating thread stops using this lease, which stays open until it is closed, possibly on another thread.
+         * A request of that thread in the other mode then waits for it, as a request of any other thread would.
+         */
+        default void detach() {}
     }
 }

@@ -2,6 +2,12 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	TimelineConnector,
+	TimelineItem as TimelineEvent,
+	TimelineMarker,
+	TimelineTime,
+} from "@/components/ui/timeline";
 
 /** The row: label column, rail, content; below `sm` the label sits over the content. */
 const ROW =
@@ -22,8 +28,11 @@ const RAIL = "relative col-start-1 row-start-1 row-end-3 sm:col-start-2";
  * the dot keeps to the label's first line.
  */
 const DOT_BOX = "absolute inset-x-0 top-0 z-10 flex h-5 items-center justify-center sm:top-[21px]";
-const DOT = "size-2.5 shrink-0 rounded-full border-2 border-background";
-/** The rail starts at the dot's middle, so dot and line share one axis. */
+/**
+ * The rail starts at the dot's middle, so dot and line share one axis. The line below the last
+ * row hides by position, not by UI SDK's `data-last`: placeholder rows follow the last event while
+ * the next page loads, and the rail must run on into them.
+ */
 const LINE = "absolute top-2.5 bottom-0 left-1/2 -translate-x-1/2 sm:top-[31px]";
 /**
  * The rail's piece above the dot, from the row's top to the dot's middle, so the line of the row
@@ -47,38 +56,31 @@ export interface TimelineItemProps {
 }
 
 /**
- * One row on a vertical timeline: label column, dot on a connecting rail, then the content.
+ * One event on a vertical timeline: label column, dot on a connecting rail, then the content.
  * The rail runs from the top of each row but the first through its dot to the row's end, so it is one
- * line through every dot, and hides its tail on the last item; place rows inside a plain `<ol>`.
+ * line through every dot, and hides its tail on the last item; place rows inside a `Timeline`.
+ * The event is one tab stop with the arrow keys; links and buttons in its content keep their own.
+ * Its name is the `TimelineTitle` in the content, and its description is the label.
  */
 export function TimelineItem({ at, label, tailContinues = false, children }: TimelineItemProps) {
 	return (
-		<li className={ROW}>
-			<time
-				dateTime={at.toISOString()}
-				className={cn(LABEL, "text-xs text-muted-foreground sm:text-right")}
-			>
+		<TimelineEvent className={ROW}>
+			<TimelineTime dateTime={at.toISOString()} className={cn(LABEL, "sm:text-right")}>
 				{label}
-			</time>
+			</TimelineTime>
 			<div className={RAIL}>
 				<span data-timeline-rail-in className={LINE_IN} aria-hidden />
 				<span className={DOT_BOX} aria-hidden>
-					<span data-timeline-dot className={cn(DOT, "bg-muted-foreground")} />
+					<TimelineMarker data-timeline-dot />
 				</span>
-				<span
+				<TimelineConnector
 					data-timeline-rail
-					className={cn(
-						LINE,
-						// A dashed rail needs a border — a background strip cannot dash.
-						tailContinues
-							? "border-l border-dashed border-muted-foreground/50"
-							: "w-px bg-border group-last:hidden",
-					)}
-					aria-hidden
+					edge={tailContinues ? "dashed" : "solid"}
+					className={cn(LINE, !tailContinues && "group-last:hidden")}
 				/>
 			</div>
 			<div className={CONTENT}>{children}</div>
-		</li>
+		</TimelineEvent>
 	);
 }
 
@@ -88,7 +90,7 @@ export function TimelineItem({ at, label, tailContinues = false, children }: Tim
  */
 export function TimelineItemSkeleton() {
 	return (
-		<li aria-hidden data-loading-row className={ROW}>
+		<div aria-hidden data-loading-row className={ROW}>
 			<div className={LABEL}>
 				<Skeleton className="h-4 w-12" />
 				<Skeleton className="h-3 w-10" />
@@ -96,7 +98,10 @@ export function TimelineItemSkeleton() {
 			<div className={RAIL}>
 				<span data-timeline-rail-in className={LINE_IN} />
 				<span className={DOT_BOX}>
-					<span data-timeline-dot className={cn(DOT, "bg-muted-foreground/40")} />
+					<span
+						data-timeline-dot
+						className="size-2.5 shrink-0 rounded-full border-2 border-background bg-muted-foreground/40"
+					/>
 				</span>
 				<span className={cn(LINE, "w-px bg-border group-last:hidden")} />
 			</div>
@@ -112,6 +117,6 @@ export function TimelineItemSkeleton() {
 					</div>
 				</div>
 			</div>
-		</li>
+		</div>
 	);
 }

@@ -51,11 +51,12 @@ public class SessionWebController {
     }
 
     /**
+     * @param sessionId the session, unchanged while its tokens rotate; signing out takes it
      * @param expiresAt when the token expires; for an installed client, the session's own deadline
      * @param client    what signed in
      */
     public record SessionViewDTO(
-            @NonNull UUID jti,
+            @NonNull UUID sessionId,
             @Nullable Instant issuedAt,
             @NonNull Instant expiresAt,
             @Nullable String userAgent,
@@ -70,7 +71,7 @@ public class SessionWebController {
         UUID currentSessionId = CurrentAccount.sessionIdOrNull();
         List<SessionViewDTO> views = sessionService.activeSessions(CurrentAccount.requireId()).stream()
                 .map(entry -> new SessionViewDTO(
-                        entry.jti(),
+                        entry.sessionId(),
                         entry.issuedAt(),
                         entry.expiresAt(),
                         entry.userAgent(),
@@ -92,17 +93,18 @@ public class SessionWebController {
         };
     }
 
-    @DeleteMapping("/{jti}")
+    @DeleteMapping("/{sessionId}")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "JWT_REVOKED")
     @Operation(
             summary = "Revoke a single session",
             description =
-                    "Requires a recent sign-in. Any token of an installed-client session, even one it rotated away, ends that session.",
+                    "Requires a recent sign-in. Ends the session with every token it rotated through. An id that is not one of your sessions is not found.",
             operationId = "revokeSession")
     @ApiResponse(responseCode = "204", description = "Session revoked")
-    public ResponseEntity<Void> revoke(@PathVariable UUID jti) {
-        sessionService.revokeSession(CurrentAccount.requireId(), jti);
+    @ApiResponse(responseCode = "404", description = "Not one of your sessions")
+    public ResponseEntity<Void> revoke(@PathVariable UUID sessionId) {
+        sessionService.revokeSession(CurrentAccount.requireId(), sessionId);
         return ResponseEntity.noContent().build();
     }
 

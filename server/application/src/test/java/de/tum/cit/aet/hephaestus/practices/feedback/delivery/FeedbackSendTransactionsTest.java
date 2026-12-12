@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
@@ -77,7 +78,8 @@ class FeedbackSendTransactionsTest {
             mock(FeedbackSendQueue.class),
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
-            parents);
+            parents,
+            mock(WorkCopyGenerationRepository.class));
 
     @BeforeEach
     void setup() {
@@ -94,6 +96,7 @@ class FeedbackSendTransactionsTest {
                 1L,
                 ActionKind.DELIVER_FEEDBACK,
                 "feedback:" + id + ":1:POST",
+                "v0:key",
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 epoch,

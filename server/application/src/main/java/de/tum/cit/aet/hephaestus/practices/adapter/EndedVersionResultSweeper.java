@@ -37,8 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback and advice that rest on them,
- * and clears the staged content and the job output that can quote them: nothing derived from a version outlives it. The
- * review stays.
+ * and clears the staged content, the job output and the trial report that can quote them: nothing derived from a
+ * version outlives it. The review stays.
  *
  * <p>One transaction for each review. It locks the review and the reviews that reuse its results, then the item, then
  * the results, the order that admission takes, so no admission reads a result between the read and the delete. A capture
@@ -245,7 +245,8 @@ class EndedVersionResultSweeper {
                 return erased
                         + reviews.clearStagedContent(
                                 workspaceId, review.getReviewId(), ReviewWithholdings.VERSION_UNAVAILABLE)
-                        + outputs.clearSettled(workspaceId, review.getReviewId());
+                        + outputs.clearSettled(workspaceId, review.getReviewId())
+                        + reviews.clearTrialReport(workspaceId, review.getReviewId());
             });
             if (removed == null) run.incomplete = true;
             else run.removed += removed;

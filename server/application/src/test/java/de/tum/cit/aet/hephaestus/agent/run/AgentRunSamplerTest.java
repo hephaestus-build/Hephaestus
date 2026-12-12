@@ -15,14 +15,14 @@ import org.springframework.dao.QueryTimeoutException;
 
 class AgentRunSamplerTest extends BaseUnitTest {
 
-    private static final AgentRunTiming.Reading TIME = new AgentRunTiming.Reading(null, "{}");
+    private static final AgentRunTiming.Reading TIME = new AgentRunTiming.Reading(null);
     private final AgentRunTiming timing = mock(AgentRunTiming.class);
     private final AgentRunRepository repository = mock(AgentRunRepository.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void clock() {
-        when(timing.read(true)).thenReturn(TIME);
+        when(timing.read()).thenReturn(TIME);
     }
 
     @Test

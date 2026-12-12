@@ -18,7 +18,7 @@ Stored custom practice programs can still use TypeScript.
 
 ## The ledger
 
-[Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread, the message and the weekly digest.
+[Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread, the message and the retired weekly digest.
 [Practice review glossary § Runtime terms](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox and the context document.
 
 PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
@@ -26,7 +26,7 @@ PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
 | Table | Holds |
 | --- | --- |
 | `conversation` | One main conversation for each account and workspace, and one row for each thread. `account_id` names the owner. A main conversation can carry the Slack team, the Slack user, and the Slack channel id of the direct message. |
-| `conversation_entry` | Each question, answer, tool result, system entry, summary, and weekly digest. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
+| `conversation_entry` | Each question, answer, tool result, system entry, summary, and retired weekly digest. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
 | `conversation_turn` | One question's run: status, lease, attempt, usage, and error. The partial answer is not stored. |
 
 A thread is a `conversation` row with `parent_conversation_id` and `parent_entry_id`.
@@ -268,6 +268,12 @@ Each endpoint answers `200` with the id, or `422` with a `detail`.
 After a `422`, the loop fails the tool call, and the answer shows nothing for it.
 A link alone never delivers feedback.
 
+Each read of a message checks the row of each link again, as the reader can read it now.
+A link whose row is gone, or that the reader can no longer read, has `available: false`.
+It keeps only its `kind` and `id`: no `text`, `practiceSlug` or `itemId`.
+Thus a revoked source shows no former words or path, in the app or in a Slack reply.
+A Slack reply quotes nothing of an unavailable link, and does not count it as shown.
+
 Prepared conversation feedback is `READY` feedback with the destination `CONVERSATION`.
 `prepared_conversation_feedback.json` lists at most three pieces for the conversation of the turn.
 The system prompt tells Hephaestus to raise at most one piece in each turn.
@@ -340,11 +346,7 @@ An unconfirmed or failed piece is no longer `READY`.
 Thus, no later turn or later attempt lists it or shows it again.
 This applies the rule that unknown visibility never permits an automatic repeat write.
 
-#### Expiry and the weekly digest
-
-The weekly digest is a proactive `DIGEST` run on the conversation's subject.
-It uses the same sandbox runner, admission and epoch fence as a requested answer.
-[Agent runs § Proactive digests](./agent-runs#proactive-digests) owns its scheduling and completion contract.
+#### Expiry
 
 `ConversationFeedbackTtlSweeper` (server role, every hour) expires prepared conversation feedback that is older than 14 days and whose copy has no write.
 The feedback becomes `WITHHELD` with the stop reason `CONVERSATION_EXPIRED`.
@@ -375,10 +377,8 @@ An erased entry is no longer due, so a crash or another replica starts again at 
 A person whose erasure fails is passed over for the rest of the run.
 The replica then tries that person after everyone else, until a run gets back to them.
 
-The weekly digest links each piece of conversation feedback that became `DELIVERED` in its week to the message in `feedback_copy.conversation_entry_id`.
-The digest creates no copy and changes no delivery.
-In a thread on a digest, Hephaestus discusses a piece through `link_result` or `link_problem`.
-A `show_feedback` call for a piece of the digest gets `422`, because that feedback is not `READY`.
+A thread reply on a retired weekly digest gets only the text of the digest entry.
+The context folder has no digest facts file.
 [ADR 0057 § Weekly digest](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0057-one-heph-conversation-per-developer.md#weekly-digest) owns what the digest lists.
 
 ## Slack replies
@@ -398,7 +398,6 @@ Long answers keep the existing cut note and the full answer remains in the app.
 
 Use **Stop answer** in the app to stop an unfinished turn.
 The Slack app subscribes to no session-stop event.
-The Slack note of a weekly digest uses the same adapter and readback rule, keyed by the digest.
 
 ### Slack disconnect
 
@@ -543,7 +542,9 @@ A command that a tool starts gets only the tool environment: the shell's basics 
 The file tools open only the workspace (`outsideWorkspace`).
 What leaves the sandbox to be stored carries no credential-shaped string (`redactCredentials`).
 
-Code in the sandbox can still read the sandbox credential ([the sandbox token](../admin/sandboxes#the-sandbox-token)).
+On a node that meets the [sandbox prerequisites](../admin/sandboxes#sandbox-prerequisites), no command that a tool starts can read the sandbox credential ([the sandbox token](../admin/sandboxes#the-sandbox-token)).
+The runner reads its workers' code once, at its start (`loadedWorker` in `pi-verified-search.ts`), so a command that changes a staged file runs nothing in the runner.
+Code in the sandbox can still act through the sandbox's own programs.
 So the server checks the subject, workspace, run and epoch on every proposal.
 A sandbox cannot use another subject's run.
 
@@ -779,7 +780,7 @@ An erased answer or tool result keeps a Pi skeleton, so no tool call loses its r
 An erased question keeps its Pi entry id, so a summary that keeps the conversation from that question still finds its start.
 The path also leaves out each entry of unknown basis ([The basis](#the-basis)).
 
-The server renders each question and weekly digest as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
+The server renders each question as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
 The time zone is the developer's `account.time_zone`, or UTC.
 A stopped answer ends with `[stopped by the developer]`.
 A failed turn adds `[no answer: the turn failed]` to its question.
@@ -798,7 +799,7 @@ Both read under a shared lock of the tree's main conversation row, as the erasur
 Thus, a removal either comes before the read, or it finds the new rows.
 
 Each entry that the attempt stores carries the attempt's `basis_id`: its answers, tool results, summaries and system entries.
-A question and a weekly digest carry none.
+A question carries none.
 A row of `basis_edge` holds ids and a revision.
 It holds no words and no readers.
 It goes with the entry that it names.
@@ -871,12 +872,18 @@ The situation message gives these facts:
   It never contains the words of the feedback.
   It names the document that holds the feedback.
 - The team evidence that the developer attached to the question (`ConversationAnchors`), checked again at each build.
-  An available entry holds the version's title, or the observation's practice, outcome, summary, explanation and problems.
+  An available entry holds one of three things.
+  For a version, it holds the title.
+  For a selected element, it holds the element's kind, label and text lines.
+  They come from the version's main snapshot, by the element's id, never from text that the client sent.
+  The situation keeps at most 8 KiB of each element's text and 32 KiB in all, cut at a character.
+  A cut text ends with `…`, and its entry holds `textCut: true`.
+  For an observation, it holds the practice, outcome, summary, explanation and problems.
   An entry is available only to an active current member of the team.
   It also needs the course's model, the team mentor on, and no erasure that froze it.
   Otherwise it holds only its kind and `available: false`.
 - The line "Start with `read INDEX.md`: it lists what this turn can read."
-  The situation holds no other content of the work.
+  Apart from the elements that the developer attached, the situation holds no other content of the work.
   So Hephaestus must read the folder before it answers about the work.
 
 ### Context documents
@@ -892,7 +899,7 @@ The source of each document is in the module that owns its data:
 
 | Document under `inputs/context/` | Source |
 | --- | --- |
-| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, `delivered_feedback.json` with the item path `delivered_feedback/<id>`, `prepared_conversation_feedback.json`, `weekly_digest.json` | `agent/context/providers/conversation/` |
+| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, `delivered_feedback.json` with the item path `delivered_feedback/<id>`, `prepared_conversation_feedback.json` | `agent/context/providers/conversation/` |
 | `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `agent/context/providers/conversation/` |
 | `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `integration/scm/context/` |
 | `slack_conversations.json` | `integration/slack/capture/SlackThreadsCaptureSource` |
@@ -1006,21 +1013,20 @@ An edit replaces the words, and an erasure clears them.
 The personal-data export reads the same column.
 
 It searches the main conversation, this thread, or the whole tree.
-It returns questions, answers, and weekly digests only, never tool results, summaries, erased entries, or answers of unknown basis.
+It returns questions, answers, and retired weekly digests only, never tool results, summaries, erased entries, or answers of unknown basis.
 Each hit is bound to the basis of the attempt that searched ([The basis](#the-basis)).
 It returns a bounded number of hits ([Limits](#limits)), each with an entry id that Hephaestus can cite.
 
 ## Personal data
 
 Each write to the ledger first holds the person-data write fence of the conversation's owner (`PersonDataWriteFence.holdForAccountWrite`), before it locks a ledger row.
-The writes are a question, the end of a turn, a feedback claim, a vote, the edit of a Slack message, and a weekly digest.
+The writes are a question, the end of a turn, a feedback claim, a vote, and the edit of a Slack message.
 An erasure of the account waits for each write that holds the fence.
 After the erasure is requested, the fence refuses each later write:
 
 - A question, a vote, or the edit of a Slack message gets `PERSON_ERASED`.
 - The end of a turn stores no entries.
 - A `show_feedback` claim gets `422`.
-- The weekly digest is not written.
 
 The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
 In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).

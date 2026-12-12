@@ -2,13 +2,23 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -26,14 +36,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalGrant;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalReadiness;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
@@ -41,11 +57,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -64,9 +83,13 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -78,6 +101,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long MODEL = 7;
     private static final long CONNECTION = 9;
+    private static final DataHandlingTier CLOUD = DataHandlingTier.CLOUD;
 
     @Autowired
     private MentorSourceRepository rows;
@@ -114,6 +138,19 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PersonalAttemptLeases personalLeases;
 
+    /** The server's personal admission, whose grant checks a credential through {@link #personalLeases}. */
+    @Autowired
+    private PersonalModelAdmission serverAdmission;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
+
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
     private final long workspace = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
@@ -121,11 +158,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private String container = "D" + binding;
 
     private MentorAuthorization authorization;
+
+    @Autowired
+    private PersonalTurnCommitments commitments;
+
+    /**
+     * The personal model admission (MB1a): it admits the route of {@link #personal} and authorizes its results while it
+     * holds.
+     */
+    private PersonalModelAdmission personalAdmission;
+
+    private volatile PersonalAdmission personalDecision;
+    private volatile PersonalResultAuthority resultAuthority = PersonalResultAuthority.AUTHORIZED;
     private MentorIntake intake;
     private MentorAttempts attempts;
     private long account;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
+    /** Whether the personal grant that the stamp names has ended, while every other guard holds. */
+    private volatile boolean grantEnded;
     /** Whether intake's capture admits the asker; false refuses an edit. */
     private volatile boolean capturing = true;
 
@@ -145,6 +196,10 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.recheck(any(), any())).thenAnswer(call -> recheck());
+        personalDecision = new PersonalAdmission.Admitted(personal(account));
+        personalAdmission = mock(PersonalModelAdmission.class);
+        when(personalAdmission.admit(anyLong())).thenAnswer(call -> personalDecision);
+        when(personalAdmission.authorizeResult(any())).thenAnswer(call -> resultAuthority);
         intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
         attempts = wiring(authorization, store(), List.of());
     }
@@ -423,6 +478,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * Follow-up 7: a question's attempt, and the attempt that answers its edit, end their work by the request's deadline.
+     * A held lease therefore never sees an expired request, which the commit relies on. The review intake's attempt
+     * takes the request's deadline itself ({@code MentorReviewIntakeIntegrationTest}).
+     */
+    @Test
+    void shouldQueueEveryAttemptOfAQuestionWithinItsRequestsDeadline() {
+        String message = message();
+        UUID request = ask(message);
+        admit(IngressKind.MESSAGE_EDITED, "d" + message, message, "1700000009.000100");
+
+        assertThat(owner.queryForList(
+                        "SELECT a.deadline <= r.deadline FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id"
+                                + " WHERE a.request_id = ?",
+                        Boolean.class,
+                        request))
+                .as("the question's attempt and the edit's")
+                .hasSize(2)
+                .containsOnly(true);
+    }
+
+    /**
      * A delete that intake never admitted, because its retries ran out while the request was held, still refuses: the
      * Slack store's tombstone is read before each dispatch.
      */
@@ -512,12 +588,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(renew(lease, LEASE)).isFalse();
     }
 
+    @Test
+    void shouldRefuseSlackDispatchWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        AttemptCredential credential = credential(lease);
+        assertThat(current(credential)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "Slack dispatch", () -> current(credential));
+    }
+
     /** A personal credential holds only for its own claim while the lease runs: a lapse, a reclaim and a Stop end it. */
     @Test
     void shouldHoldAPersonalCredentialOnlyUntilItsLeaseLapsesIsReclaimedOrItsRequestStops() {
         String message = message();
         ask(message);
         AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(first);
         assertThat(isCurrent(personal(first))).isTrue();
         assertThat(isCurrent(personal(first.accountId(), first, UUID.randomUUID())))
                 .as("another token")
@@ -542,6 +631,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAPersonalCredentialWhoseRequestSettledMovedOnOrExpired() {
         UUID request = ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(lease);
         assertThat(isCurrent(personal(lease))).isTrue();
 
         owner.update("UPDATE mentor_request SET state = 'ANSWERED' WHERE id = ?", request);
@@ -562,6 +652,117 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A personal credential holds only for an attempt that runs on exactly its frozen personal route, so the person's
+     * purse never pays for a workspace's attempt or for a route that admission did not freeze for this attempt.
+     */
+    @Test
+    void shouldRefuseAPersonalCredentialForAnAttemptThatRunsOnAnotherRoute() {
+        ask(message());
+        AttemptLease unfrozen = claimOne(WorkClass.INTERACTIVE);
+        assertThat(isCurrent(personal(unfrozen)))
+                .as("an attempt with no frozen route")
+                .isFalse();
+        prepare(unfrozen);
+        assertThat(isCurrent(personal(unfrozen)))
+                .as("an attempt that a workspace pays for")
+                .isFalse();
+
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(lease);
+        PersonalRoute frozen = route(lease.accountId());
+        assertThat(isCurrent(personal(lease, frozen))).isTrue();
+
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId() + 1, MODEL, CONNECTION, CLOUD, 1, 4_096))))
+                .as("another account's route")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL + 1, CONNECTION, CLOUD, 1, 4_096))))
+                .as("another model")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION + 1, CLOUD, 1, 4_096))))
+                .as("another connection")
+                .isFalse();
+        assertThat(isCurrent(personal(
+                        lease,
+                        with(frozen, frozen.accountId(), MODEL, CONNECTION, DataHandlingTier.IN_HOUSE, 1, 4_096))))
+                .as("another tier")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION, CLOUD, 2, 4_096))))
+                .as("another price row")
+                .isFalse();
+        assertThat(isCurrent(personal(
+                        lease, new PersonalRoute(frozen.accountId(), MODEL, CONNECTION, CLOUD, 1, 64_000, 4_096))))
+                .as("another context window")
+                .isFalse();
+        assertThat(isCurrent(personal(lease, with(frozen, frozen.accountId(), MODEL, CONNECTION, CLOUD, 1, 2_048))))
+                .as("another output limit")
+                .isFalse();
+
+        // Every personal term stays frozen: only the payer differs, so this row isolates the payer check.
+        owner.update(
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                workspace,
+                lease.attemptId());
+        assertThat(isCurrent(personal(lease, frozen)))
+                .as("the same terms, paid by a workspace")
+                .isFalse();
+    }
+
+    /** The real grant on a real lease: the attempt's own frozen personal route is granted, and one call is held. */
+    @Test
+    void shouldGrantAPersonalCallOnTheAttemptsOwnFrozenPersonalRoute() {
+        PersonalRoute admitted = personalPurseReady();
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezeOn(lease, admitted);
+
+        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .isInstanceOf(PersonalGrant.Granted.class);
+        assertThat(personalCalls(lease)).isEqualTo(1);
+    }
+
+    /**
+     * A Slack DM attempt is the person's own, but a workspace pays for it: a credential that names a personal route for
+     * it is refused before the purse holds anything.
+     */
+    @Test
+    void shouldRefuseAPersonalGrantForAnAttemptThatAWorkspacePaysFor() {
+        PersonalRoute admitted = personalPurseReady();
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezeOn(lease, admitted);
+        owner.update(
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                workspace,
+                lease.attemptId());
+
+        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.STALE_ATTEMPT));
+        assertThat(personalCalls(lease)).isZero();
+    }
+
+    /**
+     * After a reassignment, a route admitted for the new model is not the attempt's frozen route, so it is refused; the
+     * frozen route itself stops at the operator's change.
+     */
+    @Test
+    void shouldRefuseAPersonalGrantOnAReassignedRoute() {
+        PersonalRoute admitted = personalPurseReady();
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezeOn(lease, admitted);
+        assignCloud(personalModel());
+        PersonalRoute reassigned = admitted();
+        assertThat(reassigned.modelId()).isNotEqualTo(admitted.modelId());
+
+        assertThat(serverAdmission.grant(personal(lease, reassigned), BigDecimal.ONE, null))
+                .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.STALE_ATTEMPT));
+        assertThat(serverAdmission.grant(personal(lease, admitted), BigDecimal.ONE, null))
+                .isEqualTo(new PersonalGrant.Refused(PersonalGrant.Reason.OPERATOR_STOPPED));
+        assertThat(personalCalls(lease)).isZero();
+    }
+
+    /**
      * A lease that lapses while the check waits for the attempt row is not current. Another transaction holds the row and
      * then ends without changing it, as a prepare that finds the lease lapsed does. PostgreSQL rechecks a row lock's
      * conditions only on a row that changed while it waited, so the check must read the time after the lock.
@@ -570,6 +771,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAPersonalCredentialWhoseLeaseLapsedWhileTheCheckWaitedForTheAttempt() throws Exception {
         ask(message());
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        freezePersonal(lease);
         owner.update(
                 "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 seconds' WHERE id = ?",
                 lease.attemptId());
@@ -685,6 +887,53 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         lapse(lease);
         assertThat(renew(lease, LEASE)).isFalse();
+        assertThat(requestState(request)).isEqualTo("RUNNING");
+    }
+
+    @Test
+    void shouldRefuseRenewalWhenTheLeaseLapsesDuringTheWaitForTheAttempt() throws Exception {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        assertThat(renew(lease, LEASE)).isTrue();
+
+        MentorAttemptLeaseWait.assertRefused(owner, lease.attemptId(), "renewal", () -> renew(lease, LEASE));
+    }
+
+    /**
+     * A renew-shaped write extends the last claim's lapsed lease and commits after the control pass read the lapse
+     * without a lock. The pass reads the request's rule again under the request lock, so the extended lease runs on.
+     */
+    @Test
+    void shouldKeepALeaseThatWasExtendedWhileTheControlPassReadItsLapse() throws Exception {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+
+        var controlled = MentorAttemptLeaseWait.controlAfterExtension(owner, request, lease.attemptId(), seen -> {
+            var pass = new MentorAttempts(
+                    MentorAttemptLeaseWait.watched(MentorAttemptRepository.class, attemptRows, seen),
+                    copies,
+                    fence,
+                    owners,
+                    authorization,
+                    store(),
+                    List.of());
+            return Objects.requireNonNull(new TransactionTemplate(transactions)
+                    .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
+        });
+
+        assertThat(controlled.seen().candidates(MentorAttemptRepository.Overdue.class))
+                .as("the pass read the lapse without a lock")
+                .extracting(MentorAttemptRepository.Overdue::getRequest, MentorAttemptRepository.Overdue::getReason)
+                .containsExactly(tuple(request, "ATTEMPTS_EXHAUSTED"));
+        assertThat(controlled.seen().rechecks())
+                .as("the pass read the rule again under the request lock")
+                .isOne();
+        assertThat(controlled.settled()).isZero();
+        assertThat(attempt(request)).containsEntry("state", "LEASED");
+        assertThat(owner.queryForObject(
+                        "SELECT leased_until FROM mentor_attempt WHERE id = ?", Timestamp.class, lease.attemptId()))
+                .as("the extended lease")
+                .isEqualTo(controlled.extendedUntil());
         assertThat(requestState(request)).isEqualTo("RUNNING");
     }
 
@@ -949,10 +1198,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var unwired = wiring(
                 authorization,
                 store(),
-                List.of(new MessageKindRules(
-                        authorization,
-                        new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class),
-                        mock(MentorEffects.class))));
+                List.of(messageRules(new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
         var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
         List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
                 Map.entry(current, new Outcome.Answered(null)),
@@ -991,6 +1237,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
         assertThat(requestState(request)).isEqualTo("FAILED");
+    }
+
+    /** An ended personal grant is no refusal: the fence lets the attempt call on, and its default answer commits. */
+    @Test
+    void shouldPassTheFenceAndCommitTheAnswerWhenThePersonalGrantEnded() {
+        container = "C" + binding;
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        grantEnded = true;
+
+        assertThat(current(credential(lease))).isTrue();
+        var result = commit(
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(requestState(request)).isEqualTo("ANSWERED");
     }
 
     /** B1: a busy erasure fence inside the basis check rolls the whole commit back; the holder commits again later. */
@@ -1035,6 +1302,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         busy,
                         new StaticListableBeanFactory(Map.of("basis", basis))
                                 .getBeanProvider(MentorEvidenceBasis.class),
+                        new StaticListableBeanFactory(Map.of("admission", personalAdmission))
+                                .getBeanProvider(PersonalModelAdmission.class),
+                        commitments,
                         mock(MentorEffects.class))));
 
         assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
@@ -1050,10 +1320,135 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
+    /**
+     * B4: a question's prepare freezes the asker's personal route on the personal purse, with no workspace and with the
+     * admitted tier, price row and limits. A reclaim rebuilds the same route from the stored columns and admits nothing.
+     */
+    @Test
+    void shouldFreezeThePersonalRouteAtPrepareAndRebuildItOnReclaim() {
+        UUID request = ask(message());
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+
+        var prepared = prepare(wiring, first);
+
+        var route = FrozenRoute.personal(personal(account));
+        assertThat(prepared).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+        assertThat(attempt(request))
+                .containsEntry("route_payer", "PERSONAL_PURSE")
+                .containsEntry("route_workspace_id", null)
+                .containsEntry("route_model_id", 21L)
+                .containsEntry("route_connection_id", 22L)
+                .containsEntry("route_tier", "CLOUD")
+                .containsEntry("route_price_id", 23L)
+                .containsEntry("route_context_window_tokens", 128_000)
+                .containsEntry("route_max_output_tokens", 4_096);
+
+        lapse(first);
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        personalDecision = new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP);
+        assertThat(prepare(wiring, second)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+        verify(personalAdmission, times(1)).admit(account);
+    }
+
+    /** B4: a reclaim rechecks consent for its frozen route before any call, and fails a route it no longer covers. */
+    @Test
+    void shouldRefuseToPrepareAReclaimWhoseFrozenRouteTheConsentNoLongerCovers() {
+        UUID request = ask(message());
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        AttemptLease first = claimOne(WorkClass.INTERACTIVE);
+        prepare(wiring, first);
+        lapse(first);
+        AttemptLease second = claimOne(WorkClass.INTERACTIVE);
+        resultAuthority = PersonalResultAuthority.CONSENT_CHANGED;
+
+        assertThat(prepare(wiring, second))
+                .isEqualTo(
+                        new PrepareResult.Refused(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+        assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
+                .isEqualTo("CONSENT_CHANGED");
+        verify(personalAdmission, times(1)).admit(account);
+    }
+
+    /** B4: a question that personal admission refuses ends before any call, with no route frozen. */
+    @Test
+    void shouldRefuseToPrepareAQuestionWhenPersonalAdmissionRefusesItsRoute() {
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        personalDecision = new PersonalAdmission.Refused(PersonalReadiness.CONFIRM_SCOPE);
+        UUID refused = ask(message());
+        assertThat(prepare(wiring, claimOne(WorkClass.INTERACTIVE)))
+                .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        assertThat(attempt(refused)).containsEntry("route_payer", null);
+    }
+
+    /** B4: the schema refuses a personal route that misses any of its admitted terms. */
+    @ParameterizedTest
+    @ValueSource(strings = {"route_tier", "route_price_id", "route_context_window_tokens", "route_max_output_tokens"})
+    void shouldRefuseAPersonalRouteWithoutOneOfItsTerms(String missing) {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease);
+
+        assertThatThrownBy(() -> owner.update(
+                        "UPDATE mentor_attempt SET " + missing + " = NULL WHERE id = ?", lease.attemptId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_mentor_attempt_route_personal");
+        assertThat(attempt(request)).containsEntry("route_payer", "PERSONAL_PURSE");
+    }
+
+    /** B4: the schema refuses a personal route on the undeclared tier, which admission never admits. */
+    @Test
+    void shouldRefuseAPersonalRouteOnTheUndeclaredTier() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(wiring(authorization, store(), List.of(messageRules(currentBasis(true)))), lease);
+
+        assertThatThrownBy(() -> owner.update(
+                        "UPDATE mentor_attempt SET route_tier = 'UNDECLARED' WHERE id = ?", lease.attemptId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_mentor_attempt_route_personal");
+        assertThat(attempt(request)).containsEntry("route_tier", "CLOUD");
+    }
+
+    /** B4: an answer on the personal purse commits only while the person's consent still covers its route. */
+    @Test
+    void shouldFailAPersonalAnswerWhoseResultTheConsentNoLongerCovers() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        var wiring = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
+        prepare(wiring, lease);
+        observe(lease);
+        resultAuthority = PersonalResultAuthority.CONSENT_CHANGED;
+
+        assertThat(commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+                .isEqualTo(
+                        new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+        assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
+                .isEqualTo("CONSENT_CHANGED");
+        verify(personalAdmission).authorizeResult(personal(account));
+    }
+
+    private static PersonalRoute personal(long account) {
+        return new PersonalRoute(account, 21, 22, DataHandlingTier.CLOUD, 23, 128_000, 4_096);
+    }
+
+    /** A prepare in its own transaction, as the runner's prepare makes it. */
+    private PrepareResult prepare(MentorAttempts wiring, AttemptLease lease) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> wiring.prepare(lease)));
+    }
+
     private MessageKindRules messageRules(MentorEvidenceBasis basis) {
+        return messageRules(
+                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class));
+    }
+
+    private MessageKindRules messageRules(ObjectProvider<MentorEvidenceBasis> bases) {
         return new MessageKindRules(
                 authorization,
-                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
+                bases,
+                new StaticListableBeanFactory(Map.of("admission", personalAdmission))
+                        .getBeanProvider(PersonalModelAdmission.class),
+                commitments,
                 mock(MentorEffects.class));
     }
 
@@ -1226,12 +1621,115 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonalAttemptCredential personal(long account, AttemptLease lease, UUID token) {
+        return new PersonalAttemptCredential(account, lease.attemptId(), lease.leaseEpoch(), token, route(account));
+    }
+
+    private PersonalAttemptCredential personal(AttemptLease lease, PersonalRoute route) {
         return new PersonalAttemptCredential(
-                account,
-                lease.attemptId(),
-                lease.leaseEpoch(),
-                token,
-                new PersonalRoute(account, MODEL, CONNECTION, DataHandlingTier.CLOUD, 1, 128_000, 4_096));
+                lease.accountId(), lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), route);
+    }
+
+    /** The personal route that {@link #freezePersonal} freezes, for {@code account}. */
+    private static PersonalRoute route(long account) {
+        return new PersonalRoute(account, MODEL, CONNECTION, CLOUD, 1, 128_000, 4_096);
+    }
+
+    /** {@code frozen} with one changed term: the owner, model, connection, tier, price row or output limit. */
+    private static PersonalRoute with(
+            PersonalRoute frozen,
+            long account,
+            long model,
+            long connection,
+            DataHandlingTier tier,
+            long price,
+            int output) {
+        return new PersonalRoute(account, model, connection, tier, price, frozen.contextWindowTokens(), output);
+    }
+
+    /** What personal admission freezes on a held attempt: the purse pays, on {@link #route}'s terms. */
+    private void freezePersonal(AttemptLease lease) {
+        owner.update("""
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                    route_connection_id = ?, route_tier = 'CLOUD', route_price_id = 1,
+                    route_context_window_tokens = 128000, route_max_output_tokens = 4096
+                WHERE id = ?
+                """, MODEL, CONNECTION, lease.attemptId());
+    }
+
+    /**
+     * The instance as personal AI needs it, for this test's account: a cloud model in the cloud slot, both caps, and the
+     * account's confirmed cloud choice. Earlier tests can leave personal calls of an unknown cost, which would stop
+     * every grant of this month, so the purse starts empty.
+     *
+     * @return the route that admission freezes now
+     */
+    private PersonalRoute personalPurseReady() {
+        owner.update("DELETE FROM llm_usage_event WHERE source_type = 'PERSONAL_CONVERSATION'");
+        owner.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
+                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 50) ON CONFLICT (id) DO UPDATE SET"
+                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 50");
+        owner.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
+                        + " ai_personal_scope_at = now() WHERE id = ?",
+                account);
+        assignCloud(personalModel());
+        return admitted();
+    }
+
+    private PersonalRoute admitted() {
+        var admission = new TransactionTemplate(transactions).execute(status -> serverAdmission.admit(account));
+        return ((PersonalAdmission.Admitted) Objects.requireNonNull(admission)).route();
+    }
+
+    /** A priced cloud model with known limits on its own connection. */
+    private LlmModel personalModel() {
+        var connection = connections.save(LlmCatalogTestFixtures.connection("mentor-personal-" + System.nanoTime()));
+        LlmModel model = LlmCatalogTestFixtures.model(connection, "mentor-personal-" + System.nanoTime(), "mentor");
+        model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
+        model.setContextWindow(100_000);
+        model.setMaxOutputTokens(4_000);
+        model = models.save(model);
+        LlmModelPrice price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(BigDecimal.ONE);
+        price.setPer1mOutputUsd(BigDecimal.ONE);
+        price.setPer1mCacheReadUsd(BigDecimal.ONE);
+        price.setPer1mCacheWriteUsd(BigDecimal.ONE);
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
+        return model;
+    }
+
+    private void assignCloud(LlmModel model) {
+        owner.update(
+                "INSERT INTO personal_model_assignment (tier, llm_model_id, changed_at) VALUES ('CLOUD', ?, now())"
+                        + " ON CONFLICT (tier) DO UPDATE SET llm_model_id = EXCLUDED.llm_model_id,"
+                        + " changed_at = EXCLUDED.changed_at",
+                model.getId());
+    }
+
+    /** What personal admission freezes on the held attempt: the purse pays, on {@code route}'s terms. */
+    private void freezeOn(AttemptLease lease, PersonalRoute route) {
+        owner.update(
+                """
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                    route_connection_id = ?, route_tier = ?, route_price_id = ?, route_context_window_tokens = ?,
+                    route_max_output_tokens = ?
+                WHERE id = ?
+                """,
+                route.modelId(),
+                route.connectionId(),
+                route.tier().name(),
+                route.priceId(),
+                route.contextWindowTokens(),
+                route.maxOutputTokens(),
+                lease.attemptId());
+    }
+
+    private long personalCalls(AttemptLease lease) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM llm_usage_event WHERE source_id = ?", Long.class, lease.attemptId()));
     }
 
     /** The lease check in its own transaction, as the proxy's grant runs it. */
@@ -1265,7 +1763,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorAuthorization.Recheck recheck() {
-        return authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE;
+        if (!authorized) return MentorAuthorization.Recheck.STALE;
+        return grantEnded ? MentorAuthorization.Recheck.GRANT_ENDED : MentorAuthorization.Recheck.CURRENT;
     }
 
     private boolean current(AttemptCredential credential) {

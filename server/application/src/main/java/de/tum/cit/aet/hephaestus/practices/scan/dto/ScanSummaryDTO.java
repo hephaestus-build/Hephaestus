@@ -15,8 +15,8 @@ public record ScanSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewContentState contentState,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO repository,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String ref,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String itemVersion,
+        @Nullable String ref,
+        @Nullable String itemVersion,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewOrigin origin,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatus status,
 

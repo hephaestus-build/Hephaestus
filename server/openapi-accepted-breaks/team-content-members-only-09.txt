@@ -1,0 +1,4 @@
+# #6236 (ADR 0167 amendment): only current team members read a team review's content. A team scan on an admin
+# route, read by an admin outside the team, carries no submitted version and no branch or commit, so `itemVersion`
+# and `ref` can be absent. .changeset/team-review-membership.md tells API clients.
+in API PATCH /workspaces/{workspaceSlug}/practices/scans/{scanId}/status the response property `itemVersion` became optional for the status `200`

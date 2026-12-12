@@ -116,6 +116,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
                     "AgentRuns",
+                    // The one Slack Web API gateway. OutboundEgressArchitectureTest keeps every Slack SDK call in a
+                    // declared gateway that consults the write guard, so a read split out of it would need a second
+                    // gateway that guards reads.
+                    "SlackMessageService",
                     // Its public methods are the composite SyncTargetProvider and RepositoryScopeProvider SPIs that the
                     // GitHub and GitLab adapters inject.
                     "WorkspaceSyncTargetProvider");
@@ -183,6 +187,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "FeedbackCopyRepository.recordConversationOutcome",
                     "FeedbackRepository.recordFirstRead",
                     "ItemEventRepository.insertIfAbsent",
+                    // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
+                    "HostPairingRepository.insertIfAbsent",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
                     "ResultRepository.findReuseCandidate");
 
@@ -435,6 +441,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
+                    "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
+                    // another role no module keeps an admin's removal
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is
@@ -491,10 +499,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // capturable when disabled.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
-                    "MessageKindRules", // MentorEvidenceBasis has no implementation yet; an absent port commits no
-                    // answer
-                    "ReviewKindRules", // ReviewRouteAdmission has no implementation yet; an absent port admits no route
-                    "ProxyRequestPolicy", // MentorCallSources is server-only; an absent port admits no mentor call
+                    "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
+                    // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
+                    "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
+                    // read is wired; an absent reader leaves the commitments section empty
+                    "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
+                    // call
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role

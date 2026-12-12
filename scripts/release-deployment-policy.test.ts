@@ -46,10 +46,22 @@ await test("release publication requires the seeded upgrade gate", () => {
 });
 
 await test("release upgrade runs the server topology without optional infrastructure", () => {
-	// The previous release turns its worker role off, and the candidate its agent runtime.
-	assert.match(upgradeDrill, /"HEPHAESTUS_RUNTIME_WORKER_ENABLED=false"/u);
+	// Both releases turn their agent runtime off. The server role is on by default from the upgrade floor on, and no
+	// release from the floor on has the worker role, so the drill sets no runtime role switch.
 	assert.match(upgradeDrill, /"AGENT_ENABLED=false"/u);
-	assert.doesNotMatch(upgradeDrill, /HEPHAESTUS_RUNTIME_WEBHOOK_ENABLED/u);
+	assert.doesNotMatch(upgradeDrill, /HEPHAESTUS_RUNTIME_/u);
+});
+
+await test("the chart drill stops the previous chart with server.stopped", () => {
+	// Every chart from the upgrade floor on has server.stopped, which keeps the server count that sizes PostgreSQL.
+	const values = parseDocument(readFileSync("deploy/chart/hephaestus/values.yaml", "utf8"));
+	assert.equal(values.getIn(["server", "stopped"]), false);
+	const chartDrill = readFileSync("scripts/chart-upgrade-drill.ts", "utf8");
+	assert.match(
+		chartDrill,
+		/const phase1 = \["server\.stopped=true", "migration\.enabled=false"\];/u,
+	);
+	assert.doesNotMatch(chartDrill, /server\.replicas=0|max_connections/u);
 });
 
 await test("verification identity is the release's own: run context now, the map for history", () => {

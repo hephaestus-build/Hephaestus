@@ -150,7 +150,25 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("request") UUID request,
             @Param("version") int version);
 
-    /** Extends a running lease, never past the work deadline. */
+    /**
+     * The team's attempt while the claim's epoch and token still hold it, held for {@link #renew}. It names no time
+     * condition: PostgreSQL rechecks a row lock's conditions only on a row that changed while it waited, so the update
+     * reads the time after this lock.
+     */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+                AND lease_epoch = :epoch AND lease_token = :token AND state = 'LEASED'
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockHeldLease(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
+    /** Extends a running lease, never past the work deadline. The caller holds the attempt ({@link #lockHeldLease}). */
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), deadline)
@@ -167,11 +185,11 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("lease") double leaseSeconds);
 
     /**
-     * The team's live requests of the kind that a precedence rule ends, with the rule's request reason and the review a
-     * review request answers. It locks nothing. Each rule stays true once it holds: no transition moves a deadline, and
-     * neither a claim nor a renew takes a lapsed lease that has no claim left.
+     * The team's live requests that a precedence rule ends, with the rule's request reason and the review a review
+     * request answers, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
+     * it lapsed can still commit after a read without a lock, so only {@link #overdueHeld} decides.
      */
-    @Query(value = """
+    String OVERDUE = """
             SELECT r.id AS request, r.review_id AS review,
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
@@ -179,10 +197,15 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.team_id = r.team_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'TEAM' AND a.state <> 'ENDED'
-            WHERE r.workspace_id = :workspace AND r.team_id = :team AND r.owner_kind = 'TEAM' AND r.kind = :kind
+            WHERE r.workspace_id = :workspace AND r.team_id = :team AND r.owner_kind = 'TEAM'
                 AND r.state IN ('OPEN', 'RUNNING')
                 AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))
+            """;
+
+    /** The control pass's candidates of the kind ({@link #OVERDUE}), by request deadline. It locks nothing. */
+    @Query(value = OVERDUE + """
+                AND r.kind = :kind
             ORDER BY r.deadline, r.id
             LIMIT :limit
             """, nativeQuery = true)
@@ -192,6 +215,20 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("kind") String kind,
             @Param("maxClaims") int maxClaims,
             @Param("limit") int limit);
+
+    /**
+     * The request's precedence rule ({@link #OVERDUE}), or nothing when no rule holds. Read after {@link
+     * #lockLiveOrSkip}: a claim, a renew and an ending hold the request before the attempt, so none of them is still
+     * running, and this statement reads the time after the lock.
+     */
+    @Query(value = OVERDUE + """
+                AND r.id = :request
+            """, nativeQuery = true)
+    Optional<Overdue> overdueHeld(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("request") UUID request,
+            @Param("maxClaims") int maxClaims);
 
     /** The live request, or nothing when it settled or another transition holds it. */
     @Query(value = """

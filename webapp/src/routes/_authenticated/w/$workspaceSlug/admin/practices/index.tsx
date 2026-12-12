@@ -80,6 +80,7 @@ import {
 } from "@/components/admin/practices/WorkspacePracticePanel";
 import { WorkspaceResetToCatalogDialog } from "@/components/admin/practices/WorkspaceResetToCatalogDialog";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import {
 	type DetailStackEntry,
@@ -187,34 +188,12 @@ function adoptionAction(stale: boolean, adding: boolean) {
 	return adding ? "adding" : "idle";
 }
 
-/** The slice of a query result that decides what a region shows when the read fails. */
-interface ReadResult {
-	isError: boolean;
-	error: unknown;
-	isFetching: boolean;
-	refetch: () => unknown;
-}
-
-/**
- * The failure a region shows for the reads it needs: a refusal before any other, so it is never
- * hidden behind a failure that a retry could clear. Retry repeats only the reads that failed.
- */
-function readFailure(reads: readonly (ReadResult | undefined)[]) {
-	const failed = reads.filter((read): read is ReadResult => read?.isError === true);
-	const shown = failed.find((read) => !queryErrorIsRetryable(read.error)) ?? failed[0];
-	if (shown === undefined) {
-		return;
-	}
-	return {
-		error: shown.error,
-		refused: !queryErrorIsRetryable(shown.error),
-		pending: failed.some((read) => read.isFetching),
-		retry: () => {
-			for (const read of failed) {
-				void read.refetch();
-			}
-		},
-	};
+/** A refusal removes the cached view even when another read has a retryable error. */
+function readFailure(reads: Parameters<typeof combineReadFailures>[0]) {
+	const failure = combineReadFailures(reads, (problem) => !queryErrorIsRetryable(problem));
+	return failure === undefined
+		? undefined
+		: { ...failure, refused: !queryErrorIsRetryable(failure.error) };
 }
 
 interface PracticeSetupLevelProps {
@@ -352,18 +331,10 @@ function PracticeCatalogRoute() {
 		onClose: stackControls.close,
 	});
 
-	let libraryState: LibraryState = { status: "loading" };
-	if (catalogQuery.isError) {
-		libraryState = {
-			status: "error",
-			error: catalogQuery.error,
-			onRetry: () => {
-				void catalogQuery.refetch();
-			},
-		};
-	} else if (catalogQuery.data) {
-		libraryState = { status: "ready", practices: catalogQuery.data };
-	}
+	const libraryState: LibraryState = panelState(catalogQuery, (practices) => ({
+		status: "ready" as const,
+		practices,
+	}));
 
 	const groups = groupsQuery.data;
 	const practices = practicesQuery.data;
@@ -495,7 +466,7 @@ function PracticeCatalogRoute() {
 						error={treeFailure.error}
 						title="We could not refresh practices"
 						pending={treeFailure.pending}
-						onRetry={treeFailure.retry}
+						onRetry={treeFailure.onRetry}
 					/>
 				)}
 				<WorkspacePracticeCatalog
@@ -588,7 +559,7 @@ function PracticeCatalogRoute() {
 				error={treeFailure.error}
 				title="We could not load practices"
 				pending={treeFailure.pending}
-				onRetry={treeFailure.retry}
+				onRetry={treeFailure.onRetry}
 			/>
 		);
 	}
@@ -731,35 +702,14 @@ function PracticeCatalogRoute() {
 					workspaceSlug={workspaceSlug}
 					groups={editableGroups}
 					definitionOptions={definitionOptions}
-					isPending={editor.isPending}
+					pending={editor.isPending}
 					cancel={<LevelCancel />}
-					refreshAlert={
-						failure === undefined ? undefined : (
-							<QueryErrorAlert
-								error={failure.error}
-								title="We could not refresh the practice editor"
-								pending={failure.pending}
-								onRetry={failure.retry}
-							/>
-						)
-					}
 				/>
 			);
 		} else if (failure === undefined) {
 			body = (
 				<DrawerBody>
 					<PracticeDefinitionSkeleton />
-				</DrawerBody>
-			);
-		} else {
-			body = (
-				<DrawerBody>
-					<QueryErrorAlert
-						error={failure.error}
-						title="We could not load the practice editor"
-						pending={failure.pending}
-						onRetry={failure.retry}
-					/>
 				</DrawerBody>
 			);
 		}
@@ -779,6 +729,18 @@ function PracticeCatalogRoute() {
 						: undefined
 				}
 			>
+				{failure !== undefined && (
+					<div className="shrink-0 px-6 pb-4">
+						<QueryErrorAlert
+							{...failure}
+							title={
+								failure.refused || body === undefined
+									? "We could not load the practice editor"
+									: "We could not refresh the practice editor"
+							}
+						/>
+					</div>
+				)}
 				{body}
 			</WorkspacePracticeFormLevel>
 		);
@@ -821,7 +783,7 @@ function PracticeCatalogRoute() {
 			const failure = readFailure([query]);
 			let state: GroupAdoptionState;
 			if (failure !== undefined) {
-				state = { status: "error", error: failure.error, onRetry: failure.retry };
+				state = failure;
 			} else if (groupPreview === undefined || levelPending) {
 				state = { status: "loading" };
 			} else {
@@ -853,7 +815,7 @@ function PracticeCatalogRoute() {
 			const failure = readFailure([query, definitionOptionsQuery]);
 			let state: WorkspacePracticeState;
 			if (failure !== undefined) {
-				state = { status: "error", error: failure.error, onRetry: failure.retry };
+				state = failure;
 			} else if (
 				workspacePractice === undefined ||
 				levelPending ||
@@ -887,7 +849,7 @@ function PracticeCatalogRoute() {
 		const failure = readFailure([query, definitionOptionsQuery]);
 		let state: PracticeAdoptionState;
 		if (failure !== undefined) {
-			state = { status: "error", error: failure.error, onRetry: failure.retry };
+			state = failure;
 		} else if (catalogPreview === undefined || levelPending || definitionOptions === undefined) {
 			state = { status: "loading" };
 		} else {

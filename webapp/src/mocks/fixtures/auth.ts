@@ -72,7 +72,7 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 
 export const sessions: Wire<SessionView>[] = [
 	{
-		jti: "sess-current-001",
+		sessionId: "sess-current-001",
 		client: "WEB",
 		current: true,
 		userAgent: "Chrome 124 on macOS",
@@ -81,7 +81,7 @@ export const sessions: Wire<SessionView>[] = [
 		expiresAt: "2026-06-29T09:00:00Z",
 	},
 	{
-		jti: "sess-other-002",
+		sessionId: "sess-other-002",
 		client: "WEB",
 		current: false,
 		userAgent: "Firefox 126 on Ubuntu",
@@ -90,7 +90,7 @@ export const sessions: Wire<SessionView>[] = [
 		expiresAt: "2026-06-25T14:12:00Z",
 	},
 	{
-		jti: "sess-other-003",
+		sessionId: "sess-other-003",
 		client: "WEB",
 		current: false,
 		userAgent: "Mobile Safari on iOS 18",
@@ -99,7 +99,7 @@ export const sessions: Wire<SessionView>[] = [
 		expiresAt: "2026-06-21T07:45:00Z",
 	},
 	{
-		jti: "sess-extension-004",
+		sessionId: "sess-extension-004",
 		client: "BROWSER_EXTENSION",
 		current: false,
 		userAgent:

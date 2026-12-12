@@ -78,7 +78,10 @@ final class GitLabMergeRequestFields {
                 || !head.equals(pairedHead)
                 || !(refs.get("baseSha") instanceof String base)
                 || base.isBlank()) return null;
-        return new GitLabMergeRequestReadinessReader.DiffRefs(pairedHead, base);
+        String targetBranch = failed(response, mergeRequestPath + ".targetBranch")
+                ? null
+                : mergeRequest.get("targetBranch") instanceof String target ? target : null;
+        return new GitLabMergeRequestReadinessReader.DiffRefs(pairedHead, base, targetBranch);
     }
 
     /** GitLab's {@code approved}, or {@code null} where it did not give one: a failed read is not a refusal. */

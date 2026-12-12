@@ -8,5 +8,31 @@ public final class MentorMetrics {
      */
     public static final String AUTHORITY_BUSY = "mentor.authority.busy";
 
+    /**
+     * A step of the mentor's review pass that failed for one owner, by {@code step}: {@code intake}, {@code timeouts},
+     * {@code run} or {@code team}. The next pass runs the step again.
+     */
+    public static final String REVIEW_PASS_FAILURES = "mentor.review.pass.failures";
+
+    /**
+     * A review request that the mentor settled, by its work {@code outcome}: the code that the request records, such as
+     * {@code SUBMITTED}, {@code NOTHING_TO_SAY} or {@code SUPERSEDED}, and {@code NOT_RUN} for one that failed or ran out
+     * of time.
+     */
+    public static final String REVIEW_OUTCOME = "mentor.review.outcome";
+
+    /**
+     * A review call that the model gateway refused, by {@code refusal}: the refusal that ended its attempt ({@code
+     * limits_changed}, {@code provider_unavailable}, …), or {@code passing} when a later claim calls again.
+     */
+    public static final String REVIEW_CALL_REFUSED = "mentor.review.call.refused";
+
+    /**
+     * A person's question that ended {@code ALREADY_ANSWERED} because another Slack post already answers its source,
+     * by {@code stage}: {@code answer} when its own commit or claim found the source covered, {@code restore} when a
+     * restore check found the post that answers it.
+     */
+    public static final String ALREADY_ANSWERED = "mentor.requests.already.answered";
+
     private MentorMetrics() {}
 }

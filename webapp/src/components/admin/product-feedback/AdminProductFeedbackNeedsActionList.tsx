@@ -34,7 +34,7 @@ import { FEEDBACK_KIND_DEFS } from "./feedback-kind-defs";
 
 export type AdminProductFeedbackNeedsActionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			items: ProductFeedbackNeedsAction[];
@@ -74,6 +74,7 @@ export function AdminProductFeedbackNeedsActionList({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the reports that need action"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

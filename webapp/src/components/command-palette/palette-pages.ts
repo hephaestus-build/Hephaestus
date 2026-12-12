@@ -107,7 +107,11 @@ export function dataPages({
 			label: repository,
 			group: "Repositories",
 			keywords: ["repository"],
-			link: linkOptions({ to: "/w/$workspaceSlug/admin/integrations/scm", params }),
+			link: linkOptions({
+				to: "/w/$workspaceSlug/admin/integrations/scm",
+				params,
+				search: { repository },
+			}),
 		});
 	}
 	return pages;

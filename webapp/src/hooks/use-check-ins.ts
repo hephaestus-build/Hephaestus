@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	createCheckInMutation,
@@ -129,9 +130,7 @@ export function useCheckIns(): CheckInsSectionState {
 		return {
 			status: "error",
 			error: list.error,
-			onRetry: () => {
-				void list.refetch();
-			},
+			...readRetry(list),
 		};
 	}
 	let pendingId: string | undefined;

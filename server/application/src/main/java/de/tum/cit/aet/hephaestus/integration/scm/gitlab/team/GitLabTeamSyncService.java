@@ -119,7 +119,7 @@ public class GitLabTeamSyncService {
      * so DB connections are not held during API calls or throttle delays.
      *
      * @param scopeId       the workspace/scope ID
-     * @param groupFullPath the root group full path (e.g., "ase/introcourse")
+     * @param groupFullPath the root group full path (e.g., "training.fixture.invalid/workshop")
      * @return the teams synced, and whether GitLab listed the whole team graph and every team's members
      */
     public Result syncTeamsForGroup(Long scopeId, String groupFullPath) {

@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.practices.review.setup;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.SetupForRequest;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
@@ -29,6 +34,9 @@ public class SetupReviewRequests {
     private static final String REPOSITORY = "scm.repository";
 
     private final ReviewSetupRepository setups;
+    private final SubmittedVersions versions;
+    private final TeamItems teams;
+    private final ItemIndexService items;
     private final ReviewRequestTransactions transactions;
     private final ReviewService reviews;
     private final JsonMapper json;
@@ -61,12 +69,45 @@ public class SetupReviewRequests {
         return switch (request.item()) {
             case ReviewedItem.RepositoryCommit item ->
                 reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
-            // The submitted version's arm comes with the team's request writer.
-            case ReviewedItem.SubmittedVersion _ ->
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        "A review setup cannot review a submitted version yet.");
+            case ReviewedItem.SubmittedVersion item -> reviews.request(submittedVersion(request, read, item));
         };
+    }
+
+    /**
+     * A team's review of a version that it submitted. The setup must name the version's team; the version is pinned as
+     * it was submitted, and the review is the team's. It needs no budget of its own: the workspace's budget pays.
+     */
+    private ReviewRequest submittedVersion(SetupReviewRequest request, Setup read, ReviewedItem.SubmittedVersion item) {
+        var setup = read.setup();
+        if (setup.audience() != ReviewAudience.TEAM)
+            throw unsupported("Only a team's review setup reviews a version that a team submitted.");
+        long workspaceId = request.workspaceId();
+        Long teamItem = versions.itemsOf(workspaceId, List.of(item.versionId())).get(item.versionId());
+        if (teamItem == null) throw ineligible("This version is not available for review.");
+        UUID team = teams.teamOf(workspaceId, teamItem)
+                .orElseThrow(() -> ineligible("This version is not available for review."));
+        if (!transactions
+                .read(() -> setups.findTeamIds(workspaceId, request.setupId()))
+                .contains(team))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist.");
+        var reviewed = items.findSource(workspaceId, setup.itemKind(), teamItem)
+                .orElseThrow(() -> ineligible("This review setup does not review this kind of work."));
+        return ReviewRequest.builder()
+                .workspaceId(workspaceId)
+                .itemId(reviewed.itemId())
+                .kind(ReviewKind.ITEM)
+                .version(new ItemVersion(item.versionId().toString(), null))
+                .origin(request.origin())
+                .requestedById(request.requestedBy())
+                .requestKey(request.requestKey())
+                .requestDigest(digest(request.setupId(), item))
+                .practiceIds(read.practiceIds())
+                .reuse(true)
+                .setupId(request.setupId())
+                .audience(ReviewAudience.TEAM)
+                .audienceTeamId(team)
+                .build();
     }
 
     private ReviewRequest repositoryCommit(
@@ -115,6 +156,18 @@ public class SetupReviewRequests {
         body.put("ref", item.ref());
         body.put("commit", item.commit());
         return ProblemComparison.sha256(json.writeValueAsString(body));
+    }
+
+    /** What the request key of a team's review stands for. */
+    private String digest(UUID setupId, ReviewedItem.SubmittedVersion item) {
+        var body = json.createObjectNode();
+        body.put("setupId", setupId.toString());
+        body.put("versionId", item.versionId().toString());
+        return ProblemComparison.sha256(json.writeValueAsString(body));
+    }
+
+    private static ReviewRequestRejected ineligible(String message) {
+        return new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, message);
     }
 
     private static ReviewRequestRejected unsupported(String message) {

@@ -9,7 +9,7 @@ export interface AdminSetBudgetDialogProps {
 	/** From the report envelope, so the field's estimate uses the table's rate. */
 	fx?: Fx;
 	isCurrentMonth?: boolean;
-	isPending: boolean;
+	pending: boolean;
 	serverError?: string | null;
 	onOpenChange: (open: boolean) => void;
 	onSubmit: (monthlyLlmBudgetUsd: number | null) => void;
@@ -24,7 +24,7 @@ export function AdminSetBudgetDialog({
 	workspace,
 	fx,
 	isCurrentMonth,
-	isPending,
+	pending,
 	serverError,
 	onOpenChange,
 	onSubmit,
@@ -48,7 +48,7 @@ export function AdminSetBudgetDialog({
 			currentValueUsd={workspace?.instanceMonthlyBudgetUsd ?? null}
 			fx={fx}
 			isCurrentMonth={isCurrentMonth}
-			isPending={isPending}
+			pending={pending}
 			serverError={serverError}
 			onOpenChange={onOpenChange}
 			onSubmit={onSubmit}

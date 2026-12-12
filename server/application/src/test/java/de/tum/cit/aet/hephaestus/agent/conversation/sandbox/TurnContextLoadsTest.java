@@ -426,6 +426,11 @@ class TurnContextLoadsTest extends BaseUnitTest {
                 }
 
                 @Override
+                public long repositoryId() {
+                    return 1L;
+                }
+
+                @Override
                 public Path directory() {
                     return snapshot;
                 }

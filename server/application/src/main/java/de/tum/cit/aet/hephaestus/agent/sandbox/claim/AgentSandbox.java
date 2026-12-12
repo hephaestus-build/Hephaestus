@@ -66,6 +66,9 @@ public class AgentSandbox {
     @Column(name = "state", nullable = false, length = 12)
     private AgentSandboxState state;
 
+    @Column(name = "address", insertable = false, updatable = false, length = 45)
+    private @Nullable String address;
+
     @ColumnDefault("now()")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -76,4 +79,13 @@ public class AgentSandbox {
 
     @Column(name = "shutdown_at", nullable = false, updatable = false)
     private Instant shutdownAt;
+
+    /**
+     * Whether a conversation turn received a repository's content here, through a fetch or a load. Such a sandbox
+     * serves no later run ({@link AgentSandboxes#lease}): its tool user can keep the content in a process or a file, and
+     * a later attempt that read it would carry no record of the source.
+     */
+    @ColumnDefault("false")
+    @Column(name = "carries_source", nullable = false)
+    private boolean carriesSource;
 }

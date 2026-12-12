@@ -47,6 +47,12 @@ public class ReviewMemberAiPolicy {
                 job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assignments.load(job)));
     }
 
+    public Optional<WorkspaceModelAssignment> binding(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        if (!permitsReview(job, assigned) || !permitsTeamWork(job.getWorkspaceId(), job.getReviewId()))
+            return Optional.empty();
+        return routing.bindingForPeople(job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assigned));
+    }
+
     /** As {@link #binding(ReviewJob)}, for the assignments that a scan selects next. */
     public Optional<WorkspaceModelAssignment> binding(
             long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
@@ -68,6 +74,16 @@ public class ReviewMemberAiPolicy {
                 .anyMatch(person -> person != null
                         && !preferences.forDeveloper(workspaceId, person).permitsAi())) return Optional.empty();
         return routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, people);
+    }
+
+    /**
+     * Whether the workspace has a ready review model, and the AI choice of a person of the job keeps every one from it.
+     * An empty {@link #binding(ReviewJob, List)} that this does not explain has no ready model behind it, or a person
+     * under erasure. A team AI rule that refuses the work is no cause here: the claim checks that rule earlier.
+     */
+    public boolean choiceExcludesEveryReadyModel(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return routing.choiceExcludesEveryReadyModel(
+                job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assigned));
     }
 
     /**
@@ -98,16 +114,25 @@ public class ReviewMemberAiPolicy {
         }
     }
 
-    public boolean isProcessingSuppressed(ReviewJob job) {
+    public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
-        if (suppression.isReviewJobSuppressed(job.getId())) return true;
-        return suppressed(job.getWorkspaceId(), assignments.load(job));
+        return suppression.isReviewJobSuppressed(job.getId());
+    }
+
+    public boolean hasSuppressedAssignment(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return suppressed(job.getWorkspaceId(), assigned);
     }
 
     public boolean permitsReview(ReviewJob job) {
-        if (suppression.isReviewJobSuppressed(job.getId())) return false;
-        var loaded = assignments.load(job);
-        return !suppressed(job.getWorkspaceId(), loaded) && permitsAi(job.getWorkspaceId(), people(loaded));
+        return !isJobSuppressed(job) && permitsPeopleAndSources(job, assignments.load(job));
+    }
+
+    public boolean permitsReview(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return !isJobSuppressed(job) && permitsPeopleAndSources(job, assigned);
+    }
+
+    private boolean permitsPeopleAndSources(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return !hasSuppressedAssignment(job, assigned) && permitsAi(job.getWorkspaceId(), people(assigned));
     }
 
     /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */

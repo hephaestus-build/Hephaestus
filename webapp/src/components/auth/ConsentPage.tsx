@@ -19,7 +19,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { HephaestusSays } from "@/components/conversation/HephaestusSays";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -48,7 +48,7 @@ export interface ConsentPageProps {
 	onReload: () => void;
 	state:
 		| { status: "loading" }
-		| { status: "error"; error: unknown; onRetry: () => void }
+		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 		| {
 				status: "ready";
 				notice: ConsentStatus;
@@ -71,20 +71,32 @@ type Answer = "yes" | "no";
 export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 	const submitting = state.status === "ready" && state.submission.status === "saving";
 	const submissionFailed = state.status === "ready" && state.submission.status === "error";
-	const [termsAccepted, setTermsAccepted] = useState(false);
-	const [answer, setAnswer] = useState<Answer>();
 	const id = useId();
-
 	const researchOrganization =
 		state.status === "ready" ? state.notice.researchOrganization : undefined;
+	const noticeVersion = state.status === "ready" ? state.notice.noticeVersion : undefined;
+	const [draft, setDraft] = useState<{
+		noticeVersion: string | undefined;
+		researchOrganization: string | undefined;
+		termsAccepted: boolean;
+		answer?: Answer;
+	}>({ noticeVersion, researchOrganization, termsAccepted: false });
+	// An answer belongs to the wording and organization shown with it. Reset the draft while
+	// keeping the page and its announcement region mounted.
+	if (
+		draft.noticeVersion !== noticeVersion ||
+		draft.researchOrganization !== researchOrganization
+	) {
+		setDraft({ noticeVersion, researchOrganization, termsAccepted: false });
+	}
+	const { termsAccepted, answer } = draft;
 	const asksAboutResearch = researchOrganization !== undefined;
 	const stale = state.status === "ready" && state.notice.noticeVersion !== WORDING_VERSION;
 	const answered = !asksAboutResearch || answer !== undefined;
 	const ready = state.status === "ready" && !stale && termsAccepted && answered;
 
-	// Hephaestus narrates, and only Hephaestus is a live region. The footer hint says the same thing
-	// factually and reaches the button through `aria-describedby`, so focusing the button does not
-	// replay it.
+	// The footer hint reaches the button through `aria-describedby`. Keep it out of the narration
+	// region so a change does not replay the hint.
 	function narrate() {
 		if (state.status === "loading") {
 			return "One moment while I fetch your setup.";
@@ -165,7 +177,21 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 
 					<Separator />
 
-					<ConsentBody state={state} stale={stale} onReload={onReload}>
+					{/* The current terms must be loaded in a new document before they can be accepted. */}
+					<AlertRegion>
+						{stale && (
+							<Alert>
+								<AlertTitle>The terms changed while this page was open</AlertTitle>
+								<AlertDescription className="flex flex-col items-start gap-3">
+									Reload to read the current version before you accept it.
+									<Button type="button" variant="outline" onClick={onReload}>
+										Reload
+									</Button>
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
+					<ConsentBody state={state} stale={stale}>
 						<Section
 							title={
 								<span className="flex items-start gap-3">
@@ -177,13 +203,12 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 							<FactList facts={TERMS_FACTS} />
 							<Field orientation="horizontal">
 								<Checkbox
-									id={`${id}-terms`}
 									checked={termsAccepted}
 									disabled={submitting}
-									onCheckedChange={setTermsAccepted}
+									onCheckedChange={(checked) => setDraft({ ...draft, termsAccepted: checked })}
 								/>
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-terms`}>{TERMS_LABEL}</FieldLabel>
+									<FieldLabel>{TERMS_LABEL}</FieldLabel>
 									<FieldDescription>{TERMS_OBLIGATIONS}</FieldDescription>
 								</FieldContent>
 							</Field>
@@ -211,7 +236,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 
 									<RadioGroup
 										value={answer ?? null}
-										onValueChange={setAnswer}
+										onValueChange={(next) => setDraft({ ...draft, answer: next })}
 										disabled={submitting}
 										aria-labelledby={`${id}-research-title`}
 										aria-describedby={`${id}-research-description ${id}-research-summary`}
@@ -222,15 +247,12 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 												<Field orientation="horizontal">
 													<FieldContent>
 														<FieldTitle id={`${id}-${value}-title`}>{title}</FieldTitle>
-														<FieldDescription id={`${id}-${value}-detail`}>
-															{detail}
-														</FieldDescription>
+														<FieldDescription>{detail}</FieldDescription>
 													</FieldContent>
 													<RadioGroupItem
 														id={`${id}-${value}`}
 														value={value}
 														aria-labelledby={`${id}-${value}-title`}
-														aria-describedby={`${id}-${value}-detail`}
 													/>
 												</Field>
 											</FieldLabel>
@@ -290,12 +312,10 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 function ConsentBody({
 	state,
 	stale,
-	onReload,
 	children,
 }: {
 	state: ConsentPageProps["state"];
 	stale: boolean;
-	onReload: () => void;
 	children: ReactNode;
 }): ReactNode {
 	if (state.status === "error") {
@@ -303,6 +323,7 @@ function ConsentBody({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your setup"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -319,21 +340,5 @@ function ConsentBody({
 			</div>
 		);
 	}
-	if (stale) {
-		// The words in the form come from this bundle and the version comes with them, so a bundle
-		// the server has moved past must not be answered — it would record an acceptance of
-		// terms nobody was shown. Only a document load replaces the bundle.
-		return (
-			<Alert>
-				<AlertTitle>The terms changed while this page was open</AlertTitle>
-				<AlertDescription className="flex flex-col items-start gap-3">
-					Reload to read the current version before you accept it.
-					<Button type="button" variant="outline" onClick={onReload}>
-						Reload
-					</Button>
-				</AlertDescription>
-			</Alert>
-		);
-	}
-	return children;
+	return stale ? null : children;
 }

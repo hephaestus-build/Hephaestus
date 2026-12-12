@@ -1,0 +1,38 @@
+# debt: shrink-only
+# Provider names in mentor and conversation types, fields and columns. Keep provider details in adapters.
+field de.tum.cit.aet.hephaestus.conversation.BasisSourceEdge$SourceKind#OUTLINE_DOCUMENT | The persisted source kind identifies an Outline document.
+field de.tum.cit.aet.hephaestus.conversation.Conversation#slackChannelId | The existing conversation locator includes the Slack channel.
+field de.tum.cit.aet.hephaestus.conversation.Conversation#slackTeamId | The existing conversation locator includes the Slack workspace.
+field de.tum.cit.aet.hephaestus.conversation.Conversation#slackUserId | The existing conversation locator includes the Slack user.
+field de.tum.cit.aet.hephaestus.conversation.ConversationBasis#outlineDocuments | The recorded basis identifies which Outline documents supplied context.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntry#slackPostChannelId | The delivery locator needs the channel for a posted reply.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntry#slackPostTeamId | The delivery locator needs the workspace for a posted reply.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntry#slackTs | The timestamp identifies a message for reply lookup.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntry$Surface#SLACK | Stored conversation entries distinguish the Slack surface.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO#slackDelivery | The response contract carries the delivery state of a Slack reply.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft#slackTs | The draft carries the original message timestamp into the entry.
+field de.tum.cit.aet.hephaestus.conversation.ConversationEntryService#slackReplies | The entry service delegates reply handling to the Slack reply owner.
+field de.tum.cit.aet.hephaestus.conversation.ConversationTurn#outlineContext | The recorded turn keeps its Outline context separate.
+field de.tum.cit.aet.hephaestus.conversation.ConversationTurn$Surface#SLACK | Stored turns distinguish the Slack surface.
+field de.tum.cit.aet.hephaestus.conversation.ConversationTurnService$Question#slackTs | The question carries its message timestamp into the turn.
+field de.tum.cit.aet.hephaestus.conversation.ConversationUsedSourceDTO$ContextDocument#OUTLINE_DOCS | The source contract identifies the Outline document collection.
+field de.tum.cit.aet.hephaestus.conversation.ConversationUsedSourceDTO$ContextDocument#SLACK_CONVERSATIONS | The source contract identifies the Slack conversation collection.
+field de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog#outline | The privacy catalog must locate stored Outline context.
+field de.tum.cit.aet.hephaestus.conversation.adapter.ConversationToolResultCopyPersonDataStore#OUTLINE_SOURCES | The copy inventory identifies tool results from Outline.
+field de.tum.cit.aet.hephaestus.conversation.adapter.ConversationToolResultCopyPersonDataStore#outline | The copy store resolves Outline data for erasure.
+field de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization#SLACK | Authorization checks the existing Slack binding.
+field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Reason#SLACK_REPLY | Contact policy distinguishes replies from unsolicited notices.
+field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Route#SLACK_DM | The contact route identifies a direct message.
+field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Transport#SLACK_DM | The transport code identifies direct messages.
+field de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy$Transport#SLACK_NOTICE | The transport code distinguishes notices from direct replies.
+field de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace$Kind#SLACK_DM | A stored place distinguishes a direct message history.
+field de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace$Kind#SLACK_DM_THREAD | A stored place distinguishes a thread from its parent history.
+field de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource$Transport#SLACK | The source records the original transport for later lookup.
+field de.tum.cit.aet.hephaestus.mentor.spi.Transport#SLACK | The shared transport code preserves the existing delivery contract.
+type de.tum.cit.aet.hephaestus.conversation.ConversationEntry$SlackDelivery | The response describes the delivery state of a Slack reply.
+type de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages | The existing message reader resolves Slack conversation history.
+type de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages$SlackTurn | The reader returns the recorded Slack turn.
+type de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies | The reply owner coordinates replies for the Slack surface.
+type de.tum.cit.aet.hephaestus.conversation.adapter.ConversationSlackReplyLocators | The adapter keeps message coordinates for reply lookup.
+type de.tum.cit.aet.hephaestus.conversation.spi.OutlineDocumentStates | This port resolves the current state of source documents.
+type de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope$Slack | The authority scope carries the binding for a Slack conversation.

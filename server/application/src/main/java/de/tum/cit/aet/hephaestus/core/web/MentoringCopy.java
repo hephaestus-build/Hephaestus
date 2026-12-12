@@ -19,13 +19,12 @@ public final class MentoringCopy {
         return new LabelDTO(code, null, text(code));
     }
 
-    /** In-progress snapshots written before stage codes carry fallback text directly. */
+    /** A stage code that this build does not know reads as the generic progress label. */
     public static LabelDTO progressLabel(String stage) {
-        String unknown = "conversation.stage.unknown";
-        if (stage.startsWith("conversation.stage.")) {
-            return new LabelDTO(stage, null, ENGLISH.getOrDefault(stage, text(unknown)));
-        }
-        return new LabelDTO(unknown, null, stage);
+        return label(
+                stage.startsWith("conversation.stage.") && ENGLISH.containsKey(stage)
+                        ? stage
+                        : "conversation.stage.unknown");
     }
 
     public static String text(String code) {

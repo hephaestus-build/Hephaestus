@@ -246,7 +246,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     private PoolState poolState(long poolId) {
         var load = jobs.poolLoad(poolId);
         var ended = progress.endedPracticeCounts(runningIds(load));
-        return new PoolState(load, room(load) - reserved(load, ended, null));
+        return new PoolState(load, room(load) - reserved(load, ended));
     }
 
     record Claim(long poolId, int sessionLimit) {
@@ -264,7 +264,7 @@ public class ReviewPoolAdmission implements RunAdmission {
         jobIds.add(job.getId());
         var ended = progress.endedPracticeCounts(jobIds);
         int practices = remaining(originalWidth(job), ended.getOrDefault(job.getId(), 0));
-        long free = room(load) - reserved(load, ended, null);
+        long free = room(load) - reserved(load, ended);
         int limit = reservation(poolId, load, practices, free);
         if (job.getAdmittedAt() != null
                 && practices > 0
@@ -331,12 +331,11 @@ public class ReviewPoolAdmission implements RunAdmission {
                 .toList();
     }
 
-    private static long reserved(
-            List<ReviewJobRepository.PoolLoad> load, Map<UUID, Integer> ended, @Nullable UUID except) {
+    private static long reserved(List<ReviewJobRepository.PoolLoad> load, Map<UUID, Integer> ended) {
         long slots = 0;
         for (var measurement : load) {
             UUID id = measurement.getJobId();
-            if (id == null || id.equals(except)) continue;
+            if (id == null) continue;
             int open = remaining(measurement.getPractices(), ended.getOrDefault(id, 0));
             Integer limit = measurement.getSessionLimit();
             slots += limit == null ? open : Math.min(open, limit);
@@ -357,19 +356,6 @@ public class ReviewPoolAdmission implements RunAdmission {
     static int room(int learned, @Nullable Integer maximum) {
         int limit = LlmCallLimit.effective(learned, maximum);
         return limit - LlmCallLimit.reserve(limit);
-    }
-
-    /**
-     * A claimed attempt keeps its reservation. An attempt claimed by the old server has no stored limit and uses the
-     * room left by the other measurements, with at least one session to make progress.
-     */
-    int sessionLimit(long poolId, ReviewJob job) {
-        int stored = job.getConfigSnapshot().path(SESSION_LIMIT).asInt(0);
-        if (stored > 0) return stored;
-        var load = jobs.poolLoad(poolId);
-        var ended = progress.endedPracticeCounts(runningIds(load));
-        int own = remaining(originalWidth(job), ended.getOrDefault(job.getId(), 0));
-        return sessionLimit(own, room(load) - reserved(load, ended, job.getId()));
     }
 
     static int sessionLimit(int practices, long free) {

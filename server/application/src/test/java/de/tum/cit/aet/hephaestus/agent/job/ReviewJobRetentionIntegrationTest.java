@@ -230,6 +230,53 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @Transactional
+    void shouldAppendEachToolCallToTheTraceAndLeaveTheRetainedFilesAsTheyWere() {
+        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-trace"));
+        ReviewJob job = jobRepository.saveAndFlush(oldTerminalJob(workspace));
+        var original = Map.of("context/work.md", "Original α\n".getBytes(StandardCharsets.UTF_8));
+        var payload = objectMapper.createObjectNode();
+        var files = payload.putObject("files");
+        original.forEach((path, bytes) -> files.put(path, Base64.getEncoder().encodeToString(bytes)));
+        UUID staged = UUID.randomUUID();
+        var copies = objectMapper.createArrayNode();
+        copies.addObject().put("copyId", staged.toString()).put("attempt", 1);
+        var kept = basis(job, Instant.now().plus(Duration.ofHours(1)));
+        kept.setPayload(payload);
+        kept.setCopies(copies);
+        kept.setBasisDigest(ReviewCompositionBasis.digest(original));
+        basisRepository.save(kept);
+        var persistence = Objects.requireNonNull(entityManager);
+        persistence.flush();
+        persistence.clear();
+
+        assertThat(basisRepository.findTrace(workspace.getId(), job.getId())).contains("[]");
+        assertThat(basisRepository.appendTool(workspace.getId(), job.getId(), "{\"callId\":\"check\"}"))
+                .isOne();
+        assertThat(basisRepository.appendTool(workspace.getId(), job.getId(), "{\"callId\":\"publish\"}"))
+                .isOne();
+        persistence.clear();
+
+        var reloaded = basisRepository
+                .findByWorkspaceIdAndJobId(workspace.getId(), job.getId())
+                .orElseThrow();
+        assertThat(reloaded.getPayload()).isEqualTo(payload);
+        assertThat(reloaded.getTools())
+                .extracting(entry -> entry.path("callId").asString())
+                .containsExactly("check", "publish");
+        assertThat(objectMapper.readTree(basisRepository
+                        .findTrace(workspace.getId(), job.getId())
+                        .orElseThrow()))
+                .isEqualTo(reloaded.getTools());
+        var custody =
+                basisRepository.findCustody(workspace.getId(), job.getId()).orElseThrow();
+        assertThat(custody.getBasisDigest()).isEqualTo(kept.getBasisDigest());
+        assertThat(custody.getCopyId()).isEqualTo(kept.getCopyId());
+        assertThat(custody.getAdmissionDigest()).isEqualTo(kept.getAdmissionDigest());
+        assertThat(objectMapper.readTree(custody.getCopies())).isEqualTo(copies);
+    }
+
+    @Test
+    @Transactional
     void shouldKeepUnsettledJobsAndStripThenDeleteOnlySettledOnes() {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-retention"));
         var pending = oldTerminalJob(workspace);

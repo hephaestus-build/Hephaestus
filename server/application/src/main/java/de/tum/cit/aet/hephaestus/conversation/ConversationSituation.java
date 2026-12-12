@@ -69,10 +69,7 @@ public class ConversationSituation {
                     case SLACK -> "The developer asked this in Slack. Your answer appears there.\n";
                     case APP -> "The developer asked this in the app. Your answer appears there.\n";
                     case SYSTEM ->
-                        "Hephaestus scheduled this opt-in weekly digest. No developer asked a question. "
-                                + "Write a short proactive recap from inputs/context/weekly_digest.json. "
-                                + "Use the same source and claim rules as any conversation answer. "
-                                + "Do not infer a score, rank, streak, or a claim from missing work.\n";
+                        throw new IllegalStateException("A system turn belonged to the retired weekly digest");
                 });
         String page = turn.getPageContext();
         if (page != null && !page.isBlank()) {

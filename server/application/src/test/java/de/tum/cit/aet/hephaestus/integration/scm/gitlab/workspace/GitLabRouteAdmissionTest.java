@@ -78,8 +78,8 @@ class GitLabRouteAdmissionTest {
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
-    private static final String ORIGIN = "https://gitlab.lrz.de";
-    private static final String GROUP = "hephaestustest/introcourse";
+    private static final String ORIGIN = "https://gitlab.fixture.invalid";
+    private static final String GROUP = "course.fixture.invalid/workshop";
     private static final long CONNECTION_ID = 7L;
     private static final long WORKSPACE_ID = 3L;
     private static final long GROUP_ID = 42L;
@@ -284,7 +284,7 @@ class GitLabRouteAdmissionTest {
 
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/sub/new"));
             verify(repositoryMonitors).monitorAllowed(workspace, List.of(stored));
-            assertProjectNotAdmitted(workEvent(PROJECT_A, "hephaestustest/introcourse-other/a"));
+            assertProjectNotAdmitted(workEvent(PROJECT_A, "course.fixture.invalid/workshop-other/a"));
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/hidden"));
         }
 
@@ -436,8 +436,8 @@ class GitLabRouteAdmissionTest {
 
         @Test
         void shouldStoreTheUserGitLabReportsWhateverThePayloadClaims() {
-            GitLabUserLookup canonical = new GitLabUserLookup(
-                    "gid://gitlab/User/9", "alice", "Alice", null, "https://gitlab.lrz.de/alice", null, null);
+            GitLabUserLookup canonical =
+                    new GitLabUserLookup("gid://gitlab/User/9", "alice", "Alice", null, ORIGIN + "/alice", null, null);
             when(userService.fetchCanonicalUsers(WORKSPACE_ID, List.of(9L))).thenReturn(Map.of(9L, canonical));
             UserRepository users = mock(UserRepository.class);
             when(users.tryAcquireLoginLock("alice", PROVIDER_ID)).thenReturn(true);
@@ -461,7 +461,7 @@ class GitLabRouteAdmissionTest {
                             eq("alice"),
                             eq("Alice"),
                             any(),
-                            eq("https://gitlab.lrz.de/alice"),
+                            eq(ORIGIN + "/alice"),
                             any(),
                             any(),
                             isNull(),
@@ -509,7 +509,7 @@ class GitLabRouteAdmissionTest {
 
         @Test
         void shouldHandleWorkOnlyOnARepositoryOfTheInstanceThisWorkspaceMonitorsInsideTheGroup() {
-            assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, "hephaestustest/introcourse-other/p")))
+            assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "-other/p")))
                     .isFalse();
             Repository elsewhere = repository(PROJECT_A, GROUP + "/sub/unmonitored");
             IdentityProvider github = new IdentityProvider();

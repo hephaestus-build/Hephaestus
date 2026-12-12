@@ -3,17 +3,23 @@ package de.tum.cit.aet.hephaestus.project;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -30,7 +36,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * The host chain (ADR 0166 rules 1, 5 and 7), case table A of H1c: one test for each row, over real HTTP. Grants are
  * written with SQL, because pairing is a later unit; the stored hash is the one the authenticator computes.
  */
-class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
+class HostGrantAuthenticationIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String DISCONNECT = "/host/grant";
 
@@ -58,6 +64,12 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PersonDataService personData;
 
+    @Autowired
+    private HephaestusJwtIssuer jwtIssuer;
+
+    @Autowired
+    private AuthProperties auth;
+
     private Workspace course;
     private long student;
     private long classmate;
@@ -65,7 +77,6 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "course-" + UUID.randomUUID().toString().substring(0, 8)));
         student = account();
@@ -80,7 +91,8 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAHostRouteWithoutAGrant() {
         var problem = refused(http.delete().uri(DISCONNECT), HttpStatus.UNAUTHORIZED);
 
-        assertThat(problem).containsEntry("reason", "GRANT_INVALID");
+        assertThat(problem)
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A2, A1: one body for every 401
@@ -98,7 +110,8 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
         String token = grant(student, "now() + interval '60 minutes'");
         jdbc.update("UPDATE host_grant SET revoked_at = now() WHERE account_id = ?", student);
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A4
@@ -106,7 +119,8 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAnExpiredGrant() {
         String token = grant(student, "now() - interval '1 second'");
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A5: the status is set with SQL, so no revocation hook ends the grant first and only the request check refuses it
@@ -115,7 +129,8 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
         String token = grant(student, "now() + interval '60 minutes'");
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(openGrants(student)).isOne();
     }
 
@@ -137,18 +152,39 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseTheGrantOfAMemberWhoLeftTheWorkspace() {
         String token = grant(student, "now() + interval '60 minutes'");
 
-        memberships.leave(id(course), student);
+        leaveWithSession(student, "/workspaces/{slug}/members/me", course.getWorkspaceSlug());
 
-        assertEnded(token, student);
+        assertGrantDeleted(token);
     }
 
     // A8: leaving the team deletes the member row, and the grant with it
     @Test
     void shouldRefuseTheGrantOfAMemberWhoLeftTheTeam() {
         String token = grant(student, "now() + interval '60 minutes'");
-        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student);
+        new TeamProjectRows(jdbc).teamMentoring(id(course), true);
 
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        leaveWithSession(
+                student, "/workspaces/{slug}/team-projects/{teamId}/members/me", course.getWorkspaceSlug(), team);
+
+        assertGrantDeleted(token);
+    }
+
+    // A8: a workspace admin's removal ends the same membership
+    @Test
+    void shouldRefuseTheGrantOfAMemberRemovedFromTheTeam() {
+        String token = grant(student, "now() + interval '60 minutes'");
+        new TeamProjectRows(jdbc).teamMentoring(id(course), true);
+        long admin = account();
+        memberships.createMembership(course, admin, WorkspaceRole.ADMIN);
+
+        leaveWithSession(
+                admin,
+                "/workspaces/{slug}/admin/team-projects/{teamId}/members/{accountId}",
+                course.getWorkspaceSlug(),
+                team,
+                student);
+
+        assertGrantDeleted(token);
     }
 
     // A17
@@ -231,10 +267,10 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAHostRequestThatCarriesTheSessionCookie() {
         String token = grant(student, "now() + interval '60 minutes'");
 
-        var problem = refused(
-                bearer(token).cookie("__Host-HEPHAESTUS_AT", "mock-jwt-member-" + student), HttpStatus.BAD_REQUEST);
+        var problem = refused(bearer(token).cookie(auth.cookieName(), sessionToken(student)), HttpStatus.BAD_REQUEST);
 
-        assertThat(problem).containsEntry("reason", "SESSION_REFUSED");
+        assertThat(problem)
+                .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
         assertThat(openGrants(student)).isOne();
     }
 
@@ -246,10 +282,11 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
                         .uri(DISCONNECT)
                         .header(HttpHeaders.ORIGIN, "https://example.org")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE")
-                        .cookie("__Host-HEPHAESTUS_AT", "mock-jwt-member-" + student),
+                        .cookie(auth.cookieName(), sessionToken(student)),
                 HttpStatus.BAD_REQUEST);
 
-        assertThat(problem).containsEntry("reason", "SESSION_REFUSED");
+        assertThat(problem)
+                .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
     }
 
     // A10
@@ -257,8 +294,8 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAnAccountTokenAsTheHostBearer() {
         grant(student, "now() + interval '60 minutes'");
 
-        assertThat(refused(bearer("mock-jwt-member-" + student), HttpStatus.UNAUTHORIZED))
-                .containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(sessionToken(student)), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(openGrants(student)).isOne();
     }
 
@@ -275,7 +312,7 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
                 .isUnauthorized();
         http.get()
                 .uri("/user/personal-goal")
-                .headers(h -> h.setBearerAuth("mock-jwt-member-" + student))
+                .headers(h -> h.setBearerAuth(sessionToken(student)))
                 .exchange()
                 .expectStatus()
                 .value(status -> assertThat(status).isNotEqualTo(HttpStatus.UNAUTHORIZED.value()));
@@ -319,7 +356,7 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAPlainOptionsRequestWithoutAGrant() {
         assertThat(refused(http.options().uri(DISCONNECT), HttpStatus.UNAUTHORIZED))
-                .containsEntry("reason", "GRANT_INVALID");
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
     }
 
     // A12, reverse: the app's own CORS rule still admits no origin it does not list
@@ -344,7 +381,8 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(openGrants(student)).isZero();
         assertThat(openGrants(classmate)).isOne();
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         bearer(classmatesToken).exchange().expectStatus().isNoContent();
     }
 
@@ -363,8 +401,39 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
 
     /** The grant no longer passes, and no open grant of the account is left. */
     private void assertEnded(String token, long account) {
-        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED)).containsEntry("reason", "GRANT_INVALID");
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         assertThat(openGrants(account)).isZero();
+    }
+
+    private void assertGrantDeleted(String token) {
+        assertThat(refused(bearer(token), HttpStatus.UNAUTHORIZED))
+                .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM host_grant WHERE token_hash = ?",
+                        UUID.class,
+                        HostGrantAuthenticator.hash(token)))
+                .isEmpty();
+    }
+
+    private void leaveWithSession(long account, String path, Object... variables) {
+        String csrf = TestAuthUtils.fetchCsrfToken(http);
+        http.delete()
+                .uri(path, variables)
+                .header(
+                        HttpHeaders.COOKIE,
+                        auth.cookieName() + "=" + sessionToken(account) + "; __Host-XSRF-TOKEN=" + csrf)
+                .header("X-XSRF-TOKEN", csrf)
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    private String sessionToken(long account) {
+        return jwtIssuer
+                .issue(account, TokenConstraints.session(null, Instant.now()), null)
+                .value();
     }
 
     private WebTestClient.RequestHeadersSpec<?> bearer(String token) {
@@ -386,7 +455,6 @@ class HostGrantAuthenticationIntegrationTest extends BaseIntegrationTest {
         return Map.of(
                 "status", problem.get("status"),
                 "detail", problem.get("detail"),
-                "reason", problem.get("reason"),
                 "type", String.valueOf(problem.get("type")),
                 "title", String.valueOf(problem.get("title")));
     }

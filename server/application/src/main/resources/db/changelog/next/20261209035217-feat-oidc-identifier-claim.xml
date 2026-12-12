@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796596684000-1" author="hephaestus">
+        <addColumn tableName="login_provider">
+            <column name="identifier_claim" type="varchar(64)"/>
+        </addColumn>
+        <addColumn tableName="identity">
+            <column name="identifier" type="varchar(64)"/>
+        </addColumn>
+        <sql>
+            CREATE INDEX idx_identity_active_identifier ON identity (provider_id, identifier)
+            WHERE disabled_at IS NULL AND identifier IS NOT NULL;
+        </sql>
+        <rollback>
+            <dropIndex indexName="idx_identity_active_identifier" tableName="identity"/>
+            <dropColumn tableName="identity" columnName="identifier"/>
+            <dropColumn tableName="login_provider" columnName="identifier_claim"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

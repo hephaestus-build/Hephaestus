@@ -26,6 +26,27 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
+    String SUBMITTED_TEAM_REVIEWS_WITH_RESULTS = """
+        SELECT q.id AS "id", q.item_id AS "itemId", q.item_version AS "itemVersion" FROM review q
+        WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.version_kind = 'SUBMITTED_VERSION'
+          AND q.audience_team_id = ANY(CAST(:teamIds AS uuid[]))
+          AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = q.workspace_id AND r.review_id = q.id)
+        """;
+
+    /** The submitted versions whose results can appear on the reader's shared routes. */
+    @Query(value = SUBMITTED_TEAM_REVIEWS_WITH_RESULTS, nativeQuery = true)
+    List<SubmittedReviewRow> findSubmittedTeamReviewsWithResults(long workspaceId, String teamIds);
+
+    /** A review of a submitted version as the version check reads it, without loading the review. */
+    interface SubmittedReviewRow {
+        UUID getId();
+
+        long getItemId();
+
+        @Nullable
+        String getItemVersion();
+    }
+
     /** The review's pinned producer, NULL until its first seal chooses one. */
     @Query(
             value = "SELECT feedback_producer FROM review WHERE workspace_id = :workspaceId AND id = :reviewId",
@@ -72,6 +93,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
                      AND p.status IN ('QUEUED','READY','RUNNING')))))
         """, nativeQuery = true)
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
+
+    /** Whether a newer review of the same item, not a trial, has sealed complete or partial (RV3 V6). */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
+          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
+            AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+        """, nativeQuery = true)
+    boolean existsNewerSealedReview(long workspaceId, UUID reviewId);
 
     /** The item's queued event reviews, oldest first: each one a newer occasion can replace before its claim. */
     @Query(value = """
@@ -128,10 +157,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /** The feedback counts of each review on the page, per state, in one read. */
     @Query(
-            value = "SELECT review_id AS reviewId,state,count(*) AS count FROM feedback WHERE workspace_id=:ws"
-                    + " AND review_id IN (:ids) GROUP BY review_id,state",
+            value = "SELECT f.review_id AS reviewId,f.state,count(*) AS count FROM feedback f WHERE"
+                    + " f.workspace_id=:ws AND f.review_id IN (:ids)"
+                    + " AND " + TeamAudience.FEEDBACK_AVAILABLE
+                    + " GROUP BY f.review_id,f.state",
             nativeQuery = true)
-    List<ReviewFeedbackStateCount> feedbackCounts(long ws, Collection<UUID> ids);
+    List<ReviewFeedbackStateCount> feedbackCounts(long ws, Collection<UUID> ids, String endedReviews);
 
     interface ReviewFeedbackStateCount extends FeedbackStateCount {
         UUID getReviewId();
@@ -357,9 +388,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Filters on the stored status of a scan, as its row shows it. */
+    /**
+     * Filters on the stored status of a scan, as its row shows it. Newest first by {@link TeamAudience#REVIEW_LISTED_AT}
+     * for a reader of {@code readableTeams}, then by id, which is random: a team scan that the reader may not read
+     * sorts by its UTC day.
+     */
     @Query(
-            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY q.created_at DESC,q.id DESC",
+            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY " + TeamAudience.REVIEW_LISTED_AT
+                    + " DESC,q.id DESC",
             countQuery = "SELECT count(*) FROM review q WHERE " + SCANS_WHERE,
             nativeQuery = true)
     Page<Review> findScans(
@@ -367,7 +403,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId,
             @Param("repositoryItemId") @Nullable Long repositoryItemId,
             @Param("status") @Nullable String status,
+            @Param("readableTeams") String readableTeams,
             Pageable pageable);
+
+    /** The reviews with jobs to run that a reader of {@code readableTeams} may read: the queue's line holds these. */
+    @Query(value = """
+        SELECT q.id FROM review q
+        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING') AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+    Set<UUID> findReadableActiveIds(
+            @Param("workspaceId") long workspaceId, @Param("readableTeams") String readableTeams);
 
     String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
             + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"

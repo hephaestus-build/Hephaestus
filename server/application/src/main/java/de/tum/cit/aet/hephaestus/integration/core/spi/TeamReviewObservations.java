@@ -57,6 +57,10 @@ public interface TeamReviewObservations {
      * delivered feedback.
      *
      * @param outcome one of {@link #OUTCOMES}
+     * @param anchors the elements of the reviewed submitted version that the observation's citations and its
+     *     problems' citations name, as the server admitted them, without duplicates and in citation order (the
+     *     observation's own first, then each problem's in its order). Empty when the summary is withheld. An element
+     *     whose snapshot is gone stays, with no snapshot id.
      */
     record Observation(
             UUID observationId,
@@ -65,11 +69,20 @@ public interface TeamReviewObservations {
             String outcome,
             @Nullable String summary,
             Instant recordedAt,
-            List<Problem> problems) {
+            List<Problem> problems,
+            List<Anchor> anchors) {
         public Observation {
             problems = List.copyOf(problems);
+            anchors = List.copyOf(anchors);
         }
     }
+
+    /**
+     * One cited element within a snapshot of a submitted version.
+     *
+     * @param snapshotId null once the snapshot is gone: an end deletes the version's snapshots
+     */
+    record Anchor(UUID versionId, @Nullable UUID snapshotId, String elementId) {}
 
     /** @param severity one of {@link #SEVERITIES} */
     record Problem(

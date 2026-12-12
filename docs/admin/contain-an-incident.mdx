@@ -19,7 +19,7 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
-| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, digests, their retries and GitLab token rotation. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
+| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries and GitLab token rotation. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `sandbox.enabled: false` | Practice reviews and conversation turns. The chart sets `AGENT_ENABLED` from this value. | The API, sync and provider deliveries |
 | `sandbox.conversationTurns: 0` | New conversation turns | Practice reviews |

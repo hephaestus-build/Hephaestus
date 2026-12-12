@@ -13,16 +13,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
+    /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(
-            "SELECT min(r.createdAt) FROM Review r WHERE r.workspaceId=:ws AND r.origin <> de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin.TRIAL")
-    Optional<Instant> first(long ws);
+            value = "SELECT min(" + TeamAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws"
+                    + " AND q.origin<>'TRIAL'",
+            nativeQuery = true)
+    Optional<Instant> first(long ws, String readableTeams);
 
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count FROM result r
         WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
         GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
         """, nativeQuery = true)
-    List<OutcomeCount> outcomes(long ws, Instant from, Instant to, String readableTeams);
+    List<OutcomeCount> outcomes(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(
             value = """
@@ -38,7 +41,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         GROUP BY f.state
         """,
             nativeQuery = true)
-    List<FeedbackCount> feedback(long ws, Instant from, Instant to, String readableTeams);
+    List<FeedbackCount> feedback(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
 
     @Query(value = """
         SELECT r.practice_id AS practiceId,count(*) AS count FROM result r
@@ -48,29 +51,35 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
           AND\s""" + TeamAudience.RESULT_READABLE + """
         GROUP BY GROUPING SETS ((r.practice_id),())
         """, nativeQuery = true)
-    List<MarkedCount> incorrect(long ws, Instant from, Instant to, String readableTeams);
+    List<MarkedCount> incorrect(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
+
+    /** A hidden review counts in the window of its UTC day, as the review list filters it (ADR 0125 decision 14). */
+    @Query(
+            value = "SELECT q.status AS status,count(*) AS count FROM review q WHERE q.workspace_id=:ws"
+                    + " AND q.origin<>'TRIAL' AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW + " GROUP BY 1",
+            nativeQuery = true)
+    List<StatusCount> statuses(long ws, Instant from, Instant to, String readableTeams);
 
     @Query(
-            value = "SELECT q.status AS status,count(*) AS count FROM review q"
-                    + " WHERE q.workspace_id=:ws AND q.origin<>'TRIAL' AND q.created_at>=:from AND q.created_at<:to"
-                    + " GROUP BY 1",
-            nativeQuery = true)
-    List<StatusCount> statuses(long ws, Instant from, Instant to);
-
-    @Query(value = """
+            value = """
         WITH dates AS (
-          SELECT 'REVIEW' AS kind,created_at AS at FROM review WHERE workspace_id=:ws AND origin<>'TRIAL'
-            AND created_at>=:from AND created_at<:to
+          SELECT 'REVIEW' AS kind,\s""" + TeamAudience.REVIEW_LISTED_AT + """
+            AS at FROM review q WHERE q.workspace_id=:ws AND q.origin<>'TRIAL' AND\s"""
+                    + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
+
           UNION ALL SELECT 'RESULT',r.recorded_at FROM result r WHERE r.workspace_id=:ws AND r.recorded_at>=:from
             AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
           UNION ALL SELECT 'FEEDBACK',f.created_at FROM feedback f WHERE f.workspace_id=:ws AND f.created_at>=:from
-            AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+            AND f.created_at<:to AND\s"""
+                    + TeamAudience.FEEDBACK_READABLE + """
         )
         SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
           count(*) FILTER(WHERE kind='REVIEW') AS reviews,count(*) FILTER(WHERE kind='RESULT') AS results,
           count(*) FILTER(WHERE kind='FEEDBACK') AS feedback FROM dates GROUP BY bucket
-        """, nativeQuery = true)
-    List<BucketCount> buckets(long ws, Instant from, Instant to, Long[] starts, String readableTeams);
+        """,
+            nativeQuery = true)
+    List<BucketCount> buckets(
+            long ws, Instant from, Instant to, Long[] starts, String readableTeams, String endedReviews);
 
     interface OutcomeCount {
         @Nullable

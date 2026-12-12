@@ -10,6 +10,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		repositories: [
 			{ nameWithOwner: "octocat/Hello-World" },
 			{ nameWithOwner: "microsoft/vscode" },
@@ -17,7 +18,7 @@ const meta = preview.meta({
 		],
 		provider: "GITHUB",
 		providerLabel: "GitHub",
-		isLoading: false,
+		loading: false,
 		error: null,
 		addRepositoryError: null,
 		isAddingRepository: false,
@@ -155,7 +156,7 @@ export const RemoveHoldsDialogOpen = meta.story({
 export const Loading = meta.story({
 	args: {
 		repositories: [],
-		isLoading: true,
+		loading: true,
 	},
 });
 
@@ -171,7 +172,7 @@ export const Empty = meta.story({
 export const LoadError = meta.story({
 	args: {
 		repositories: [],
-		isLoading: false,
+		loading: false,
 		error: Object.assign(new Error("request failed"), {
 			status: 503,
 			detail: "The repositories service is unavailable.",

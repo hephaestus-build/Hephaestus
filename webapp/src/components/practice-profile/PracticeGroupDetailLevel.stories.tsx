@@ -36,13 +36,14 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
+		pending: false,
 		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
 		group: packagingGroup,
 		standing: packagingStanding,
 		practices: detailPractices,
 		...groupOverview(packagingGroup.slug),
 		onOpenPractice: fn(),
-		isLoading: false,
+		loading: false,
 		onRetry: fn(),
 	},
 	argTypes: {
@@ -265,7 +266,7 @@ export const OpenPracticeRow = meta.story({
 
 /** The table draws its own shape, so nothing jumps when the level lands. */
 export const Loading = meta.story({
-	args: { isLoading: true, standing: undefined, practices: undefined },
+	args: { loading: true, standing: undefined, practices: undefined },
 	play: async () => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
 		await expectSettledVisible(table);
@@ -285,6 +286,17 @@ export const LoadFailed = meta.story({
 		);
 		await userEvent.click(screen.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+export const RetryPending = meta.story({
+	args: { error: { status: 503 }, pending: true },
+	play: async () => {
+		const level = within(await settledDrawerPanel());
+		await expect(level.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

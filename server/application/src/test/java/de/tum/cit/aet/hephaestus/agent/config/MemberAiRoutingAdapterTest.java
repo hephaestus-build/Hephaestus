@@ -27,6 +27,8 @@ import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.LlmConnectionPlatform;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,6 +77,117 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     private void chose(AiChoice choice) {
         when(preferences.forDeveloper(1L, 20L)).thenReturn(new MemberAiPreferences.Decision(true, choice));
+    }
+
+    /** A ready review binding of {@code tier} that the workspace's models resolve. */
+    private WorkspaceModelAssignment reviewBinding(DataHandlingTier tier, long connection) {
+        var binding = ready(ModelPurpose.PRACTICE_REVIEW, tier);
+        var reference = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, connection, connection + 1, 1L);
+        lenient().when(models.connectionRef(binding)).thenReturn(reference);
+        lenient().when(models.dataHandlingTier(reference)).thenReturn(Optional.of(tier));
+        return binding;
+    }
+
+    private void choseNothing() {
+        lenient().when(preferences.forDeveloper(1L, 20L)).thenReturn(new MemberAiPreferences.Decision(false, null));
+    }
+
+    @Test
+    void shouldNameTheChoiceWhenAMemberWithoutOneFacesOnlyAnInHouseModel() {
+        choseNothing();
+        var model = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(model));
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isEmpty();
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldNameTheChoiceWhenATierCeilingKeepsEveryReadyModelFromTheMember() {
+        chose(AiChoice.IN_HOUSE_ONLY);
+        var model = reviewBinding(DataHandlingTier.CLOUD, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(model));
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldNotNameTheChoiceWhenTheWorkspaceHasNoReadyModel() {
+        choseNothing();
+        var off = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
+        off.setEnabled(false);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(off));
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isFalse();
+    }
+
+    @Test
+    void shouldNotNameTheChoiceWhenTheMemberChoseInHouseAndAnInHouseModelIsReady() {
+        chose(AiChoice.IN_HOUSE_ONLY);
+        var inHouse = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(inHouse));
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(inHouse);
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isFalse();
+    }
+
+    @Test
+    void shouldNeverNameAChoiceForTeamWorkThatNamesNoPerson() {
+        var inHouse = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(inHouse));
+
+        assertThat(routing.choiceExcludesEveryReadyModel(
+                        1L, ModelPurpose.PRACTICE_REVIEW, Collections.singletonList(null)))
+                .isFalse();
+    }
+
+    @Test
+    void shouldNameTheChoiceWhenOnlyTheSecondOfTwoPeopleExcludesTheReadyModel() {
+        lenient()
+                .when(preferences.forDeveloper(1L, 20L))
+                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.CLOUD));
+        lenient()
+                .when(preferences.forDeveloper(1L, 21L))
+                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.IN_HOUSE_ONLY));
+        var model = reviewBinding(DataHandlingTier.CLOUD, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(model));
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isPresent();
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L, 21L)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldNameTheChoiceWhenAPersonExcludesTheReadyModelAndTheOtherSlotNamesNobody() {
+        choseNothing();
+        var model = reviewBinding(DataHandlingTier.IN_HOUSE, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(model));
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, Arrays.asList(20L, null)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldNotNameTheChoiceOfAMemberUnderErasure() {
+        when(suppression.isAccountSuppressed(20L)).thenReturn(true);
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isFalse();
+        verifyNoInteractions(bindings);
     }
 
     @Test
@@ -140,6 +253,55 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
                 .thenReturn(List.of(off, inHouse));
         assertThat(routing.binding(1L, ModelPurpose.CONVERSATION, 20L)).contains(inHouse);
+    }
+
+    @Test
+    void shouldRouteReviewToEligibleFallbackWhenPreferredBindingIsOff() {
+        chose(AiChoice.CLOUD);
+        var cloud = ready(ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.CLOUD);
+        cloud.setId(1L);
+        var inHouse = ready(ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.IN_HOUSE);
+        inHouse.setId(2L);
+        var cloudRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
+        var inHouseRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 11L, 1L);
+        when(models.connectionRef(cloud)).thenReturn(cloudRef);
+        when(models.connectionRef(inHouse)).thenReturn(inHouseRef);
+        when(models.dataHandlingTier(cloudRef)).thenReturn(Optional.of(DataHandlingTier.CLOUD));
+        when(models.dataHandlingTier(inHouseRef)).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(cloud, inHouse));
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(cloud);
+
+        cloud.setEnabled(false);
+
+        assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .contains(inHouse);
+    }
+
+    @Test
+    void shouldUseAnEnabledAssignmentForTheTeamModel() {
+        when(preferences.forDeveloper(1L, null)).thenReturn(new MemberAiPreferences.Decision(false, null));
+        var inHouse = ready(ModelPurpose.CONVERSATION, DataHandlingTier.IN_HOUSE);
+        inHouse.setId(1L);
+        var cloud = ready(ModelPurpose.CONVERSATION, DataHandlingTier.CLOUD);
+        cloud.setId(2L);
+        var inHouseRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
+        var cloudRef = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 10L, 11L, 1L);
+        when(models.connectionRef(inHouse)).thenReturn(inHouseRef);
+        when(models.connectionRef(cloud)).thenReturn(cloudRef);
+        when(models.dataHandlingTier(inHouseRef)).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
+        when(models.dataHandlingTier(cloudRef)).thenReturn(Optional.of(DataHandlingTier.CLOUD));
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
+                .thenReturn(List.of(cloud, inHouse));
+
+        assertThat(routing.isTeamModel(1L, inHouseRef)).isTrue();
+
+        inHouse.setEnabled(false);
+
+        assertThat(routing.isTeamModel(1L, inHouseRef)).isFalse();
+        assertThat(routing.isTeamModel(1L, cloudRef)).isTrue();
     }
 
     @Test

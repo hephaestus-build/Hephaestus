@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
@@ -54,7 +55,7 @@ const meta = preview.meta({
 	component: CatalogGroupForm,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
-	args: { isPending: false, onSubmit: fn(), cancel: <LevelCancel /> },
+	args: { pending: false, onSubmit: fn(), cancel: <LevelCancel /> },
 	argTypes: { cancel: { control: false } },
 	render: (args) => (
 		<InCatalogDrawer slug={args.mode === "edit" ? args.group.slug : undefined}>
@@ -107,6 +108,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh the group"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),
@@ -121,15 +123,24 @@ export const RefreshFailed = meta.story({
 
 export const StaleEdit = meta.story({
 	args: { mode: "edit", group, conflict: true, onContinueWithDraft: fn() },
+	render: (args) => (
+		<InCatalogDrawer slug={group.slug}>
+			<ApplyAlertUpdate>
+				{(updated) => <CatalogGroupForm {...args} conflict={updated && args.conflict} />}
+			</ApplyAlertUpdate>
+		</InCatalogDrawer>
+	),
 	play: async () => {
-		await settledDrawerPanel();
-		await expect(screen.getByText("This group changed while you were editing")).toBeVisible();
+		const panel = within(await settledDrawerPanel());
+		await expectAlertUpdate(panel, "This group changed while you were editing", async () =>
+			userEvent.click(panel.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
 });
 
 export const Submitting = meta.story({
-	args: { mode: "edit", group, isPending: true },
+	args: { mode: "edit", group, pending: true },
 	play: async () => {
 		await expect(screen.getByRole("textbox", { name: /Name/u })).toBeDisabled();
 	},
@@ -158,7 +169,7 @@ function RestoreThatRemounts({ onRestore }: { onRestore: () => void }) {
 				key={state.generation}
 				mode="edit"
 				group={state.group}
-				isPending={false}
+				pending={false}
 				isResetPending={state.restoring}
 				onSubmit={fn()}
 				cancel={<LevelCancel />}

@@ -41,7 +41,7 @@ export interface WorkspaceLlmModelFormDialogProps {
 	editing: WorkspaceLlmModel | null;
 	/** Shown above the fields, such as a failed refresh of the models the form edits. */
 	notice?: ReactNode;
-	isSubmitting: boolean;
+	pending: boolean;
 	capabilities?: LlmModelCapabilitiesProps;
 	onCreate: (body: CreateWorkspaceLlmModelRequest) => void;
 	onUpdate: (id: number, body: UpdateWorkspaceLlmModelRequest) => void;
@@ -87,7 +87,7 @@ type WorkspaceLlmModelFormDialogContentProps = Omit<
 function WorkspaceLlmModelFormDialogContent({
 	editing,
 	notice,
-	isSubmitting,
+	pending,
 	capabilities,
 	onCreate,
 	onUpdate,
@@ -150,8 +150,8 @@ function WorkspaceLlmModelFormDialogContent({
 
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-					<Button pending={isSubmitting} type="submit">
-						{isSubmitting ? "Saving…" : submitLabel}
+					<Button pending={pending} type="submit">
+						{pending ? "Saving…" : submitLabel}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

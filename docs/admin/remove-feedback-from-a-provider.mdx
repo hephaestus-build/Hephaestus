@@ -77,7 +77,8 @@ Finish the provider deletion before a workspace purge, a disconnect or a person 
    ```sql
    SELECT kind, state, attempts, stop_reason
    FROM agent_action
-   WHERE lane_key = 'feedback:' || :'feedback_id';
+   WHERE workspace_id = :'workspace_id'::bigint
+     AND starts_with(idempotency_key, 'feedback:' || :'feedback_id' || ':');
    ```
 
 5. Treat each copy in the state `WRITE_STARTED` as a possible provider object, also without an `external_ref`.

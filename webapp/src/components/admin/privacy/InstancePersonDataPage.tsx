@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -35,6 +35,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { problemStatusOf } from "@/lib/problem-detail";
 
 import {
 	type ExternalCopiesResolution,
@@ -54,7 +55,7 @@ export interface PersonSelectionInput {
 export type InstancePersonDataPageState =
 	| { status: "empty" }
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			request: PersonDataRequest;
@@ -117,6 +118,17 @@ export function InstancePersonDataPage({
 	const hasSubject =
 		selection.accountId !== "" || selection.identities.some((identity) => identity.subject !== "");
 
+	const loadConflict = state.status === "error" && problemStatusOf(state.error) === 409;
+	const loadError =
+		state.status === "error" ? (
+			<QueryErrorAlert
+				error={state.error}
+				title="We could not complete the request"
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		) : null;
+
 	return (
 		<div className="space-y-6">
 			<Card>
@@ -136,20 +148,16 @@ export function InstancePersonDataPage({
 					>
 						<FieldGroup>
 							<Field>
-								<FieldLabel htmlFor="person-account">Account ID</FieldLabel>
+								<FieldLabel>Account ID</FieldLabel>
 								<Input
-									id="person-account"
 									inputMode="numeric"
 									pattern="[1-9][0-9]*"
 									autoComplete="off"
 									value={selection.accountId}
 									disabled={busy}
-									aria-describedby="person-account-description"
 									onChange={(event) => onChange({ ...selection, accountId: event.target.value })}
 								/>
-								<FieldDescription id="person-account-description">
-									Optional when you add a provider identity.
-								</FieldDescription>
+								<FieldDescription>Optional when you add a provider identity.</FieldDescription>
 							</Field>
 							{selection.identities.map((identity, index) => {
 								const isSlack =
@@ -159,9 +167,7 @@ export function InstancePersonDataPage({
 									<FieldSet key={identity.inputId} disabled={busy}>
 										<FieldLegend variant="label">Provider identity {index + 1}</FieldLegend>
 										<Field>
-											<FieldLabel htmlFor={`person-provider-${identity.inputId}`}>
-												Provider instance
-											</FieldLabel>
+											<FieldLabel>Provider instance</FieldLabel>
 											<Select
 												items={providerItems}
 												value={identity.providerId === "" ? null : identity.providerId}
@@ -171,10 +177,7 @@ export function InstancePersonDataPage({
 													updateIdentity(index, { providerId: value, teamId: "" })
 												}
 											>
-												<SelectTrigger
-													id={`person-provider-${identity.inputId}`}
-													className="w-full"
-												>
+												<SelectTrigger className="w-full">
 													<SelectValue placeholder="Select a provider instance" />
 												</SelectTrigger>
 												<SelectContent aria-label={`Provider instance for identity ${index + 1}`}>
@@ -187,11 +190,8 @@ export function InstancePersonDataPage({
 											</Select>
 										</Field>
 										<Field>
-											<FieldLabel htmlFor={`person-subject-${identity.inputId}`}>
-												Provider user ID
-											</FieldLabel>
+											<FieldLabel>Provider user ID</FieldLabel>
 											<Input
-												id={`person-subject-${identity.inputId}`}
 												value={identity.subject}
 												required
 												autoComplete="off"
@@ -201,11 +201,8 @@ export function InstancePersonDataPage({
 										</Field>
 										{isSlack && (
 											<Field>
-												<FieldLabel htmlFor={`person-team-${identity.inputId}`}>
-													Slack workspace ID
-												</FieldLabel>
+												<FieldLabel>Slack workspace ID</FieldLabel>
 												<Input
-													id={`person-team-${identity.inputId}`}
 													value={identity.teamId}
 													required
 													autoComplete="off"
@@ -273,13 +270,8 @@ export function InstancePersonDataPage({
 					<span className="sr-only">Loading preview</span>
 				</div>
 			)}
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not complete the request"
-					onRetry={state.onRetry}
-				/>
-			)}
+			<AlertRegion>{loadConflict && loadError}</AlertRegion>
+			{!loadConflict && loadError}
 			{state.status === "ready" && (
 				<RequestCard key={state.request.id} state={state} providers={providers} />
 			)}
@@ -296,6 +288,11 @@ function RequestCard({
 }) {
 	const [eraseOpen, setEraseOpen] = useState(false);
 	const { request, pendingAction } = state;
+	const actionConflict = problemStatusOf(state.actionError) === 409;
+	const actionError =
+		state.actionError === undefined ? null : (
+			<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
+		);
 	const processed = request.state !== "PREVIEW" && request.state !== "EXPIRED";
 	const stores = Object.entries(request.counts).sort(([a], [b]) => a.localeCompare(b));
 	const holds = ([store, count]: [string, number]) =>
@@ -304,8 +301,8 @@ function RequestCard({
 	const emptyStores = stores.filter((entry) => !holds(entry)).map(([store]) => store);
 	const rowCount = stores.reduce((sum, [, count]) => sum + count, 0);
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
-	const waitingForSlack =
-		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
+	// Both waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
+	const waitingForSlack = request.state === "ERASING" && request.waitingFor !== undefined;
 	const adminCopies = request.externalDeliveries.filter(
 		(delivery) => delivery.handler !== "HEPHAESTUS",
 	);
@@ -343,20 +340,21 @@ function RequestCard({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-6">
-				{state.actionError !== undefined && (
-					<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
-				)}
-				{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
-					<Alert>
-						<CheckCircle2Icon aria-hidden />
-						<AlertTitle>Delivered to the person</AlertTitle>
-						<AlertDescription>
-							The person can download these records in their settings, under Export your data, until
-							this preview expires <RelativeTime value={request.expiresAt} />. You do not receive
-							them. Tell the person that the records are ready.
-						</AlertDescription>
-					</Alert>
-				)}
+				<AlertRegion>{actionConflict && actionError}</AlertRegion>
+				{!actionConflict && actionError}
+				<AlertRegion>
+					{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
+						<Alert>
+							<CheckCircle2Icon aria-hidden />
+							<AlertTitle>Delivered to the person</AlertTitle>
+							<AlertDescription>
+								The person can download these records in their settings, under Export your data,
+								until this preview expires <RelativeTime value={request.expiresAt} />. You do not
+								receive them. Tell the person that the records are ready.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
 				{request.scope && (
 					<section aria-labelledby={`${request.id}-scope`} className="space-y-2">
 						<h3 id={`${request.id}-scope`} className="text-sm font-medium">

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796385024069-1" author="hephaestus">
+        <createTable tableName="project_team_placement">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="project_team_placementPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="provider_registration_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="identifier" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE" defaultValueComputed="clock_timestamp()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="applied_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="applied_account_id" type="BIGINT"/>
+        </createTable>
+        <addUniqueConstraint tableName="project_team_placement" columnNames="workspace_id,provider_registration_id,identifier" constraintName="uk_project_team_placement_key"/>
+        <addForeignKeyConstraint baseTableName="project_team_placement" baseColumnNames="workspace_id" constraintName="sfk_project_team_placement_workspace" onDelete="CASCADE" referencedTableName="workspace" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="project_team_placement" baseColumnNames="team_id,workspace_id" constraintName="sfk_project_team_placement_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+        <addForeignKeyConstraint baseTableName="project_team_placement" baseColumnNames="provider_registration_id" constraintName="sfk_project_team_placement_provider" onDelete="CASCADE" referencedTableName="login_provider" referencedColumnNames="registration_id"/>
+        <addForeignKeyConstraint baseTableName="project_team_placement" baseColumnNames="applied_account_id" constraintName="sfk_project_team_placement_applied_account" onDelete="CASCADE" referencedTableName="account" referencedColumnNames="id"/>
+        <createIndex tableName="project_team_placement" indexName="idx_project_team_placement_team">
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <sql>
+ALTER TABLE public.project_team_placement
+    ADD CONSTRAINT ck_project_team_placement_applied CHECK ((applied_at IS NULL) = (applied_account_id IS NULL)),
+    ADD CONSTRAINT ck_project_team_placement_identifier CHECK (identifier ~ '^[^A-Z[:space:][:cntrl:]]{1,64}$');
+CREATE INDEX idx_project_team_placement_pending ON public.project_team_placement (provider_registration_id, identifier)
+    WHERE applied_at IS NULL;
+CREATE INDEX idx_project_team_placement_applied ON public.project_team_placement (applied_account_id)
+    WHERE applied_account_id IS NOT NULL;
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.project_team_placement IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.project_team_placement) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse this change after it stores rows.';
+    END IF;
+END
+$$;
+            ]]></sql>
+            <dropTable tableName="project_team_placement"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

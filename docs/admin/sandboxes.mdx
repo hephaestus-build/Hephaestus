@@ -25,7 +25,6 @@ With sandboxes on, the chart needs `sandbox.namespace` and `networkPolicy.kubern
 | `sandbox.gateway.maxConnections` | The connections that the sandbox gateway of each server holds open. |
 
 Sandboxes call the server on port 8081, the sandbox gateway. Any ready server can serve the call.
-Before the first upgrade from a release with gateway affinity, [drain legacy reviews](./upgrade-to-1-0#drain-legacy-reviews-before-removing-gateway-affinity).
 A stopping server takes no new claims, and keeps its gateway open during its [graceful drain](./runtime-roles#graceful-drain).
 
 The chart writes these objects into the sandbox namespace:
@@ -120,9 +119,21 @@ The sandbox nodes need these items:
    Without it, a sandbox can use all free process IDs of its node.
    Then no Pod on the node can start a process.
    The one-host platform sets 4096 in `k3s-kubelet.yaml`.
+7. Under the default runtime, a Yama ptrace scope of 1 or higher on each sandbox node (`kernel.yama.ptrace_scope`).
+   Without it, a sandbox command can read the memory of the sandbox token's holder ([The sandbox token](#the-sandbox-token)).
+   gVisor enforces scope 1 itself.
+8. A node rule that drops ICMP echo requests from sandbox Pods to destinations outside the cluster.
+   NetworkPolicy cannot select ICMP.
+   A runc template sets a sysctl that refuses ICMP echo sockets, but gVisor ignores this sysctl.
+   On the one-host platform, the [host firewall](./k3s#drop-icmp-echo-from-the-pod-network) installs this rule.
+   On another cluster, add an equivalent rule on each sandbox node.
 
 The [sandbox isolation gate](#sandbox-isolation-gate) checks items 1, 2, 4 and 6 on your cluster.
-It checks item 6 only for a template whose runtime is not gVisor.
+For item 8, the gate checks only that a sandbox cannot open an ICMP echo socket, or gets no reply to one IPv4 echo request.
+No reply does not prove that the node drops the request, because a network after the node can also drop it.
+Check the node rule on each sandbox node.
+
+The gate checks item 6 only for a template whose runtime is not gVisor.
 Under gVisor, the threads of a sandbox are tasks of the gVisor kernel and do not count against the node's limit.
 Its processes count, and gVisor stops the whole sandbox at the limit.
 Thus, the gate cannot see the limit from inside a gVisor sandbox.
@@ -153,6 +164,8 @@ A template's Pod has one container, the agent image, and these settings:
 - The RuntimeClass `sandbox.templates.runtimeClassName`, or the cluster's default runtime.
   On the default runtime, or another class except `gvisor`, the Pod sets `hostUsers: false`.
   A `gvisor` Pod keeps host users, because gVisor does not support user namespaces ([google/gvisor#13303](https://github.com/google/gvisor/issues/13303)). Its own kernel separates the sandbox from the node kernel.
+  The same Pods set the sysctl `net.ipv4.ping_group_range` to `1 0`, so that no group can open an ICMP echo socket.
+  A `gvisor` Pod omits it, because gVisor ignores it. The sandbox nodes drop the ICMP echo requests instead ([Sandbox prerequisites](#sandbox-prerequisites)).
 - The resources of `sandbox.templates.<kind>.resources`.
 
 The driver, the model sessions, commands, Git, and practice programs share the one container.
@@ -160,17 +173,24 @@ The sandbox can reach only the gateway. It has no provider credential and no Kub
 
 ### The sandbox token
 
-The driver holds the sandbox token in its environment.
-A command that a tool starts gets only an allowed set of variables, so it does not inherit the token.
+No process in the sandbox holds the sandbox token in its environment.
+The image's entrypoint gives it to the driver on standard input, and the driver gives it to each review program the same way.
+A command that a tool starts gets only an allowed set of variables.
+The kernel keeps a command from reading the memory of the program that started it.
+gVisor enforces this rule itself. Under runc, the host's Yama ptrace scope must be 1 or higher.
+
 The file tools open only the sandbox's workspace.
 Before the sandbox sends text to be stored or published, it replaces each credential-shaped string.
 
-Code inside a sandbox can still read that sandbox's token.
-The token limits what such code can do with it:
+A command can still act through the programs of its own sandbox.
+The token limits what the sandbox can do:
 
-- The gateway takes it only from an address in the cluster network.
+- The gateway takes it only from the address of its sandbox's first call. A call from another address takes the sandbox back.
 - It works only for the routes of the runs that its sandbox holds.
 - It stops working when its sandbox ends.
+
+The binding needs the gateway to see each sandbox Pod's own address.
+Do not put source NAT, a proxy or a mesh sidecar between the sandboxes and the gateway.
 
 The server checks the subject, current run epoch, lease, and turn state on every write.
 
@@ -233,6 +253,8 @@ From inside one of them, it checks:
 - It does not reach the Kubernetes API, by the address of its Service or by any address behind that Service.
 - It does not reach the cluster DNS server, the node's kubelet, or the other sandbox.
 - It does not reach the cloud metadata address, the internet, or a public DNS server.
+- It cannot open an ICMP echo socket. Or, one ICMP echo request to an IPv4 internet address gets no reply in 3 seconds.
+  No reply does not prove that the sandbox node dropped the request. The gate sends no ICMPv6 echo request.
 - Its container stops reaching the Kubernetes API within 10 seconds of its start. A network plugin can start a Pod a moment before the Pod's policies hold.
 
 ### Before you start
@@ -297,6 +319,8 @@ Do not connect a workspace until the gate passes.
 | `<sandbox namespace>: admits a Pod that the Restricted Pod Security Standard refuses` | Pod Security admission does not enforce the Restricted level in the sandbox namespace. The line names the namespace's `pod-security.kubernetes.io/enforce` label. | Run `kubectl label namespace <sandbox namespace> pod-security.kubernetes.io/enforce=restricted --overwrite`. |
 | `<sandbox namespace>: refused a Pod that the Restricted Pod Security Standard refuses, but not by Pod Security admission` | Another admission control, such as a quota or a policy engine, refused the Pod before Pod Security admission. Pod Security admission does not enforce the Restricted level. | Label the namespace as in the row above. The line ends with the answer of the API server. |
 | `no user namespace of its own` | The node runtime has no user namespace support. | Use nodes with user namespace support, or a gVisor RuntimeClass in `sandbox.templates.runtimeClassName`. |
+| `an ICMP echo request to the internet gets a reply` | No node rule drops ICMP echo requests from sandbox Pods to destinations outside the cluster. | On the one-host platform, add `podCidrs` and `serviceCidrs` to the host firewall configuration and [apply the policy](./k3s#apply-a-declared-policy-with-recovery). On another cluster, add the rule of [Sandbox prerequisites](#sandbox-prerequisites) item 8. |
+| `recorded no check of ICMP echo` | The probe could not run its ICMP check in the sandbox. | Use the agent image of the installed release. |
 | `holds <n> tasks with no PID limit of 4096 or lower` | The kubelet of the sandbox node sets no PID limit for each Pod, or a limit above 4096. | Set the kubelet's `podPidsLimit` to 4096 or lower on each sandbox node, and restart the kubelet. |
 | `a Kubernetes token is mounted`, `runs as`, `effective capabilities`, or a Pod setting | The template differs from the chart's template. | Upgrade the release again with the verified chart, so that the chart writes its templates. |
 | `kubectl wait` times out on a `sandboxclaim` | The controller did not start the sandbox: it is not running, the quota is full, or the node cannot pull the agent image. | Check the controller's log and `kubectl -n <sandbox namespace> get pods,resourcequota`. |

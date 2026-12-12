@@ -1,4 +1,4 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	retainSearchParams,
@@ -6,6 +6,7 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { useAccountDangerZone } from "@/hooks/use-account-danger-zone";
 import { useBrowserAssistantSetting } from "@/hooks/use-browser-assistant-setting";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
@@ -13,11 +14,13 @@ import { useLeaveWorkspace } from "@/hooks/use-leave-workspace";
 import { useOperatorStatement } from "@/hooks/use-operator-statement";
 import { useOwnSupportShares } from "@/hooks/use-own-support-shares";
 import { usePasskeySettings } from "@/hooks/use-passkey-settings";
+import { usePersonalAiScope } from "@/hooks/use-personal-ai-scope";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import {
 	getAccountAiChoiceOptions,
+	getPersonalAiReadinessQueryKey,
 	getAccountAiChoiceQueryKey,
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
@@ -32,11 +35,14 @@ import {
 	getSlackUserPreferencesQueryKey,
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
+	listHostGrantsOptions,
+	listHostGrantsQueryKey,
 	listIdentityProvidersOptions,
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 	listSessionsOptions,
 	listSessionsQueryKey,
+	revokeHostGrantMutation,
 	revokeOtherSessionsMutation,
 	revokeSessionMutation,
 	unlinkIdentityMutation,
@@ -47,34 +53,38 @@ import {
 	updateProductFeedbackSharingMutation,
 	updateSlackUserPreferencesMutation,
 	updateUserSettingsMutation,
+	grantSlackPersonalContextMutation,
+	revokeSlackPersonalContextMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { Options } from "@/api/sdk.gen";
 import type {
-	NotificationPreferences,
+	HostGrant,
+	SessionView,
 	SlackUserPreferences,
+	SlackUserWorkspacePreferences,
 	UpdateNotificationPreferences,
 	UpdateUserSettings,
-	UpdateUserSettingsData,
-	UpdateUserSettingsError,
-	UpdateUserSettingsResponse,
 	UserSettings,
 } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/components/auth/consent-wording";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import type { EmailPreferencesSectionProps } from "@/components/settings/EmailPreferencesSection";
+import type { HostGrantsSectionProps } from "@/components/settings/HostGrantsSection";
 import type { LinkedAccountsSectionProps } from "@/components/settings/LinkedAccountsSection";
 import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import type { ProductFeedbackSharingSectionProps } from "@/components/settings/ProductFeedbackSharingSection";
 import type { PublicActivitySectionProps } from "@/components/settings/PublicActivitySection";
 import type { SessionsSectionProps } from "@/components/settings/SessionsSection";
 import { SettingsPage } from "@/components/settings/SettingsPage";
+import type { SlackPersonalContextProblem } from "@/components/settings/SlackPersonalContextField";
 import type { SlackPreferencesSectionProps } from "@/components/settings/SlackPreferencesSection";
-import type { WeeklyDigestSectionProps } from "@/components/settings/WeeklyDigestSection";
+import type { TimeZoneSectionProps } from "@/components/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/hooks/use-member-onboarding";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import {
+	isProblemType,
 	problemDetailOf,
 	problemStatusOf,
 	type StepUpChallenge,
@@ -89,6 +99,37 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
+/** Every personal-context grant or revocation, whichever workspace it changes. */
+const SLACK_CONTEXT_WRITE_KEY = ["slackPersonalContext"];
+
+/** The Slack preferences with one workspace's row replaced by what the server returned for it. */
+function withSlackWorkspace(
+	current: SlackUserPreferences | undefined,
+	updated: SlackUserWorkspacePreferences,
+): SlackUserPreferences {
+	const workspaces = current?.workspaces ?? [];
+	return {
+		workspaces: workspaces.some(({ workspaceSlug }) => workspaceSlug === updated.workspaceSlug)
+			? workspaces.map((workspace) =>
+					workspace.workspaceSlug === updated.workspaceSlug ? updated : workspace,
+				)
+			: [...workspaces, updated],
+	};
+}
+
+/** Why a personal-context change did not apply, as the field shows it. */
+function slackContextProblemOf(error: unknown): SlackPersonalContextProblem {
+	const status = problemStatusOf(error);
+	if (status === 404) {
+		return { kind: "notConnected" };
+	}
+	if (status === 409) {
+		return { kind: "termsChanged" };
+	}
+	return { kind: "failed", error };
+}
+const HOST_GRANT_REVOKE_KEY = ["revokeHostGrant"];
+const SESSION_REVOKE_KEY = ["revokeSession"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 	return pathString(variables, "workspaceSlug");
@@ -154,20 +195,19 @@ function RouteComponent() {
 			);
 		},
 	});
-	// The one writer of the notification preferences: the email choices and the weekly digest share
-	// one ETag, so a second writer would send a stale one.
+	// The one writer of the notification preferences: the email choices share one ETag, so a second
+	// writer would send a stale one.
 	const updatePreferences = (patch: Partial<UpdateNotificationPreferences>) => {
 		const current = preferencesQuery.data;
 		if (current === undefined || preferencesMutation.isPending) {
 			return;
 		}
-		const { productFeedback, productFeedbackUpdates, weeklyDigest, workspaceAlerts } = current;
+		const { productFeedback, productFeedbackUpdates, workspaceAlerts } = current;
 		preferencesMutation.mutate({
 			headers: { "If-Match": current.etag },
 			body: {
 				productFeedback,
 				productFeedbackUpdates,
-				weeklyDigest,
 				workspaceAlerts,
 				...patch,
 			},
@@ -179,15 +219,13 @@ function RouteComponent() {
 		emailPreferencesState = {
 			status: "error",
 			error: preferencesQuery.error,
-			onRetry: () => {
-				void preferencesQuery.refetch();
-			},
+			...readRetry(preferencesQuery),
 		};
 	} else if (preferences !== undefined) {
 		emailPreferencesState = {
 			status: "ready",
 			preferences,
-			isPending: preferencesMutation.isPending,
+			pending: preferencesMutation.isPending,
 			onChange: updatePreferences,
 		};
 	}
@@ -204,30 +242,14 @@ function RouteComponent() {
 		...listIdentityProvidersOptions({}),
 	});
 
-	const updateSettingsMutation = useMutation<
-		UpdateUserSettingsResponse,
-		UpdateUserSettingsError,
-		Options<UpdateUserSettingsData>,
-		{ previousSettings?: UserSettings }
-	>({
+	const updateSettingsMutation = useMutation({
 		...updateUserSettingsMutation(),
-		onMutate: async (variables) => {
+		onMutate: async () => {
 			await queryClient.cancelQueries({
 				queryKey: userSettingsQueryKey,
 			});
-			const previousSettings = queryClient.getQueryData<UserSettings>(userSettingsQueryKey);
-			if (previousSettings) {
-				queryClient.setQueryData<UserSettings>(userSettingsQueryKey, {
-					...previousSettings,
-					...variables.body,
-				});
-			}
-			return { previousSettings };
 		},
-		onError: (_error, _variables, context) => {
-			if (context?.previousSettings) {
-				queryClient.setQueryData(userSettingsQueryKey, context.previousSettings);
-			}
+		onError: () => {
 			toast.error("We could not update your settings. Try again.");
 		},
 		onSuccess: (data) => {
@@ -247,7 +269,7 @@ function RouteComponent() {
 		options?: { onSuccess: () => void },
 	) => {
 		const current = queryClient.getQueryData<UserSettings>(userSettingsQueryKey);
-		if (!current) {
+		if (!current || updateSettingsMutation.isPending) {
 			return;
 		}
 		updateSettingsMutation.mutate(
@@ -263,12 +285,6 @@ function RouteComponent() {
 
 	const handlePracticeFeedbackToggle = (checked: boolean) =>
 		updateSetting({ practiceFeedbackDeliveryEnabled: checked });
-
-	const weeklyDigestState = weeklyDigestStateOf(preferencesQuery, settings, {
-		updatePreferences,
-		updateSetting,
-		pending: [preferencesMutation.isPending, updateSettingsMutation.isPending],
-	});
 
 	const researchConsentMutation = useMutation({
 		...updateResearchConsentMutation(),
@@ -301,17 +317,22 @@ function RouteComponent() {
 		});
 
 	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
+	const aiChoiceRetry = readRetry(aiChoiceQuery);
 	const aiChoiceMutation = useMutation({
 		...updateAccountAiChoiceMutation(),
 		onSuccess: (data) => {
 			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), data);
 			// Every workspace's setup page reads the same answer.
 			void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+			// The choice decides whether Hephaestus can answer outside a workspace.
+			void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
 		},
 		onError: () => {
 			toast.error("We could not save your AI choice. Try again.");
 		},
 	});
+
+	const personalAiScope = usePersonalAiScope(aiChoiceQuery.data);
 
 	const browserAssistantProps = useBrowserAssistantSetting(aiChoiceQuery.data);
 
@@ -336,9 +357,7 @@ function RouteComponent() {
 		publicActivityState = {
 			status: "error",
 			error: publicActivityQuery.error,
-			onRetry: () => {
-				void publicActivityQuery.refetch();
-			},
+			...readRetry(publicActivityQuery),
 		};
 	} else if (publicActivityQuery.data !== undefined) {
 		publicActivityState = {
@@ -367,9 +386,7 @@ function RouteComponent() {
 		productFeedbackSharingState = {
 			status: "error",
 			error: sharingQuery.error,
-			onRetry: () => {
-				void sharingQuery.refetch();
-			},
+			...readRetry(sharingQuery),
 		};
 	} else if (sharingQuery.data !== undefined) {
 		productFeedbackSharingState = {
@@ -407,21 +424,9 @@ function RouteComponent() {
 	const updateSlackPreferencesMutation = useMutation({
 		...filedUnder(SLACK_PREFERENCE_WRITE_KEY, updateSlackUserPreferencesMutation()),
 		onSuccess: (updatedWorkspace) => {
-			queryClient.setQueryData<SlackUserPreferences>(slackPreferencesQueryKey, (current) => {
-				const workspaces = current?.workspaces ?? [];
-				const hasWorkspace = workspaces.some(
-					(workspace) => workspace.workspaceSlug === updatedWorkspace.workspaceSlug,
-				);
-				return {
-					workspaces: hasWorkspace
-						? workspaces.map((workspace) =>
-								workspace.workspaceSlug === updatedWorkspace.workspaceSlug
-									? updatedWorkspace
-									: workspace,
-							)
-						: [...workspaces, updatedWorkspace],
-				};
-			});
+			queryClient.setQueryData<SlackUserPreferences>(slackPreferencesQueryKey, (current) =>
+				withSlackWorkspace(current, updatedWorkspace),
+			);
 			void queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey });
 			toast.success(
 				updatedWorkspace.channelMessagesAllowed === true
@@ -438,6 +443,57 @@ function RouteComponent() {
 		slackPreferenceWorkspaceOf,
 	);
 
+	const accountsFailure = combineReadFailures([linkedIdentitiesQuery, identityProvidersQuery]);
+	const [slackContextProblems, setSlackContextProblems] = useState<
+		ReadonlyMap<string, SlackPersonalContextProblem>
+	>(new Map());
+	const settleSlackContext = (workspaceSlug: string, problem?: SlackPersonalContextProblem) => {
+		setSlackContextProblems((current) => {
+			const next = new Map(current);
+			if (problem === undefined) {
+				next.delete(workspaceSlug);
+			} else {
+				next.set(workspaceSlug, problem);
+			}
+			return next;
+		});
+	};
+	const slackContextFailed = (workspaceSlug: string, error: unknown) => {
+		const problem = slackContextProblemOf(error);
+		if (problem.kind === "termsChanged") {
+			// The read then carries the current terms version, and the field asks for a reload.
+			void queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey });
+		}
+		settleSlackContext(workspaceSlug, problem);
+	};
+	const grantSlackContextMutation = useMutation({
+		...filedUnder(SLACK_CONTEXT_WRITE_KEY, grantSlackPersonalContextMutation()),
+		onMutate: ({ path }) => settleSlackContext(path.workspaceSlug),
+		onSuccess: (updatedWorkspace) => {
+			queryClient.setQueryData<SlackUserPreferences>(slackPreferencesQueryKey, (current) =>
+				withSlackWorkspace(current, updatedWorkspace),
+			);
+		},
+		onError: (error, { path }) => slackContextFailed(path.workspaceSlug, error),
+	});
+	const revokeSlackContextMutation = useMutation({
+		...filedUnder(SLACK_CONTEXT_WRITE_KEY, revokeSlackPersonalContextMutation()),
+		onMutate: ({ path }) => settleSlackContext(path.workspaceSlug),
+		// The revocation answers with no body: the change shows once the preferences are read again,
+		// and the switch waits until then.
+		onSuccess: async () => queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey }),
+		onError: (error, { path }) => slackContextFailed(path.workspaceSlug, error),
+	});
+	const slackContextPendingSlugs = usePendingMutationIds(
+		SLACK_CONTEXT_WRITE_KEY,
+		slackPreferenceWorkspaceOf,
+	);
+	const slackContextWriting = (workspaceSlug: string) =>
+		queryClient.isMutating({
+			mutationKey: SLACK_CONTEXT_WRITE_KEY,
+			predicate: ({ state }) => slackPreferenceWorkspaceOf(state.variables) === workspaceSlug,
+		}) > 0;
+
 	const linkedAccountsProps: LinkedAccountsSectionProps = {
 		identities: linkedIdentitiesQuery.data ?? [],
 		providers: identityProvidersQuery.data ?? [],
@@ -452,13 +508,10 @@ function RouteComponent() {
 			}
 		},
 		unlinkingId: unlinkMutation.isPending ? unlinkMutation.variables.path.id : null,
-		isLoading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
-		isError: linkedIdentitiesQuery.isError || identityProvidersQuery.isError,
-		error: linkedIdentitiesQuery.error ?? identityProvidersQuery.error,
-		onRetry: () => {
-			void linkedIdentitiesQuery.refetch();
-			void identityProvidersQuery.refetch();
-		},
+		loading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
+		isError: accountsFailure !== undefined,
+		pending: false,
+		...accountsFailure,
 	};
 
 	const slackProvider = identityProvidersQuery.data?.find(
@@ -498,25 +551,40 @@ function RouteComponent() {
 			}
 		},
 		updatingWorkspaceSlugs: updatingSlackWorkspaceSlugs,
-		isLoading:
+		// One personal-context change per workspace at a time.
+		onGrantPersonalContext: (workspaceSlug, termsVersion) => {
+			if (!slackContextWriting(workspaceSlug)) {
+				grantSlackContextMutation.mutate({ path: { workspaceSlug }, body: { termsVersion } });
+			}
+		},
+		onRevokePersonalContext: (workspaceSlug) => {
+			if (!slackContextWriting(workspaceSlug)) {
+				revokeSlackContextMutation.mutate({ path: { workspaceSlug } });
+			}
+		},
+		personalContextPendingSlugs: slackContextPendingSlugs,
+		personalContextProblems: slackContextProblems,
+		loading:
 			linkedIdentitiesQuery.isLoading ||
 			identityProvidersQuery.isLoading ||
 			(slackAvailable && slackPreferencesQuery.isLoading),
 		isError: slackAvailable && slackPreferencesQuery.isError,
 		error: slackPreferencesQuery.error,
-		onRetry: () => {
-			void slackPreferencesQuery.refetch();
-		},
+		...readRetry(slackPreferencesQuery),
 	};
 
 	const sessionsQuery = useQuery(listSessionsOptions({}));
-	const invalidateSessions = async () =>
+	// Read the list again after every answer: a session can end even when its sign-out fails.
+	const rereadSessionsAfterSignOut = async () =>
 		queryClient.invalidateQueries({ queryKey: listSessionsQueryKey() });
 	const [signOutChallenge, setSignOutChallenge] = useState<StepUpChallenge | undefined>(undefined);
+	// An ended session leaves the list at once, so a failed reread cannot show it again.
+	const keepSessions = (kept: (session: SessionView) => boolean) =>
+		queryClient.setQueryData<SessionView[]>(listSessionsQueryKey(), (shown) => shown?.filter(kept));
 	const revokeSession = useMutation({
-		...revokeSessionMutation(),
-		onSuccess: () => {
-			void invalidateSessions();
+		...filedUnder(SESSION_REVOKE_KEY, revokeSessionMutation()),
+		onSuccess: (_answer, { path: { sessionId } }) => {
+			keepSessions((session) => session.sessionId !== sessionId);
 			toast.success("Signed out of that session");
 		},
 		onError: (error) => {
@@ -527,11 +595,16 @@ function RouteComponent() {
 			}
 			toast.error("We could not sign out that session. Try again.");
 		},
+		onSettled: rereadSessionsAfterSignOut,
 	});
+	// Every revoke in flight, not only the latest: each row stays held until its own answer.
+	const revokingSessionIds = usePendingMutationIds(SESSION_REVOKE_KEY, (variables) =>
+		pathString(variables, "sessionId"),
+	);
 	const revokeOtherSessions = useMutation({
 		...revokeOtherSessionsMutation(),
 		onSuccess: () => {
-			void invalidateSessions();
+			keepSessions((session) => session.current);
 			toast.success("Signed out of all other sessions");
 		},
 		onError: (error) => {
@@ -542,34 +615,36 @@ function RouteComponent() {
 			}
 			toast.error("We could not sign out your other sessions. Try again.");
 		},
+		onSettled: rereadSessionsAfterSignOut,
 	});
+	const sessionsRetry = readRetry(sessionsQuery);
+	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
 	let sessionsState: SessionsSectionProps["state"] = { status: "loading" };
-	if (sessionsQuery.isError) {
-		sessionsState = {
-			status: "error",
-			error: sessionsQuery.error,
-			onRetry: () => {
-				void sessionsQuery.refetch();
-			},
-		};
-	} else if (sessionsQuery.data !== undefined) {
+	if (sessionsQuery.data !== undefined) {
 		sessionsState = {
 			status: "ready",
 			sessions: sessionsQuery.data,
-			revokingJti: revokeSession.isPending ? revokeSession.variables.path.jti : null,
+			revokingSessionIds,
 			revokingOthers: revokeOtherSessions.isPending,
-			onRevoke: (jti) => revokeSession.mutate({ path: { jti } }),
+			onRevoke: (sessionId) => revokeSession.mutate({ path: { sessionId } }),
 			onRevokeOthers: () => revokeOtherSessions.mutate({}),
+			refreshError: sessionsQuery.isError
+				? { error: sessionsQuery.error, ...sessionsRetry }
+				: undefined,
 		};
+	} else if (sessionsQuery.isError) {
+		sessionsState = { status: "error", error: sessionsQuery.error, ...sessionsRetry };
 	}
+
+	const hostGrantsState = useHostGrantsState();
 
 	return (
 		<>
 			<SettingsPage
+				back={<PageBack parent={HOME_BACK_PARENT} />}
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
-				weeklyDigestProps={{ state: weeklyDigestState }}
-				isLoading={isLoading}
+				loading={isLoading}
 				settingsError={settingsError}
 				onRetrySettings={() => {
 					void refetchSettings();
@@ -579,6 +654,9 @@ function RouteComponent() {
 					onTogglePracticeFeedback: handlePracticeFeedbackToggle,
 					isLoading: updateSettingsMutation.isPending,
 				}}
+				timeZoneProps={timeZoneSectionProps(settings, updateSettingsMutation, (timeZone) =>
+					updateSetting({ timeZone }),
+				)}
 				// No configured organisation means no research on this deployment, and a switch for it
 				// nobody runs is a promise the instance cannot keep.
 				// Setup owns the question until it is answered for the organisation currently named; a switch
@@ -595,20 +673,18 @@ function RouteComponent() {
 					isLoading: consentQuery.isLoading || researchConsentMutation.isPending,
 					isError: consentQuery.isError,
 					error: consentQuery.error,
-					onRetry: () => {
-						void consentQuery.refetch();
-					},
+					...readRetry(consentQuery),
 				}}
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
 					onSave: (choice) => aiChoiceMutation.mutate({ body: { choice } }),
-					isSaving: aiChoiceMutation.isPending,
-					isLoading: aiChoiceQuery.isLoading,
+					pending: aiChoiceMutation.isPending,
+					loading: aiChoiceQuery.isLoading,
 					isError: aiChoiceQuery.isError,
 					error: aiChoiceQuery.error,
-					onRetry: () => {
-						void aiChoiceQuery.refetch();
-					},
+					onRetry: aiChoiceRetry.onRetry,
+					retryPending: aiChoiceRetry.pending,
+					personalUse: personalAiScope.control,
 				}}
 				browserAssistantProps={browserAssistantProps}
 				publicActivityProps={{ state: publicActivityState }}
@@ -617,6 +693,7 @@ function RouteComponent() {
 				showSlackPreferencesSection={slackAvailable}
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
+				hostGrantsProps={{ state: hostGrantsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
 				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
@@ -630,8 +707,30 @@ function RouteComponent() {
 				challenge={disconnectChallenge}
 				onClose={() => setDisconnectChallenge(undefined)}
 			/>
+			<RecentSignInConfirmAccess
+				challenge={personalAiScope.challenge}
+				onClose={personalAiScope.closeChallenge}
+			/>
 		</>
 	);
+}
+
+/** The time zone section: the saved zone, or UTC with the browser's zone offered. Nothing is saved on load. */
+function timeZoneSectionProps(
+	settings: UserSettings | undefined,
+	write: { isPending: boolean; isError: boolean; variables?: { body: UpdateUserSettings } },
+	onChangeTimeZone: (timeZone: string) => void,
+): TimeZoneSectionProps {
+	const browserZone = browserTimeZone();
+	return {
+		...(hasText(settings?.timeZone) ? { timeZone: settings.timeZone } : {}),
+		suggestedTimeZone: TIME_ZONES.includes(browserZone) ? browserZone : "UTC",
+		zones: TIME_ZONES,
+		loading: settings === undefined,
+		pending: write.isPending,
+		error: write.isError && write.variables?.body.timeZone !== undefined,
+		onChangeTimeZone,
+	};
 }
 
 /**
@@ -642,60 +741,60 @@ function openSignInAfterDeletion() {
 	window.location.assign("/login");
 }
 
-/**
- * The weekly digest choice: one more subscription on the notification preferences, and the
- * account's time zone, which decides when the digest arrives.
- */
-function weeklyDigestStateOf(
-	preferencesQuery: UseQueryResult<NotificationPreferences, unknown>,
-	settings: UserSettings | undefined,
-	writes: {
-		updatePreferences: (patch: Partial<UpdateNotificationPreferences>) => void;
-		updateSetting: (
-			patch: Partial<UpdateUserSettings>,
-			options?: { onSuccess: () => void },
-		) => void;
-		/** Each write the choice makes: the preferences and the account's time zone. */
-		pending: readonly boolean[];
-	},
-): WeeklyDigestSectionProps["state"] {
-	const preferences = preferencesQuery.data;
-	if (preferencesQuery.isError) {
-		return {
-			status: "error",
-			error: preferencesQuery.error,
-			onRetry: () => {
-				void preferencesQuery.refetch();
-			},
-		};
-	}
-	if (preferences === undefined || settings === undefined) {
-		return { status: "loading" };
-	}
-	return {
-		status: "ready",
-		enabled: preferences.weeklyDigest,
-		available: preferences.weeklyDigestAvailable,
-		...(hasText(settings.timeZone) ? { timeZone: settings.timeZone } : {}),
-		zones: TIME_ZONES,
-		isPending: writes.pending.includes(true),
-		onToggle: (enabled) => {
-			// The digest arrives by the reader's zone, so turning it on first saves the browser's when
-			// the account has none. A zone the server refuses leaves the digest off.
-			if (enabled && !hasText(settings.timeZone)) {
-				writes.updateSetting(
-					{ timeZone: browserTimeZone() },
-					{ onSuccess: () => writes.updatePreferences({ weeklyDigest: true }) },
-				);
+/** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */
+/** The member's connected editors and their Revoke, for the Connected editors section. */
+function useHostGrantsState(): HostGrantsSectionProps["state"] {
+	const queryClient = useQueryClient();
+	const hostGrantsQuery = useQuery(listHostGrantsOptions({}));
+	// A grant that has ended leaves the list at once, so no later failed read can show it as active.
+	const dropGrant = (grantId: string) => {
+		queryClient.setQueryData<HostGrant[]>(listHostGrantsQueryKey(), (grants) =>
+			grants?.filter((grant) => grant.grantId !== grantId),
+		);
+	};
+	const revokeHostGrant = useMutation({
+		...filedUnder(HOST_GRANT_REVOKE_KEY, revokeHostGrantMutation()),
+		onSuccess: (_data, { path }) => {
+			dropGrant(path.grantId);
+			toast.success("Editor disconnected");
+		},
+		onError: (error, { path }) => {
+			if (isProblemType(error, "grant-unavailable")) {
+				dropGrant(path.grantId);
+				toast.info("That editor was already disconnected");
 				return;
 			}
-			writes.updatePreferences({ weeklyDigest: enabled });
+			toast.error("We could not disconnect that editor. Try again.");
 		},
-		onChangeTimeZone: (timeZone) => writes.updateSetting({ timeZone }),
-	};
+		// Read the list again after every answer: a grant can end while the page is open.
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: listHostGrantsQueryKey() });
+		},
+	});
+	// Every revoke in flight, not only the latest: each row stays held until its own answer.
+	const revokingIds = usePendingMutationIds(HOST_GRANT_REVOKE_KEY, (variables) =>
+		pathString(variables, "grantId"),
+	);
+	// Pending while the failed read reads again; a press then starts nothing.
+	const retry = readRetry(hostGrantsQuery);
+	// The last list that loaded stays when a later read fails, with that failure and a retry above it.
+	if (hostGrantsQuery.data !== undefined) {
+		return {
+			status: "ready",
+			grants: hostGrantsQuery.data,
+			revokingIds,
+			onRevoke: (grantId) => revokeHostGrant.mutate({ path: { grantId } }),
+			refreshError: hostGrantsQuery.isError
+				? { error: hostGrantsQuery.error, ...retry }
+				: undefined,
+		};
+	}
+	if (hostGrantsQuery.isError) {
+		return { status: "error", error: hostGrantsQuery.error, ...retry };
+	}
+	return { status: "loading" };
 }
 
-/** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */
 function RecentSignInConfirmAccess({
 	challenge,
 	onClose,
@@ -717,6 +816,7 @@ function RecentSignInConfirmAccess({
 			loading={confirmAccess.loading}
 			error={confirmAccess.error}
 			onRetry={confirmAccess.retry}
+			retrying={confirmAccess.retrying}
 			onSignIn={confirmAccess.signIn}
 		/>
 	);

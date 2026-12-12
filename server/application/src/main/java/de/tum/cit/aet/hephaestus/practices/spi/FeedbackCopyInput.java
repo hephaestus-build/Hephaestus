@@ -13,5 +13,4 @@ public record FeedbackCopyInput(
         @Nullable Integer startLine,
         @Nullable Integer endLine,
         @Nullable CitationSide side,
-        String writeKey,
-        @Nullable String writeMarker) {}
+        String writeKey) {}

@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient.Request;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -53,6 +55,10 @@ public final class ScriptedGitLabNotes {
     private static final Map<String, Object> UNPOSITIONED = unpositioned();
     private int draftCalls;
     private int failDraft;
+
+    private record MergeRequest(String project, int iid) {}
+
+    private final Map<MergeRequest, Map<String, Object>> readiness = new ConcurrentHashMap<>();
     private final Map<Integer, String> heads = new ConcurrentHashMap<>();
     private final Set<Integer> merged = ConcurrentHashMap.newKeySet();
     private final Set<Integer> deletedBranches = ConcurrentHashMap.newKeySet();
@@ -74,6 +80,27 @@ public final class ScriptedGitLabNotes {
         branches.remove(iid);
         if (sha == null) heads.remove(iid);
         else heads.put(iid, sha);
+    }
+
+    public void readiness(
+            String project,
+            int iid,
+            long projectId,
+            long mergeRequestId,
+            Instant updatedAt,
+            String head,
+            String targetBranch,
+            @Nullable String base) {
+        Map<String, Object> mergeRequest = new HashMap<>();
+        mergeRequest.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId);
+        mergeRequest.put("state", "opened");
+        mergeRequest.put("updatedAt", updatedAt.toString());
+        mergeRequest.put("diffHeadSha", head);
+        mergeRequest.put("targetBranch", targetBranch);
+        if (base != null) mergeRequest.put("diffRefs", Map.of("headSha", head, "baseSha", base));
+        readiness.put(
+                new MergeRequest(project, iid),
+                Map.of("project", Map.of("id", "gid://gitlab/Project/" + projectId, "mergeRequest", mergeRequest)));
     }
 
     /** Moves only the source branch, as a push does before GitLab refreshes the merge request's diff. */
@@ -169,8 +196,7 @@ public final class ScriptedGitLabNotes {
     ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
         provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(anyLong())).thenReturn(ScriptedGraphQlClient.of(this::answer));
-        channel = new GitLabSummaryWriter(
-                provider, new GitLabMrResolver(provider), egressGuard, targets, ScmFeedbackFixtures.formatter());
+        channel = new GitLabSummaryWriter(provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
     }
 
     void rejectPositions(boolean reject) {
@@ -220,10 +246,6 @@ public final class ScriptedGitLabNotes {
 
     Mono<ClientResponse> exchange(ClientRequest request) {
         return rest.exchange(request);
-    }
-
-    public static String issue(int iid) {
-        return "gid://gitlab/Issue/" + iid;
     }
 
     public static String mergeRequest(int iid) {
@@ -379,7 +401,6 @@ public final class ScriptedGitLabNotes {
 
     private Mono<ClientGraphQlResponse> answer(Request request) {
         return switch (request.document()) {
-            case "GetIssueGlobalId" -> threads.resolve(Map.of("project.issue.id", issue(iid(request))));
             case "GetFeedbackMergeRequestHead" -> {
                 String head = heads.get(iid(request));
                 yield head == null
@@ -413,6 +434,10 @@ public final class ScriptedGitLabNotes {
                         ? Mono.error(new IllegalStateException("GitLab did not answer"))
                         : threads.resolve(Map.of("project.repository.commit.sha", head));
             }
+            case "GetMergeRequestReadiness" ->
+                Mono.just(GraphQlResponses.of(
+                        readiness.getOrDefault(new MergeRequest(request.text("fullPath"), iid(request)), Map.of()),
+                        List.of()));
             case "GetMergeRequestGlobalId" ->
                 threads.resolve(Map.of("project.mergeRequest.id", mergeRequest(iid(request))));
             case "GetMergeRequestDiscussions" ->
@@ -444,9 +469,9 @@ public final class ScriptedGitLabNotes {
                                                                     Map.of("hasNextPage", false)));
                                                 })
                                                 .toList())));
-            case "CreateMergeRequestNote" ->
+            case "CreateMergeRequestDiscussionReply" ->
                 threads.write(
-                        request.text("noteableId"),
+                        request.text("discussionId"),
                         request.text("body"),
                         id -> Map.of(
                                 "createNote.note.id",
@@ -455,8 +480,6 @@ public final class ScriptedGitLabNotes {
                                 List.of(),
                                 "createNote",
                                 Map.of("note", Map.of("id", id), "errors", List.of())));
-            case "GetIssueNotesNewest" -> notes("project.issue.notes", issue(iid(request)));
-            case "GetMergeRequestNotesNewest" -> notes("project.mergeRequest.notes", mergeRequest(iid(request)));
             default -> Mono.error(new IllegalStateException("Unscripted GitLab document " + request.document()));
         };
     }
@@ -479,23 +502,6 @@ public final class ScriptedGitLabNotes {
                         "startSha",
                         rest.get("start_sha")));
         return position;
-    }
-
-    private Mono<ClientGraphQlResponse> notes(String path, String noteable) {
-        return threads.read(
-                noteable,
-                notes -> Map.of(
-                        "currentUser.id",
-                        BOT,
-                        path,
-                        Map.of(
-                                "nodes",
-                                notes.stream()
-                                        .map(note -> Map.of(
-                                                "id", note.id(), "body", note.body(), "author", Map.of("id", BOT)))
-                                        .toList(),
-                                "pageInfo",
-                                Map.of("hasPreviousPage", false))));
     }
 
     private static int iid(Request request) {

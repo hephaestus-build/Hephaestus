@@ -21,15 +21,14 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarter
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationReplicaStreams;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentNextController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentReviewDrainFixtures;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.proxy.SandboxGatewayFixtures;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper;
@@ -47,8 +46,6 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocati
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
@@ -69,8 +66,6 @@ import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -79,7 +74,6 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -110,7 +104,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** A conversation sandbox claims only its subject's turn, and the server fences every proposal on that claim. */
 class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private final DigestAdmission digests = mock(DigestAdmission.class);
 
     @Autowired
     private ApplicationContext beans;
@@ -167,7 +160,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 sandboxes,
                 transactions);
         kind = new TurnSandboxRunKind(
-                ConversationTurnStarts.admitting(beans, meters, digests),
+                ConversationTurnStarts.admitting(beans, meters),
                 beans.getBean(TurnRunsAdapter.class),
                 runs,
                 held,
@@ -199,12 +192,15 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sandbox =
                 sandboxes.ensure(workspace.getId(), TurnRunsAdapter.subject(in.getId()), AgentSandboxKind.CONVERSATION);
         return sandboxes
-                .authenticate(new SandboxJwt(
-                        sandbox.id(),
-                        workspace.getId(),
-                        sandbox.subjectKey(),
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                sandbox.id(),
+                                workspace.getId(),
+                                sandbox.subjectKey(),
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
     }
 
@@ -237,82 +233,6 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                         claimed -> kind.claimed(sandbox, claimed))
                 .orElseThrow();
         return new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt());
-    }
-
-    private ConversationTurn queueDigest() {
-        var mapper = beans.getBean(ObjectMapper.class);
-        String request = "digest-gateway-" + UUID.randomUUID();
-        assertThat(turns.submitDigest(
-                        workspace.getId(),
-                        conversation.getId(),
-                        new ConversationTurnService.DigestRequest(
-                                request,
-                                "Write the opted-in weekly recap.",
-                                mapper.createObjectNode(),
-                                Instant.now().plus(Duration.ofHours(1)))))
-                .isTrue();
-        return turnRows.findByWorkspaceIdAndRequestId(workspace.getId(), request)
-                .orElseThrow();
-    }
-
-    @Test
-    void shouldStartAQuestionAheadOfAnOlderQueuedDigest() {
-        var digest = queueDigest();
-        var question = ask("Answer my question before the weekly recap");
-        assertThat(turnRows.findClaimableIds(workspace.getId(), List.of(question.getId())))
-                .containsExactly(question.getId());
-        var run = claim();
-        assertThat(run.fence().runId()).isEqualTo(question.getRunId());
-        assertThat(turnRows.findById(question.getId()))
-                .get()
-                .extracting(ConversationTurn::getStatus)
-                .isEqualTo(ConversationTurn.Status.RUNNING);
-        assertThat(turnRows.findById(digest.getId()))
-                .get()
-                .extracting(ConversationTurn::getStatus)
-                .isEqualTo(ConversationTurn.Status.QUEUED);
-    }
-
-    @Test
-    void shouldRunARealDigestStimulusThroughTheConversationClaimAndEnd() {
-        var digest = queueDigest();
-        when(digests.refuses(workspace.getId(), digest.getId())).thenReturn(false);
-        var digestKind = new DigestSandboxRunKind(kind);
-        var sandbox = sandbox();
-        var lease = sandboxes
-                .lease(
-                        sandbox,
-                        Set.of(AgentRunKind.TURN, AgentRunKind.DIGEST),
-                        () -> digestKind.beforeWrite(sandbox),
-                        claimed -> digestKind.claimed(sandbox, claimed))
-                .orElseThrow();
-        var run = new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt());
-        assertThat(lease.kind()).isEqualTo(AgentRunKind.DIGEST);
-        assertThat(runs.find(lease.fence().run()).orElseThrow().getBand()).isEqualTo(AgentRunBand.BACKGROUND);
-        assertThat(held.held(run, false).turnId()).isEqualTo(digest.getId());
-        assertThat(digestKind.attempt(run)).isPresent();
-        var copies = mock(ConversationClaims.class);
-        var contexts = ConversationTurnFixtures.contexts(beans, mock(AssessmentPort.class), copies);
-        assertThat(contexts.showFeedback(held.held(run, false), UUID.randomUUID()))
-                .isFalse();
-        verifyNoInteractions(copies);
-        assertThat(beans.getBean(ConversationEntryRepository.class)
-                        .findByWorkspaceIdAndTurnIdAndKind(
-                                workspace.getId(), digest.getId(), ConversationEntry.Kind.USER))
-                .isEmpty();
-        assertThat(beans.getBean(ConversationEntryRepository.class)
-                        .findByWorkspaceIdAndTurnIdAndKind(
-                                workspace.getId(), digest.getId(), ConversationEntry.Kind.DIGEST))
-                .isPresent();
-        assertThat(Boolean.TRUE.equals(transactions.execute(status -> {
-                    digestKind.beforeWrite(sandbox);
-                    return digestKind.end(run, SandboxRunKind.Outcome.HANDED_ON);
-                })))
-                .isTrue();
-        assertThat(turnRows.findById(digest.getId()).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.QUEUED);
-        assertThat(runs.find(run.fence().run()).orElseThrow().getState()).isEqualTo(AgentRunState.QUEUED);
-        assertThatThrownBy(() -> held.held(run, false)).isInstanceOf(StaleRunException.class);
     }
 
     @Test
@@ -381,7 +301,9 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 sandbox.subjectKey(),
                 Instant.now().plusSeconds(300));
 
-        gateway.perform(post("/internal/agent/next").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        gateway.perform(post("/internal/agent/next")
+                        .requestAttr(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isInternalServerError());
 
         assertThat(failures.get(AgentMetrics.CONVERSATION_TURN_CLAIM_FAILURE)
@@ -456,7 +378,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .when(contexts)
                 .context(any());
         var slowKind = new TurnSandboxRunKind(
-                ConversationTurnStarts.admitting(beans, meters, digests),
+                ConversationTurnStarts.admitting(beans, meters),
                 beans.getBean(TurnRunsAdapter.class),
                 runs,
                 held,

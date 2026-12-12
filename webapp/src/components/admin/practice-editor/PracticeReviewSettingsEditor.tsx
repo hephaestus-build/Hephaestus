@@ -1,7 +1,6 @@
 import { HandIcon, InboxIcon } from "lucide-react";
 
 import type { PracticeItemTypeOption, PracticeReadSource, ReviewOn } from "@/api/types.gen";
-import { FieldError } from "@/components/ui/field";
 import { itemKindIcon } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
@@ -108,7 +107,15 @@ export function PracticeReviewSettingsEditor({
 				</p>
 			)}
 
-			{hasText(error) && <FieldError id={REVIEW_SETTINGS_ERROR_ID}>{error}</FieldError>}
+			{hasText(error) && (
+				<div
+					role="alert"
+					className="text-sm font-normal text-destructive"
+					id={REVIEW_SETTINGS_ERROR_ID}
+				>
+					{error}
+				</div>
+			)}
 		</div>
 	);
 }

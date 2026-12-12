@@ -31,10 +31,11 @@ import { hasText } from "@/lib/text";
 /** The collections Outline lists for the token, read while the dialog is open. */
 export interface CollectionCandidates {
 	items?: readonly OutlineCollectionCandidate[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The read failed. */
 	error?: unknown;
 	onRetry: () => void;
+	pending: boolean;
 }
 
 export interface AddCollectionDialogProps {
@@ -128,9 +129,10 @@ export function AddCollectionDialog({
 				>
 					<CollectionPicker
 						candidates={all}
-						isLoading={candidates.isLoading}
+						loading={candidates.loading}
 						error={candidates.error}
 						onRetry={candidates.onRetry}
+						pending={candidates.pending}
 						selectedIds={selectedIds}
 						onSelectedIdsChange={setSelectedIds}
 						disabled={submitting}
@@ -165,9 +167,10 @@ export function AddCollectionDialog({
 
 interface CollectionPickerProps {
 	candidates: readonly OutlineCollectionCandidate[];
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	onRetry: () => void;
+	pending: boolean;
 	selectedIds: readonly string[];
 	onSelectedIdsChange: (ids: readonly string[]) => void;
 	disabled: boolean;
@@ -175,16 +178,17 @@ interface CollectionPickerProps {
 
 function CollectionPicker({
 	candidates,
-	isLoading,
+	loading,
 	error,
 	onRetry,
+	pending,
 	selectedIds,
 	onSelectedIdsChange,
 	disabled,
 }: CollectionPickerProps): ReactNode {
 	const listId = useId();
 	const [query, setQuery] = useState("");
-	if (isLoading) {
+	if (loading) {
 		return (
 			<div className="space-y-2">
 				<Skeleton className="h-9 w-full" />
@@ -194,7 +198,14 @@ function CollectionPicker({
 		);
 	}
 	if (error !== undefined) {
-		return <QueryErrorAlert error={error} title="We could not reach Outline" onRetry={onRetry} />;
+		return (
+			<QueryErrorAlert
+				error={error}
+				title="We could not reach Outline"
+				pending={pending}
+				onRetry={onRetry}
+			/>
+		);
 	}
 	if (candidates.length === 0) {
 		return (

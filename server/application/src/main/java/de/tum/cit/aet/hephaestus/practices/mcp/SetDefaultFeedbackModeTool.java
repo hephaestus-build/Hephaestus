@@ -28,8 +28,10 @@ class SetDefaultFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["etag", "defaultFeedbackMode"], "additionalProperties": false,
              "properties": {
                %s,
-               "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC", null],
-                 "description": "The mode of every practice and group that sets none; null returns to the instance's default"}}}
+               "defaultFeedbackMode": {"enum": ["OFF", "ON_REQUEST", "AUTOMATIC", null],
+                 "description": "The mode of every practice and group that sets none; null stores no default: nothing then posts on the work and the switch reads off"},
+               "workCopyEnabled": {"type": ["boolean", "null"],
+                 "description": "Whether a copy of the feedback may appear on the work. Omit or null leaves it as it is. With a null defaultFeedbackMode it is ignored and the switch is stored off"}}}
             """.formatted(ReviewSettingsChanges.ETAG_PROPERTY);
 
     private final ReviewSettingsChanges changes;
@@ -42,9 +44,12 @@ class SetDefaultFeedbackModeTool implements McpTool {
                 new McpTools.Text(
                         "set_default_feedback_mode",
                         "Set the default feedback mode",
-                        "Sets the feedback mode of every practice and group in this workspace that sets none, or null to"
-                                + " return to the instance's default. Undo it with this tool and the earlier"
-                                + " defaultFeedbackModeOverride from get_review_settings, null included."),
+                        "Sets the feedback mode of every practice and group in this workspace that sets none. A null"
+                                + " mode stores no default: the workspace then posts nothing on the work, and the work copy"
+                                + " switch is stored off whatever workCopyEnabled says. A mode alone does not turn the copy on"
+                                + " the work on: set workCopyEnabled to true too. Turning it on while the workspace has no"
+                                + " default stores AUTOMATIC. Undo it with this tool and the earlier"
+                                + " defaultFeedbackModeOverride and workCopyEnabled from get_review_settings."),
                 INPUT_SCHEMA,
                 McpProjections.REVIEW_SETTINGS_SCHEMA,
                 McpTools.Effect.CHANGES);
@@ -70,6 +75,10 @@ class SetDefaultFeedbackModeTool implements McpTool {
             request.put("reset", List.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE.name()));
         } else {
             request.put("defaultFeedbackMode", mode);
+            // A reset stores the switch off, so it takes no switch of its own.
+            if (arguments.get("workCopyEnabled") != null) {
+                request.put("workCopyEnabled", arguments.get("workCopyEnabled"));
+            }
         }
         return changes.apply(arguments, request);
     }

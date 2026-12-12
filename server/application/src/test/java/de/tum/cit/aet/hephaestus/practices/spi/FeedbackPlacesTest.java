@@ -49,14 +49,37 @@ class FeedbackPlacesTest {
         assertThat(FeedbackPlaces.of(mode).countsForGrowth()).isEqualTo(counts);
     }
 
+    @ParameterizedTest
+    @CsvSource({"OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"})
+    void shouldDropOnlyTheWorkWhenTheWorkCopyIsOff(FeedbackMode mode) {
+        var on = FeedbackPlaces.of(mode, true);
+        var off = FeedbackPlaces.of(mode, false);
+
+        assertThat(on).isEqualTo(FeedbackPlaces.of(mode));
+        assertThat(off.allowsUnasked(FeedbackDestination.ON_WORK)).isFalse();
+        assertThat(off.destinations())
+                .containsExactlyInAnyOrderElementsOf(on.destinations().stream()
+                        .filter(destination -> destination != FeedbackDestination.ON_WORK)
+                        .toList());
+        assertThat(off.allowsUnasked(FeedbackDestination.PRACTICE_PAGE))
+                .isEqualTo(on.allowsUnasked(FeedbackDestination.PRACTICE_PAGE));
+        assertThat(off.allowsUnasked(FeedbackDestination.CONVERSATION))
+                .isEqualTo(on.allowsUnasked(FeedbackDestination.CONVERSATION));
+        assertThat(off.onlyOnRequest()).isEqualTo(on.onlyOnRequest());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"OFF,false", "ON_REQUEST,false", "APPROVE_FIRST,true", "AUTOMATIC,true"})
+    void shouldCountAResultTheSameWhetherOrNotTheWorkCopyIsOff(FeedbackMode mode, boolean counts) {
+        assertThat(FeedbackPlaces.of(mode, false).countsForGrowth()).isEqualTo(counts);
+    }
+
     @Test
-    void shouldReadEachPracticesPlacesFromItsEffectiveMode() {
-        FeedbackModeQuery query =
-                (workspaceId, practiceIds) -> Map.of(1L, FeedbackMode.ON_REQUEST, 2L, FeedbackMode.APPROVE_FIRST);
-        var places = query.effectivePlaces(7, List.of(1L, 2L, 3L));
-        assertThat(places).containsOnlyKeys(1L, 2L);
-        assertThat(places)
-                .containsEntry(1L, FeedbackPlaces.of(FeedbackMode.ON_REQUEST))
-                .containsEntry(2L, FeedbackPlaces.of(FeedbackMode.APPROVE_FIRST));
+    void shouldReadEachPracticesModeFromItsEffectivePlaces() {
+        FeedbackModeQuery query = (workspaceId, practiceIds) -> Map.of(
+                1L, FeedbackPlaces.of(FeedbackMode.ON_REQUEST), 2L, FeedbackPlaces.of(FeedbackMode.AUTOMATIC, false));
+        var modes = query.effectiveModes(7, List.of(1L, 2L, 3L));
+        assertThat(modes).containsOnlyKeys(1L, 2L);
+        assertThat(modes).containsEntry(1L, FeedbackMode.ON_REQUEST).containsEntry(2L, FeedbackMode.AUTOMATIC);
     }
 }

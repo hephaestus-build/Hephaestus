@@ -52,11 +52,12 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     @Value("${hephaestus.webhook.secret}")
     private String secret;
 
+    private static final String ORIGIN = "https://gitlab.fixture.invalid";
     private static final GitLabRouteCredential.Route ROUTE =
-            new GitLabRouteCredential.Route(7L, 3L, "https://gitlab.lrz.de", 42L, "hephaestustest/introcourse");
+            new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop");
 
     private static final byte[] ROUTED_BODY =
-            "{\"object_kind\":\"issue\",\"project\":{\"path_with_namespace\":\"hephaestustest/introcourse/demo\"}}"
+            "{\"object_kind\":\"issue\",\"project\":{\"path_with_namespace\":\"course.fixture.invalid/workshop/demo\"}}"
                     .getBytes(StandardCharsets.UTF_8);
 
     @BeforeEach
@@ -84,7 +85,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
 
         postToConnectionResponse(7L, issued, ROUTED_BODY, headers -> {
                     headers.set("X-Gitlab-Token", issued.token());
-                    headers.set("X-Gitlab-Instance", "https://gitlab.lrz.de");
+                    headers.set("X-Gitlab-Instance", ORIGIN);
                     headers.set(GitLabRouteCredential.HEADER_WORKSPACE, "99");
                 })
                 .expectStatus()
@@ -104,8 +105,8 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         assertThat(published.getValue())
                 .containsEntry(GitLabRouteCredential.HEADER_WORKSPACE, "3")
                 .containsEntry(GitLabRouteCredential.HEADER_GROUP_ID, "42")
-                .containsEntry(GitLabRouteCredential.HEADER_GROUP_PATH, "hephaestustest/introcourse")
-                .containsEntry(GitLabRouteCredential.HEADER_ORIGIN, "https://gitlab.lrz.de");
+                .containsEntry(GitLabRouteCredential.HEADER_GROUP_PATH, "course.fixture.invalid/workshop")
+                .containsEntry(GitLabRouteCredential.HEADER_ORIGIN, ORIGIN);
     }
 
     @Test
@@ -131,8 +132,8 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     void shouldRejectAConnectionCredentialAnywhereElse() {
         GitLabRouteCredential.Issued issued = routeCredential.issue(ROUTE);
         String token = issued.token();
-        GitLabRouteCredential.Issued otherRoute = routeCredential.issue(new GitLabRouteCredential.Route(
-                7L, 3L, "https://gitlab.lrz.de", 42L, "hephaestustest/introcourse-renamed"));
+        GitLabRouteCredential.Issued otherRoute = routeCredential.issue(
+                new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop-renamed"));
 
         assertProblem(
                 postToConnectionResponse(8L, issued, ROUTED_BODY, headers -> headers.set("X-Gitlab-Token", token)),

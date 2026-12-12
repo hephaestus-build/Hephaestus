@@ -77,9 +77,10 @@ export interface AdminInstanceLlmUsageTableProps {
 	fx?: Fx;
 	/** UTC. The verdicts read *current* caps, so only the current month can show a real pause. */
 	isCurrentMonth: boolean;
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	view: AdminInstanceUsageView;
 	onViewChange: (patch: Partial<AdminInstanceUsageView>) => void;
 	expandedWorkspaceSlug: string | null;
@@ -87,6 +88,7 @@ export interface AdminInstanceLlmUsageTableProps {
 	isDetailLoading: boolean;
 	detailError: unknown;
 	onRetryDetail?: () => void;
+	detailPending: boolean;
 	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
 	onEditSharedModelBudget: (workspace: AdminWorkspaceLlmUsage) => void;
 }
@@ -155,9 +157,10 @@ export function AdminInstanceLlmUsageTable({
 	now,
 	fx,
 	isCurrentMonth,
-	isLoading,
+	loading,
 	error,
 	onRetry,
+	pending,
 	view,
 	onViewChange,
 	expandedWorkspaceSlug,
@@ -165,6 +168,7 @@ export function AdminInstanceLlmUsageTable({
 	isDetailLoading,
 	detailError,
 	onRetryDetail,
+	detailPending,
 	onToggleDetails,
 	onEditSharedModelBudget,
 }: AdminInstanceLlmUsageTableProps) {
@@ -287,9 +291,16 @@ export function AdminInstanceLlmUsageTable({
 	const page = Math.min(view.page, pageCount - 1);
 
 	if (error != null) {
-		return <QueryErrorAlert error={error} title="We could not load AI usage" onRetry={onRetry} />;
+		return (
+			<QueryErrorAlert
+				error={error}
+				title="We could not load AI usage"
+				pending={pending}
+				onRetry={onRetry}
+			/>
+		);
 	}
-	if (rows.length === 0 && !isLoading) {
+	if (rows.length === 0 && !loading) {
 		return (
 			<Empty variant="outlined">
 				<EmptyHeader>
@@ -344,7 +355,7 @@ export function AdminInstanceLlmUsageTable({
 						Per-workspace AI spend for the selected month
 					</TableCaption>
 					<DataTableHeader table={table} />
-					{isLoading ? (
+					{loading ? (
 						<TableRowsSkeleton
 							rows={5}
 							columns={table.getVisibleLeafColumns().map((column) => ({
@@ -395,9 +406,10 @@ export function AdminInstanceLlmUsageTable({
 				<WorkspaceUsageDetails
 					workspace={expandedRow}
 					report={detailReport}
-					isLoading={isDetailLoading}
+					loading={isDetailLoading}
 					error={detailError}
 					onRetry={onRetryDetail}
+					pending={detailPending}
 					fx={fx}
 					month={month}
 					now={now}
@@ -460,9 +472,10 @@ function RowActions({
 interface WorkspaceUsageDetailsProps {
 	workspace: AdminWorkspaceLlmUsage;
 	report?: WorkspaceLlmUsageReport;
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** The table's own rate, not the detail report's: nothing enforces that the two responses agree. */
 	fx: Fx;
 	month: string;
@@ -473,15 +486,16 @@ interface WorkspaceUsageDetailsProps {
 function WorkspaceUsageDetails({
 	workspace,
 	report,
-	isLoading,
+	loading,
 	error,
 	onRetry,
+	pending,
 	fx,
 	month,
 	now,
 	isCurrentMonth,
 }: WorkspaceUsageDetailsProps) {
-	const loaded = isLoading ? undefined : report;
+	const loaded = loading ? undefined : report;
 	const purses = pursesOf(workspace);
 	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
 	return (
@@ -531,6 +545,7 @@ function WorkspaceUsageDetails({
 				<QueryErrorAlert
 					error={error}
 					title={`We could not load usage details for ${workspace.displayName}`}
+					pending={pending}
 					onRetry={onRetry}
 				/>
 			)}

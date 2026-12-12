@@ -97,12 +97,6 @@ public class PracticeService {
         return createFromCatalog(ctx, slug, document, null);
     }
 
-    @Transactional
-    public Practice adoptPracticeFromCatalog(
-            WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable FeedbackMode mode) {
-        return createFromCatalog(ctx, slug, document, mode);
-    }
-
     private Practice createFromCatalog(
             WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable FeedbackMode mode) {
         Practice created = create(
@@ -190,18 +184,23 @@ public class PracticeService {
     }
 
     @Transactional
-    public Practice setFeedbackMode(WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode) {
+    public Practice setFeedbackMode(
+            WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
+        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = new PracticeUsageSnapshot(practice.getFeedbackMode());
+        var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());
         practice.setFeedbackMode(mode);
+        // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
+        if (mode == null) practice.setWorkCopyEnabled(true);
+        else if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
         practices.save(practice);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_USAGE,
                 practice.getId(),
                 ctx.id(),
                 before,
-                new PracticeUsageSnapshot(practice.getFeedbackMode())));
+                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled())));
         return practice;
     }
 

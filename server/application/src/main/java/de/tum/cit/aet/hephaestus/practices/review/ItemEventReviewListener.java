@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.integration.core.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -26,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -62,9 +65,9 @@ public class ItemEventReviewListener {
 
     /**
      * Each step that can fetch from the provider runs with no transaction: the stale results' source reads, and the
-     * review request. Every decision about the occasions is made under the workspace lock, and a failure leaves the
-     * event's publication incomplete, so it is sent again. A capture failure that ends the occasion is not such a
-     * failure: {@link OccasionSettlement} records it as the occasion's stop.
+     * review request. Under the workspace lock, an item that left the index settles the newest occasion. An
+     * unavailable model leaves the window waiting. Both outcomes complete the publication, as does a capture
+     * failure that {@link OccasionSettlement} records as an occasion's stop. Other faults leave it for retry.
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventRecorded recorded) {
@@ -99,44 +102,38 @@ public class ItemEventReviewListener {
             currentness.end(workspaceId, itemId, stale);
             return window(recorded);
         });
-        if (!window.isEmpty()) edge(workspaceId, itemId, window);
+        window.ifPresent(ready -> edge(workspaceId, itemId, ready));
     }
+
+    private record ReadyWindow(ItemKind kind, List<ItemEventService.Open> occasions) {}
 
     /**
      * The occasions that reach their readiness edge now, decided under the workspace lock. An occasion that waits, or
      * one with nothing to review, is decided here and gives none.
      */
-    private List<ItemEventService.Open> window(ItemEventRecorded recorded) {
+    private Optional<ReadyWindow> window(ItemEventRecorded recorded) {
         var event = events.find(recorded.workspaceId(), recorded.eventId()).orElseThrow();
         var state = event.state();
-        if (state.isTerminal()) return List.of();
+        if (state.isTerminal()) return Optional.empty();
         var item = items.find(recorded.workspaceId(), recorded.itemId());
         if (item.isEmpty()) {
-            var outcome = reviewRows
-                            .findCommittedEventIds(
-                                    recorded.workspaceId(), recorded.itemId(), List.of(recorded.eventId()))
-                            .contains(recorded.eventId())
-                    ? OccasionSettlement.Outcome.REPLAYED
-                    : OccasionSettlement.Outcome.WITHDRAWN;
-            if (OccasionSettlement.next(state, OccasionSettlement.Role.NEWEST, outcome, null)
-                            .orElseThrow()
-                    instanceof OccasionSettlement.Next.Decide decision)
-                decide(recorded.workspaceId(), recorded.eventId(), state, decision.state(), decision.reason());
-            return List.of();
+            settleWithdrawn(recorded.workspaceId(), recorded.itemId(), recorded.eventId(), state);
+            return Optional.empty();
         }
         // The source pins the version later and offers the occasion again; the expiry bounds the wait.
-        if (event.itemVersion() == null) return List.of();
+        if (event.itemVersion() == null) return Optional.empty();
         var kind = item.orElseThrow().kind();
         var open = events.open(recorded.workspaceId(), recorded.itemId());
         if (!itemOptions.occasion(kind, event.name()).joinsWindow())
             return open.stream()
                     .filter(waiting -> waiting.id().equals(recorded.eventId()))
-                    .toList();
+                    .findFirst()
+                    .map(immediate -> new ReadyWindow(kind, List.of(immediate)));
         var window = open.stream()
                 .filter(waiting -> itemOptions.occasion(kind, waiting.name()).joinsWindow())
                 .toList();
-        if (window.isEmpty()) return List.of();
-        var closes = events.windowCloses(window);
+        if (window.isEmpty()) return Optional.empty();
+        var closes = events.windowCloses(kind, window);
         if (closes.isAfter(clock.instant())) {
             apply(
                     recorded.workspaceId(),
@@ -145,9 +142,22 @@ public class ItemEventReviewListener {
                     window.getLast().id(),
                     new Settlement(OccasionSettlement.Outcome.QUIET, null),
                     closes);
-            return List.of();
+            return Optional.empty();
         }
-        return window;
+        return Optional.of(new ReadyWindow(kind, window));
+    }
+
+    private void settleWithdrawn(long workspaceId, long itemId, UUID eventId, ItemEventState state) {
+        if (state.isTerminal()) return;
+        var outcome = reviewRows
+                        .findCommittedEventIds(workspaceId, itemId, List.of(eventId))
+                        .contains(eventId)
+                ? OccasionSettlement.Outcome.REPLAYED
+                : OccasionSettlement.Outcome.WITHDRAWN;
+        if (OccasionSettlement.next(state, OccasionSettlement.Role.NEWEST, outcome, null)
+                        .orElseThrow()
+                instanceof OccasionSettlement.Next.Decide decision)
+            decide(workspaceId, eventId, state, decision.state(), decision.reason());
     }
 
     /**
@@ -156,10 +166,11 @@ public class ItemEventReviewListener {
      * ({@link OccasionSettlement.Outcome#RECORDED}). A practice that an earlier review of the item still measures holds
      * the window until that review ends.
      */
-    private void edge(long workspaceId, long itemId, List<ItemEventService.Open> window) {
+    private void edge(long workspaceId, long itemId, ReadyWindow ready) {
+        var window = ready.occasions();
         replaceMoved(workspaceId, itemId);
         var newest = window.getLast();
-        RuntimeException refusal = null;
+        RuntimeException refusal;
         try {
             reviews.request(ReviewRequest.builder()
                     .workspaceId(workspaceId)
@@ -175,12 +186,22 @@ public class ItemEventReviewListener {
                             .filter(id -> !id.equals(newest.id()))
                             .collect(Collectors.toSet()))
                     .build());
+            // A recorded or replayed review has decided its own window. An older occasion that it did not
+            // coalesce stays open, and the ledger offers it again.
+            return;
+        } catch (EntityNotFoundException missing) {
+            boolean withdrawn = transactions.write(() -> {
+                lockWorkspace(workspaceId);
+                if (items.find(workspaceId, itemId).isPresent()) return false;
+                events.find(workspaceId, newest.id())
+                        .ifPresent(event -> settleWithdrawn(workspaceId, itemId, newest.id(), event.state()));
+                return true;
+            });
+            if (!withdrawn) throw missing;
+            return;
         } catch (ReviewRequestRejected | ItemCaptureException stopped) {
             refusal = stopped;
         }
-        // A recorded or replayed review has decided its own window. An older occasion that it did not coalesce stays
-        // open, and the ledger offers it again.
-        if (refusal == null) return;
         var settlement = settlement(refusal);
         transactions.run(() -> {
             lockWorkspace(workspaceId);
@@ -197,7 +218,7 @@ public class ItemEventReviewListener {
                     open,
                     newest.id(),
                     settlement,
-                    clock.instant().plus(events.quietWindow()));
+                    clock.instant().plus(events.quietWindow(ready.kind())));
         });
     }
 
@@ -235,8 +256,11 @@ public class ItemEventReviewListener {
                 // An unavailable pin says nothing about whether the work changed: a replaced connection reaches it too.
                 case VERSION_UNAVAILABLE, OCCASION_EVIDENCE_UNAVAILABLE ->
                     new Settlement(OccasionSettlement.Outcome.OCCASION_UNAVAILABLE, null);
-                case SOURCE_NOT_READY, CONSENT_WITHHELD, CAPTURE_FAILED, SOURCE_TOO_LARGE, CHECKOUT_UNVERIFIED ->
-                    throw capture;
+                // The pinned evidence is too large for every attempt, so no retry can pass. It concerns the newest
+                // occasion's version only.
+                case SOURCE_TOO_LARGE ->
+                    new Settlement(OccasionSettlement.Outcome.REFUSED_NEWEST, ReviewRequestReason.EVIDENCE_TOO_LARGE);
+                case SOURCE_NOT_READY, CONSENT_WITHHELD, CAPTURE_FAILED, CHECKOUT_UNVERIFIED -> throw capture;
             };
         var refusal = (ReviewRequestRejected) stop;
         if (refusal.eventReason() == ReviewRequestReason.REVIEW_IN_PROGRESS)
@@ -248,6 +272,7 @@ public class ItemEventReviewListener {
             case WORKSPACE_INACTIVE -> ReviewRequestReason.WORKSPACE_INACTIVE;
             case BUDGET_UNAVAILABLE -> ReviewRequestReason.BUDGET_EXHAUSTED;
             case MODEL_UNAVAILABLE -> ReviewRequestReason.MODEL_UNAVAILABLE;
+            case MEMBER_AI_DECLINED -> ReviewRequestReason.MEMBER_AI_DECLINED;
             case SOURCE_UNAVAILABLE ->
                 throw new IllegalStateException("Only a scan can lack a default branch", refusal);
             case ITEM_INELIGIBLE ->
@@ -260,6 +285,8 @@ public class ItemEventReviewListener {
             case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
             case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                 throw new IllegalStateException("An event review has no review setup", refusal);
+            case REQUESTER_QUOTA_EXHAUSTED ->
+                throw new IllegalStateException("Only a team's request counts its requester's quota so", refusal);
         };
         // A refusal that can pass keeps the whole window waiting, so its occasions still select when it is retried. A
         // conflict concerns the newest occasion's version only.

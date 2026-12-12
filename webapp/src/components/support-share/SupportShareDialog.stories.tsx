@@ -1,7 +1,9 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { expectAlertUpdate } from "@/stories/alert-update";
 
 import { expectSettledVisible } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
 
 import { activeShare, diagnosticsPreview, failedTurn, textPreview } from "./fixtures";
 import { SupportShareDialog } from "./SupportShareDialog";
@@ -84,7 +86,7 @@ export const LoadingThePreview = meta.story({
 });
 
 export const PreviewFailed = meta.story({
-	args: { preview: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { preview: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const dialog = within(await openedDialog());
 		await expect(dialog.getByText("We could not show the preview")).toBeVisible();
@@ -100,9 +102,18 @@ export const MessagesChanged = meta.story({
 		recipientId: "7",
 		changed: true,
 	},
-	play: async () => {
+	render: (args) => (
+		<Stateful initial={false}>
+			{(changed, setChanged) => (
+				<SupportShareDialog {...args} changed={changed} onShare={() => setChanged(true)} />
+			)}
+		</Stateful>
+	),
+	play: async ({ userEvent }) => {
 		const dialog = within(await openedDialog());
-		await expect(dialog.getByText("The messages changed")).toBeVisible();
+		await expectAlertUpdate(dialog, "The messages changed", async () =>
+			userEvent.click(dialog.getByRole("button", { name: "Share" })),
+		);
 		await expect(dialog.getByText(/Nothing was shared\./u)).toBeVisible();
 	},
 });
@@ -127,10 +138,23 @@ export const ShareFailed = meta.story({
 
 /** Shared: who reads it and until when, and where to revoke it. */
 export const Shared = meta.story({
-	args: { shared: activeShare },
+	args: { shared: activeShare, recipientId: "7" },
+	render: (args) => (
+		<Stateful initial={false}>
+			{(done, setDone) => (
+				<SupportShareDialog
+					{...args}
+					shared={done ? args.shared : undefined}
+					onShare={() => setDone(true)}
+				/>
+			)}
+		</Stateful>
+	),
 	play: async ({ args, userEvent }) => {
 		const dialog = within(await openedDialog());
-		await expect(dialog.getByText("Shared with Ada Lovelace")).toBeVisible();
+		await expectAlertUpdate(dialog, "Shared with Ada Lovelace", async () =>
+			userEvent.click(dialog.getByRole("button", { name: "Share" })),
+		);
 		await expect(dialog.queryByRole("button", { name: "Share" })).toBeNull();
 		await userEvent.click(dialog.getByRole("button", { name: "Done" }));
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);

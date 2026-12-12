@@ -75,12 +75,10 @@ export function withdrawalCorrection(
 }
 
 /**
- * Whether reading the work again can settle a comment whose write the provider never confirmed. It
- * mirrors the server's recheck rule over the feedback's one send. `available` means that send,
- * a post or a retraction, settled while a copy's write stayed unknown: a retraction never reads
- * it back. `checking` means a post still runs while that write is unknown; a running retraction
- * is not a check. Withdrawn feedback counts too: a comment found there is then retracted, and
- * absence releases it. Undefined otherwise.
+ * A write with unknown visibility can be checked after its send settles. A queued retraction can
+ * also be checked when the server says it waits for proof of that write. A post or edit already
+ * in progress reports `checking`. The same rules apply to withdrawn feedback, whose found copies
+ * can be retracted after the check.
  */
 export type DeliveryCheck = "available" | "checking";
 
@@ -102,7 +100,10 @@ export function deliveryCheck(
 	) {
 		return undefined;
 	}
-	if (send.state === "DONE") {
+	if (
+		send.state === "DONE" ||
+		(send.state === "PENDING" && send.action === "RETRACT" && send.awaitingWriteProof)
+	) {
 		return "available";
 	}
 	return send.action === "POST" || send.action === "EDIT" ? "checking" : undefined;

@@ -596,6 +596,8 @@ class CascadeTableTest extends BaseUnitTest {
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
+            // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.
+            Map.entry("PostgreSQL erasure removals", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
             // A team's ordering lock: workspace and team IDs only.
             Map.entry("PostgreSQL mentor team ordering", EnumSet.noneOf(CascadeDependent.class)),
@@ -631,6 +633,8 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
+            "PostgreSQL Slack personal context grants",
+            "PostgreSQL Slack reply coverage",
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",
@@ -642,6 +646,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",
             "PostgreSQL mentor check-ins",
+            "PostgreSQL mentor contact settings",
             "PostgreSQL mentor control",
             "PostgreSQL mentor effects",
             "PostgreSQL mentor intake",
@@ -665,10 +670,12 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL team guidance",
             "PostgreSQL growth points",
             "PostgreSQL project teams",
+            "PostgreSQL team placements",
             "PostgreSQL team decisions",
             "PostgreSQL submitted team work",
             "PostgreSQL support shares",
             "PostgreSQL transient composition",
+            "PostgreSQL work-copy generations",
             "PostgreSQL work-place handoff");
 
     /**
@@ -749,11 +756,13 @@ class CascadeTableTest extends BaseUnitTest {
             "llm_usage_event",
             "mcp_client_grant",
             "membership",
+            "mentor_answer_vote",
             "mentor_attempt",
             "mentor_attempt_basis",
             "mentor_attempt_basis_edge",
             "mentor_check_in",
             "mentor_check_in_occurrence",
+            "mentor_contact_settings",
             "mentor_effect",
             "mentor_event",
             "mentor_message",
@@ -769,7 +778,6 @@ class CascadeTableTest extends BaseUnitTest {
             "outline_collection",
             "outline_document",
             "outline_document_collaborator",
-            "outline_document_content",
             "outline_document_editor",
             "passkey_challenge",
             "passkey_credential",
@@ -798,12 +806,15 @@ class CascadeTableTest extends BaseUnitTest {
             "pull_request_review",
             "pull_request_review_comment",
             "pull_request_review_thread",
+            "reply_coverage",
             "repository",
             "repository_collaborator",
             "research_disclosure",
             "research_disclosure_subject",
             "project_team_member",
+            "project_team_placement",
             "team_decision",
+            "team_join_block",
             "growth_point",
             "team_context",
             "team_element",
@@ -823,6 +834,7 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_message",
             "slack_monitored_channel",
             "slack_participant_consent",
+            "slack_personal_context_grant",
             "slack_thread",
             "support_share",
             "support_share_received",
@@ -834,6 +846,7 @@ class CascadeTableTest extends BaseUnitTest {
             "user",
             "workspace",
             "workspace_onboarding_settings",
+            "work_copy_generation",
             "work_place_handoff");
 
     private static final Path MAP = Path.of("../../docs/admin/dsms/personal-data-map.mdx");

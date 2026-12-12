@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.teamwork;
 
+import de.tum.cit.aet.hephaestus.integration.apollon.adapter.ApollonModelIndexer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.integration.figma.adapter.FigmaSelectionIndexer;
@@ -62,6 +63,17 @@ final class Captures {
                 List.of(
                         new Cited("10:2/1/1", "Gains × Use: Refunds arrive the same day"),
                         new Cited("10:2/2/1", "(empty)")));
+    }
+
+    static Capture apollon() {
+        return new Capture(
+                "apollon",
+                new ApollonModelIndexer(),
+                fixture("apollon-v1.json"),
+                fixture("apollon-v2.json"),
+                List.of(
+                        new Cited("e-lines", "Source end \"OrderLine\": multiplicity \"1..*\", role not written."),
+                        new Cited("c-order", "Class \"Order\"")));
     }
 
     private static String fixture(String name) {

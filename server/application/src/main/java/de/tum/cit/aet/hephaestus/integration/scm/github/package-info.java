@@ -5,6 +5,7 @@
         allowedDependencies = {
             "activity::spi",
             "core",
+            "core::action",
             "core::auth-reference",
             "core::auth-spi",
             "core::logging",

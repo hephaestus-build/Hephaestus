@@ -15,12 +15,12 @@ export const FEEDBACK_MODES = [
 	"AUTOMATIC",
 ] as const satisfies readonly FeedbackMode[];
 
-/** The modes the admin consoles offer. On request joins them with its destination settings. */
-export const FEEDBACK_MODE_ORDER = [
-	"OFF",
-	"APPROVE_FIRST",
-	"AUTOMATIC",
-] as const satisfies readonly FeedbackMode[];
+/**
+ * The modes the admin consoles offer. On request joins them with its destination settings.
+ * Approve first ended at the cutover, so no picker offers it. The server still reports it for
+ * history.
+ */
+export const FEEDBACK_MODE_ORDER = ["OFF", "AUTOMATIC"] as const satisfies readonly FeedbackMode[];
 
 export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 	OFF: "Off",
@@ -34,9 +34,26 @@ export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 	ON_REQUEST:
 		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	APPROVE_FIRST:
-		"Feedback on the work waits for an admin to approve it. Feedback on practice pages and in conversations needs no approval.",
-	AUTOMATIC: "Feedback is sent without waiting for approval.",
+		"Approve first has ended. No new feedback waits for approval, and no draft is posted.",
+	AUTOMATIC:
+		"Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on.",
 };
+
+/** What an Automatic scope does while its work copy is off. */
+export const AUTOMATIC_WORK_COPY_OFF_DESCRIPTION =
+	"Feedback reaches practice pages and conversations. Post on the work is off, so nothing is posted on the work.";
+
+/** Whether a mode that sends feedback has its copy on the work turned off at some level. */
+export function postsNothingOnTheWork(assignment: FeedbackModeAssignment): boolean {
+	return assignment.effective === "AUTOMATIC" && !assignment.workCopyInEffect;
+}
+
+/** The description of the mode in force, true with the work copy on or off. */
+export function feedbackModeDescription(assignment: FeedbackModeAssignment): string {
+	return postsNothingOnTheWork(assignment)
+		? AUTOMATIC_WORK_COPY_OFF_DESCRIPTION
+		: FEEDBACK_MODE_DESCRIPTIONS[assignment.effective];
+}
 
 export const WORKSPACE_DEFAULT_SOURCE = "the workspace default";
 
@@ -65,14 +82,28 @@ export function feedbackModeSourceSentence(source: FeedbackModeSource): string {
 }
 
 export function feedbackModeCounts(
-	rollup: Pick<FeedbackModeRollup, "off" | "onRequest" | "approveFirst" | "automatic">,
+	rollup: Pick<
+		FeedbackModeRollup,
+		"off" | "onRequest" | "approveFirst" | "automatic" | "automaticWorkCopyOff"
+	>,
 ): Record<FeedbackMode, number> {
 	return {
 		OFF: rollup.off,
 		ON_REQUEST: rollup.onRequest,
 		APPROVE_FIRST: rollup.approveFirst,
-		AUTOMATIC: rollup.automatic,
+		// Automatic is a mode whether or not its copy on the work is on; the switch has its own sentence.
+		AUTOMATIC: rollup.automatic + rollup.automaticWorkCopyOff,
 	};
+}
+
+/** Empty when every Automatic practice posts on the work. */
+export function workCopyOffSentence(automaticWorkCopyOff: number): string {
+	if (automaticWorkCopyOff === 0) {
+		return "";
+	}
+	return automaticWorkCopyOff === 1
+		? "1 automatic practice posts nothing on the work."
+		: `${automaticWorkCopyOff} automatic practices post nothing on the work.`;
 }
 
 export interface FeedbackModeCount {

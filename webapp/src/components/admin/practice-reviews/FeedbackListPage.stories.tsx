@@ -24,7 +24,7 @@ import { STORY_GROUPS } from "./story-scope-sources";
 
 const PRACTICES: FacetSource = {
 	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 
@@ -297,7 +297,7 @@ export const Mobile = meta.story({
  */
 export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
-	args: { feedback: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { feedback: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("We could not load feedback");
 	},

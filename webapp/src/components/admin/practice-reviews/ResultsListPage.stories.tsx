@@ -24,12 +24,12 @@ import { type ResultsSearch, resultsQuery, REVIEW_PAGE_SIZE } from "./review-sea
 
 const GROUPS: FacetSource = {
 	options: groupFacetOptions(practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 const PRACTICES: FacetSource = {
 	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	isLoading: false,
+	loading: false,
 	isError: false,
 };
 
@@ -255,17 +255,25 @@ export const PickADateRange = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Recorded" }));
 		const dialog = await screen.findByRole("dialog");
 		// The facet disables days after today, so the range comes from last month, which is all in the past.
-		await userEvent.click(within(dialog).getByRole("button", { name: "Go to the Previous Month" }));
-		// Testing Library exposes calendar td elements as cells even inside a grid.
+		await userEvent.click(within(dialog).getByRole("button", { name: "Previous month" }));
 		const grid = await within(dialog).findByRole("grid");
-		const days = within(grid).getAllByRole("button");
+		const days = within(grid)
+			.getAllByRole("gridcell")
+			.filter((day) => day.dataset.outside === undefined && day.dataset.disabled === undefined);
 		const [rangeStart, rangeEnd] = [days[4], days[10]];
 		if (!rangeStart || !rangeEnd) {
 			throw new Error("The month grid rendered too few days");
 		}
+		const [startDay, endDay] = [rangeStart.textContent.trim(), rangeEnd.textContent.trim()];
 		await userEvent.click(rangeStart);
 		await userEvent.click(rangeEnd);
-		await canvas.findByText(/–/u);
+		// The first pick alone already applies a one-day range, so the label must name both picked days.
+		await canvas.findByRole("button", {
+			name: new RegExp(`^Recorded: ${startDay} \\S+ – ${endDay} \\S+`, "u"),
+		});
+		// The rows are all recent, so a range last month filters every one of them out. A list that ignored the
+		// dates would say "16 observations match your filters."
+		await canvas.findByText("0 observations match your filters.");
 	},
 });
 
@@ -325,7 +333,7 @@ export const Mobile = meta.story({
 export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: {
-		results: { status: "error", error: { status: 500 }, onRetry: fn() },
+		results: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await canvas.findByText("We could not load observations");

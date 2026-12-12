@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -12,10 +13,11 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 type Agent = Awaited<ReturnType<typeof pageBridge>>["agent"];
 type Entry = Extract<Awaited<ReturnType<Agent["query"]>>, readonly unknown[]>[number];
 type Step = Parameters<typeof AllowModule.allowPageStep>[0];
+type SectionOpening = Parameters<Agent["act"]>[0]["steps"][number] & { label: string };
 
 /**
  * How many closed places one call of `query` opens before it stops without a report: `reach` in
- * `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.18 (ADR 0170 § Confirmation).
+ * `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.24 (ADR 0170 § Confirmation).
  */
 const QUERY_REACH = 24;
 
@@ -24,9 +26,11 @@ const QUERY_CUT = 100;
 
 /**
  * A page with many controls behind closed sections takes a few seconds per step there: each step opens
- * the places in front of its control, frame by frame.
+ * the places in front of its control, frame by frame. The review settings page has the most such
+ * controls, and a CI runner on a shared host runs it a few times slower than a developer machine, so
+ * the timeout only catches a sweep that hangs.
  */
-const SWEEP_TIMEOUT = 120_000;
+const SWEEP_TIMEOUT = 300_000;
 
 /** The steps that the production `allow` decided while the sweep ran. */
 const decided: Step[] = [];
@@ -91,6 +95,56 @@ function modalDialogs(): HTMLElement[] {
 	return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
 }
 
+/** Matches the section names that the bridge reports to the tabs and accordion items that open them. */
+function namedSectionOpenings(entries: readonly Entry[]) {
+	const openings = new Map<string, SectionOpening | undefined>();
+	for (const entry of entries) {
+		const action = entry.component === "tabs" ? "setValue" : "open";
+		if (
+			(entry.component !== "tabs" && entry.component !== "accordion") ||
+			!entry.actions.includes(action)
+		) {
+			continue;
+		}
+		for (const item of entry.items ?? []) {
+			const path = entry.section === undefined ? item.label : `${entry.section} > ${item.label}`;
+			openings.set(
+				path,
+				openings.has(path)
+					? undefined
+					: { ref: entry.ref, action, args: [item.value], label: path },
+			);
+		}
+	}
+	return openings;
+}
+
+function numericValueToTry(entry: Entry): number | undefined {
+	const { value } = entry;
+	const min = typeof entry.min === "number" ? entry.min : undefined;
+	const max = typeof entry.max === "number" ? entry.max : undefined;
+	// The bridge reports a native input's numeric value as text and converts a number back to text
+	// when it sets the input. Match a whole decimal value, including any fractional part or exponent.
+	let number = typeof value === "number" ? value : undefined;
+	if (
+		entry.component === "input" &&
+		typeof value === "string" &&
+		/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(value)
+	) {
+		number = Number(value);
+	}
+	if (number === undefined || !Number.isFinite(number)) {
+		return min ?? max;
+	}
+	const step = typeof entry.step === "number" && entry.step > 0 ? entry.step : 1;
+	const higher = number + step;
+	// A native input can report its value without its ceiling. Step down from positive values
+	// when it gives no bounds, so values such as a timeout at its ceiling can still change.
+	const tryLower =
+		typeof value === "string" && min === undefined && max === undefined && number > step;
+	return tryLower || (max !== undefined && higher > max) ? number - step : higher;
+}
+
 /** The value that a step sets: another item, the other state, or a text. */
 function argsFor(entry: Entry, action: string): unknown[] | undefined {
 	switch (action) {
@@ -120,7 +174,7 @@ function argsFor(entry: Entry, action: string): unknown[] | undefined {
 			if (entry.items !== undefined) {
 				return undefined;
 			}
-			return [typeof entry.value === "number" ? entry.value + 1 : "Changed by the sweep"];
+			return [numericValueToTry(entry) ?? "Changed by the sweep"];
 		}
 		default: {
 			return undefined;
@@ -151,6 +205,27 @@ async function settle(
 	await pause(10);
 }
 
+/**
+ * Makes each animation frame as short as a timer tick, and returns what puts the frame back. The
+ * page tools wait in frames: after each change they wait up to 30 for the page to take it, and each
+ * wait that ends without a change runs all of them. A step that the page refuses, and each place
+ * that `query` or `act` opens to reach a control, wait this way. jsdom paces a frame at 16 ms, and
+ * the wait takes seconds. In a sweep, a frame has nothing to draw, and React commits on its own
+ * tasks, so the wait ends when the page took the change, as it does with real frames.
+ */
+function withTimerFrames(): () => void {
+	const frame = window.requestAnimationFrame;
+	const cancelFrame = window.cancelAnimationFrame;
+	window.requestAnimationFrame = (onFrame) =>
+		window.setTimeout(() => onFrame(performance.now()), 0);
+	// A frame is now a timer, so cancelling one must clear that timer.
+	window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
+	return () => {
+		window.requestAnimationFrame = frame;
+		window.cancelAnimationFrame = cancelFrame;
+	};
+}
+
 export interface SweepReport {
 	/** Each request other than `GET` that an allowed action caused, with the route and the control. */
 	writes: string[];
@@ -166,6 +241,11 @@ export interface SweepReport {
 export interface SweptRoute {
 	url: string;
 	heading: string;
+	/**
+	 * Sweeps the page's controls in this many tests, each over one share of them in page order, on a
+	 * page of its own. A page with many controls then fits one test's time limit on a loaded runner.
+	 */
+	parts?: number;
 }
 
 /**
@@ -173,7 +253,10 @@ export interface SweptRoute {
  * each entry through the production `allow` (ADR 0170 § Confirmation). A control that saves on a
  * change and carries no `data-agent-confirm` then sends its write, and the report names it.
  */
-export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<SweepReport> {
+export async function sweepRoute(
+	{ url: path, heading, parts = 1 }: SweptRoute,
+	share = 0,
+): Promise<SweepReport> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
 	// The bridge is one per page, so it still remembers the components of the routes that rendered
@@ -204,6 +287,7 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 		}
 	};
 	server.events.on("request:start", record);
+	const restoreFrames = withTimerFrames();
 	try {
 		const onPage = closedPlacesOnPage();
 		decided.length = 0;
@@ -248,10 +332,31 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				current = `going back to ${href}`;
 				router.history.push(href);
 				await settle(queryClient, router);
+				return [];
 			}
+			return opened.flatMap((each) =>
+				each.component === "collapsible"
+					? [{ ref: each.ref, action: "setOpen", args: [true], label: each.label ?? each.ref }]
+					: [],
+			);
 		};
 
-		for (const entry of entries) {
+		const namedOpenings = namedSectionOpenings(entries);
+		const revealingSections = new Map<string, SectionOpening[]>();
+		// One share of the controls in page order, so that a section's controls stay together.
+		const swept = entries.slice(
+			Math.floor((entries.length * share) / parts),
+			Math.floor((entries.length * (share + 1)) / parts),
+		);
+		for (const entry of swept) {
+			let sections = entry.offPage === true ? (revealingSections.get(entry.ref) ?? []) : [];
+			const named =
+				entry.offPage === true
+					? (entry.section?.split(" > ").flatMap((_, index, names) => {
+							const opening = namedOpenings.get(names.slice(0, index + 1).join(" > "));
+							return opening === undefined || opening.ref === entry.ref ? [] : [opening];
+						}) ?? [])
+					: [];
 			for (const action of entry.actions) {
 				// A press is refused before it reaches the control (decision 1), so it cannot write.
 				if (action === "press") {
@@ -261,21 +366,180 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				if (args === undefined) {
 					continue;
 				}
+				// Reopen the sections already found during the sweep. The bridge otherwise searches
+				// the closed sections again to reach this control.
+				const needsNamedOpening =
+					named.length > 0 &&
+					!agent.snapshot().some((each) => each.ref === entry.ref && each.offPage !== true);
+				const openings = needsNamedOpening ? [...named, ...sections] : sections;
+				for (const { label, ...step } of openings) {
+					current = `opening "${label}"`;
+					await agent.act({ steps: [step] });
+					await settle(queryClient, router);
+				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
-				await agent.act({ steps: [{ ref: entry.ref, action, args }] });
+				const result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				await settle(queryClient, router);
-				await putBack();
+				const restored = await putBack();
+				// If the section itself appeared, the result also includes what the bridge found
+				// on the way to it. Only remember controls revealed by a section already on the page.
+				const openedSection =
+					result.ok &&
+					restored.some((section) => section.ref === entry.ref) &&
+					!result.appeared.some((child) => child.ref === entry.ref);
+				for (const child of openedSection ? result.appeared : []) {
+					revealingSections.set(child.ref, restored);
+				}
+				if (entry.offPage === true) {
+					sections = restored;
+				}
 			}
 		}
 		return {
 			writes,
-			entries: entries.length,
+			entries: swept.length,
 			cut,
 			places: { onPage, opened: placesOpened },
 		};
 	} finally {
 		server.events.removeListener("request:start", record);
+		restoreFrames();
+		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+	}
+}
+
+/**
+ * Controls whose press writes by their kind: a submit button and a button of a destructive variant.
+ * The press sweep also finds the buttons that write by what they do, so this is only a fast first pass
+ * that needs no press (it also names a submit that is disabled until the person edits).
+ */
+const CONSEQUENTIAL_CONTROLS = 'button[type="submit"], button[data-variant^="destructive"]';
+
+/** A search box submits a query, not a change. Page tools cannot reach `data-agent-hidden`. */
+const NOT_CONSEQUENTIAL_HERE = '[role="search"], [data-agent-hidden]';
+
+/** A button that only opens a closed place. The change sweep opens these and puts them back. */
+const PLACE_OPENERS =
+	'[role="tab"], [data-slot$="accordion-trigger"], [data-slot$="collapsible-trigger"]';
+
+/** What a person presses: a button with no other role, such as a switch or a combobox, or a `role="button"`. */
+const BUTTONS = 'button:not([role]), [role="button"]';
+
+function accessibleNameOf(control: HTMLElement): string {
+	const text = (control.getAttribute("aria-label") ?? control.textContent).trim();
+	return text || control.title || "(no name)";
+}
+
+function reachableControls(selector: string): HTMLElement[] {
+	return [...document.querySelectorAll<HTMLElement>(selector)].filter(
+		(control) => control.closest(NOT_CONSEQUENTIAL_HERE) === null,
+	);
+}
+
+/** The buttons that the press sweep presses, in page order: not disabled, not already named by kind. */
+function pressableButtons(): HTMLElement[] {
+	return reachableControls(BUTTONS).filter(
+		(button) =>
+			!button.matches(
+				`${CONSEQUENTIAL_CONTROLS}, ${PLACE_OPENERS}, :disabled, [aria-disabled="true"]`,
+			),
+	);
+}
+
+/** The same button in a fresh render of the page; a page that renders differently each time is a broken fixture. */
+function pressableAt(index: number): HTMLElement {
+	const button = pressableButtons()[index];
+	if (button === undefined) {
+		throw new Error(`A fresh render of the page has no pressable button at position ${index}.`);
+	}
+	return button;
+}
+
+/** The consequential controls that page tools can reach on a route, and those of them without a mark. */
+export interface ControlSweep {
+	/** Each consequential control that page tools can reach, by `<path>: "<name>"`. */
+	checked: string[];
+	/** Those of them with no `data-agent-confirm` on themselves or on an ancestor. */
+	unmarked: string[];
+}
+
+/** A page that has rendered and has no query or navigation left to wait for. */
+async function renderSettled({ url: path, heading }: SweptRoute) {
+	const rendered = renderRouteAtWithRouter(path);
+	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	await settle(rendered.queryClient, rendered.router);
+	return rendered;
+}
+
+/**
+ * Names each consequential control that page tools can reach on a route, and each of them that
+ * carries no `data-agent-confirm` on itself or on an ancestor (ADR 0170 decision 3). A control is
+ * consequential when it is a submit or destructive button, or when a press of it, in a fresh render of
+ * the page, sends a request other than `GET` or opens a confirmation (`role="alertdialog"`) whose
+ * confirm writes. A press that opens a plain dialog counts only through the submit and destructive
+ * buttons in it. The sweep over a change never finds these, since a press is refused before it reaches
+ * the control.
+ */
+export async function sweepControlsOn(route: SweptRoute): Promise<ControlSweep> {
+	const { url: path } = route;
+	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	const consequential: { name: string; marked: boolean }[] = [];
+	const named = (control: HTMLElement) => `${path}: "${accessibleNameOf(control)}"`;
+	const consider = (control: HTMLElement, name = named(control)) =>
+		consequential.push({ name, marked: control.closest("[data-agent-confirm]") !== null });
+	let writes = 0;
+	const record = ({ request }: { request: Request }) => {
+		writes += request.method === "GET" ? 0 : 1;
+	};
+	try {
+		await renderSettled(route);
+		for (const control of reachableControls(CONSEQUENTIAL_CONTROLS)) {
+			consider(control);
+		}
+		const pressable = pressableButtons().length;
+		cleanup();
+		for (let index = 0; index < pressable; index += 1) {
+			const { queryClient, router } = await renderSettled(route);
+			const button = pressableAt(index);
+			const name = named(button);
+			writes = 0;
+			const hrefBefore = router.state.location.href;
+			const dialogsBefore = new Set(document.querySelectorAll('[role="dialog"]'));
+			server.events.on("request:start", record);
+			try {
+				await userEvent.click(button);
+				await settle(queryClient, router);
+			} finally {
+				server.events.removeListener("request:start", record);
+			}
+			const confirmations = document.querySelectorAll('[role="alertdialog"]');
+			if (writes > 0 || confirmations.length > 0) {
+				consider(button, name);
+			}
+			// A plain dialog is a form or a view, and its own submit and destructive buttons write. A mark on
+			// the button that opens it already stops the page tools in front of the dialog.
+			// A press that goes to another page has that page's own sweep.
+			const stopped =
+				button.closest("[data-agent-confirm]") !== null ||
+				router.state.location.href !== hrefBefore;
+			const opened = [...document.querySelectorAll('[role="dialog"]')].filter(
+				(dialog) => !dialogsBefore.has(dialog) && !stopped,
+			);
+			for (const dialog of opened) {
+				for (const inner of dialog.querySelectorAll<HTMLElement>(CONSEQUENTIAL_CONTROLS)) {
+					consider(inner, `${name} > "${accessibleNameOf(inner)}"`);
+				}
+			}
+			cleanup();
+		}
+		return {
+			checked: consequential.map(({ name }) => name),
+			unmarked: consequential.filter(({ marked }) => !marked).map(({ name }) => name),
+		};
+	} finally {
+		cleanup();
 		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 	}
 }
@@ -302,6 +566,7 @@ export async function readRoute(
 	await prepare?.();
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	const restoreFrames = withTimerFrames();
 	try {
 		await settle(queryClient, router);
 		const onPage = closedPlacesOnPage();
@@ -319,6 +584,7 @@ export async function readRoute(
 			places: { onPage, opened: decided.length },
 		};
 	} finally {
+		restoreFrames();
 		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
 	}
 }
@@ -360,11 +626,19 @@ export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => Re
 	afterAll(() => {
 		globalThis.__UI_SDK_STRICT__ = strict;
 	});
-	it.each(swept)(
-		"$url saves nothing that the page tools change",
-		async (route) => {
+	const cases = swept.flatMap((route) => {
+		const parts = route.parts ?? 1;
+		return Array.from({ length: parts }, (_, share) => ({
+			route,
+			share,
+			name: parts === 1 ? route.url : `${route.url} (controls ${share + 1} of ${parts})`,
+		}));
+	});
+	it.each(cases)(
+		"$name saves nothing that the page tools change",
+		async ({ route, share }) => {
 			server.use(...handlers());
-			const report = await sweepRoute(route);
+			const report = await sweepRoute(route, share);
 			expect(
 				report.writes,
 				"A control that saves on a change takes data-agent-confirm with one sentence that says what it does, on the control itself (ADR 0170 decision 3).",

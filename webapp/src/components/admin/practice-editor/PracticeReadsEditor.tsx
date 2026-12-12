@@ -92,7 +92,7 @@ export function PracticeReadsEditor({
 		<FieldSet
 			id={`${idPrefix}-reads`}
 			data-invalid={invalid || undefined}
-			aria-describedby={errorId}
+			render={errorId === undefined ? undefined : <fieldset aria-describedby={errorId} />}
 			aria-label={legend}
 			// A focus target for a form-level error, not a Tab stop.
 			tabIndex={-1}
@@ -264,20 +264,17 @@ function CompleteCapture({
 	const complete = choice === "COMPLETE";
 	const descriptionId = `${checkboxId}-description`;
 	return (
-		<Field orientation="horizontal" className="mt-1.5 gap-2" data-disabled={disabled}>
+		<Field orientation="horizontal" className="mt-1.5 gap-2" disabled={disabled}>
 			<Checkbox
 				id={checkboxId}
 				disabled={disabled}
 				checked={complete}
 				onCheckedChange={(checked) => onChoiceChange(checked ? "COMPLETE" : "REQUIRED")}
-				aria-describedby={descriptionId}
 			/>
 			{/* Label and description are siblings, never nested: a `<label>` takes phrasing content only,
 			    and a description inside it joins the checkbox's accessible name. */}
 			<FieldContent>
-				<FieldLabel htmlFor={checkboxId} className="text-xs font-normal">
-					Must be captured whole
-				</FieldLabel>
+				<FieldLabel className="text-xs font-normal">Must be captured whole</FieldLabel>
 				<FieldDescription id={descriptionId}>
 					{complete
 						? "A partial capture then withholds the review: an incomplete list cannot tell “it is not there” apart from “we did not fetch it”."

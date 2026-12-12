@@ -133,12 +133,61 @@ export const FeedbackLinks = meta.story({
 			canvas.getByText(/add one line on why the cache beats/u, { selector: "p" }),
 		).toBeVisible();
 		await expect(canvas.getByText(/explained its decision well/u, { selector: "p" })).toBeVisible();
-		// The problem and the feedback name their work; the result's work the developer can no longer see.
+		// The problem and the feedback name their work; the result names none.
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
 			"/w/aet/feedback/421",
 			"/w/aet/feedback/433",
 		]);
+	},
+});
+
+/**
+ * A link whose source the developer can no longer read arrives with its kind and id only. It shows one line that
+ * names none of it: no former words and no link to its work. The other links stay.
+ */
+export const UnavailableLink = meta.story({
+	args: {
+		message: {
+			...ANSWER_WITH_FEEDBACK,
+			links: ANSWER_WITH_FEEDBACK.links.map((link) =>
+				link.kind === "PROBLEM" ? { id: link.id, kind: link.kind, available: false } : link,
+			),
+		},
+		workspaceSlug: WORKSPACE_SLUG,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/but not why it beat invalidating on write/u)).toBeNull();
+		await expect(canvas.getByText("This source is no longer available.")).toBeVisible();
+		await expect(
+			canvas.getByText(/add one line on why the cache beats/u, { selector: "p" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/explained its decision well/u)).toBeVisible();
+		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
+		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
+			"/w/aet/feedback/433",
+		]);
+	},
+});
+
+/**
+ * An answer whose only content was a source the developer can no longer read keeps its row, so its thread, receipt and
+ * status stay reachable. It shows only the line that the source is gone, with no former words and no link.
+ */
+export const AnswerWithOnlyAnUnavailableLink = meta.story({
+	args: {
+		message: {
+			...ANSWER_WITH_FEEDBACK,
+			text: "",
+			links: [{ id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f", kind: "FEEDBACK", available: false }],
+		},
+		workspaceSlug: WORKSPACE_SLUG,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hephaestus", { exact: true })).toBeVisible();
+		await expect(canvas.getByText("This source is no longer available.")).toBeVisible();
+		await expect(canvas.queryByText(/add one line on why the cache beats/u)).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 
@@ -208,7 +257,7 @@ export const UntrustedText = meta.story({
 			].join("\n"),
 			links: ANSWER_WITH_FEEDBACK.links.map((link) => ({
 				...link,
-				text: `${link.text} ![chart](https://x.example/r?d=secret)`,
+				text: `${link.text ?? ""} ![chart](https://x.example/r?d=secret)`,
 			})),
 		},
 		workspaceSlug: WORKSPACE_SLUG,

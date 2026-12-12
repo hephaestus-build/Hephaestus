@@ -15,21 +15,22 @@ public enum ActionStopReason {
     NOT_CONFIGURED,
     /** Nobody wants it any more: the recipient unsubscribed or lost the role, or its source is gone. */
     WITHDRAWN,
+    /** A later generation owns this work copy. */
+    SUPERSEDED,
     /** Silent Mode held it back. */
     SILENCED,
     /** Every attempt failed before a write could start. */
     ATTEMPTS_EXHAUSTED,
     /** It was no longer timely before an attempt started, or before an attempt that lost its lease wrote anything. */
     EXPIRED,
+    /** The deadline passed while the action was held for restore reconciliation. */
+    RESTORE_HELD,
     /** A readback proved that the effect does not exist, and nothing should create it now. */
     ABSENT,
     /** A write may have reached the provider, and the outcome is unknown. */
     WRITE_UNCONFIRMED,
     /** The lease expired after a write may have started, and no attempt may follow. */
     LEASE_LOST_AFTER_WRITE,
-    /**
-     * It was live when a restore engaged the restore barrier, and no provider can prove whether it exists: an at-most-once
-     * kind, or a check that an instance admin stopped. It is never sent again.
-     */
+    /** A restore check could not prove the effect, or the barrier ended the action without proof. It is never sent. */
     RESTORE_UNPROVEN
 }

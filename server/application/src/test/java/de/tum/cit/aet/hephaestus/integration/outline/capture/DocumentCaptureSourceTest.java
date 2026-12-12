@@ -120,6 +120,9 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                             public void outlineDocument(long documentId, String file) {
                                 documents.add(documentId);
                             }
+
+                            @Override
+                            public void repository(long repositoryId, String file) {}
                         }),
                 new LinkedHashMap<>());
 
@@ -376,11 +379,15 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
         var documents = new ArrayList<String>();
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID,
-                        7L,
-                        UUID.randomUUID(),
-                        null,
-                        (documentId, file) -> documents.add(documentId + " " + file)),
+                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
+                            @Override
+                            public void outlineDocument(long documentId, String file) {
+                                documents.add(documentId + " " + file);
+                            }
+
+                            @Override
+                            public void repository(long repositoryId, String file) {}
+                        }),
                 files);
 
         assertThat(documents)

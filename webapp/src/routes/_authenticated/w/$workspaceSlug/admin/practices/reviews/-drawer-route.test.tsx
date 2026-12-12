@@ -44,6 +44,7 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 import { apiPathOf } from "@/test/api-path";
 import { deferred, pending } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
+import { holdReadRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -428,6 +429,26 @@ describe("practice review levels", () => {
 		);
 		await screen.findByRole("dialog", { name: practice.practiceName }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe(REVIEWS);
+	});
+
+	it("retries the drawer practice list without reading the definition options again", async () => {
+		const [practice] = practiceCounts;
+		assert(practice);
+		const read = holdReadRetry("*/workspaces/acme/practices", () =>
+			HttpResponse.json(workspacePractices),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=practice:${practice.practiceSlug}`);
+		const drawer = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+		const retry = await within(drawer).findByRole("button", { name: "Retry" });
+		await waitFor(() => expect(requestsTo("/practices/definition-options")).toHaveLength(1));
+		try {
+			await userEvent.click(retry);
+			await waitFor(() => expect(read.readCount()).toBe(2));
+		} finally {
+			read.finish();
+		}
+		await within(drawer).findByRole("heading", { name: practice.practiceName });
+		expect(requestsTo("/practices/definition-options")).toHaveLength(1);
 	});
 });
 
@@ -1263,7 +1284,14 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		renderRouteAtWithRouter(OLD_SHEET);
 		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
-		await askFrom(sheet, "Request another review");
+		const request = await within(sheet).findByRole(
+			"button",
+			{ name: "Request another review" },
+			ROUTE_RENDER_WAIT,
+		);
+		const region = within(sheet).getByRole("status");
+		expect(region.textContent).toBe("");
+		await userEvent.click(request);
 		await within(sheet).findByRole("note", undefined, ROUTE_RENDER_WAIT);
 
 		// While the next ask waits for its answer, the last one's acceptance is not its answer.
@@ -1271,16 +1299,15 @@ describe("the way to a review an accepted ask created", () => {
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(within(sheet).queryByRole("note")).toBeNull();
 		refusing.resolve();
-		const refusal = await within(sheet).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
-		within(refusal).getByText("No review was started");
-		within(refusal).getByText("A review was requested recently, so another request waits.");
+		await within(region).findByText("No review was started", undefined, ROUTE_RENDER_WAIT);
+		within(region).getByText("A review was requested recently, so another request waits.");
 		expect(within(sheet).queryByRole("note")).toBeNull();
 
 		await askFrom(sheet, "Request another review");
 		await waitFor(() => expect(bodies).toHaveLength(3), ROUTE_RENDER_WAIT);
 		await screen.findByText("We could not request the review", undefined, ROUTE_RENDER_WAIT);
 		expect(within(sheet).queryByRole("note")).toBeNull();
-		expect(within(sheet).queryByText("No review was started")).toBeNull();
+		expect(region.textContent).toBe("");
 	});
 
 	it("keeps the latest accepted request when an earlier row request is refused later", async () => {
@@ -1322,7 +1349,7 @@ describe("the way to a review an accepted ask created", () => {
 
 		const note = screen.getByRole("note");
 		within(note).getByRole("link", { name: "View requested review" });
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 		await screen.findByText("Review request declined", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText(
 			"A review was requested recently, so another request waits.",

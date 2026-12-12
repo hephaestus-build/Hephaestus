@@ -20,7 +20,7 @@ export interface ResponseCommentBandProps {
 	/** Who else reads the sentence, said under the field before it is sent; nothing when only the reader and Hephaestus do. */
 	audience?: string;
 	/** Any write is in flight, so every control waits. */
-	isPending?: boolean;
+	pending?: boolean;
 	/** The write in flight is this band's, so Send says "Sending…". */
 	sending?: boolean;
 	onSend?: (comment: string) => void;
@@ -34,7 +34,7 @@ export function ResponseCommentBand({
 	placeholder,
 	required = false,
 	audience,
-	isPending = false,
+	pending = false,
 	sending = false,
 	onSend,
 	onSkip,
@@ -61,7 +61,7 @@ export function ResponseCommentBand({
 				// `required` reports it instead of Send silently doing nothing.
 				onChange={(event) => setComment(event.target.value.trimStart())}
 				required={required}
-				disabled={isPending}
+				disabled={pending}
 				maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
 				placeholder={placeholder}
 				autoComplete="off"
@@ -73,10 +73,10 @@ export function ResponseCommentBand({
 				</p>
 			)}
 			<div className="flex flex-wrap items-center justify-end gap-2">
-				<Button type="button" variant="outline" disabled={isPending} onClick={onSkip}>
+				<Button type="button" variant="outline" disabled={pending} onClick={onSkip}>
 					Skip
 				</Button>
-				<Button pending={sending} variant="highlight" type="submit" disabled={isPending}>
+				<Button pending={sending} variant="highlight" type="submit" disabled={pending}>
 					{sending ? "Sending…" : "Send"}
 				</Button>
 			</div>

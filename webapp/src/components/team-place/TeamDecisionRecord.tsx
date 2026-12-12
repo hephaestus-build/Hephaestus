@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
+import { HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -63,7 +64,9 @@ export function TeamDecisionRecord({ decisions, questionLink }: TeamDecisionReco
 			<p className="text-muted-foreground">{recordedLine(current)}</p>
 			{questionLink !== undefined && (
 				<p>
-					<InlineLink render={questionLink}>Question this decision</InlineLink>
+					<InlineLink render={questionLink} className={HIT_AREA_24}>
+						Question this decision
+					</InlineLink>
 				</p>
 			)}
 			{earlier.length > 0 && (

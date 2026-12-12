@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
@@ -9,6 +10,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -58,18 +61,21 @@ public class HostGrantAuthenticator {
                 grant.getId(), grant.getWorkspaceId(), grant.getTeamId(), grant.getAccountId(), grant.getHostKind()));
     }
 
-    /** The host disconnects its own grant (rule 6). The next request with it is {@link Outcome.Invalid}. */
+    @Transactional(readOnly = true)
+    public List<HostGrantRepository.OpenGrant> listOpen(long accountId) {
+        return grants.listOpen(accountId, clock.instant());
+    }
+
+    /** Ends an open grant owned by this account (rule 6). Its next request is {@link Outcome.Invalid}. */
     @Transactional
-    public void end(HostGrantPrincipal grant) {
-        grants.revoke(grant.workspaceId(), grant.grantId(), clock.instant());
+    public boolean end(long accountId, UUID grantId) {
+        return grants.revoke(accountId, grantId, clock.instant()) == 1;
     }
 
     /** Every 401 of the host API, one body, so it does not tell a missing, unknown, ended or inactive grant apart. */
     public static ProblemDetail invalidGrant() {
-        var problem =
-                ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Connect this editor to Hephaestus again.");
-        problem.setProperty("reason", "GRANT_INVALID");
-        return problem;
+        return ProblemType.GRANT_INVALID.problem(
+                HttpStatus.UNAUTHORIZED, "Grant not valid", "Connect this editor to Hephaestus again.");
     }
 
     /** A grant whose account is no longer a member answers like a team that does not exist (rule 5). */
@@ -79,10 +85,10 @@ public class HostGrantAuthenticator {
 
     /** A host request that carries the account session cookie (rule 7): refused before any credential is read. */
     public static ProblemDetail sessionRefused() {
-        var problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST, "An editor host sends its team grant only, without a Hephaestus session.");
-        problem.setProperty("reason", "SESSION_REFUSED");
-        return problem;
+        return ProblemType.SESSION_REFUSED.problem(
+                HttpStatus.BAD_REQUEST,
+                "Session refused",
+                "An editor host sends its team grant only, without a Hephaestus session.");
     }
 
     /** The stored form of a grant or a user code: the lowercase hex SHA-256 of its UTF-8 bytes. Only hashes are kept. */

@@ -1,5 +1,6 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import { Stateful } from "@/stories/stateful";
 
@@ -140,7 +141,9 @@ export const Loading = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},
@@ -175,8 +178,27 @@ export const WithdrawalsUnreadable = meta.story({
 			withdrawalsUnreadable: true,
 		},
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The page hides every figure")).toBeVisible();
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<InstancePublicUsageCard
+					{...args}
+					state={
+						args.state.status === "ready"
+							? {
+									...args.state,
+									withdrawalsUnreadable: updated && args.state.withdrawalsUnreadable,
+								}
+							: args.state
+					}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "The page hides every figure", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByText(/may be incomplete/u)).toBeVisible();
 	},
 });

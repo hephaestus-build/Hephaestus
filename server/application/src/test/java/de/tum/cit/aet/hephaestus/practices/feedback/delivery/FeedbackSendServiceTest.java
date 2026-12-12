@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
@@ -31,11 +32,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
@@ -43,11 +40,12 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +63,6 @@ class FeedbackSendServiceTest {
 
     final FeedbackSendTransactions transactions = mock(FeedbackSendTransactions.class);
     final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
-    final SummaryWriter writer = mock(SummaryWriter.class);
     final FeedbackGate gate = mock(FeedbackGate.class);
     final UUID id = UUID.randomUUID();
     final UUID copyId = UUID.randomUUID();
@@ -74,6 +71,7 @@ class FeedbackSendServiceTest {
             1L,
             ActionKind.DELIVER_FEEDBACK,
             "feedback:" + id + ":1:POST",
+            "v0:key",
             JsonNodeFactory.instance.objectNode(),
             1,
             1,
@@ -100,13 +98,11 @@ class FeedbackSendServiceTest {
         var integration = mock(IntegrationRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITHUB);
         when(target.integration()).thenReturn(integration);
-        when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
         when(targets.resolve(feedback)).thenReturn(target);
         when(targets.resolveExisting(feedback)).thenReturn(target);
         sender = new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(writer),
                 List.of(),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
@@ -129,7 +125,7 @@ class FeedbackSendServiceTest {
                                 ? Instant.EPOCH
                                 : null)
                 .writeKey(copyId.toString())
-                .writeMarker(FeedbackIds.writeMarker(copyId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                 .build();
     }
 
@@ -160,78 +156,40 @@ class FeedbackSendServiceTest {
     }
 
     @Test
-    void shouldCommitTheCopyFenceBeforeAProviderCreate() {
+    void shouldEndAStartedIssueCopyUnconfirmedAtOnceWithoutAProviderCall() {
+        attempt(FeedbackCopyState.WRITE_STARTED);
+        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Reread(Duration.ofMinutes(5)));
+
+        var result = sender.send(owner);
+
+        assertThat(result).isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        verify(transactions).unconfirmed(1L, id, owner, copyId);
+        verify(transactions, never()).error(anyLong(), any(), any());
+        verify(transactions, never()).absent(anyLong(), any(), any(), any(), any());
+        verify(transactions, never()).receipt(anyLong(), any(), any(), anyList());
+        verify(transactions, never()).fence(anyLong(), any(), any(), anyList(), anyList());
+    }
+
+    @Test
+    void shouldWithholdAPlannedIssueCopyAtOnceWithoutAProviderCall() {
         attempt(FeedbackCopyState.PLANNED);
-        when(transactions.fence(eq(1L), eq(id), eq(owner), eq(List.of(copyId)), eq(List.of())))
-                .thenReturn(true);
-        when(writer.postSummary(eq(target), any())).thenReturn(new SummaryHandle("42", "https://example.test/copy/42"));
-        sender.send(owner);
-        var order = inOrder(transactions, writer);
-        order.verify(transactions).fence(eq(1L), eq(id), eq(owner), eq(List.of(copyId)), eq(List.of()));
-        order.verify(writer).postSummary(eq(target), any());
-        order.verify(transactions).receipt(eq(1L), eq(id), eq(owner), anyList());
+        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Done(null));
+
+        var result = sender.send(owner);
+
+        assertThat(result).isEqualTo(new ActionResult.Done(null));
+        verify(transactions).withholdCopies(1L, id, owner, List.of(copyId), FeedbackStopReason.RECIPIENT_UNAVAILABLE);
+        verify(transactions, never()).fence(anyLong(), any(), any(), anyList(), anyList());
+        verify(transactions, never()).receipt(anyLong(), any(), any(), anyList());
+        verify(transactions, never()).error(anyLong(), any(), any());
     }
 
     @Test
-    void shouldNeverCreateAgainWhenVisibilityIsUnknown() {
-        attempt(FeedbackCopyState.WRITE_STARTED);
-        when(writer.findExistingSummary(eq(target), any())).thenReturn(new SummaryLookup(LookupPresence.UNKNOWN, null));
-        sender.send(owner);
-        verify(writer, never()).postSummary(any(), any());
-        verify(transactions, never()).absent(anyLong(), any(), eq(owner), any(), any());
-        assertThat(readbacks("unknown")).isEqualTo(1);
-    }
-
-    @Test
-    void shouldRecordProvedAbsenceWithoutAutomaticallyReposting() {
-        attempt(FeedbackCopyState.WRITE_STARTED);
-        when(writer.findExistingSummary(eq(target), any())).thenReturn(new SummaryLookup(LookupPresence.ABSENT, null));
-        sender.send(owner);
-        verify(transactions).absent(eq(1L), eq(id), eq(owner), eq(copyId), any());
-        verify(writer, never()).postSummary(any(), any());
-        assertThat(readbacks("absent")).isEqualTo(1);
-    }
-
-    @Test
-    void shouldReconcileAnExistingReceiptAfterACrashWithoutAnotherCreate() {
-        attempt(FeedbackCopyState.WRITE_STARTED);
-        when(writer.findExistingSummary(eq(target), any()))
-                .thenReturn(new SummaryLookup(
-                        LookupPresence.FOUND, new SummaryHandle("42", "https://example.test/copy/42")));
-        sender.send(owner);
-        ArgumentCaptor<List<CopyReceipt>> capture = ArgumentCaptor.captor();
-        verify(transactions).receipt(eq(1L), eq(id), eq(owner), capture.capture());
-        assertThat(capture.getValue().getFirst().externalRef()).isEqualTo("42");
-        verify(writer, never()).postSummary(any(), any());
-        assertThat(readbacks("found")).isEqualTo(1);
-    }
-
-    @Test
-    void shouldNeverPostAConfirmedCopyAgain() {
+    void shouldNeverSendAConfirmedIssueCopyAgain() {
         attempt(FeedbackCopyState.POSTED);
         sender.send(owner);
-        verify(writer, never()).postSummary(any(), any());
-        verify(writer, never()).findExistingSummary(any(), any());
-        assertThat(readbacks("found") + readbacks("absent") + readbacks("unknown"))
-                .isZero();
-    }
-
-    @Test
-    void shouldStopBeforeProviderCreateWhenTheFenceRefuses() {
-        attempt(FeedbackCopyState.PLANNED);
-        sender.send(owner);
-        verify(writer, never()).postSummary(any(), any());
-    }
-
-    @Test
-    void shouldRetainUnknownVisibilityAfterAPostThrows() {
-        attempt(FeedbackCopyState.PLANNED);
-        when(transactions.fence(eq(1L), eq(id), eq(owner), anyList(), anyList()))
-                .thenReturn(true);
-        when(writer.postSummary(eq(target), any())).thenThrow(new IllegalStateException("connection ended"));
-        sender.send(owner);
-        verify(transactions).error(eq(1L), eq(id), eq(owner));
-        verify(transactions).finish(1, id, owner);
+        verify(transactions, never()).unconfirmed(anyLong(), any(), any(), any());
+        verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
     }
 
     final LineNoteWriter notes = mock(LineNoteWriter.class);
@@ -252,7 +210,7 @@ class FeedbackSendServiceTest {
                 .state(state)
                 .writeStartedAt(state == FeedbackCopyState.PLANNED ? null : Instant.EPOCH)
                 .writeKey(noteId.toString())
-                .writeMarker(FeedbackIds.writeMarker(noteId))
+                .writeMarker(FeedbackTestMarkers.copyMarker(noteId))
                 .build();
     }
 
@@ -266,7 +224,6 @@ class FeedbackSendServiceTest {
         return new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(writer),
                 writers,
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
@@ -289,7 +246,6 @@ class FeedbackSendServiceTest {
         verify(notes, times(1)).postPackage(eq(target), sent.capture(), any());
         assertThat(sent.getValue().copyIds()).containsExactly(copyId, noteId);
         assertThat(sent.getValue().summary()).isNotNull();
-        verify(writer, never()).postSummary(any(), any());
         verify(transactions).receipt(eq(1L), eq(id), eq(owner), eq(posted));
     }
 
@@ -340,7 +296,6 @@ class FeedbackSendServiceTest {
         var sender = new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(writer),
                 List.of(notes),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
@@ -367,6 +322,7 @@ class FeedbackSendServiceTest {
                 1L,
                 ActionKind.DELIVER_FEEDBACK,
                 owner.idempotencyKey(),
+                "v0:key",
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 1,
@@ -388,7 +344,6 @@ class FeedbackSendServiceTest {
         var sender = new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(writer),
                 List.of(staging),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters),
@@ -526,6 +481,5 @@ class FeedbackSendServiceTest {
                         eq(owner),
                         eq(List.of(copyId, noteId)),
                         eq(FeedbackStopReason.RECIPIENT_UNAVAILABLE));
-        verify(writer, never()).postSummary(any(), any());
     }
 }

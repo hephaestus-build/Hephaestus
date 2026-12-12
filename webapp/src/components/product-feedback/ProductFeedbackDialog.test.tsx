@@ -15,7 +15,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof ProductFeed
 		reportsLink: <a href="/product-feedback">Your reports</a>,
 		pagePath,
 		sharing: { status: "off" } as const,
-		isSubmitting: false,
+		pending: false,
 		onSubmit: vi.fn(async () => true),
 		...overrides,
 	};
@@ -53,7 +53,7 @@ describe("product feedback dialog", () => {
 					view="open"
 					onViewChange={onViewChange}
 					sharing={{ status: "off" }}
-					isSubmitting={false}
+					pending={false}
 					onSubmit={vi.fn(async () => true)}
 					reportsLink={null}
 				/>
@@ -113,11 +113,15 @@ describe("product feedback dialog", () => {
 	it("explains an empty submission, focuses the message, and clears the error while writing", async () => {
 		const user = userEvent.setup();
 		renderDialog();
+		const field = message();
+		const error = /Write your feedback before sending\./u;
 		await user.click(send());
-		screen.getByText("Write your feedback before sending.");
-		expect(document.activeElement).toBe(message());
-		await user.type(message(), "Let me pin a practice.");
-		expect(screen.queryByText("Write your feedback before sending.")).toBeNull();
+		expect(field.getAttribute("aria-invalid")).toBe("true");
+		expect(screen.getByRole("textbox", { name: "Your feedback", description: error })).toBe(field);
+		expect(document.activeElement).toBe(field);
+		await user.type(field, "Let me pin a practice.");
+		expect(field.getAttribute("aria-invalid")).toBeNull();
+		expect(screen.queryByRole("textbox", { name: "Your feedback", description: error })).toBeNull();
 	});
 
 	it("sends the page and a private report on a first report, with nothing else to do", async () => {

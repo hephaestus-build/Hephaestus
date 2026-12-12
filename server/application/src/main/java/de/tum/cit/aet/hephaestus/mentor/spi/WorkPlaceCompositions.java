@@ -17,10 +17,20 @@ public interface WorkPlaceCompositions {
     Optional<Prompt> prompt(SealedReviewRef review);
 
     /**
-     * Checks the model's {@code check_package} arguments against the prompt it answered, and builds the feedback that
-     * the answer composes. Nothing is stored.
+     * Answers one tool call of a composer turn on a place of kind {@code place}, against the prompt it answered. A tool
+     * that the gateway does not bind to that kind, or that the prompt does not offer, is refused, and so is a call whose
+     * arguments fail the check. A checked answer is a draft that only a commit admits: nothing is stored.
      */
-    Check check(SealedReviewRef review, Prompt prompt, String arguments);
+    Check call(PlaceKind place, SealedReviewRef review, Prompt prompt, String tool, String arguments);
+
+    /**
+     * Whether a prompt of the review may still be sent: the review's handoff is still there, and the sealed job's
+     * receipt still vouches for every copy that the prompt read, so it is held and names no person erased since. Each
+     * read indexed its copies on that receipt, so this is the check that no text in the prompt was erased after the
+     * read. It runs in the caller's transaction, which holds the person-data copy fence, so an erasure that starts
+     * after it waits for that transaction.
+     */
+    boolean vouches(SealedReviewRef review);
 
     /**
      * One session: the system and input text and the one tool the model may call.
@@ -40,8 +50,13 @@ public interface WorkPlaceCompositions {
 
     /** What a check found. */
     sealed interface Check {
-        /** The answer composes this feedback; an empty list is a quiet review. */
-        record Checked(List<FeedbackDraft> drafts) implements Check {
+        /**
+         * The answer composes this feedback; an empty list is a quiet review.
+         *
+         * @param draftId names the draft for the commit: the same tool and arguments on the same prompt name the same
+         *     draft
+         */
+        record Checked(String draftId, List<FeedbackDraft> drafts) implements Check {
             public Checked {
                 drafts = List.copyOf(drafts);
             }

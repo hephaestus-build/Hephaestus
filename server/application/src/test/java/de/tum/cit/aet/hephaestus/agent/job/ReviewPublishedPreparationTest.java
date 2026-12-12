@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,10 +31,8 @@ import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.agent.practice.PracticeSandboxSpec;
-import de.tum.cit.aet.hephaestus.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxTestLimits;
@@ -51,12 +51,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryPro
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -259,14 +257,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 mapper,
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
-                mock(AgentRunAuthority.class),
-                new ReviewPoolAdmission(
-                        jobs,
-                        mock(LlmCallPools.class),
-                        mock(ReviewAssignmentProgress.class),
-                        mock(AgentRuns.class),
-                        mock(ActiveWorkspaceIds.class),
-                        new SimpleMeterRegistry()));
+                mock(AgentRunAuthority.class));
     }
 
     private ReviewAttemptPreparation.PreparedSandbox prepare(JobEvidenceFiles files) {
@@ -286,6 +277,17 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             assertThat(staged.directories()).hasSize(1);
             verify(adapter).buildSandboxSpec(argThat(request -> request.sessionLimit() == 3));
         }
+    }
+
+    @Test
+    void shouldRefuseAPooledReviewWhoseClaimReservedNoSessionLimit() {
+        job.setConfigSnapshot(mapper.valueToTree(snapshot()));
+        job.setCallPoolId(1L);
+
+        assertThatThrownBy(() -> prepare(first))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("joined its call pool without a session limit");
+        verify(adapter, never()).buildSandboxSpec(any());
     }
 
     @Test

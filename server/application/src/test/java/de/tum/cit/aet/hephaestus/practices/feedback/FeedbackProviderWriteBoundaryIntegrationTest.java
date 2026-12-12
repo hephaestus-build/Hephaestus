@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.util.ArrayList;
 import java.util.Random;
 import java.util.UUID;
@@ -185,7 +185,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         assertThat(copy(noteId).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
         assertThat(provider.physical.get(summaryId)).isEqualTo(piece.getBody());
         // The send that ended after the withdrawal queued the correction of the copy it had just restored.
-        ActionTestSupport.due(jdbc, "feedback:" + piece.getId());
+        ActionTestSupport.due(jdbc, executionLane(piece.getId()));
         sender.send(workspace.getId(), piece.getId());
         assertThat(provider.corrected).containsExactly(summaryId, summaryId);
         assertThat(copy(summaryId).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
@@ -208,7 +208,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
                 .endLine(note ? 12 : null)
                 .side(note ? CitationSide.OLD : null)
                 .writeKey(id.toString())
-                .writeMarker(FeedbackIds.writeMarker(id))
+                .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(AT)
                 .externalRef(id.toString())
                 .postedAt(AT)

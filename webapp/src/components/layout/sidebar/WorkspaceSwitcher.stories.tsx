@@ -279,7 +279,7 @@ export const Loading = meta.story({
 	args: {
 		workspaces: [],
 		activeWorkspace: undefined,
-		isLoading: true,
+		loading: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Loading workspaces" })).toBeDisabled();

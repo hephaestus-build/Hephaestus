@@ -33,8 +33,10 @@ import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
@@ -77,7 +80,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -116,7 +118,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
@@ -136,7 +140,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
-    private final ReviewFreshness freshness = mock(ReviewFreshness.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
     private final ReviewHistoryContentSource history = mock(ReviewHistoryContentSource.class);
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
@@ -151,6 +154,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ResultAdmissionService service;
+    private PracticeResultStaging staging;
+    private ResultCorrections corrections;
 
     @BeforeEach
     void setup() {
@@ -164,6 +169,18 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         lenient()
                 .when(feedback.privateProgress(anyLong(), any(), anyLong(), any()))
                 .thenReturn(PrivateFeedbackProgress.NONE);
+        staging = new PracticeResultStaging(
+                output,
+                stagingStore,
+                members,
+                assignments,
+                reads,
+                receipts,
+                bases,
+                mapper,
+                new PracticeCatalogInjector(mapper),
+                jobs,
+                legacyProducer(events));
         service = new ResultAdmissionService(
                 jobs,
                 proof,
@@ -180,20 +197,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 manager,
                 composition,
                 writeGuard,
-                new PracticeResultStaging(
-                        output,
-                        stagingStore,
-                        members,
-                        freshness,
-                        assignments,
-                        reads,
-                        receipts,
-                        bases,
-                        mapper,
-                        new PracticeCatalogInjector(mapper),
-                        jobs,
-                        legacyProducer(events)),
+                staging,
                 runs);
+        corrections = new ResultCorrections(service, staging, jobs, receipts, mapper, manager);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -585,6 +591,83 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
     }
 
+    private AdmissionRequestDTO checked(String summary) {
+        return new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(new SubmittedResultDTO(
+                        "clear-names",
+                        "2",
+                        "docs:one",
+                        mapper.createObjectNode().put("summary", summary),
+                        List.of())),
+                List.of());
+    }
+
+    /** The repository's targeted capture write, applied to the entity as the database would apply it. */
+    private void recordCorrectionsOnTheJob() {
+        when(jobs.recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any()))
+                .thenAnswer(call -> {
+                    var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
+                    capture.withArray(ResultCorrections.CORRECTIONS)
+                            .addAll(mapper.readTree(call.<String>getArgument(4))
+                                    .valueStream()
+                                    .toList());
+                    return 1;
+                });
+    }
+
+    @Test
+    void shouldGrantOneCorrectionPerPracticeAndAnswerARepeatOfTheSameCandidateAsTheGrantDid() {
+        recordCorrectionsOnTheJob();
+        var request = checked("Every interactive element has a visible text label");
+        var other = checked("The Borrow button has a visible text label");
+        when(output.check(eq(job), any()))
+                .thenReturn(List.of(
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9"),
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, "team.work.elements left out HIDDEN")));
+
+        var first = corrections.check(identity(), request);
+        // The runner lost the first answer to a timeout and asks again with the same candidate.
+        var repeat = corrections.check(identity(), request);
+        var another = corrections.check(identity(), other);
+
+        assertThat(first.correctable()).isTrue();
+        assertThat(first.refusals())
+                .extracting(ResultCheckResponseDTO.Refusal::reason)
+                .containsExactly("citation_element_unresolved", "met_on_incomplete_capture");
+        assertThat(repeat.correctable())
+                .as("the same candidate keeps its grant")
+                .isTrue();
+        assertThat(repeat.refusals()).isEqualTo(first.refusals());
+        assertThat(another.correctable()).as("a practice gets one correction").isFalse();
+        verify(jobs).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
+        var granted = Objects.requireNonNull(job.getCapture()).path(ResultCorrections.CORRECTIONS);
+        assertThat(granted.size()).isOne();
+        assertThat(granted.get(0).path("practiceSlug").asString()).isEqualTo("clear-names");
+        assertThat(granted.get(0).path("candidateDigest").asString()).hasSize(64);
+        assertThat(granted.get(0).path("refusals").valueStream().map(JsonNode::asString))
+                .containsExactly("citation_element_unresolved", "met_on_incomplete_capture");
+        verifyNoInteractions(stagingStore, members);
+        verify(jobs, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldRecordNoCorrectionWhenTheCheckFindsNothingToCorrect() {
+        when(output.check(eq(job), any())).thenReturn(List.of());
+
+        var check = corrections.check(identity(), checked("The Borrow button has a visible text label"));
+
+        assertThat(check.correctable()).isFalse();
+        assertThat(check.refusals()).isEmpty();
+        verify(jobs, never()).recordCorrection(any(), anyLong(), anyInt(), any(), any());
+        verify(jobs, never()).saveAndFlush(any());
+    }
+
     @Test
     void shouldStoreNothingWhenAPracticeIsStagedAfterItsSubmittedVersionEnded() {
         submittedVersionEnded();
@@ -630,7 +713,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var order = inOrder(writeGuard);
         order.verify(writeGuard).holdsEndedVersion(1, job.getReviewId());
         order.verify(writeGuard).lock(1, job.getReviewId());
-        verifyNoInteractions(output, stagingStore, freshness, events);
+        verifyNoInteractions(output, stagingStore, events);
         verify(members, never()).fail(anyLong(), any(), any(), any(), any());
     }
 
@@ -866,6 +949,10 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(output, never()).seal(any(), any());
     }
 
+    /**
+     * An attempt that left a practice open does not seal, however the review's sources moved since: the open practice
+     * runs in the next attempt, and that attempt's start withholds it if its own sources moved.
+     */
     @Test
     void shouldNotSealTheRetryWhileACurrentPracticeIsStillOpen() {
         var assignment = sealable();
@@ -873,7 +960,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
         assertThat(service.sealIfComplete(identity())).isFalse();
 
+        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
+        verify(output, never()).seal(any(), any());
         assertThat(ResultAdmissionService.isAdmitted(job)).isFalse();
+        assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults").isMissingNode())
+                .isTrue();
     }
 
     @Test
@@ -884,38 +975,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(service.sealIfComplete(identity())).isTrue();
 
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-    }
-
-    /**
-     * A retry whose capture moved seals the review with the practices no attempt measured as owed, never as replaced:
-     * no newer review measured them, so they are carried and run again.
-     */
-    @Test
-    void shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryFindsTheSourcesStale() {
-        assertRetryStopsOpenPractices(Currentness.STALE, ReviewStopReason.NOT_RUN);
-    }
-
-    @Test
-    void shouldStopTheOpenPracticesAsNotRunAndSealWhenTheRetryCannotVerifyTheSources() {
-        assertRetryStopsOpenPractices(Currentness.UNVERIFIABLE, ReviewStopReason.NOT_RUN);
-    }
-
-    private void assertRetryStopsOpenPractices(Currentness currentness, ReviewStopReason reason) {
-        var assignment = sealable();
-        when(members.hasStaged(1, job.getReviewId(), job.getId())).thenReturn(true);
-        when(freshness.capturedCurrentness(1, job.getReviewId())).thenReturn(currentness);
-        // The stop ends the open practice, so the seal that follows finds none open.
-        when(assignments.open(job)).thenReturn(List.of(assignment)).thenReturn(List.of());
-        when(output.seal(job, List.of())).thenReturn(new AdmissionReceipt(List.of(), List.of()));
-
-        assertThat(service.sealIfComplete(identity())).isTrue();
-
-        verify(members).fail(eq(1L), eq(assignment.id()), eq(job.getId()), eq(reason), any());
-        assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
-        assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults")).anySatisfy(nonResult -> {
-            assertThat(nonResult.path("practiceSlug").asString()).isEqualTo("clear-names");
-            assertThat(nonResult.path("reason").asString()).isEqualTo(reason.name());
-        });
     }
 
     /** An admitted item review whose public history lists {@code listed}, with an admitted result to compose from. */

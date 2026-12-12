@@ -31,6 +31,7 @@ erDiagram
         VARCHAR(16) via PK
         UUID turn_id FK "NOT NULL"
         BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(64) source_revision
     }
 
     Conversation {
@@ -128,7 +129,6 @@ erDiagram
         BIGINT choice_practice_id
         TEXT choice_problem_identity
         JSONB choice
-        TEXT draft_note
         JSONB revisits
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ redacted_at

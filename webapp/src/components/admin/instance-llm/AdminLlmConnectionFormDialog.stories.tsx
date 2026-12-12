@@ -32,7 +32,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn(),
 		onUpdate: fn(),
 		onProbe: fn(),
@@ -49,7 +49,7 @@ export const EditConnection = meta.story({
 
 /** The save says so in its own button, and Cancel still closes the form while it runs. */
 export const Submitting = meta.story({
-	args: { editing: mockConnection, isSubmitting: true },
+	args: { editing: mockConnection, pending: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(dialog);
@@ -75,9 +75,14 @@ export const SavedProbeRefused = meta.story({
 		),
 	},
 	play: async () => {
-		await userEvent.click(await screen.findByRole("button", { name: "Test saved connection" }));
-		const failure = await screen.findByRole("alert");
-		await expectSettledVisible(failure);
+		const dialog = within(await screen.findByRole("dialog"));
+		const failure = dialog.getByRole("status");
+		await expect(failure).toBeEmptyDOMElement();
+
+		await userEvent.click(dialog.getByRole("button", { name: "Test saved connection" }));
+		const message = await within(failure).findByText(/^We could not fetch the model list\./u);
+		await expectSettledVisible(message);
+		await expect(dialog.queryByRole("alert")).toBeNull();
 		await expect(failure).toHaveTextContent(
 			"We could not fetch the model list. The provider answered with HTTP 401. You can still save the connection and enter a model ID.",
 		);

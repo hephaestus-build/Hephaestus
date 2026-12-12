@@ -41,8 +41,8 @@ export const Open = meta.story({
 		await expect(canvas.getAllByText("Bug")).toHaveLength(1);
 		await expect(canvas.getAllByText("Idea")).toHaveLength(1);
 		await expect(canvas.getAllByText("General")).toHaveLength(2);
-		// An erased account and a submission from outside any workspace still read as sentences.
-		await expect(canvas.getByText("Deleted account")).toBeVisible();
+		// A reporter whose account is hidden and a submission from outside any workspace still read as sentences.
+		await expect(canvas.getByText("Reporter unavailable")).toBeVisible();
 		await expect(canvas.getAllByText("No workspace")).toHaveLength(1);
 		await expect(canvas.getAllByRole("button", { name: "Mark resolved" })).toHaveLength(4);
 		// The first card is the bug report, so the item handed back is the one the reader pressed on.
@@ -253,10 +253,17 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
+	args: {
+		state: {
+			pending: false,
+			status: "error",
+			error: new TypeError("Failed to fetch"),
+			onRetry: fn(),
+		},
+	},
 });
 
-/** Full report text, the browser string and the issue copy wrap on a narrow screen. */
+/** Full report text and the issue copy wrap on a narrow screen. */
 export const Reflow = meta.story({
 	args: { state: ready([heldFeedback, filedPrivateFeedback], "ALL") },
 	parameters: { chromatic: { viewports: [320] } },

@@ -94,7 +94,7 @@ class ReviewReadinessEdge {
         var selectedIds = selected.stream().map(Practice::getId).collect(Collectors.toSet());
         // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
         // One that never got a job stops holding the window one cap after it started.
-        Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap());
+        Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap(kind));
         // An event review that never started holds a window whatever it lists: the edge replaced it already if its
         // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
         // replace it.

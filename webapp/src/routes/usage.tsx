@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import { getPublicUsageOptions } from "@/api/@tanstack/react-query.gen";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
@@ -48,9 +50,7 @@ function PublicUsageRoute() {
 				: {
 						status: "error",
 						error: usage.error,
-						onRetry: () => {
-							void usage.refetch();
-						},
+						...readRetry(usage),
 					};
 	} else if (visited && usage.data !== undefined) {
 		state = {
@@ -69,5 +69,5 @@ function PublicUsageRoute() {
 			setPublicUsagePublished(status === "ready");
 		}
 	}, [status]);
-	return <PublicUsagePage state={state} />;
+	return <PublicUsagePage back={<PageBack parent={HOME_BACK_PARENT} />} state={state} />;
 }

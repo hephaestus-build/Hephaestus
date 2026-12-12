@@ -53,9 +53,9 @@ public class SlackUninstallService {
 
     @Transactional
     public void onUninstall(String teamId, String eventType, String eventId) {
-        var workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        var workspaceOpt = workspaceResolver.resolveWorkspaceIdForUninstall(teamId);
         if (workspaceOpt.isEmpty()) {
-            log.info("Slack {} for team {} — no ACTIVE connection, nothing to tear down", eventType, teamId);
+            log.info("Slack {} for team {} — no live connection, nothing to tear down", eventType, teamId);
             return;
         }
         long workspaceId = workspaceOpt.get();

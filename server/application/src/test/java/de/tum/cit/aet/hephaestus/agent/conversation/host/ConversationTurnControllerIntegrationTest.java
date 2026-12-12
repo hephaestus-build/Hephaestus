@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrorFixtures;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.proxy.JobTokenAuthenticationFilter;
 import de.tum.cit.aet.hephaestus.agent.proxy.SandboxGatewayFixtures;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
@@ -241,12 +243,17 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 completion,
                 mapper,
                 metrics);
-        var runController =
-                new AgentRunController(agentRuns, sandboxes, beans.getBean(TransactionTemplate.class), List.of(kind));
+        var runController = new AgentRunController(
+                agentRuns,
+                sandboxes,
+                beans.getBean(TransactionTemplate.class),
+                List.of(kind),
+                mock(SourceCarrierSandboxes.class));
         return MockMvcBuilders.standaloneSetup(served, runController)
                 .setCustomArgumentResolvers(new SandboxRunArgumentResolver(
                         agentRuns, beans.getBean(AgentRunAuthority.class), beans.getBean(Tracer.class)))
-                .defaultRequest(get("/").header(SandboxRunArgumentResolver.RUN_HEADER, turn.getRunId())
+                .defaultRequest(get("/").requestAttr(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1")
+                        .header(SandboxRunArgumentResolver.RUN_HEADER, turn.getRunId())
                         .header(SandboxRunArgumentResolver.EPOCH_HEADER, turn.getAttempt()))
                 .setControllerAdvice(
                         AgentGatewayErrorFixtures.errors(),

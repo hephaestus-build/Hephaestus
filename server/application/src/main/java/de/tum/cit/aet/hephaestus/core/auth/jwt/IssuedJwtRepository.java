@@ -195,12 +195,34 @@ public interface IssuedJwtRepository extends JpaRepository<IssuedJwt, UUID> {
             @Param("now") Instant now,
             @Param("reason") IssuedJwt.RevokedReason reason);
 
+    /** The browser session id of one of the account's browser tokens. */
+    @Query("""
+        SELECT j.browserSessionId FROM IssuedJwt j
+         WHERE j.accountId = :accountId AND j.jti = :jti AND j.sessionId IS NULL
+        """)
+    Optional<UUID> findBrowserSessionId(@Param("accountId") Long accountId, @Param("jti") UUID jti);
+
+    /** Whether the account signed in a browser session with this id. Its rows stay until the cleanup removes them. */
+    boolean existsByAccountIdAndBrowserSessionId(Long accountId, UUID browserSessionId);
+
     /**
-     * The installed-client session a token belongs to, for revoking it from the session list. Resolves
-     * rotated-away and expired tokens too, as long as their session exists. Empty for a browser token.
+     * Ends one browser session of the account: every token of it, its unused successor included. The account predicate
+     * is the access control, as in {@link #revokeOwned}.
      */
-    @Query("SELECT j.sessionId FROM IssuedJwt j WHERE j.jti = :jti AND j.accountId = :accountId")
-    Optional<UUID> findSessionIdOwnedBy(@Param("jti") UUID jti, @Param("accountId") Long accountId);
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        UPDATE IssuedJwt j
+           SET j.revokedAt = :now,
+               j.revokedReason = :reason
+         WHERE j.accountId = :accountId
+           AND j.browserSessionId = :browserSessionId
+           AND j.revokedAt IS NULL
+        """)
+    int revokeBrowserSession(
+            @Param("accountId") Long accountId,
+            @Param("browserSessionId") UUID browserSessionId,
+            @Param("now") Instant now,
+            @Param("reason") IssuedJwt.RevokedReason reason);
 
     /** The installed-client session a refresh secret, current or rotated away, was issued to. */
     @Query("SELECT j.sessionId FROM IssuedJwt j WHERE j.refreshTokenHash = :refreshTokenHash")

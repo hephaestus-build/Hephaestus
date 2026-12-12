@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FxRateInfo } from "@/api/types.gen";
@@ -22,7 +22,7 @@ function renderDialog(overrides: Partial<BudgetAmountDialogProps> = {}) {
 			submitLabel="Save cap"
 			removeLabel="Remove cap"
 			currentValueUsd={50}
-			isPending={false}
+			pending={false}
 			fx={eur}
 			isCurrentMonth
 			onOpenChange={vi.fn()}
@@ -33,6 +33,25 @@ function renderDialog(overrides: Partial<BudgetAmountDialogProps> = {}) {
 }
 
 describe("the cap editor's currency hint", () => {
+	it("describes the amount error after an invalid submit", async () => {
+		const onSubmit = vi.fn();
+		renderDialog({ currentValueUsd: null, onSubmit });
+
+		fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
+
+		const amount = screen.getByRole("spinbutton", { name: "Monthly cap (USD)" });
+		await waitFor(() => {
+			expect(amount.getAttribute("aria-invalid")).toBe("true");
+			expect(
+				screen.getByRole("spinbutton", {
+					name: "Monthly cap (USD)",
+					description: "Enter an amount.",
+				}),
+			).toBe(amount);
+		});
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
 	it("withdraws the estimate when the month behind the open dialog closes", () => {
 		const { rerender } = renderDialog();
 		screen.getByText(/at today’s rate/iu);
@@ -46,7 +65,7 @@ describe("the cap editor's currency hint", () => {
 				submitLabel="Save cap"
 				removeLabel="Remove cap"
 				currentValueUsd={50}
-				isPending={false}
+				pending={false}
 				fx={eur}
 				isCurrentMonth={false}
 				onOpenChange={vi.fn()}

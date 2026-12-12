@@ -11,6 +11,7 @@ export interface TeamCardProps {
 	memberCount: number;
 	labelFilter?: string;
 	headingLevel?: 2 | 3 | 4 | 5 | 6;
+	visibilityPending?: boolean;
 	onToggleVisibility: (hidden: boolean) => void;
 	getCatalogLabels: (repoId: number) => LabelInfo[];
 	children?: ReactNode;
@@ -20,6 +21,7 @@ export function TeamCard({
 	team,
 	memberCount,
 	headingLevel = 2,
+	visibilityPending,
 	onToggleVisibility,
 	children,
 }: TeamCardProps) {
@@ -61,6 +63,9 @@ export function TeamCard({
 						<Button
 							variant="ghost"
 							size="icon"
+							pending={visibilityPending}
+							aria-busy={visibilityPending}
+							data-agent-confirm={`Hides or shows ${team.name} in workspace activity.`}
 							onClick={() => onToggleVisibility(!team.hidden)}
 							title={
 								team.hidden

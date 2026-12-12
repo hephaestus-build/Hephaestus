@@ -209,7 +209,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRegisterAndEraseAnOutlineOnlyPersonAndSuppressANewEquivalentConnectionBeforeSearchLimit() {
+    void shouldRegisterAndEraseAnOutlineOnlyPersonAndMatchANewEquivalentConnection() {
         databaseTestUtils.cleanDatabase();
         String host = UUID.randomUUID() + ".example.test";
         String sourceUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
@@ -242,8 +242,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         persons.run(preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(documents.findById(target.getId()).orElseThrow().getBodyMarkdown())
-                .isNull();
+        // The document is the team's: the erasure takes the person off it and keeps its words.
+        assertThat(documents.findById(target.getId()).orElseThrow()).satisfies(document -> {
+            assertThat(document.getCreatedBySubject()).isNull();
+            assertThat(document.getBodyMarkdown()).isEqualTo("Source-private-canary");
+        });
 
         var second = activate(
                 IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig("https://" + host, null, null, Set.of()));
@@ -256,7 +259,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(documents.searchByRelevance(workspaceId, "needle", 1))
                 .extracting(OutlineDocument::getId)
-                .containsExactly(other.getId());
+                .containsExactly(mirrored.getId());
         assertThat(documents.findById(mirrored.getId()).orElseThrow().getBodyMarkdown())
                 .isEqualTo("needle needle needle");
     }

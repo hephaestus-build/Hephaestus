@@ -166,6 +166,20 @@ public class Workspace {
     @NotBlank(message = "Account login is required")
     private String accountLogin;
 
+    /**
+     * When a person erasure replaced this purged workspace's provider namespace with {@code erased-<id>}. Set once, so
+     * a later erasure step or purge never renames the workspace again.
+     */
+    @Column(name = "namespace_erased_at")
+    private @Nullable Instant namespaceErasedAt;
+
+    /**
+     * When a person erasure found the namespace still in use and left its erasure to this workspace's purge. Cleared
+     * when the namespace is erased.
+     */
+    @Column(name = "namespace_erasure_pending_at")
+    private @Nullable Instant namespaceErasurePendingAt;
+
     /** Whether the git provider account is an organization/group or individual user */
     @Enumerated(EnumType.STRING)
     @Column(name = "account_type", nullable = false, length = 10)

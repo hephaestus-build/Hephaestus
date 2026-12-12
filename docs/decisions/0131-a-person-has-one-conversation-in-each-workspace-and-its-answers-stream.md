@@ -6,7 +6,11 @@
 
 **Supersedes:** [ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)
 
-**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals.
+**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-27-a-personal-goal-belongs-to-the-account) for account-owned goals. The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-person-can-ask-with-no-workspace) (accepted, Felix 12-05 call) adds a personal conversation with no workspace.
+
+**Amended by:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) applies R1–R4 to the member's AI choice in decision 6.
+
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-one-mentoring-history-and-each-turn-has-one-work-context) (accepted, Felix 12-05 call) keeps one mentoring history and gives each turn one work context. It uses relevant sources automatically and states what deleting removes.
 
 **Builds on:**
 
@@ -131,6 +135,90 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - NoStaffConversationReadTest fails when a staff route returns an entry of another account.
 - The tests of ADR 0082 that cover its decisions 4, 8, 10, 12 and 15 to 20 stay.
 
+## Amendment of 2026-12-05: a person can ask with no workspace
+
+**Status of this amendment:** Accepted (Felix, 12-05 call). The amendment of 2026-12-06 replaces its items 3 and 4.
+
+Decision 1 keys every conversation by account and workspace.
+So a person without a team workspace has no place to ask.
+[ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 4 would create a personal space for that question.
+That makes the person switch into a workspace of their own before they can ask.
+
+This amendment adds one conversation to decision 1. The other decisions do not change.
+
+1. **One personal conversation for each account.** The account owns it, and it has no workspace.
+   - It runs on the account-owned mentor runtime ([ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md)).
+   - The PostgreSQL owner policy is its access boundary, as for the personal goal ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md#update--2026-11-28-one-goal-for-each-account-and-a-project-only-scopes-its-practice-links)).
+   - Asking in it creates no personal space ([ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md), amendment of 2026-12-05).
+2. **It has a main thread and message threads.** It has no work threads, because an item belongs to a workspace (decision 3). A question about an item opens the work thread in that item's workspace.
+3. **What it reads.** The amendment of 2026-12-06, items 3 and 4, replaces this item.
+4. **One history.** The amendment of 2026-12-06, item 1, replaces this item.
+5. **The other decisions apply as written.** Decisions 5 to 21 apply to the personal conversation, with these readings:
+   - Decision 5: only the owner reads it. No staff role reads it.
+   - Decision 6: the person's AI choice for personal questions decides whether Hephaestus answers.
+   - Funding follows [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 5 and its funding amendment of 2026-12-05 (accepted). By default a run uses the personal allowance under the instance cap. A workspace sponsorship for a named purpose pays only when the person chooses it for the request. The same instance switch turns personal runs off.
+   - Decision 18: each ledger write holds the owner's person-data write fence.
+   - Slack does not reach it. [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md) does not change.
+   - Decision 21 does not apply. The digest and the weekly reflection stay with their workspaces.
+
+Where reflections live is decided in [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05. This amendment does not change [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md).
+
+**Confirmation of this amendment** (added by its implementing issues):
+
+- A test fails when an account with no team workspace cannot ask, or when asking creates a personal space.
+- A test fails when one account has two personal conversations.
+- A test fails when a personal-conversation turn reads a workspace row.
+- A test fails when a workspace turn reads the personal conversation.
+- NoStaffConversationReadTest also covers the personal conversation.
+- A test fails when a personal-conversation write passes the erasure fence.
+
+## Amendment of 2026-12-06: one mentoring history, and each turn has one work context
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): V1, C1 and cross-context.
+
+A person moves between their own questions and their work, and expects one Hephaestus.
+This amendment keeps one history and fixes which sources each turn reads, so that the experience can change context while the policy stays fixed.
+
+1. **One mentoring history, with views.** The personal conversation and the private conversations about work are one account-owned history ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05).
+   - The account view shows all of it. A project view shows the threads whose work context is that project.
+   - No project keeps a second transcript or a private chat record of its own. This amends decision 1, which keys each conversation by workspace.
+   - Team history stays with the team, in its team place ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+   - Only the person reads this history. No staff role reads it (decision 5).
+   - Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
+2. **Each turn has one work context.** The work context is personal, or one workspace, project or item. The server fixes it before the turn reads a source.
+   - Hephaestus infers the context and shows it. When the scope is ambiguous, it asks.
+   - Only the person's act changes the context for the next turn. A change carries no content of earlier turns into a context where the person cannot read it.
+   - A personal question about an item opens a thread with that item as its context.
+3. **C1: Hephaestus uses relevant sources automatically (decided by the maintainer on 2026-12-05).** A turn uses the relevant sources of its work context that the person can already read.
+   - Examples are a review, a diagram or a team discussion.
+   - The person picks no source for each turn. There is no signals-only mode, no switch to turn it on and no Closed default.
+   - Each read checks current authorization ([ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)). The turn searches only the work context, never unrelated workspaces.
+   - **What Hephaestus used** shows each source that the answer used ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decision 8).
+   - Retrieval grants no delivery to another audience, no permanent copy and no access after revocation. A revoked source shows "Source unavailable" and leaves new answers.
+   - The processor rule of the source workspace applies to the turn that reads it ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) R4).
+   - A Slack turn keeps [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md).
+4. **Hephaestus reasons across allowed records.**
+   - It reuses the references that records already hold. Examples are a submitted version and its review, or a pull request and its issue.
+   - It cites the sources that it actually used. It marks an inferred relationship as inferred, and a recorded one as recorded.
+   - No person must link a board to a merge request by hand. There is no map for each host, no relationship manager and no invalidation subsystem.
+   - Hosts share the SDK for plumbing. Each host keeps its own interface and applies the same server policy.
+5. **Earlier conversations stay available.** A turn can reuse an earlier conversation when it is clearly relevant, and cites it. A passing remark never becomes a durable profile fact.
+6. **What deleting removes.** Deleting a message, a thread or a conversation erases its entries and the conversation copies derived from them.
+   - It does not delete a Practice Review, a Result, a Problem or Feedback.
+   - These records keep their own owner and retention ([ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) decision 9).
+
+**Confirmation of this amendment** (added by its implementing issues):
+
+- A test fails when a turn reads a source outside its work context.
+- A test fails when a turn reads a source that its person cannot currently read.
+- A test fails when a turn reads another workspace that is not its work context.
+- A test fails when an output of a turn reaches a reader who cannot read a source that it used.
+- A test fails when a revoked source reaches a new answer.
+- A test fails when **What Hephaestus used** leaves out a source that the answer used.
+- A test fails when a project view shows a thread of another work context.
+- A test fails when a staff route returns the history.
+- A test fails when deleting a conversation changes a Practice Review, Result, Problem or Feedback.
+
 ## Revisit trigger
 
 - People ask for one transcript across workspaces, and an employer boundary allows it.
@@ -139,3 +227,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 ## Sources
 
 - PostgreSQL 18, [NOTIFY](https://www.postgresql.org/docs/18/sql-notify.html). A payload "must be shorter than 8000 bytes", and events are "not delivered until and unless the transaction is committed". This keeps the frames and the commit order of decision 14.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The weekly digest no longer exists. A conversation shows the digests that it already holds as read-only history, and no code writes a new one. The rules of this decision for the conversation and its answers stand.

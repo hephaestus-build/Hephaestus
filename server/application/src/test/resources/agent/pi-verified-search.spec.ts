@@ -2,13 +2,19 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { pathToFileURL } from "node:url";
 import type { SearchClaim } from "../../../main/resources/agent/pi-search-worker.ts";
-import { proveSearches as prove } from "../../../main/resources/agent/pi-verified-search.ts";
+
+import {
+	loadedWorker,
+	onWorker,
+	proveSearches as prove,
+} from "../../../main/resources/agent/pi-verified-search.ts";
 
 const proveSearches = async (...args: Parameters<typeof prove>) => {
 	const { proved } = await prove(...args);
@@ -347,4 +353,21 @@ void test("a match in .git is left out of the proof, as the loop leaves out .git
 		await proveSearches(root, [claim({ pattern: "holds no work", found: [".git/config:1"] })]),
 		[true],
 	);
+});
+
+/** A TypeScript worker that answers with `answer`. */
+function answeringWorker(answer: string): string {
+	return `import { parentPort } from "node:worker_threads";\nconst answer: string = ${JSON.stringify(answer)};\nparentPort?.postMessage(answer);\n`;
+}
+
+void test("a worker runs the code that its file held when the loop loaded it, not what a command wrote there later", async (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "pi-loaded-worker-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const file = path.join(directory, "worker.ts");
+	writeFileSync(file, answeringWorker("loaded"));
+
+	const loaded = loadedWorker(pathToFileURL(file));
+	writeFileSync(file, answeringWorker("replaced"));
+
+	assert.equal(await onWorker(loaded, null, 5000), "loaded");
 });

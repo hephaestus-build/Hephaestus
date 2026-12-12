@@ -1,6 +1,11 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { useSearch } from "@tanstack/react-router";
+import type { ComponentProps } from "react";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { parseDetailStack, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { DEFAULT_PRACTICE_GROUP_SORT } from "@/components/practice-vocabulary/practice-group-list-order";
 import { EMPTY_REVIEW_FEED } from "@/components/profile/reviews";
 import { withPageBehind, withProvider } from "@/stories/decorators";
@@ -14,7 +19,23 @@ import {
 	practicesByGroup,
 } from "@/stories/practice-profile-story-mock-data";
 
+import {
+	expectControlOnScreen,
+	expectDialogFitsViewport,
+	expectNoPageOverflow,
+	expectNoPanelOverflow,
+	expectReachableRowOpeners,
+	expectTableFitsItsScroller,
+	expectWithinViewport,
+} from "@/stories/reflow";
+import { expectTouchTarget } from "@/test/controls";
+
 import { composeOverview } from "./compose-overview";
+import {
+	ALL_PRACTICE_GROUPS_LEVEL,
+	PRACTICE_PROFILE_LEVEL_KINDS,
+	practiceGroupLevel,
+} from "./practice-profile-search";
 import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
 
 /**
@@ -94,7 +115,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
 			await screen.findByText("We could not load your standing for Packaging work for review"),
@@ -104,5 +125,69 @@ export const LoadFailed = meta.story({
 			throw new Error("This story renders the error state.");
 		}
 		await expect(args.state.onRetry).toHaveBeenCalledTimes(1);
+	},
+});
+
+function PracticeGroupDrawerStory(args: ComponentProps<typeof PracticeGroupDetailDrawer>) {
+	const detail = useSearch({ strict: false, select: (search) => stackInSearch(search.detail) });
+	const stack = useDetailStack();
+	return (
+		<>
+			<DetailStackLink entry={ALL_PRACTICE_GROUPS_LEVEL}>All practice groups</DetailStackLink>
+			<PracticeGroupDetailDrawer
+				{...args}
+				detailStack={parseDetailStack(detail, PRACTICE_PROFILE_LEVEL_KINDS)}
+				onClose={(depth) => {
+					args.onClose(depth);
+					stack.close(depth);
+				}}
+				allPracticeGroups={{
+					...args.allPracticeGroups,
+					onOpenGroup: (group) => {
+						args.allPracticeGroups.onOpenGroup?.(group);
+						stack.open(practiceGroupLevel(group.slug));
+					},
+				}}
+			/>
+		</>
+	);
+}
+
+export const Reflow = meta.story({
+	...Default.input,
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	render: (args) => <PracticeGroupDrawerStory {...args} />,
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("link", { name: "All practice groups" }));
+		const groupsPanel = await screen.findByRole("dialog", { name: "All practice groups" });
+		await expectSettledVisible(groupsPanel);
+		await expectNoPageOverflow();
+		await expectNoPanelOverflow(groupsPanel);
+		await expectDialogFitsViewport(groupsPanel);
+		const groupList = within(groupsPanel);
+		const close = groupList.getByRole("button", { name: "Close" });
+		await expectControlOnScreen(close);
+		const open = groupList.getByRole("button", { name: /Open group.*Packaging work for review/u });
+		await expectReachableRowOpeners([open]);
+		await userEvent.click(groupList.getByText("Packaging work for review"));
+
+		const groupPanel = await screen.findByRole("dialog", { name: "Packaging work for review" });
+		await expectSettledVisible(groupPanel);
+		await expectDialogFitsViewport(groupPanel);
+		await expectNoPageOverflow();
+		await expectNoPanelOverflow(groupPanel);
+
+		const group = within(groupPanel);
+		const crumb = group.getByRole("button", { name: "All practice groups" });
+		await expectWithinViewport(crumb);
+		await expectTouchTarget(crumb);
+		const back = group.getByRole("button", { name: "Back" });
+		await expectControlOnScreen(back);
+		const practices = group.getByRole("table", PRACTICES);
+		await expectTableFitsItsScroller(practices);
+		await expectReachableRowOpeners(
+			within(practices).getAllByRole("button", { name: /^Open practice/u }),
+		);
 	},
 });

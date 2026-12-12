@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.PracticeGroupStandingService;
@@ -420,6 +421,91 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(card -> card.id().equals(piece))
                 .singleElement()
                 .satisfies(card -> assertThat(card.body()).isEqualTo("Name each change after its intent."));
+    }
+
+    /**
+     * A card's clean work names the observations that the resolution selected, so the page reads no row per piece
+     * of clean work: one piece and three cost the same.
+     */
+    @Test
+    void shouldReadACardsCleanWorkAtAFixedStatementCount() {
+        var start = Instant.now().minus(1, ChronoUnit.HOURS);
+        var card = cardAbout(start);
+        List<Result> clean = new ArrayList<>(List.of(cleanWork(start.plusSeconds(60))));
+        long one = cleanWorkCost(card, clean);
+        clean.add(cleanWork(start.plusSeconds(120)));
+        clean.add(cleanWork(start.plusSeconds(180)));
+
+        assertThat(cleanWorkCost(card, clean)).isEqualTo(one);
+    }
+
+    /**
+     * Each piece of clean work names the developer's own row that counted it, not the newest row of its review on the
+     * same practice and work: a row with no person, recorded later in the same review, is never named.
+     */
+    @Test
+    void shouldNameTheRowThatCountedEachPieceOfCleanWork() {
+        var start = Instant.now().minus(1, ChronoUnit.HOURS);
+        var card = cardAbout(start);
+        var counted = cleanWork(start.plusSeconds(60));
+        var later = UUID.randomUUID();
+        // A second row of the same review, practice and work, with no person and a later time.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update(
+                    "INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object("
+                            + "'id',CAST(? AS text),'person_account_id',NULL,'recorded_at',r.recorded_at+interval '1"
+                            + " minute'))).* FROM result r WHERE r.id=?",
+                    later.toString(),
+                    counted.getId());
+        });
+
+        assertThat(cleanWorkOf(card)).singleElement().satisfies(work -> {
+            assertThat(work.resultId()).isEqualTo(counted.getId());
+            assertThat(work.reviewId()).isEqualTo(counted.getReviewId());
+        });
+    }
+
+    /** A delivered card about a problem recorded at {@code at}, whose later work can close it. */
+    private UUID cardAbout(Instant at) {
+        var problem = data.result(scenario, ResultOutcome.NOT_MET, at);
+        withCustody(problem);
+        return practicePageFeedback(problem, true);
+    }
+
+    /** A clean review of new work at {@code at}, occasioned by the work itself, as only such a review closes a card. */
+    private Result cleanWork(Instant at) {
+        var result = data.result(onNewWork(), ResultOutcome.MET, at);
+        jdbc.update(
+                "UPDATE review SET origin='EVENT',requested_by_id=NULL WHERE workspace_id=? AND id=?",
+                result.getWorkspaceId(),
+                result.getReviewId());
+        withCustody(result);
+        return result;
+    }
+
+    private long cleanWorkCost(UUID card, List<Result> clean) {
+        return writingCost(
+                () -> practicePageFeedback.getOwnPracticePageFeedback(
+                        scenario.workspace().getId()),
+                read -> assertThat(read)
+                        .filteredOn(each -> each.id().equals(card))
+                        .singleElement()
+                        .satisfies(each -> assertThat(each.cleanWork())
+                                .extracting(PracticePageCleanWorkDTO::resultId)
+                                .containsExactlyElementsOf(
+                                        clean.stream().map(Result::getId).toList())));
+    }
+
+    private List<PracticePageCleanWorkDTO> cleanWorkOf(UUID card) {
+        var cards = new TransactionTemplate(transactions)
+                .execute(status -> practicePageFeedback.getOwnPracticePageFeedback(
+                        scenario.workspace().getId()));
+        return Objects.requireNonNull(cards).stream()
+                .filter(each -> each.id().equals(card))
+                .findFirst()
+                .orElseThrow()
+                .cleanWork();
     }
 
     /** An older card must not fall off the page because a developer has many others. */

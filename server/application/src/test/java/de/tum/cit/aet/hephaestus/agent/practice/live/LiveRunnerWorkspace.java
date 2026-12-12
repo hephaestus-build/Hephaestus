@@ -399,7 +399,9 @@ final class LiveRunnerWorkspace {
                         Stream.of(
                                 "sh",
                                 "-c",
-                                "node " + SandboxLayout.WORKSPACE_ROOT + "/pi-change-view.js && exec \"$@\"",
+                                // The runner takes its token on standard input, as a review's run program passes it.
+                                "node " + SandboxLayout.WORKSPACE_ROOT
+                                        + "/pi-change-view.js && exec \"$@\" <<TOKEN\n$LLM_PROXY_TOKEN\nTOKEN\n",
                                 "sh"),
                         spec.command().stream())
                 .toList();

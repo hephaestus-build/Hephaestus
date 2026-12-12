@@ -26,6 +26,13 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
         if (developerIds.isEmpty()) return List.of(new BoundModelSlot("review", ModelKind.CHAT, null));
         var review = routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, developerIds);
         return List.of(new BoundModelSlot(
-                "review", ModelKind.CHAT, review.map(row -> methods.freeze(row)).orElse(null)));
+                "review", ModelKind.CHAT, review.map(methods::freezeIfAvailable).orElse(null)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds) {
+        return !developerIds.isEmpty()
+                && routing.choiceExcludesEveryReadyModel(workspaceId, ModelPurpose.PRACTICE_REVIEW, developerIds);
     }
 }

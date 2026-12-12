@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -141,12 +140,20 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.created_at END ASC,
           CASE WHEN q->>'sort'='OLDEST' THEN f.id END ASC,
           f.created_at DESC,f.id DESC
-        """, countQuery = FILTERED + "SELECT count(*) FROM filtered", nativeQuery = true)
-    Page<Feedback> page(
+        """, nativeQuery = true)
+    List<Feedback> page(
             @Param("workspaceId") long workspaceId,
             @Param("filter") String filter,
             @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews,
             Pageable pageable);
+
+    @Query(value = FILTERED + "SELECT count(*) FROM filtered", nativeQuery = true)
+    long countMatching(
+            @Param("workspaceId") long workspaceId,
+            @Param("filter") String filter,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     @Query(value = FILTERED + """
         SELECT CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason,count(*) AS count
@@ -158,7 +165,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("filter") String filter,
             @Param("byLocation") boolean byLocation,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     interface CountRow {
         String getReason();
@@ -253,7 +261,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     List<LocationRow> locations(
             @Param("workspaceId") long workspaceId,
             @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams);
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
 
     @Query("SELECT r.origin FROM Review r WHERE r.workspaceId=:workspaceId AND r.id IN :reviewIds")
     List<ReviewOrigin> reviewOrigins(

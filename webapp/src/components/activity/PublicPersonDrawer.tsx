@@ -136,6 +136,7 @@ function PublicPersonSummaryRead({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load this person’s activity"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

@@ -47,6 +47,16 @@ public record SetupReviewRequest(
         return nameBased(scheduleKey(setupId, dueAt), Long.toString(repositoryItemId));
     }
 
+    /**
+     * The key of a member's review of a submitted version: one review for each setup, version and set of practice
+     * versions, and a new one after each review of them that failed or stopped partway ({@code retries}).
+     *
+     * @param practiceVersions the setup's practices with their current versions, in a stable order
+     */
+    public static UUID teamKey(UUID setupId, UUID versionId, String practiceVersions, long retries) {
+        return nameBased(setupId, versionId + "/" + practiceVersions + "/" + retries);
+    }
+
     /** The JDK makes only version 3 (MD5); version 5 is the same layout over SHA-1. */
     static UUID nameBased(UUID namespace, String name) {
         MessageDigest sha1;

@@ -184,6 +184,44 @@ public class LlmUsageRecorder {
         return id;
     }
 
+    /**
+     * One model call of a personal attempt, as its dispatch grant opens it.
+     *
+     * @param model the upstream model id that the call is sent to
+     * @param price the route's frozen price, which the call is billed at
+     * @param at the grant's clock, which dates the row and starts its deadline
+     */
+    public record PersonalOpenCall(
+            UUID id,
+            long payerAccountId,
+            UUID attemptId,
+            int leaseEpoch,
+            long modelId,
+            String model,
+            LlmPriceSnapshot price,
+            BigDecimal costBoundUsd,
+            Instant settleAfter,
+            Instant at) {}
+
+    /**
+     * Writes a personal call's row {@link UsageCallState#OPEN}, as {@link #open} writes any other call, but dated by the
+     * grant's clock and with the account as its payer. The row is the grant and the hold.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void openPersonal(PersonalOpenCall call) {
+        usageRepository.insertPersonalOpen(
+                call,
+                call.price().pricingState() == UsagePricingState.UNPRICED
+                        ? null
+                        : BigDecimal.ZERO.setScale(LlmPriceSnapshot.LEDGER_SCALE));
+    }
+
+    /** Raises an open personal call's bound; a bound that is already as large stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void raisePersonalBound(UUID callId, BigDecimal bound) {
+        usageRepository.raisePersonalBound(callId, bound);
+    }
+
     /** A runless call's durable deadline is measured from the same database clock that recovery compares. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Instant recoveryDeadline(Duration timeout) {
@@ -287,7 +325,10 @@ public class LlmUsageRecorder {
         return usageRepository.hasReportDraftCall(runId, epoch);
     }
 
-    /** Recovers abandoned model capability probes after their deadline. Late measurement stays possible. */
+    /**
+     * Recovers the abandoned calls that no run's end settles after their deadline: capability probes, personal AI calls
+     * and mentor attempts' calls. Late measurement stays possible.
+     */
     @Transactional
     public void recoverInstanceCalls() {
         reportSettled(usageRepository.settleAbandonedInstanceCalls());

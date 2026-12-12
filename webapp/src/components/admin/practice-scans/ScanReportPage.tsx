@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
 import type { ScanDetail, ScanReport, ScanReportItem, ScanReportProblem } from "@/api/types.gen";
+import { ReviewDayTime } from "@/components/admin/practice-reviews/ReviewDayTime";
 import {
 	PracticeTabsList,
 	PracticeTabsRail,
@@ -13,7 +14,10 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	showsTimes,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
@@ -27,7 +31,7 @@ import {
 	SCAN_EXCLUSION_SENTENCES,
 	type ScanEntryStatus,
 } from "@/components/practice-vocabulary/scan-entry-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -65,7 +69,7 @@ import { SCAN_REPORT_TABS, type ScanReportTab } from "./scans-search";
 
 export type ScanReportState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** A team scan that the reader may not read: its metadata only (ADR 0167 decision 3). */
 	| { status: "withheld"; scan: ScanDetail }
 	| { status: "ready"; scan: ScanDetail; report: ScanReport; refreshFailure?: RefreshFailure };
@@ -113,6 +117,7 @@ export function ScanReportPage(props: ScanReportPageProps) {
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load this scan"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			</PageLayout>
@@ -146,8 +151,20 @@ function BackToScans({ workspaceSlug }: { workspaceSlug: string }) {
 
 /** Takes focus when a stopped scan takes Cancel scan with it. */
 const EXPORT_SARIF_ID = "scan-report-export-sarif";
+const EXPORT_PUBLIC_ONLY_ID = "scan-report-export-public-only";
+const PUBLIC_ONLY_REASON: Record<
+	ScanReport["availability"]["repositoryVisibility"],
+	string | undefined
+> = {
+	PUBLIC: undefined,
+	NOT_PUBLIC:
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as not public.",
+	UNCONFIRMED:
+		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
+};
 
 function ScanHeading({ scan }: { scan: ScanDetail }) {
+	const { ref, itemVersion } = scan;
 	return (
 		<div className="min-w-0 space-y-1">
 			<h1 className="text-2xl font-semibold tracking-tight break-words">
@@ -155,11 +172,19 @@ function ScanHeading({ scan }: { scan: ScanDetail }) {
 			</h1>
 			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 				<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, scan.status)} />
-				<span>
-					{scan.ref}
-					<span className="font-mono"> · {shortVersion(scan.itemVersion)}</span>
-				</span>
-				<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
+				{scan.contentState === "SHOWN" &&
+					typeof ref === "string" &&
+					typeof itemVersion === "string" && (
+						<span>
+							{ref}
+							<span className="font-mono"> · {shortVersion(itemVersion)}</span>
+						</span>
+					)}
+				{showsTimes(scan.contentState) ? (
+					<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
+				) : (
+					<ReviewDayTime at={scan.startedAt ?? scan.createdAt} utcDay />
+				)}
 				<span>Started by {scanStartedBy(scan)}</span>
 			</p>
 		</div>
@@ -210,6 +235,8 @@ function LoadedReport({
 	const keepFocusOnReport = useFocusOnLeave(EXPORT_SARIF_ID);
 	const { counts } = report;
 	const nothingCounted = countedNothing({ status: scan.status, counts });
+	// The server refuses the export too; the reason shows before anyone tries (ADR 0125 decision 7).
+	const exportRefusal = PUBLIC_ONLY_REASON[report.availability.repositoryVisibility];
 	return (
 		<PageLayout>
 			<div className="space-y-2">
@@ -259,12 +286,23 @@ function LoadedReport({
 								pending={exportSarif.pending}
 								type="button"
 								variant="outline"
-								disabled={exportSarif.pending || report.availability.expired}
+								disabled={
+									exportSarif.pending || report.availability.expired || exportRefusal !== undefined
+								}
+								aria-describedby={exportRefusal === undefined ? undefined : EXPORT_PUBLIC_ONLY_ID}
 								onClick={exportSarif.onRun}
 							>
 								<DownloadIcon aria-hidden />
 								{exportSarif.pending ? "Exporting SARIF…" : "Export SARIF"}
 							</Button>
+						)}
+						{!active && exportRefusal !== undefined && (
+							<p
+								id={EXPORT_PUBLIC_ONLY_ID}
+								className="max-w-xs text-right text-sm text-muted-foreground"
+							>
+								{exportRefusal}
+							</p>
 						)}
 					</div>
 				</header>
@@ -421,27 +459,40 @@ function ReportNotes({
 		report.removalGuard.state !== "NOT_NEEDED" &&
 		!(report.removalGuard.state === "INCOMPLETE_LISTING" && firstScan);
 	return (
-		<div className="space-y-3">
+		<div className="flex flex-col gap-3">
 			{progress === "active" && (
 				<Note title={definitionFor(REVIEW_STATUS_DEFS, scan.status).label}>
 					{progressSentence(scan)}
 				</Note>
 			)}
-			{stopped && <StoppedNote scan={scan} nothingCounted={nothingCounted} />}
-			{showComparison && <Note title={comparison.label}>{comparison.description}</Note>}
-			{showGuard && (
-				<Note title={guard.label}>
-					{guard.description}
-					{report.removalGuard.state === "SUSPECT_LISTING" &&
-						` ${report.removalGuard.wouldRemove} of ${report.removalGuard.previousFiles} earlier files were missing.`}
-				</Note>
+			<AlertRegion>
+				{stopped && scan.status !== "FAILED" && (
+					<StoppedNote scan={scan} nothingCounted={nothingCounted} />
+				)}
+			</AlertRegion>
+			{stopped && scan.status === "FAILED" && (
+				<StoppedNote scan={scan} nothingCounted={nothingCounted} />
 			)}
-			{report.availability.expired && (
-				<Note title="Details no longer kept">
-					This scan’s file and problem lists and its SARIF export are past their retention. The
-					counts stay.
-				</Note>
-			)}
+			<AlertRegion>
+				{showComparison && <Note title={comparison.label}>{comparison.description}</Note>}
+			</AlertRegion>
+			<AlertRegion>
+				{showGuard && (
+					<Note title={guard.label}>
+						{guard.description}
+						{report.removalGuard.state === "SUSPECT_LISTING" &&
+							` ${report.removalGuard.wouldRemove} of ${report.removalGuard.previousFiles} earlier files were missing.`}
+					</Note>
+				)}
+			</AlertRegion>
+			<AlertRegion>
+				{report.availability.expired && (
+					<Note title="Details no longer kept">
+						This scan’s file and problem lists and its SARIF export are past their retention. The
+						counts stay.
+					</Note>
+				)}
+			</AlertRegion>
 			{report.withheldReasons.length > 0 && (
 				<ReasonList
 					title="Why pairs were withheld"

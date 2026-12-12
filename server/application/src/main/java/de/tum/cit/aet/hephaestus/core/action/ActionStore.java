@@ -42,6 +42,7 @@ class ActionStore {
             @Nullable Long workspaceId,
             ActionKind kind,
             String idempotencyKey,
+            String deliveryKey,
             String payload,
             int attempts,
             long epoch,
@@ -79,7 +80,6 @@ class ActionStore {
             .toList();
 
     private final AgentActionRepository actions;
-    private final RestoreBarrierRepository barrier;
     private final ObjectMapper mapper;
 
     private @Nullable EvaluationObservations evaluation;
@@ -123,13 +123,15 @@ class ActionStore {
                         request.kind().name(),
                         request.laneKey(),
                         request.idempotencyKey(),
+                        request.deliveryKey(),
                         mapper.writeValueAsString(request.payload()),
                         request.subjectAccountId(),
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
                         request.maxAttempts(),
                         request.expiresAt(),
                         delay.toSeconds(),
-                        RestoreBarrier.CHECK)
+                        request.restoreTime(),
+                        request.restoreTarget())
                 .map(id -> {
                     queued(request, id);
                     return id;
@@ -166,26 +168,28 @@ class ActionStore {
      * holds the outbox table cannot keep the refusal waiting. The insert then holds the same lock.
      *
      * @throws MaintenanceInProgressException while a database migration runs or waits ({@link MaintenanceBarrier})
-     * @throws SendingHeldException while the restore barrier holds every send ({@link RestoreBarrier}). A barrier that a
-     *     restore raises between the two statements makes the insert take nothing; a restore runs with every server
-     *     stopped, so this cannot happen in operation.
+     * @throws SendingHeldException while the restore barrier holds sends or the request requires a restore check
      */
     @Transactional
     public Optional<Claim> start(ActionRequest request, Duration lease) {
         if (!actions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-        if (barrier.isUp()) throw new SendingHeldException();
+        if (actions.sendingHeld(request.workspaceId(), request.restoreTime(), request.restoreTarget()))
+            throw new SendingHeldException();
         return actions.insertExecuting(
                         TimeOrderedIds.next(),
                         request.workspaceId(),
                         request.kind().name(),
                         request.laneKey(),
                         request.idempotencyKey(),
+                        request.deliveryKey(),
                         mapper.writeValueAsString(request.payload()),
                         request.subjectAccountId(),
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
                         request.maxAttempts(),
                         request.expiresAt(),
-                        lease.toSeconds())
+                        lease.toSeconds(),
+                        request.restoreTime(),
+                        request.restoreTarget())
                 .map(row -> {
                     queued(request, row.getId());
                     return claim(row);
@@ -264,8 +268,17 @@ class ActionStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean writeStarted(long workspaceId, UUID id, long epoch) {
+        return actions.writeStarted(workspaceId, id, epoch);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
         return actions.newestInLane(workspaceId, laneKey).map(ActionStore::lane);
+    }
+
+    Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
+        return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
     }
 
     private static LaneAction lane(AgentActionRepository.LaneRow row) {
@@ -279,6 +292,7 @@ class ActionStore {
                 row.getRereading(),
                 row.getNextAttemptAt(),
                 reason == null ? null : ActionStopReason.valueOf(reason),
+                row.getExpiresAt(),
                 row.getCreatedAt(),
                 row.getUpdatedAt());
     }
@@ -286,6 +300,10 @@ class ActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancelPending(long workspaceId, String laneKey) {
         return actions.cancelPending(workspaceId, laneKey);
+    }
+
+    int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
+        return actions.cancelPendingWithKeyPrefix(workspaceId, prefix);
     }
 
     @Transactional(readOnly = true)
@@ -351,6 +369,7 @@ class ActionStore {
                 row.getWorkspaceId(),
                 ActionKind.valueOf(row.getKind()),
                 row.getIdempotencyKey(),
+                row.getDeliveryKey(),
                 row.getPayload(),
                 row.getAttempts(),
                 row.getEpoch(),

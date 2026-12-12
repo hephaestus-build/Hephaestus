@@ -37,13 +37,13 @@ de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllEnabl
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
+de.tum.cit.aet.hephaestus.agent.config.PersonalAiController
 de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignmentRepository
 de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
 de.tum.cit.aet.hephaestus.agent.context.JobEvidenceMaintenanceConfiguration
 de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptInputRepository.deleteEnded()
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSampler
 de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationLiveHub.heartbeat()
-de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestSchedule
 de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures.fail(de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService$AdmissionIdentity, de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException)
 de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository.deleteUnusable(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobClaimService
@@ -112,10 +112,14 @@ de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.deleteExpired(java
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.findAppliedInstanceModelId(java.util.UUID)
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.findUnpriced(org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.findUnpricedAfter(java.time.Instant, java.util.UUID, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.insertPersonalOpen(de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder$PersonalOpenCall, java.math.BigDecimal)
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)
+de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.raisePersonalBound(java.util.UUID, java.math.BigDecimal)
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.settleAbandonedInstanceCalls()
+de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository.unknownCostCallsThisMonth()
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRepricingSweeper
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRetentionSweeper
+de.tum.cit.aet.hephaestus.agent.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateRepository
 de.tum.cit.aet.hephaestus.contributors.ContributorController
@@ -155,6 +159,7 @@ de.tum.cit.aet.hephaestus.core.action.ActionBacklogSampler
 de.tum.cit.aet.hephaestus.core.action.ActionExecutor
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.backlog(java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.beginWrite(java.util.UUID, long, long)
+de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.blockedWorkLanes()
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.claim(int, long, java.util.Collection, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.claimById(java.util.UUID, long, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.defer(java.util.UUID, long, long)
@@ -165,16 +170,17 @@ de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.endLost(java.util.UU
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.findIdByIdempotencyKey(java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.findStale(java.util.Collection, java.lang.String, int)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.holds(java.util.UUID, long)
-de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.util.Collection)
-de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long)
+de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertAdmitted(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
+de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.insertExecuting(java.util.UUID, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Long, java.lang.String, int, java.time.Instant, long, java.time.Instant, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.maintenanceBarrierLifted()
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.maxLiveAttempts(java.util.Collection)
+de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.oldestPendingCheckSeconds()
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.reread(java.util.UUID, long, long)
 de.tum.cit.aet.hephaestus.core.action.AgentActionRepository.retry(java.util.UUID, long, long)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrier
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.claim(int, long, java.util.Collection, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.decided(java.util.UUID, java.util.UUID, java.lang.String)
-de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.endUnproven(java.util.UUID, java.lang.String)
+de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.endUnproven(java.util.UUID, java.lang.String, java.util.UUID, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.findSuppressible(java.util.Collection, int)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.found(java.util.UUID, java.util.UUID, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.isUp()
@@ -273,7 +279,6 @@ de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMaintenanceQueri
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMaintenanceQueries.findSuspendedGitLabWebhookCandidates()
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionQuery.findActiveOutlineRoutes()
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState)
-de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.existsByKindAndInstanceKeyAndStateNotAndIdNot(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.lang.String, de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository.findAllByKindAndStateIn(de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind, java.util.Collection)
@@ -446,6 +451,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestRe
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.clearDeletedReplies(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.countGroupedByRepositoryIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteByNativeIdAndProviderId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository.deleteReconciled(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.clearDeletedRoots(long, java.util.List)
@@ -493,6 +499,10 @@ de.tum.cit.aet.hephaestus.integration.slack.adapter.SlackAccountAbsorptionContri
 de.tum.cit.aet.hephaestus.integration.slack.adapter.SlackAccountAbsorptionContributor.finish(long, long)
 de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository.absorbAuthorAccount(long, long)
 de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository.existsByAuthorAccountId(java.lang.Long)
+de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository.deleteByAccountId(long)
+de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository.findByAccountId(long)
+de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository.findByAccountIdAndRevokedAtIsNull(long)
+de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository.revokeAll(java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository.absorbParticipantAccount(long, long)
 de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository.containsAccount(long)
 de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
@@ -510,6 +520,10 @@ de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.expir
 de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
 de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
+de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
+de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
+de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVoteRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
@@ -518,6 +532,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
@@ -552,9 +567,11 @@ de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository.issueReceip
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository.orderedPackageDigest(java.lang.String)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryRepository.repositoryReceipts(long, long, java.lang.String, java.lang.String, java.util.List)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.absorbDeveloper(long, long)
+de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.countAwaitingMarkRestoration(java.lang.String)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.oldestWaitingOnWorkSeconds()
 de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
+de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
 de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
 de.tum.cit.aet.hephaestus.practices.research.ResearchDatasetRepository.cutoff()
@@ -605,11 +622,17 @@ de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.countByAccou
 de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.lockSubmission(long)
 de.tum.cit.aet.hephaestus.productfeedback.RoutingService
+de.tum.cit.aet.hephaestus.project.HostGrantRepository.deleteEndedBefore(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.project.HostGrantRepository.findByTokenHash(java.lang.String)
+de.tum.cit.aet.hephaestus.project.HostGrantRepository.listOpen(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.project.HostGrantRepository.revoke(long, java.util.UUID, java.time.Instant)
 de.tum.cit.aet.hephaestus.project.HostGrantRepository.revokeAllFor(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.project.HostPairingRepository
+de.tum.cit.aet.hephaestus.project.HostPairingSweeper
 de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository.deleteAllLinks()
 de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
+de.tum.cit.aet.hephaestus.project.TeamJoinBlockRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.findById_AccountId(java.lang.Long)

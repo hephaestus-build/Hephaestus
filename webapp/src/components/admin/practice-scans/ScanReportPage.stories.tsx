@@ -2,9 +2,15 @@ import type { StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import { utcDayOf } from "@/components/admin/practice-reviews/fixtures";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
+import { formatCalendarDate } from "@/lib/dates";
 import {
 	expectPendingKeepsFocus,
 	openConfirmByKeyboard,
@@ -241,9 +247,11 @@ export const CancelByKeyboard = meta.story({
 		);
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: "Cancel scan" })).toHaveFocus();
-		await userEvent.keyboard("{Enter}");
-		await expect(onCancel).toHaveBeenCalledOnce();
-		await expectPendingKeepsFocus(dialog, "Cancel scan");
+		await expectAlertUpdate(canvas, /A workspace admin cancelled it\./u, async () => {
+			await userEvent.keyboard("{Enter}");
+			await expect(onCancel).toHaveBeenCalledOnce();
+			await expectPendingKeepsFocus(dialog, "Cancel scan");
+		});
 
 		await waitFor(async () =>
 			expect(canvas.getByRole("button", { name: "Export SARIF" })).toHaveFocus(),
@@ -396,7 +404,20 @@ export const MethodChanged = meta.story({
 		state: loaded(COMPLETE_SCAN, METHOD_CHANGED_REPORT),
 		problems: list(PROBLEM_ENTRIES.slice(0, 1).map((entry) => ({ ...entry, baselineState: null }))),
 	},
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<ScanReportPage
+					{...args}
+					state={updated ? args.state : loaded(COMPLETE_SCAN, COMPLETE_REPORT)}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, /The review method changed/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(
 			canvas.getByText(
 				"The review method changed. This scan cannot show which problems were fixed.",
@@ -408,7 +429,20 @@ export const MethodChanged = meta.story({
 
 export const SuspectListing = meta.story({
 	args: { state: loaded(COMPLETE_SCAN, SUSPECT_LISTING_REPORT) },
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<ScanReportPage
+					{...args}
+					state={updated ? args.state : loaded(COMPLETE_SCAN, COMPLETE_REPORT)}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "Listing not trusted", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByText("Listing not trusted")).toBeVisible();
 		await expect(canvas.getByText(/12 of 40 earlier files were missing\./u)).toBeVisible();
 	},
@@ -452,16 +486,63 @@ export const ExcludedFiles = meta.story({
 	},
 });
 
+/** Hephaestus last recorded the repository as not public, so SARIF export is disabled and says why (ADR 0125 decision 7). */
+export const NotPublic = meta.story({
+	args: {
+		state: loaded(COMPLETE_SCAN, {
+			...COMPLETE_REPORT,
+			availability: { ...COMPLETE_REPORT.availability, repositoryVisibility: "NOT_PUBLIC" },
+		}),
+	},
+	play: async ({ canvas }) => {
+		const button = canvas.getByRole("button", { name: "Export SARIF" });
+		await expectGenuinelyDisabled(button);
+		await expect(button).toHaveAccessibleDescription(
+			"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus last recorded this repository as not public.",
+		);
+	},
+});
+
+/** No recent sync confirmed the repository public, so SARIF export is disabled and says so. */
+export const VisibilityUnconfirmed = meta.story({
+	args: {
+		state: loaded(COMPLETE_SCAN, {
+			...COMPLETE_REPORT,
+			availability: { ...COMPLETE_REPORT.availability, repositoryVisibility: "UNCONFIRMED" },
+		}),
+	},
+	play: async ({ canvas }) => {
+		const button = canvas.getByRole("button", { name: "Export SARIF" });
+		await expectGenuinelyDisabled(button);
+		await expect(button).toHaveAccessibleDescription(
+			"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
+		);
+	},
+});
+
 export const Expired = meta.story({
 	args: {
 		state: loaded(COMPLETE_SCAN, {
 			...COMPLETE_REPORT,
 			availability: { ...COMPLETE_REPORT.availability, expired: true, expiredProofPairs: 4 },
 		}),
-		problems: { status: "error", error: { status: 410 }, onRetry: fn() },
-		files: { status: "error", error: { status: 410 }, onRetry: fn() },
+		problems: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
+		files: { status: "error", pending: false, error: { status: 410 }, onRetry: fn() },
 	},
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<ScanReportPage
+					{...args}
+					state={updated ? args.state : loaded(COMPLETE_SCAN, COMPLETE_REPORT)}
+				/>
+			)}
+		</ApplyAlertUpdate>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expectAlertUpdate(canvas, "Details no longer kept", async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByText("Details no longer kept")).toBeVisible();
 		await expect(
 			canvas.getByText(
@@ -515,7 +596,7 @@ export const Loading = meta.story({
 });
 
 export const Error = meta.story({
-	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByText("We could not load this scan")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
@@ -526,7 +607,7 @@ export const Error = meta.story({
 });
 
 export const NotFound = meta.story({
-	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not find this scan")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
@@ -554,7 +635,7 @@ export const RefreshFailed = meta.story({
 	},
 });
 
-/** A team scan: where it stands and who started it, and no report, problems, files or export. */
+/** A team scan shows its status and progress. */
 export const TeamScan = meta.story({
 	args: {
 		state: { status: "withheld", scan: scanDetail(teamScan(COMPLETE_SCAN), { practices: [] }) },
@@ -564,7 +645,13 @@ export const TeamScan = meta.story({
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText(/practice and file pairs finished/u)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
+		// Its time is its UTC day (ADR 0125 decision 14).
+		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(
+			formatCalendarDate(utcDayOf(COMPLETE_SCAN.startedAt ?? COMPLETE_SCAN.createdAt)),
+		);
 		await expect(canvas.queryByText(/Ada Lovelace/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText("main")).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/4f2a9c1/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("tab", { name: "Problems" })).not.toBeInTheDocument();
 	},

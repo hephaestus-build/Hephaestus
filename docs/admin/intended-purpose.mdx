@@ -1,6 +1,6 @@
 ---
 title: Intended purpose
-description: What Hephaestus is designed for, what it is not designed for, how views count people, and why no staff view names a person.
+description: What Hephaestus is designed for, what it is not designed for, how views count people, and why no admin view names a person.
 page_type: reference
 ---
 
@@ -32,7 +32,7 @@ Do not use a result, a standing, or feedback as an input to such a decision.
 ## Counts of people
 
 A view that counts people without naming them shows a count only from 5 people.
-This applies to members and to staff: workspace admins, workspace owners and instance admins.
+This applies to members and to admins: workspace admins, workspace owners and instance admins.
 The floor is fixed. No setting changes it.
 
 - A count of 1 to 4 people is not shown. A count of zero is shown.
@@ -82,21 +82,21 @@ Until it ships, do not compare views over time or across these settings to learn
 
 Research exports keep their own rules. See [Research program](./research-program.mdx).
 
-## No per-person views for staff
+## No per-person views for admins
 
-Staff are instance admins, workspace admins and workspace owners.
-No staff view names the person of a practice result, a problem or a piece of feedback ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+On this page, admins are instance admins, workspace admins and workspace owners.
+No admin view names the person of a practice result, a problem or a piece of feedback ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
 
 - Admins see results, problems and feedback on practice pages and in conversations with no names.
   Each result still shows the work it is about, and the provider shows who wrote that work.
   The Practice reviews lists have no filter by person.
 - Feedback on the work always names its developer, because the work names its developer.
-  In Approve first mode, a workspace admin approves it before Hephaestus posts it.
+  Hephaestus posts it only when a workspace admin has turned on work copies.
 - On a result, admins see the reason for a disagreement for 30 days, to correct the result. After that, they see only that a disagreement exists and when.
   The feedback lists and detail show no developer answer and have no filter by one.
   A single note on the work can be held back after a **Disagree** or **Not applicable**.
   An admin can then tell that the developer gave one of these answers.
-- No staff route returns a person's conversation, Practice profile or private feedback. A person can share one conversation turn with one instance admin. [Instance administration](./instance-admin.mdx#support-shares) describes the share.
+- No admin route returns a person's conversation, Practice profile or private feedback. A person can share one conversation turn with one instance admin. [Instance administration](./instance-admin.mdx#support-shares) describes the share.
 
 The workspace setting that showed workspace admins whom each result is about is removed.
 The upgrade records one configuration audit entry for each workspace that had it on.

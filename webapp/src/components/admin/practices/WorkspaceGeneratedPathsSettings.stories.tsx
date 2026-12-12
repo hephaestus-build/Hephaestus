@@ -24,7 +24,7 @@ const meta = preview.meta({
 				{ itemId: "102", name: "group/nested/project" },
 			],
 		},
-		isSaving: false,
+		pending: false,
 		onSave: fn(async () => undefined),
 	},
 });
@@ -77,7 +77,14 @@ export const LoadingMoreRepositories = meta.story({
 	},
 });
 export const FailedRepositories = meta.story({
-	args: { repositories: { status: "error", error: new Error("Unavailable"), onRetry: fn() } },
+	args: {
+		repositories: {
+			pending: false,
+			status: "error",
+			error: new Error("Unavailable"),
+			onRetry: fn(),
+		},
+	},
 });
 export const Saving = meta.story({
 	args: { onSave: fn(pending) },

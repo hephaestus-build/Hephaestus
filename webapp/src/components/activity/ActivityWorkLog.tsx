@@ -80,6 +80,7 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load activity"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

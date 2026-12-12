@@ -8,7 +8,7 @@ import { hasText } from "@/lib/text";
 
 export type ProductFeedbackSharingSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			sharing: ProductFeedbackSharing;
@@ -50,6 +50,7 @@ export function ProductFeedbackSharingSection({ state }: ProductFeedbackSharingS
 				<QueryErrorAlert
 					title="We could not load your product feedback choices"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -69,7 +70,7 @@ function SharingSwitches({
 		<div className="space-y-4">
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="product-feedback-public">Public GitHub issues</FieldLabel>
+					<FieldLabel>Public GitHub issues</FieldLabel>
 					<FieldDescription>
 						{sharing.allowPublic === undefined
 							? `You have not chosen yet. When this is on, your reports can become public issues in ${repository}.`
@@ -77,7 +78,6 @@ function SharingSwitches({
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id="product-feedback-public"
 					checked={allowPublic}
 					readOnly={pending}
 					data-agent-hidden
@@ -91,18 +91,14 @@ function SharingSwitches({
 			</Field>
 			{hasText(sharing.githubLogin) && (
 				// Until the first choice, a mention change would record "private" as that choice.
-				<Field
-					orientation="horizontal"
-					data-disabled={sharing.allowPublic === undefined || undefined}
-				>
+				<Field orientation="horizontal" disabled={sharing.allowPublic === undefined}>
 					<FieldContent>
-						<FieldLabel htmlFor="product-feedback-mention">
+						<FieldLabel>
 							Mention my GitHub account (@{sharing.githubLogin}) on public issues
 						</FieldLabel>
 						<FieldDescription>Anyone can then see that you sent it.</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="product-feedback-mention"
 						checked={sharing.mention}
 						disabled={sharing.allowPublic === undefined}
 						readOnly={pending}

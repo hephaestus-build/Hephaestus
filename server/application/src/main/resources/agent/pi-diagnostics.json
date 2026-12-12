@@ -17,6 +17,8 @@
 		"measurement.stopped",
 		"notes.failed",
 		"output.failed",
+		"practice.check_failed",
+		"practice.corrected_once",
 		"practice.failed",
 		"practice.inputs_invalid",
 		"practice.not_reached",

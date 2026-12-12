@@ -18,10 +18,19 @@ class ItemEventLedgerPropertiesTest extends BaseUnitTest {
                             1,
                             Duration.ofNanos(1),
                             Duration.ofNanos(1),
+                            Duration.ofNanos(1),
+                            Duration.ofNanos(1),
                             Duration.ofNanos(1))))
                     .isEmpty();
             var violations = validator.validate(new ItemEventLedgerProperties(
-                    Duration.ZERO, Duration.ofNanos(-1), 0, Duration.ZERO, Duration.ofNanos(-1), Duration.ZERO));
+                    Duration.ZERO,
+                    Duration.ofNanos(-1),
+                    0,
+                    Duration.ZERO,
+                    Duration.ofNanos(-1),
+                    Duration.ZERO,
+                    Duration.ofNanos(-1),
+                    Duration.ZERO));
             assertThat(violations)
                     .extracting(v -> v.getPropertyPath().toString())
                     .containsExactlyInAnyOrder(
@@ -30,7 +39,9 @@ class ItemEventLedgerPropertiesTest extends BaseUnitTest {
                             "sweepBatchSize",
                             "retainFor",
                             "quietWindow",
-                            "quietWindowCap");
+                            "quietWindowCap",
+                            "pullRequestQuietWindow",
+                            "pullRequestQuietWindowCap");
         }
     }
 }

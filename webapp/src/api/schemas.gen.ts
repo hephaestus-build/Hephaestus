@@ -750,6 +750,18 @@ export const AllowPublicSchema = {
 	required: ["allowPublic"],
 } as const;
 
+export const AnswerFirstAgreementRequestSchema = {
+	type: "object",
+	description:
+		"Your answer to the choices. An item left out is declined; leaving out every item is Not now.",
+	properties: {
+		weeklyReflection: {
+			$ref: "#/components/schemas/ReflectionSchedule",
+			description: "Accepts the weekly reflection at this schedule",
+		},
+	},
+} as const;
+
 export const ApplicabilityClauseKindSchema = {
 	type: "string",
 	enum: ["CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS", "MERGED"],
@@ -793,6 +805,22 @@ export const AppliesWhenClauseSchema = {
 			type: "boolean",
 		},
 	},
+} as const;
+
+export const ApprovalRequiredCardSchema = {
+	type: "object",
+	description:
+		"A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an\n admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["APPROVAL_REQUIRED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+	},
+	required: ["copyState", "item"],
 } as const;
 
 export const AssignRoleRequestSchema = {
@@ -873,6 +901,7 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_DELETED",
 		"SILENT_MODE_CHANGED",
 		"OPERATOR_STATEMENT_CHANGED",
+		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_ACTIVITY_CHANGED",
 		"PUBLIC_USAGE_CHANGED",
 		"PUBLIC_USAGE_WITHDRAWN",
@@ -1183,6 +1212,21 @@ export const CancelScanRequestSchema = {
 		},
 	},
 	required: ["status"],
+} as const;
+
+export const CardProblemSchema = {
+	type: "object",
+	description: "A problem that the copy states. <code>label</code> is the problem's own summary.",
+	properties: {
+		label: {
+			type: "string",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["label", "problemId"],
 } as const;
 
 export const CatalogSchema = {
@@ -1566,8 +1610,18 @@ export const CatalogPracticePreviewSchema = {
 		group: {
 			$ref: "#/components/schemas/CatalogAdoptionGroup",
 		},
-		initialFeedbackMode: {
+		inheritedFeedbackMode: {
 			$ref: "#/components/schemas/FeedbackMode",
+			description: "The mode the practice follows after adoption. It sets none of its own.",
+		},
+		inheritedFeedbackModeSource: {
+			$ref: "#/components/schemas/FeedbackModeSource",
+			description:
+				"The level that the inherited mode comes from: the group, the workspace or the instance.",
+		},
+		inheritedWorkCopyEnabled: {
+			type: "boolean",
+			description: "Whether a copy of its feedback appears on the work after adoption.",
 		},
 		kind: {
 			type: "string",
@@ -1850,6 +1904,7 @@ export const ComparisonSchema = {
 	enum: [
 		"COMPARABLE",
 		"FIRST_SCAN",
+		"FIRST_REVIEW",
 		"METHOD_CHANGED",
 		"STANDARD_CHANGED",
 		"INCOMPLETE",
@@ -2319,8 +2374,7 @@ export const ConversationSchema = {
 		id: {
 			type: "string",
 			format: "uuid",
-			description:
-				"The main conversation; absent until the developer writes to Hephaestus or gets a weekly digest",
+			description: "The main conversation; absent until the developer writes to Hephaestus",
 		},
 		lastAnswerAt: {
 			type: "string",
@@ -2359,7 +2413,7 @@ export const ConversationSchema = {
 export const ConversationAnchorKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["WORK_ITEM", "OBSERVATION"],
+	examples: ["WORK_ITEM", "ELEMENT", "OBSERVATION"],
 } as const;
 
 export const ConversationAnchorUseSchema = {
@@ -2377,7 +2431,7 @@ export const ConversationAnchorUseSchema = {
 		label: {
 			type: "string",
 			description:
-				"The version's title or the observation's practice; absent when it is not available, or for a version without a title",
+				"The version's title, the element's label or the observation's practice; absent when it is not available, or for a version without a title",
 		},
 	},
 	required: ["available", "kind"],
@@ -2474,7 +2528,6 @@ export const ConversationContextDocumentSchema = {
 		"PRACTICE_CATALOG",
 		"SLACK_CONVERSATIONS",
 		"OUTLINE_DOCS",
-		"WEEKLY_DIGEST",
 	],
 } as const;
 
@@ -2617,6 +2670,11 @@ export const ConversationLinkSchema = {
 	type: "object",
 	description: "A practice result, problem or prepared feedback Hephaestus showed in a message",
 	properties: {
+		available: {
+			type: "boolean",
+			description:
+				"Whether the developer can still read it; false when it is gone or no longer theirs to read",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -2626,7 +2684,7 @@ export const ConversationLinkSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"The item (pull request, issue, conversation or document) it is about, when the developer may still read it: a problem's through its result",
+				"The item (pull request, issue, conversation or document) it is about: a problem's through its result; only when available",
 		},
 		kind: {
 			$ref: "#/components/schemas/ConversationLinkKind",
@@ -2634,14 +2692,14 @@ export const ConversationLinkSchema = {
 		practiceSlug: {
 			type: "string",
 			description:
-				"The practice it is about: a problem's through its result, feedback's when it is about one practice; absent when the developer can no longer read it",
+				"The practice it is about: a problem's through its result, feedback's when it is about one practice; only when available",
 		},
 		text: {
 			type: "string",
-			description: "Hephaestus's words about it, shown to the developer",
+			description: "Hephaestus's words about it, shown to the developer; only when available",
 		},
 	},
-	required: ["id", "kind", "text"],
+	required: ["available", "id", "kind"],
 } as const;
 
 export const ConversationLinkKindSchema = {
@@ -2835,8 +2893,9 @@ export const ConversationTurnAnchorSchema = {
 	properties: {
 		id: {
 			type: "string",
-			description: "WORK_ITEM: the team item's id. OBSERVATION: the observation's id.",
-			maxLength: 64,
+			description:
+				"WORK_ITEM: the team item's id. ELEMENT: the element's id in the version's snapshot. OBSERVATION: the observation's id.",
+			maxLength: 128,
 			minLength: 0,
 		},
 		kind: {
@@ -2845,7 +2904,7 @@ export const ConversationTurnAnchorSchema = {
 		revision: {
 			type: "string",
 			description:
-				"WORK_ITEM: the submitted version's id. OBSERVATION: the observation's id again.",
+				"WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION: the observation's id again.",
 			maxLength: 64,
 			minLength: 0,
 		},
@@ -2916,11 +2975,11 @@ export const ConversationTurnRequestSchema = {
 		anchors: {
 			type: "array",
 			description:
-				"Team evidence to answer from, in order: the team's work at one version first, then at most three observations of that version. Any one that the developer cannot read now refuses the whole question (conversation-rejected), and nothing is stored.",
+				"Team evidence to answer from, in order: the team's work at one version first, then at most eight elements of that version, then at most three observations of that version. Any one that the developer cannot read now, or an element id that the version does not hold, refuses the whole question (conversation-rejected), and nothing is stored.",
 			items: {
 				$ref: "#/components/schemas/ConversationTurnAnchor",
 			},
-			maxItems: 4,
+			maxItems: 12,
 		},
 		pageContext: {
 			type: "string",
@@ -3018,6 +3077,42 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyNoteSchema = {
+	discriminator: {
+		mapping: {
+			FILE_NOTE: "#/components/schemas/FileNote",
+			LINE_NOTE: "#/components/schemas/LineNote",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/LineNote",
+		},
+		{
+			$ref: "#/components/schemas/FileNote",
+		},
+	],
+} as const;
+
+export const CopyWordsSchema = {
+	type: "object",
+	description:
+		"The exact words of one copy on the work: its summary and the notes anchored in the work. A copy whose notes say\n everything has no summary.",
+	properties: {
+		notes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyNote",
+			},
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: ["notes"],
+} as const;
+
 export const CoverageOmissionSchema = {
 	type: "object",
 	properties: {
@@ -3089,6 +3184,28 @@ export const CreateFeedbackDecisionRequestSchema = {
 		},
 	},
 	required: ["action"],
+} as const;
+
+export const CreateHostPairingRequestSchema = {
+	type: "object",
+	description: "An editor host's request to pair with a member's team project",
+	properties: {
+		codeChallenge: {
+			type: "string",
+			description: "The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)",
+			pattern: "[A-Za-z0-9_-]{43}",
+		},
+		codeChallengeMethod: {
+			type: "string",
+			description: "Only S256",
+			enum: ["S256"],
+			pattern: "S256",
+		},
+		hostKind: {
+			$ref: "#/components/schemas/HostKind",
+		},
+	},
+	required: ["codeChallenge", "codeChallengeMethod", "hostKind"],
 } as const;
 
 export const CreateLlmConnectionRequestSchema = {
@@ -3221,6 +3338,11 @@ export const CreateLoginProviderRequestSchema = {
 		displayName: {
 			type: "string",
 			description: "Label shown on the login button; defaults to the registrationId",
+		},
+		identifierClaim: {
+			type: "string",
+			description: "Optional name of an OpenID Connect ID token claim",
+			example: "uid",
 		},
 		registrationId: {
 			type: "string",
@@ -3843,9 +3965,46 @@ export const CursorPageDTOScanReportProblemSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOTeamEntrySchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamEntry",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
+} as const;
+
+export const DeadlinePassedCardSchema = {
+	type: "object",
+	description:
+		"A composed copy whose first write did not start by its deadline; its words are kept.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["DEADLINE_PASSED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		words: {
+			$ref: "#/components/schemas/CopyWords",
+		},
+	},
+	required: ["copyState", "item", "words"],
 } as const;
 
 export const DeliveredFeedbackPracticeSchema = {
@@ -4043,6 +4202,37 @@ export const EmailTestResponseSchema = {
 		},
 	},
 	required: ["outcome"],
+} as const;
+
+export const ErasedNamespaceSchema = {
+	type: "object",
+	properties: {
+		connectionIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+			maxItems: 100,
+			minItems: 0,
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["connectionIds", "workspaceId"],
+} as const;
+
+export const ErasedNamespaceResultSchema = {
+	type: "object",
+	properties: {
+		erasedConnections: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["erasedConnections"],
 } as const;
 
 export const ErasureRequestSchema = {
@@ -4253,6 +4443,49 @@ export const FeedbackBasisSchema = {
 		},
 	},
 	required: ["ordinal", "problemId", "result", "resultId"],
+} as const;
+
+export const FeedbackCardSchema = {
+	discriminator: {
+		mapping: {
+			APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard",
+			DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard",
+			NONE: "#/components/schemas/NoCopyCard",
+			POSTED: "#/components/schemas/PostedCard",
+			POSTING: "#/components/schemas/WriteStartedCard",
+			READBACK_FAILED: "#/components/schemas/WriteStartedCard",
+			STAGED: "#/components/schemas/StagedCard",
+			WITHDRAWN: "#/components/schemas/WithdrawnCard",
+			WITHHELD: "#/components/schemas/WithheldCard",
+		},
+		propertyName: "copyState",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/NoCopyCard",
+		},
+		{
+			$ref: "#/components/schemas/StagedCard",
+		},
+		{
+			$ref: "#/components/schemas/ApprovalRequiredCard",
+		},
+		{
+			$ref: "#/components/schemas/WriteStartedCard",
+		},
+		{
+			$ref: "#/components/schemas/PostedCard",
+		},
+		{
+			$ref: "#/components/schemas/WithdrawnCard",
+		},
+		{
+			$ref: "#/components/schemas/DeadlinePassedCard",
+		},
+		{
+			$ref: "#/components/schemas/WithheldCard",
+		},
+	],
 } as const;
 
 export const FeedbackCheckSchema = {
@@ -4692,9 +4925,6 @@ export const FeedbackItemSchema = {
 		state: {
 			$ref: "#/components/schemas/FilingReportState",
 		},
-		userAgent: {
-			type: "string",
-		},
 		waitingForModel: {
 			type: "boolean",
 		},
@@ -4746,8 +4976,18 @@ export const FeedbackModeAssignmentSchema = {
 		source: {
 			$ref: "#/components/schemas/FeedbackModeSource",
 		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the override lets a copy appear on the work. False drops only that place.",
+		},
+		workCopyInEffect: {
+			type: "boolean",
+			description:
+				"Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.",
+		},
 	},
-	required: ["effective", "override", "source"],
+	required: ["effective", "override", "source", "workCopyEnabled", "workCopyInEffect"],
 } as const;
 
 export const FeedbackModeRollupSchema = {
@@ -4761,8 +5001,21 @@ export const FeedbackModeRollupSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		automaticWorkCopyOff: {
+			type: "integer",
+			format: "int32",
+		},
 		defaultMode: {
 			$ref: "#/components/schemas/FeedbackMode",
+		},
+		defaultModeChosen: {
+			type: "boolean",
+			description:
+				"Whether the workspace stored a default mode. Without one, nothing posts on the work.",
+		},
+		defaultWorkCopyEnabled: {
+			type: "boolean",
+			description: "Whether the workspace default lets a copy appear on the work.",
 		},
 		off: {
 			type: "integer",
@@ -4773,7 +5026,16 @@ export const FeedbackModeRollupSchema = {
 			format: "int32",
 		},
 	},
-	required: ["approveFirst", "automatic", "defaultMode", "off", "onRequest"],
+	required: [
+		"approveFirst",
+		"automatic",
+		"automaticWorkCopyOff",
+		"defaultMode",
+		"defaultModeChosen",
+		"defaultWorkCopyEnabled",
+		"off",
+		"onRequest",
+	],
 } as const;
 
 export const FeedbackModeSourceSchema = {
@@ -4824,12 +5086,6 @@ export const FeedbackRequestSchema = {
 		},
 		share: {
 			type: "boolean",
-		},
-		userAgent: {
-			type: "string",
-			maxLength: 500,
-			minLength: 0,
-			pattern: "[^\\p{Cc}]*",
 		},
 	},
 	required: ["kind", "message"],
@@ -4891,6 +5147,9 @@ export const FeedbackSendSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		awaitingWriteProof: {
+			type: "boolean",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -4917,6 +5176,7 @@ export const FeedbackSendSchema = {
 	required: [
 		"action",
 		"attemptCount",
+		"awaitingWriteProof",
 		"createdAt",
 		"feedbackId",
 		"lastError",
@@ -4998,6 +5258,8 @@ export const FeedbackStopReasonSchema = {
 		"OUTSIDE_CURRENT_SCOPE",
 		"APPROVAL_STALE",
 		"PRACTICE_REQUIRES_APPROVAL",
+		"APPROVAL_RETIRED",
+		"WORK_COPY_OFF",
 		"BACKFILL_QUIET",
 		"RESULT_MARKED_INCORRECT",
 		"REVIEWED_VERSION_CHANGED",
@@ -5012,6 +5274,7 @@ export const FeedbackStopReasonSchema = {
 		"NOT_COMPOSED",
 		"NOT_SENT_AGAIN",
 		"DEADLINE_PASSED",
+		"RESTORE_HELD",
 	],
 } as const;
 
@@ -5049,6 +5312,23 @@ export const FeedbackWorkspaceRefSchema = {
 	required: ["displayName", "id", "slug"],
 } as const;
 
+export const FileNoteSchema = {
+	type: "object",
+	properties: {
+		body: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["FILE_NOTE"],
+		},
+		path: {
+			type: "string",
+		},
+	},
+	required: ["body", "kind", "path"],
+} as const;
+
 export const FilingReportRouteSchema = {
 	type: "string",
 	enum: ["PUBLIC", "PRIVATE", "ADMINS"],
@@ -5062,6 +5342,37 @@ export const FilingReportStateSchema = {
 export const FilingRepositoryCheckSchema = {
 	type: "string",
 	enum: ["UNSET", "INSTALLED", "MISSING", "NOT_PRIVATE", "NOT_PUBLIC", "DIFFERENT_OWNER"],
+} as const;
+
+export const FirstAgreementSchema = {
+	type: "object",
+	description: "Whether you saved or declined the choices that the conversation offers once",
+	properties: {
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When you last saved or declined the choices. Absent until then: the conversation offers them only while it is absent, and Our work opens them at any time.",
+		},
+	},
+} as const;
+
+export const FirstAgreementAnswerSchema = {
+	type: "object",
+	description: "What one answer saved, all in one transaction.",
+	properties: {
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+			description: "When you answered",
+		},
+		weeklyReflection: {
+			$ref: "#/components/schemas/CheckIn",
+			description:
+				"The weekly reflection, when you accepted it: the new one, or the one that was already running. A save of the choices never adds a weekly reflection while one is running.",
+		},
+	},
+	required: ["answeredAt"],
 } as const;
 
 export const FirstLoginConsentSchema = {
@@ -5450,6 +5761,18 @@ export const GitLabStoppedProjectSchema = {
 	required: ["nameWithOwner", "repositoryItemId", "stopReceipt"],
 } as const;
 
+export const GrantSlackPersonalContextRequestSchema = {
+	type: "object",
+	description: "The retention and export terms that the person read before they granted.",
+	properties: {
+		termsVersion: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["termsVersion"],
+} as const;
+
 export const GroupDefinitionSchema = {
 	type: "object",
 	properties: {
@@ -5531,6 +5854,162 @@ export const HostCoverageSchema = {
 			},
 		},
 	],
+} as const;
+
+export const HostGrantSchema = {
+	type: "object",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		grantId: {
+			type: "string",
+			format: "uuid",
+		},
+		hostKind: {
+			$ref: "#/components/schemas/HostKind",
+		},
+		issuedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		team: {
+			$ref: "#/components/schemas/HostGrantTeam",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HostGrantWorkspace",
+		},
+	},
+	required: ["expiresAt", "grantId", "hostKind", "issuedAt", "team", "workspace"],
+} as const;
+
+export const HostGrantTeamSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "name"],
+} as const;
+
+export const HostGrantWorkspaceSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
+} as const;
+
+export const HostKindSchema = {
+	type: "string",
+	enum: ["FIGJAM", "FIGMA_DESIGN", "APOLLON"],
+} as const;
+
+export const HostPairingSchema = {
+	type: "object",
+	description: "A new pairing request. The host shows the code; a member types it in Hephaestus",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		pairingId: {
+			type: "string",
+			format: "uuid",
+		},
+		userCode: {
+			type: "string",
+			description: "8 characters; the host may show it as two groups of four",
+		},
+	},
+	required: ["expiresAt", "pairingId", "userCode"],
+} as const;
+
+export const HostPairingApprovalRequestSchema = {
+	type: "object",
+	description: "The code that the member picked, and the one team project the editor may act for",
+	properties: {
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+		userCode: {
+			type: "string",
+			description: "One of the request's three codes",
+			maxLength: 32,
+			minLength: 0,
+		},
+	},
+	required: ["teamId", "userCode"],
+} as const;
+
+export const HostPairingRequestSchema = {
+	type: "object",
+	description: "A pending pairing request, as the approval page shows it",
+	properties: {
+		codeChoices: {
+			type: "array",
+			description:
+				"Three codes in display order: the one that the editor shows and two others. The member picks the one that their editor shows.",
+			items: {
+				type: "string",
+			},
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		hostKind: {
+			$ref: "#/components/schemas/HostKind",
+		},
+		pairingId: {
+			type: "string",
+			format: "uuid",
+		},
+		teams: {
+			type: "array",
+			description: "The member's current team projects, in active workspaces",
+			items: {
+				$ref: "#/components/schemas/HostPairingTeam",
+			},
+		},
+	},
+	required: ["codeChoices", "createdAt", "expiresAt", "hostKind", "pairingId", "teams"],
+} as const;
+
+export const HostPairingTeamSchema = {
+	type: "object",
+	properties: {
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+		teamName: {
+			type: "string",
+		},
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["teamId", "teamName", "workspaceName", "workspaceSlug"],
 } as const;
 
 export const IdentitySchema = {
@@ -6174,6 +6653,36 @@ export const LatestReleaseSchema = {
 		},
 	},
 	required: ["notesUrl", "publishedAt", "version"],
+} as const;
+
+export const LineNoteSchema = {
+	type: "object",
+	description:
+		"<code>side</code> names the side of a diff; a note on the file as it stands has none.",
+	properties: {
+		body: {
+			type: "string",
+		},
+		endLine: {
+			type: "integer",
+			format: "int32",
+		},
+		kind: {
+			type: "string",
+			enum: ["LINE_NOTE"],
+		},
+		path: {
+			type: "string",
+		},
+		side: {
+			$ref: "#/components/schemas/CitationSide",
+		},
+		startLine: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["body", "endLine", "kind", "path", "startLine"],
 } as const;
 
 export const LineageKindSchema = {
@@ -6936,6 +7445,10 @@ export const LoginProviderViewSchema = {
 		enabled: {
 			type: "boolean",
 		},
+		identifierClaim: {
+			type: "string",
+			description: "Name of the OpenID Connect ID token claim used as the identifier",
+		},
 		redirectUri: {
 			type: "string",
 			description: "Redirect/callback URI to register on the upstream OAuth app",
@@ -7396,6 +7909,21 @@ export const MyProductFeedbackSchema = {
 	],
 } as const;
 
+export const NoCopyCardSchema = {
+	type: "object",
+	description: "The review put no copy on the work.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["NONE"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+	},
+	required: ["copyState", "item"],
+} as const;
+
 export const NotReviewedScanReportItemSchema = {
 	allOf: [
 		{
@@ -7464,15 +7992,6 @@ export const NotificationPreferencesSchema = {
 		productFeedbackUpdates: {
 			type: "boolean",
 		},
-		weeklyDigest: {
-			type: "boolean",
-			description: "The weekly digest is on",
-		},
-		weeklyDigestAvailable: {
-			type: "boolean",
-			description:
-				"Hephaestus can answer in at least one of your workspaces, so a weekly digest can be written",
-		},
 		workspaceAlerts: {
 			type: "boolean",
 		},
@@ -7483,8 +8002,6 @@ export const NotificationPreferencesSchema = {
 		"etag",
 		"productFeedback",
 		"productFeedbackUpdates",
-		"weeklyDigest",
-		"weeklyDigestAvailable",
 		"workspaceAlerts",
 	],
 } as const;
@@ -8662,7 +9179,35 @@ export const PersonDataScopeSchema = {
 
 export const PersonDataWaitingForSchema = {
 	type: "string",
-	enum: ["SLACK_REPLY_DELETION"],
+	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT"],
+} as const;
+
+export const PersonalAiReadinessSchema = {
+	type: "object",
+	description:
+		"The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.",
+	properties: {
+		readiness: {
+			$ref: "#/components/schemas/PersonalAiState",
+		},
+	},
+	required: ["readiness"],
+} as const;
+
+export const PersonalAiScopeRequestSchema = {
+	type: "object",
+	properties: {
+		aiChoice: {
+			$ref: "#/components/schemas/AiChoice",
+			description: "the AI choice that the screen showed beside the confirmation",
+		},
+	},
+	required: ["aiChoice"],
+} as const;
+
+export const PersonalAiStateSchema = {
+	type: "string",
+	enum: ["CHOOSE_AI", "AI_OFF", "CONFIRM_SCOPE", "NOT_SET_UP", "READY"],
 } as const;
 
 export const PersonalGoalSchema = {
@@ -8678,6 +9223,37 @@ export const PersonalGoalSchema = {
 		},
 	},
 	required: ["revision"],
+} as const;
+
+export const PostedCardSchema = {
+	type: "object",
+	description: "The copy is on the work.",
+	properties: {
+		copies: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OwnFeedbackCopyRef",
+			},
+		},
+		copyState: {
+			type: "string",
+			enum: ["POSTED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		postedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardProblem",
+			},
+		},
+	},
+	required: ["copies", "copyState", "item", "postedAt", "problems"],
 } as const;
 
 export const PracticeSchema = {
@@ -9931,13 +10507,13 @@ export const PracticeReviewSettingsSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/FeedbackMode",
-					description: "Raw override; null inherits APPROVE_FIRST",
+					description: "Raw override; null inherits AUTOMATIC with no copy on the work",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "Raw override; null inherits APPROVE_FIRST",
+			description: "Raw override; null inherits AUTOMATIC with no copy on the work",
 		},
 		deliverToMerged: {
 			type: "boolean",
@@ -9978,6 +10554,11 @@ export const PracticeReviewSettingsSchema = {
 		scopeSummary: {
 			$ref: "#/components/schemas/PracticeReviewScopeSummary",
 		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.",
+		},
 	},
 	required: [
 		"cooldownMinutes",
@@ -9992,6 +10573,7 @@ export const PracticeReviewSettingsSchema = {
 		"reviewScope",
 		"revision",
 		"scopeSummary",
+		"workCopyEnabled",
 	],
 } as const;
 
@@ -10688,6 +11270,10 @@ export const ProblemDetailSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		minPeople: {
+			type: "integer",
+			format: "int64",
+		},
 		problems: {
 			type: "array",
 			description:
@@ -10774,11 +11360,15 @@ export const ProblemTypeSchema = {
 	examples: [
 		"about:blank",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted",
+		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
+		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
 		"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
 		"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld",
+		"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
+		"https://docs.hephaestus.build/contributor/api-error-handling#grant-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-in-use",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-slug-conflict",
@@ -10798,8 +11388,11 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
+		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
@@ -12007,6 +12600,27 @@ export const RecoverPasskeyRequestSchema = {
 	required: ["code"],
 } as const;
 
+export const ReflectionScheduleSchema = {
+	type: "object",
+	description: "When an accepted weekly reflection comes.",
+	properties: {
+		localTime: {
+			type: "string",
+			example: "16:00",
+			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+		},
+		timeZone: {
+			type: "string",
+			example: "Europe/Berlin",
+		},
+		weekday: {
+			type: "string",
+			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+		},
+	},
+	required: ["localTime", "timeZone", "weekday"],
+} as const;
+
 export const RegisterOutlineCollectionRequestSchema = {
 	type: "object",
 	description: "Register an Outline collection for mirroring (lands ENABLED + PENDING)",
@@ -13080,6 +13694,38 @@ export const ReviewSchema = {
 	],
 } as const;
 
+export const ReviewAnchorSchema = {
+	type: "object",
+	description:
+		"An element of the submitted version that an observation cites. It stays in the list after the element is gone, so\n the reader sees that a cited place is no longer available.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: ["string", "null"],
+			description:
+				"the element's stored label, or null whenever the element is not available: never a former label",
+		},
+		snapshotId: {
+			type: ["string", "null"],
+			format: "uuid",
+			description:
+				"the element's snapshot, or null once the snapshot is gone: an end deletes the version's snapshots",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionNumber: {
+			type: "integer",
+			format: "int32",
+			description: "the version's number in its item, also after the version ended",
+		},
+	},
+	required: ["elementId", "label", "snapshotId", "versionId", "versionNumber"],
+} as const;
+
 export const ReviewAudienceSchema = {
 	type: "object",
 	description:
@@ -13417,10 +14063,10 @@ export const ReviewChangeSchema = {
 export const ReviewComparisonSchema = {
 	type: "object",
 	description:
-		"The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and\n item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no\n longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the\n problems of the practices that compare.",
+		"The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if\n there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.\n <code>MIXED</code> carries the problems of the practices that compare.",
 	properties: {
 		baselineReviewId: {
-			type: "string",
+			type: ["string", "null"],
 			format: "uuid",
 		},
 		comparison: {
@@ -13443,7 +14089,7 @@ export const ReviewComparisonSchema = {
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: a team review whose team the reader may not read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
 	examples: ["SHOWN", "HIDDEN", "UNAVAILABLE"],
 } as const;
 
@@ -14157,10 +14803,12 @@ export const ReviewFeedbackSortSchema = {
 export const ReviewFileCoverageSchema = {
 	type: "object",
 	description:
-		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty\n lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never\n answers <code>HIDDEN</code>. Files and excluded files each list at most 10,000 entries in path order.",
+		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty\n lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files\n each list at most 10,000 entries in path order.",
 	properties: {
 		contentState: {
 			$ref: "#/components/schemas/ReviewContentState",
+			description:
+				"Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.",
 		},
 		excluded: {
 			type: ["null", "array"],
@@ -15062,6 +15710,8 @@ export const ReviewQueueSchema = {
 		},
 		head: {
 			type: "array",
+			description:
+				"The jobs that have waited longest, among the reviews that the reader may read. A job of a team review that the reader may not read counts in running, waiting and heldForBudget, but is not here.",
 			items: {
 				$ref: "#/components/schemas/ReviewQueueItem",
 			},
@@ -15073,6 +15723,8 @@ export const ReviewQueueSchema = {
 		oldestWaitingSince: {
 			type: ["string", "null"],
 			format: "date-time",
+			description:
+				"When the job that has waited longest became available. A waiting job of a team review that the reader may not read counts in waiting, but not here.",
 		},
 		running: {
 			type: "integer",
@@ -15237,6 +15889,7 @@ export const ReviewRequestReasonSchema = {
 		"ITEM_GONE",
 		"LEGACY_REVIEW_UNBOUND",
 		"OCCASION_EVIDENCE_UNAVAILABLE",
+		"EVIDENCE_TOO_LARGE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
@@ -15255,6 +15908,12 @@ export const ReviewResultSchema = {
 		acceptedAt: {
 			type: ["string", "null"],
 			format: "date-time",
+		},
+		anchors: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewAnchor",
+			},
 		},
 		capturedAt: {
 			type: ["string", "null"],
@@ -15339,6 +15998,7 @@ export const ReviewResultSchema = {
 	},
 	required: [
 		"acceptedAt",
+		"anchors",
 		"capturedAt",
 		"currentness",
 		"feedback",
@@ -16009,6 +16669,30 @@ export const ReviewSummarySchema = {
 	],
 } as const;
 
+export const ReviewTabCountsSchema = {
+	type: "object",
+	description: "The totals of the four staff Practice reviews lists in the selected scope",
+	properties: {
+		feedback: {
+			type: "integer",
+			format: "int64",
+		},
+		problems: {
+			type: "integer",
+			format: "int64",
+		},
+		results: {
+			type: "integer",
+			format: "int64",
+		},
+		reviews: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["feedback", "problems", "results", "reviews"],
+} as const;
+
 export const ReviewTimeSharesSchema = {
 	type: "object",
 	properties: {
@@ -16536,12 +17220,23 @@ export const ScanAvailabilitySchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		repositoryVisibility: {
+			$ref: "#/components/schemas/ScanRepositoryVisibility",
+			description:
+				"Whether the scanned repository is public, as Hephaestus last recorded it and a sync confirmed it recently. The SARIF export covers public repositories only (ADR 0125 decision 7).",
+		},
 		withheldProofPairs: {
 			type: "integer",
 			format: "int32",
 		},
 	},
-	required: ["expired", "expiredProofPairs", "rawRetentionEndsAt", "withheldProofPairs"],
+	required: [
+		"expired",
+		"expiredProofPairs",
+		"rawRetentionEndsAt",
+		"repositoryVisibility",
+		"withheldProofPairs",
+	],
 } as const;
 
 export const ScanCountsSchema = {
@@ -16718,12 +17413,10 @@ export const ScanDetailSchema = {
 		"contentState",
 		"createdAt",
 		"id",
-		"itemVersion",
 		"origin",
 		"practiceCount",
 		"practices",
 		"progress",
-		"ref",
 		"repository",
 		"status",
 	],
@@ -17036,6 +17729,11 @@ export const ScanReportProblemSchema = {
 	],
 } as const;
 
+export const ScanRepositoryVisibilitySchema = {
+	type: "string",
+	enum: ["PUBLIC", "NOT_PUBLIC", "UNCONFIRMED"],
+} as const;
+
 export const ScanSummarySchema = {
 	type: "object",
 	properties: {
@@ -17092,17 +17790,7 @@ export const ScanSummarySchema = {
 			$ref: "#/components/schemas/ReviewStopReason",
 		},
 	},
-	required: [
-		"contentState",
-		"createdAt",
-		"id",
-		"itemVersion",
-		"origin",
-		"practiceCount",
-		"ref",
-		"repository",
-		"status",
-	],
+	required: ["contentState", "createdAt", "id", "origin", "practiceCount", "repository", "status"],
 } as const;
 
 export const ScriptKindSchema = {
@@ -17187,15 +17875,16 @@ export const SessionViewSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		jti: {
+		sessionId: {
 			type: "string",
 			format: "uuid",
+			description: "the session, unchanged while its tokens rotate; signing out takes it",
 		},
 		userAgent: {
 			type: "string",
 		},
 	},
-	required: ["client", "current", "expiresAt", "jti"],
+	required: ["client", "current", "expiresAt", "sessionId"],
 } as const;
 
 export const SetCatalogStatusRequestSchema = {
@@ -17220,6 +17909,11 @@ export const SetFeedbackModeRequestSchema = {
 					type: "null",
 				},
 			],
+		},
+		workCopyEnabled: {
+			type: ["boolean", "null"],
+			description:
+				"Whether this override lets a copy appear on the work. Null leaves it as it is. A null feedbackMode resets the override, and this switch with it. An override only narrows: it cannot turn on what the workspace turned off.",
 		},
 	},
 	required: ["feedbackMode"],
@@ -17272,13 +17966,13 @@ export const SetTeamWorkRetentionRequestSchema = {
 			description:
 				"Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
 		},
-		courseEndsOn: {
+		defaultProjectEndsOn: {
 			type: "string",
 			format: "date",
-			description: "The day the course ends.",
+			description: "The default project end: the last day of the workspace's project work.",
 		},
 	},
-	required: ["courseEndsOn"],
+	required: ["defaultProjectEndsOn"],
 } as const;
 
 export const SeveritySchema = {
@@ -17431,6 +18125,29 @@ export const SlackMonitoredChannelConsentStateSchema = {
 	enum: ["PENDING", "ACTIVATING", "ACTIVE", "FAILED", "PAUSED", "REVOKED"],
 } as const;
 
+export const SlackPersonalContextSchema = {
+	type: "object",
+	description:
+		"The owner's grant to use their personal context in the DMs of this workspace's Slack app.",
+	properties: {
+		granted: {
+			type: "boolean",
+			description: "whether a grant under the current terms is active",
+		},
+		grantedAt: {
+			type: "string",
+			format: "date-time",
+			description: "when the active grant was given",
+		},
+		termsVersion: {
+			type: "integer",
+			format: "int32",
+			description: "the current retention and export terms",
+		},
+	},
+	required: ["granted", "termsVersion"],
+} as const;
+
 export const SlackScopesSchema = {
 	type: "object",
 	description:
@@ -17462,6 +18179,7 @@ export const SlackUserPreferencesSchema = {
 
 export const SlackUserWorkspacePreferencesSchema = {
 	type: "object",
+	description: "One workspace's Slack preferences of the signed-in person.",
 	properties: {
 		activeMonitoredChannelCount: {
 			type: "integer",
@@ -17469,6 +18187,14 @@ export const SlackUserWorkspacePreferencesSchema = {
 		},
 		channelMessagesAllowed: {
 			type: "boolean",
+		},
+		paused: {
+			type: "boolean",
+			description:
+				"whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the\n     person holds a personal context grant there, so the screen can turn it off",
+		},
+		personalContext: {
+			$ref: "#/components/schemas/SlackPersonalContext",
 		},
 		slackTeamId: {
 			type: "string",
@@ -17483,7 +18209,36 @@ export const SlackUserWorkspacePreferencesSchema = {
 			type: "string",
 		},
 	},
-	required: ["slackTeamId", "workspaceName", "workspaceSlug"],
+	required: ["paused", "personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
+} as const;
+
+export const StagedCardSchema = {
+	type: "object",
+	description:
+		"The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["STAGED"],
+		},
+		deadlineAt: {
+			type: "string",
+			format: "date-time",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardProblem",
+			},
+		},
+		words: {
+			$ref: "#/components/schemas/CopyWords",
+		},
+	},
+	required: ["copyState", "item", "problems", "words"],
 } as const;
 
 export const StandingSchema = {
@@ -17536,7 +18291,7 @@ export const StartScanRequestSchema = {
 export const StartTrialRequestSchema = {
 	type: "object",
 	description:
-		"A request to try one practice on one item: name the item by its id or by its address, not both.",
+		"A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted\n work can also name its version.",
 	properties: {
 		itemId: {
 			type: "string",
@@ -17558,6 +18313,12 @@ export const StartTrialRequestSchema = {
 			description:
 				"The version to try, current or not; without it the trial tries the current version",
 			pattern: "^[1-9][0-9]*$",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"For a team's submitted work, the submitted version to try; without it the trial tries the newest version that can still be read",
 		},
 	},
 	required: ["practiceSlug"],
@@ -18129,6 +18890,167 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
 } as const;
 
+export const TeamAnchorSchema = {
+	type: "object",
+	description: "The element of a reviewed version that a citation opens.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		snapshotId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionSequence: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["elementId", "label", "snapshotId", "versionId", "versionSequence"],
+} as const;
+
+export const TeamAnswerUseSchema = {
+	type: "object",
+	description: "What Hephaestus used for a message, as counts from rows.",
+	properties: {
+		decisions: {
+			type: "integer",
+			format: "int32",
+		},
+		messages: {
+			type: "integer",
+			format: "int32",
+		},
+		observations: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["decisions", "messages", "observations"],
+} as const;
+
+export const TeamAuthorSchema = {
+	type: "object",
+	description:
+		"A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.",
+	properties: {
+		accountId: {
+			type: "integer",
+			format: "int64",
+		},
+		displayName: {
+			type: "string",
+		},
+		former: {
+			type: "boolean",
+		},
+		you: {
+			type: "boolean",
+		},
+	},
+	required: ["former", "you"],
+} as const;
+
+export const TeamChoicePointSchema = {
+	type: "object",
+	description:
+		"The one strategy choice that a review leaves the team on one problem. Two or three options.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
+		options: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamOption",
+			},
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["citations", "options", "problemId"],
+} as const;
+
+export const TeamCitationSchema = {
+	type: "object",
+	description:
+		"One place in the work that a message cites. Every citation of a composed message is available.",
+	properties: {
+		anchor: {
+			$ref: "#/components/schemas/TeamAnchor",
+		},
+		available: {
+			type: "boolean",
+		},
+		observationId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["available", "observationId"],
+} as const;
+
+export const TeamDiscussionSchema = {
+	type: "object",
+	description:
+		"The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
+	properties: {
+		entries: {
+			$ref: "#/components/schemas/CursorPageDTOTeamEntry",
+		},
+		threadId: {
+			type: "string",
+			format: "uuid",
+			description: "The review's thread; absent while the review has no discussion",
+		},
+	},
+	required: ["entries"],
+} as const;
+
+export const TeamEntrySchema = {
+	type: "object",
+	description:
+		"One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,\n and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts\n <code>createdAt</code> to a date only outside a union.",
+	properties: {
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		kind: {
+			$ref: "#/components/schemas/TeamMessageKind",
+		},
+		member: {
+			$ref: "#/components/schemas/TeamMemberPart",
+			description: "Only for the kind MEMBER",
+		},
+		mentor: {
+			$ref: "#/components/schemas/TeamMentorPart",
+			description: "Only for the kinds REVIEW_FEEDBACK and ANSWER",
+		},
+		seq: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["createdAt", "id", "kind", "seq"],
+} as const;
+
 export const TeamInfoSchema = {
 	type: "object",
 	description: "Detailed information about a team including members, repositories, and labels",
@@ -18217,6 +19139,81 @@ export const TeamInfoSchema = {
 	],
 } as const;
 
+export const TeamMemberPartSchema = {
+	type: "object",
+	description:
+		"A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing\n shows it as anyone's.",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/TeamAuthor",
+		},
+		deleted: {
+			type: "boolean",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["deleted"],
+} as const;
+
+export const TeamMentorMessageStatusSchema = {
+	type: "string",
+	enum: ["COMPOSED", "NOT_COMPOSED", "STALE"],
+} as const;
+
+export const TeamMentorPartSchema = {
+	type: "object",
+	description:
+		"Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read\n it. It then has no body, citations, choice or revisits, and its list of what it used is empty.",
+	properties: {
+		answerUse: {
+			$ref: "#/components/schemas/TeamAnswerUse",
+		},
+		body: {
+			type: "string",
+			description: "Only when COMPOSED",
+		},
+		choicePoint: {
+			$ref: "#/components/schemas/TeamChoicePoint",
+		},
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
+		revisits: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamRevisit",
+			},
+		},
+		status: {
+			$ref: "#/components/schemas/TeamMentorMessageStatus",
+		},
+	},
+	required: ["answerUse", "citations", "revisits", "status"],
+} as const;
+
+export const TeamMessageKindSchema = {
+	type: "string",
+	enum: ["MEMBER", "REVIEW_FEEDBACK", "ANSWER"],
+} as const;
+
+export const TeamOptionSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["id", "text"],
+} as const;
+
 export const TeamPrivacySchema = {
 	type: "string",
 	enum: ["SECRET", "VISIBLE"],
@@ -18248,7 +19245,7 @@ export const TeamProjectDisclosureSchema = {
 	type: "string",
 	description: "A fact that the page states before and after a person joins a team project",
 	enum: [
-		"STAFF_CAN_READ_TEAM_WORK",
+		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
 		"COURSE_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
@@ -18277,18 +19274,25 @@ export const TeamProjectJoinSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		workspace: {
+			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
+		},
 	},
-	required: ["disclosures", "joinedAt", "name", "teamId"],
+	required: ["disclosures", "joinedAt", "name", "teamId", "workspace"],
 } as const;
 
 export const TeamProjectJoinLinkSchema = {
 	type: "object",
-	description:
-		"A team project's join link. Any current member of the workspace who has it can join the team",
+	description: "A team project's join link. A signed-in person who has it can join the team",
 	properties: {
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		onlyCurrentMembersCanJoin: {
+			type: "boolean",
+			description:
+				"Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run",
 		},
 		token: {
 			type: "string",
@@ -18296,7 +19300,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "token"],
+	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {
@@ -18317,8 +19321,11 @@ export const TeamProjectJoinPreviewSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		workspace: {
+			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
+		},
 	},
-	required: ["disclosures", "name", "teamId"],
+	required: ["disclosures", "name", "teamId", "workspace"],
 } as const;
 
 export const TeamProjectJoinRequestSchema = {
@@ -18332,6 +19339,22 @@ export const TeamProjectJoinRequestSchema = {
 		},
 	},
 	required: ["token"],
+} as const;
+
+export const TeamProjectJoinWorkspaceSchema = {
+	type: "object",
+	description: "The workspace of the team project that a join link leads to",
+	properties: {
+		name: {
+			type: "string",
+			description: "The workspace's name, as its members see it",
+		},
+		slug: {
+			type: "string",
+			description: "The workspace's slug, for its links",
+		},
+	},
+	required: ["name", "slug"],
 } as const;
 
 export const TeamProjectMemberSchema = {
@@ -18356,6 +19379,55 @@ export const TeamProjectMemberSchema = {
 	required: ["accountId", "displayName"],
 } as const;
 
+export const TeamProjectRefSchema = {
+	type: "object",
+	description: "A team project that the reader is a current member of",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "name"],
+} as const;
+
+export const TeamProjectViewSchema = {
+	type: "object",
+	description:
+		"A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		members: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamProjectViewMember",
+			},
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "members", "name"],
+} as const;
+
+export const TeamProjectViewMemberSchema = {
+	type: "object",
+	description:
+		"A current member of a team project, by the name the workspace shows for them, the same name as on the admin team list. It can be a provider login or a placeholder.",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+	},
+	required: ["displayName"],
+} as const;
+
 export const TeamRefSchema = {
 	type: "object",
 	description: "A team, by name",
@@ -18372,6 +19444,36 @@ export const TeamRefSchema = {
 		},
 	},
 	required: ["id", "name"],
+} as const;
+
+export const TeamReviewRequestSchema = {
+	type: "object",
+	description:
+		"A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup\n that the member saw and the version. It needs no request key: the server keeps one review for each version, setup and\n set of practice versions, so a repeat, or another member's request, returns the same review.",
+	properties: {
+		setupId: {
+			type: "string",
+			format: "uuid",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["setupId", "versionId"],
+} as const;
+
+export const TeamReviewRequestedSchema = {
+	type: "object",
+	description:
+		"The team's review of the version: the one this request started, or the one the version already had.",
+	properties: {
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["reviewId"],
 } as const;
 
 export const TeamReviewSetupSchema = {
@@ -18391,6 +19493,40 @@ export const TeamReviewSetupSchema = {
 		},
 	},
 	required: ["id", "practiceId"],
+} as const;
+
+export const TeamRevisitSchema = {
+	type: "object",
+	description:
+		"What a later review says about a decision that the team recorded. The decision itself is read where it lives.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
+		conclusion: {
+			$ref: "#/components/schemas/TeamRevisitConclusion",
+		},
+		decisionId: {
+			type: "string",
+			format: "uuid",
+		},
+		decisionRecordId: {
+			type: "string",
+			format: "uuid",
+		},
+		statement: {
+			type: "string",
+		},
+	},
+	required: ["citations", "conclusion", "decisionId", "decisionRecordId", "statement"],
+} as const;
+
+export const TeamRevisitConclusionSchema = {
+	type: "string",
+	enum: ["CHANGE_SHOWN", "STILL_UNCERTAIN", "TRADE_OFF", "FULLY_EVIDENCED"],
 } as const;
 
 export const TeamSummarySchema = {
@@ -18439,11 +19575,11 @@ export const TeamWorkRetentionSchema = {
 	type: "object",
 	description: "How long a workspace keeps its project teams' submitted work.",
 	properties: {
-		courseEndsOn: {
+		defaultProjectEndsOn: {
 			type: "string",
 			format: "date",
 			description:
-				"The course end. Absent while none is set: each version then ends 365 days after it was submitted.",
+				"The default project end. Absent while none is set: each version then ends 365 days after it was submitted.",
 		},
 		earliestStoredEnd: {
 			type: "string",
@@ -18451,18 +19587,19 @@ export const TeamWorkRetentionSchema = {
 			description:
 				"The earliest end of a version that members can still read. It can be earlier than keepUntil, because a stored end never moves later. Absent when no such version exists.",
 		},
-		keepAfterCourseEnd: {
+		keepAfterProjectEnd: {
 			type: "string",
-			description: "How long the instance keeps work after the course end, as an ISO-8601 period.",
+			description:
+				"How long the instance keeps work after the default project end, as an ISO-8601 period.",
 		},
 		keepUntil: {
 			type: "string",
 			format: "date-time",
 			description:
-				"When the work ends: the start of the day after the course end plus the keep period, in UTC. Absent while no course end is set. A version never ends later than 365 days after it was submitted.",
+				"When the work ends: the start of the day after the default project end plus the keep period, in UTC. Absent while no default project end is set. A version never ends later than 365 days after it was submitted.",
 		},
 	},
-	required: ["keepAfterCourseEnd"],
+	required: ["keepAfterProjectEnd"],
 } as const;
 
 export const TimeBucketSizeSchema = {
@@ -19047,6 +20184,10 @@ export const UpdateLoginProviderRequestSchema = {
 		enabled: {
 			type: "boolean",
 		},
+		identifierClaim: {
+			type: "string",
+			description: "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.",
+		},
 		scopes: {
 			type: "string",
 		},
@@ -19063,11 +20204,6 @@ export const UpdateNotificationPreferencesSchema = {
 			type: "boolean",
 			description:
 				"Updates on your own product feedback. On by default. Absent keeps the saved choice.",
-		},
-		weeklyDigest: {
-			type: "boolean",
-			description:
-				"The weekly digest in your Hephaestus conversation, with one note in Slack or email that it is ready. Absent keeps the saved choice.",
 		},
 		workspaceAlerts: {
 			type: "boolean",
@@ -19207,6 +20343,11 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 		reviewScope: {
 			$ref: "#/components/schemas/WorkspaceReviewScope",
 			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.",
 		},
 	},
 } as const;
@@ -19356,7 +20497,7 @@ export const UpdateUserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be delivered on issues, pull requests, and merge requests authored by the user, together with related Slack reminders",
+				"Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders",
 		},
 		timeZone: {
 			type: "string",
@@ -19642,12 +20783,12 @@ export const UserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be delivered on issues, pull requests, and merge requests authored by the user, together with related Slack reminders",
+				"Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders",
 		},
 		timeZone: {
 			type: ["string", "null"],
 			description:
-				"The account's IANA time zone, such as Europe/Berlin. The weekly digest follows the developer's week in it. Absent means UTC.",
+				"The account's IANA time zone, such as Europe/Berlin. Hephaestus reads the dates in your conversation in it. Absent means UTC.",
 			maxLength: 64,
 			minLength: 0,
 		},
@@ -19933,6 +21074,52 @@ export const WithdrawPublicUsageSchema = {
 		},
 	},
 	required: ["period"],
+} as const;
+
+export const WithdrawnCardSchema = {
+	type: "object",
+	description: "The person took the copy off the work, or withdrew it before it posted.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["WITHDRAWN"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		withdrawnAt: {
+			type: "string",
+			format: "date-time",
+		},
+		withdrawnBy: {
+			type: "string",
+			description: "An open code",
+			enum: ["PERSON"],
+		},
+		words: {
+			$ref: "#/components/schemas/CopyWords",
+		},
+	},
+	required: ["copyState", "item", "withdrawnAt", "withdrawnBy", "words"],
+} as const;
+
+export const WithheldCardSchema = {
+	type: "object",
+	description: "The copy was not posted on the work.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["WITHHELD"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		reason: {
+			type: "string",
+			description: "An open code: a stop reason that the person can act on, or DELIVERY_FAILED",
+		},
+	},
+	required: ["copyState", "item", "reason"],
 } as const;
 
 export const WithheldScanReportItemSchema = {
@@ -21155,4 +22342,24 @@ export const WorsenedBasisSchema = {
 			},
 		},
 	],
+} as const;
+
+export const WriteStartedCardSchema = {
+	type: "object",
+	description:
+		"A write started: it is still posting, or its send ended without proof that the copy is on the work.",
+	properties: {
+		copyState: {
+			type: "string",
+			enum: ["POSTING", "READBACK_FAILED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["copyState", "item", "startedAt"],
 } as const;

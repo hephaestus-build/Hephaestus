@@ -1,32 +1,72 @@
-// ⚠️ Diverges from the shadcn registry — `shadcn add message-scroller` drops the following; re-apply it.
-//
-// The hooks are re-exported straight from the primitive (`unicorn/prefer-export-from`). Under reduced
-// motion the jump button only fades, and it jumps instead of gliding (`webapp/DESIGN.md` § Motion):
-// the primitive's button defaults to an explicit `smooth`, which no page CSS can turn off.
-// The viewport does not hide while `data-pending-scroll` is set: the primitive places the opening view in a layout effect, before
-// the first paint, but removes that attribute only in a later render. When the scroller mounts with its
-// messages, React runs that render after the first paint, so hiding would blank one frame.
-import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller";
+// A message list on UI SDK's scroll area: it follows the reader's own scrolling, the end button and the
+// edge state come from the area, and `message-scroller-engine.ts` places the view on a row.
+import {
+	createScrollAreaController,
+	ScrollArea,
+	ScrollAreaContent,
+	ScrollAreaScrollToEnd,
+	ScrollAreaViewport,
+} from "@ui-sdk/react/scroll-area";
 import { cn } from "cn";
 import { ArrowDownIcon } from "lucide-react";
-import type * as React from "react";
+import {
+	type ComponentProps,
+	createContext,
+	type ReactNode,
+	use,
+	useLayoutEffect,
+	useState,
+	useSyncExternalStore,
+} from "react";
 
 import { Button } from "@/components/ui/button";
-import { useMediaQuery } from "@/hooks/use-media-query";
 
-function MessageScrollerProvider(
-	props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>,
-) {
-	return <MessageScrollerPrimitive.Provider {...props} />;
+import { createMessageScroller, type MessageScrollerEngine } from "./message-scroller-engine";
+
+const EngineContext = createContext<{
+	engine: MessageScrollerEngine;
+	controller: ReturnType<typeof createScrollAreaController>;
+} | null>(null);
+
+function useScroller() {
+	const scroller = use(EngineContext);
+	if (scroller === null) {
+		throw new Error("A message scroller part needs a MessageScrollerProvider around it.");
+	}
+	return scroller;
+}
+
+/** The keys that scroll a viewport, and so let go of the row the view holds. */
+const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp", " "]);
+
+function MessageScrollerProvider({
+	anchorPeek = 64,
+	children,
+}: {
+	/** How much of the row above an anchor stays in view when the anchor scrolls near the top. */
+	anchorPeek?: number;
+	children: ReactNode;
+}) {
+	const [controller] = useState(createScrollAreaController);
+	const [engine] = useState(() => createMessageScroller({ peek: anchorPeek, controller }));
+	// The parts attach their elements first. Rows that mounted with the scroller place the opening view
+	// here, before the first paint.
+	useLayoutEffect(() => {
+		engine.contentChanged();
+	}, [engine]);
+	return <EngineContext value={{ engine, controller }}>{children}</EngineContext>;
 }
 
 function MessageScroller({
 	className,
 	...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
+}: Omit<ComponentProps<typeof ScrollArea>, "className" | "controller" | "stickToEnd"> & {
+	className?: string;
+}) {
+	const { controller } = useScroller();
 	return (
-		<MessageScrollerPrimitive.Root
-			data-slot="message-scroller"
+		<ScrollArea
+			controller={controller}
 			className={cn(
 				"group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
 				className,
@@ -38,88 +78,149 @@ function MessageScroller({
 
 function MessageScrollerViewport({
 	className,
+	children,
+	onWheel,
+	onTouchMove,
+	onKeyDown,
+	onScroll,
 	...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
+}: Omit<ComponentProps<typeof ScrollAreaViewport>, "className"> & { className?: string }) {
+	const { engine } = useScroller();
+	const { attachViewport } = engine;
 	return (
-		<MessageScrollerPrimitive.Viewport
-			data-slot="message-scroller-viewport"
+		<ScrollAreaViewport
+			ref={attachViewport}
+			role="region"
 			className={cn(
-				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent",
+				"size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content",
 				className,
 			)}
+			onWheel={(event) => {
+				engine.release();
+				onWheel?.(event);
+			}}
+			onTouchMove={(event) => {
+				engine.release();
+				onTouchMove?.(event);
+			}}
+			onKeyDown={(event) => {
+				if (SCROLL_KEYS.has(event.key)) {
+					engine.release();
+				}
+				onKeyDown?.(event);
+			}}
+			onScroll={(event) => {
+				engine.scrolled();
+				onScroll?.(event);
+			}}
 			{...props}
-		/>
+		>
+			<ScrollAreaContent>{children}</ScrollAreaContent>
+		</ScrollAreaViewport>
 	);
 }
 
-function MessageScrollerContent({
-	className,
-	...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Content>) {
+/** The log of rows. Its last child is the spacer that the view uses to place an anchor near the top. */
+function MessageScrollerContent({ className, children, ...props }: ComponentProps<"div">) {
+	const { engine } = useScroller();
+	const { attachContent, attachSpacer } = engine;
 	return (
-		<MessageScrollerPrimitive.Content
+		<div
+			ref={attachContent}
+			role="log"
+			aria-relevant="additions"
 			data-slot="message-scroller-content"
 			className={cn("flex h-max min-h-full flex-col gap-6", className)}
 			{...props}
-		/>
+		>
+			{children}
+			<div ref={attachSpacer} aria-hidden="true" hidden data-message-scroller-spacer="" />
+		</div>
 	);
 }
 
 function MessageScrollerItem({
 	className,
+	messageId,
 	scrollAnchor = false,
 	...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Item>) {
+}: ComponentProps<"div"> & {
+	messageId: string;
+	/** A row that scrolls near the top as it appears, and where the view opens. */
+	scrollAnchor?: boolean;
+}) {
+	const { engine } = useScroller();
 	return (
-		<MessageScrollerPrimitive.Item
+		<div
 			data-slot="message-scroller-item"
-			scrollAnchor={scrollAnchor}
+			data-message-id={messageId}
+			data-scroll-anchor={scrollAnchor ? "" : undefined}
 			className={cn(
 				"min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
 				className,
 			)}
 			{...props}
+			ref={(element) => (element === null ? undefined : engine.registerMessage(messageId, element))}
 		/>
 	);
 }
 
+/**
+ * Takes the reader to the end. Under reduced motion it jumps and only fades (`webapp/DESIGN.md`
+ * § Motion): UI SDK reads the preference, so the glide is its own.
+ */
 function MessageScrollerButton({
-	direction = "end",
-	behavior,
 	className,
 	children,
-	render,
 	variant = "secondary",
 	size = "icon-sm",
+	onClick,
 	...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
-	Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
-	const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+}: Omit<ComponentProps<typeof ScrollAreaScrollToEnd>, "className" | "render"> &
+	Pick<ComponentProps<typeof Button>, "variant" | "size"> & { className?: string }) {
+	const { engine } = useScroller();
 	return (
-		<MessageScrollerPrimitive.Button
-			behavior={behavior ?? (reduceMotion ? "instant" : "smooth")}
-			data-slot="message-scroller-button"
-			data-direction={direction}
+		<ScrollAreaScrollToEnd
 			data-variant={variant}
 			data-size={size}
-			direction={direction}
 			className={cn(
-				"absolute inset-s-1/2 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-200 hover:bg-muted hover:text-foreground data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-400 data-[active=false]:ease-[cubic-bezier(0.7,0,0.84,0)] data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-[cubic-bezier(0.23,1,0.32,1)] data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full motion-reduce:transition-opacity rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180",
+				"absolute inset-s-1/2 bottom-4 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-200 not-data-visible:pointer-events-none not-data-visible:translate-y-full not-data-visible:scale-95 not-data-visible:opacity-0 not-data-visible:duration-400 not-data-visible:ease-[cubic-bezier(0.7,0,0.84,0)] hover:bg-muted hover:text-foreground data-visible:translate-y-0 data-visible:scale-100 data-visible:opacity-100 data-visible:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity rtl:translate-x-1/2",
 				className,
 			)}
-			render={render ?? <Button variant={variant} size={size} />}
+			render={<Button variant={variant} size={size} />}
+			onClick={(event) => {
+				engine.leaveAnchor();
+				onClick?.(event);
+			}}
 			{...props}
 		>
 			{children ?? (
 				<>
 					<ArrowDownIcon />
-					<span className="sr-only">
-						{direction === "end" ? "Scroll to end" : "Scroll to start"}
-					</span>
+					<span className="sr-only">Scroll to end</span>
 				</>
 			)}
-		</MessageScrollerPrimitive.Button>
+		</ScrollAreaScrollToEnd>
 	);
+}
+
+/** `scrollToEnd` and `scrollToMessage`. */
+function useMessageScroller() {
+	return useScroller().engine;
+}
+
+/** Whether rows reach below the view, read a frame after the view or the rows change. */
+function useMessageScrollerScrollable() {
+	const { scrollable } = useScroller().engine;
+	return useSyncExternalStore(scrollable.subscribe, scrollable.get, scrollable.get);
+}
+
+/** The ids of the messages in view, top to bottom. */
+function useMessageScrollerVisibility() {
+	const { visibility } = useScroller().engine;
+	return {
+		visibleMessageIds: useSyncExternalStore(visibility.subscribe, visibility.get, visibility.get),
+	};
 }
 
 export {
@@ -129,10 +230,7 @@ export {
 	MessageScrollerContent,
 	MessageScrollerItem,
 	MessageScrollerButton,
-};
-
-export {
 	useMessageScroller,
 	useMessageScrollerScrollable,
 	useMessageScrollerVisibility,
-} from "@shadcn/react/message-scroller";
+};

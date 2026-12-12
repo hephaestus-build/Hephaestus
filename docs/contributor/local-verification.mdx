@@ -68,13 +68,13 @@ The build and generators use the rebased worktree's code and dependencies.
 
 The command fetches `main` and records its commit.
 It rebases onto that commit and restores the original branch if a handwritten file conflicts.
-It resolves conflicts only in `server/openapi.yaml`, both generated API client directories, and the configuration reference.
+It resolves conflicts only in `server/openapi.yaml`, the three generated API client directories, and the configuration reference.
 
 It also moves this branch's migrations after the newest migration on `main` and in the merge queue, as `vp run db:reorder` does.
 The rename is staged beside the regenerated files.
 
 Then it reconciles dependencies with a frozen install and builds one fresh server JAR.
-That JAR supplies the spec and configuration metadata, and both clients are regenerated from the spec.
+That JAR supplies the spec and configuration metadata, and the three clients are regenerated from the spec.
 The command does not push or change the merge queue.
 
 Review the regenerated diff and compare the commits with `git range-diff`.
@@ -158,6 +158,10 @@ The pre-push hook runs `vp run check:push` with one task worker.
 It compares the same paths as `check:affected` and runs the static checks that `check:affected` selects for those scopes.
 `scripts/check-push.test.ts` names each exception with its reason, and fails when `check:affected` runs a check that the hook does not.
 
+Before any check, the hook compares `node_modules` with `pnpm-lock.yaml`.
+If pnpm installed `node_modules` from a different lockfile, the hook stops with one line: run `pnpm install --frozen-lockfile`.
+An outdated install makes the type checks report thousands of errors that the change did not cause.
+
 The hook does not write source files.
 `git push --no-verify` skips the hook.
 A change under `db/changelog/next/` first checks that the branch's migrations sort after `origin/main` as last fetched and after the merge queue's.
@@ -169,6 +173,13 @@ The hook stops at the first failed check.
 To see every failure in one run, run `vp run check:push --keep-going` before you push.
 It runs each selected check to the end, then lists the failed checks.
 It exits with the status of the first failed check, as the hook does.
+
+To see what a push would select before you push, run `vp run check:push --plan`.
+It prints the base, the merge base, the head, and whether uncommitted or untracked changes count.
+It also prints the scopes, the static tasks, the focused Node tests and the frontend unit selection.
+It says whether the push selects the server scope, and whether the migration order and changelog checks apply.
+It runs no check, reads no merge queue and calls no GitHub API.
+The plan certifies nothing: the hook still runs every check at push.
 
 For Node, it runs changed test files, existing source companion tests and the CI contract suites for workflow changes.
 A change under `.vite-hooks/` runs each test that runs a hook as a process.
@@ -210,7 +221,7 @@ The webapp build takes seconds, and the browser suites in CI build the same bund
 A change under `scripts/` selects the tooling checks and each tree whose CI path filter in `cicd.yml` names the file.
 Pull request CI runs the same trees for that change.
 
-A generated file selects the trees that read it. The ERD selects docs. A generated API client selects its own tree. `server/openapi.yaml` selects the server, the webapp and the extension.
+A generated file selects the trees that read it. The ERD selects docs. A generated API client selects its own tree. `server/openapi.yaml` selects the server, the webapp, the extension and the tooling, which checks the Figma plugin.
 The check that regenerates them from their sources runs only in CI.
 
 An unknown path selects every scoped check.

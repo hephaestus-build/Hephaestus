@@ -7,7 +7,10 @@ public final class CoreMetrics {
     public static final String ACTION_BACKLOG = "action.backlog";
     public static final String ACTION_OLDEST_DUE_SECONDS = "action.oldest_due_seconds";
     public static final String ACTION_BACKLOG_SAMPLER_FAILURES = "action.backlog.sampler.failures";
+    public static final String ACTION_WORK_COPY_BLOCKED_LANES = "action.work_copy_blocked_lanes";
+    public static final String ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS = "action.work_copy_oldest_blocked_seconds";
     public static final String ACTION_RECORD_FAILED = "action.record.failed";
+    public static final String RESTORE_CHECK_OLDEST_PENDING_SECONDS = "restore.check.oldest_pending_seconds";
     public static final String APPLICATION_BUILD_INFO = "application.build.info";
     public static final String AUTHORITY_REFUSED = "authority.refused";
     public static final String AUTH_AUDIT_WRITE_FAILED = "auth.audit.write_failed";
@@ -45,6 +48,14 @@ public final class CoreMetrics {
     public static final String PERSON_DATA_ERASURE_WAITING_OLDEST = "person.data.erasure.waiting.oldest.seconds";
     /** Reply deletes that still may run and whose latest answer was {@code code}. */
     public static final String PERSON_DATA_SLACK_REPLY_DELETES_BLOCKED = "person.data.slack.reply.deletes.blocked";
+    /** The age of the oldest request that waits for the person-data copy fence, in seconds; 0 when none waits. */
+    public static final String PERSON_DATA_COPY_FENCE_WAITING_OLDEST = "person.data.copy.fence.waiting.oldest.seconds";
+    /**
+     * Research releases that an erasure recovery replayed without the restored database holding their disclosure. The
+     * counter exists at 0 when recovery starts, so a scrape shows a clean run.
+     */
+    public static final String PRIVACY_RECOVERY_RELEASES_WITHOUT_DISCLOSURE =
+            "hephaestus.privacy.recovery.releases.without.disclosure";
 
     public static final String PRIVACY_JOURNAL_BUCKET_VERIFIED = "privacy.journal.bucket.verified";
     public static final String PRIVACY_JOURNAL_SHIPPING_LAG = "privacy.journal.shipping.lag";

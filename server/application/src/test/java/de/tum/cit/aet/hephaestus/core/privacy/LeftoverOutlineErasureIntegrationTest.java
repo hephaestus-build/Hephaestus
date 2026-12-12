@@ -62,7 +62,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The stores that hold the leftover rows. */
     private static final List<String> LEFTOVER_STORES =
-            List.of("review_item_copied_identity", "review_item", "result", "feedback", "outline_document_content");
+            List.of("review_item_copied_identity", "review_item", "result", "feedback", "outline_document");
 
     private static final String COPY_TEAM = "team-1";
     private static final String DOCUMENT_TEAM = "team-2";
@@ -114,22 +114,194 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
      * lists the person. An ordinary instance-only preview of that identity resolves no account and selects the leftover
      * rows. The erasure completes with receipts. It deletes the copy, its review item, the result and the feedback that
      * quotes it, and it erases the words of the Outline document in another team. The restriction stays
-     * {@code ERASED}, and the earlier request stays complete: the fresh erasure never resumes it.
+     * {@code ERASED}, and the earlier request stays complete: the fresh erasure never resumes it. Another person of the
+     * same Outline instance has the same kinds of rows, and the erasure leaves every one of them.
      */
     @Test
     void shouldEraseLeftoverOutlineRowsWhenAnAdministratorErasesTheErasedPersonAgain() {
-        // A completed scan with a judged file, its result and the job that produced the result.
+        String origin = "https://outline-" + UUID.randomUUID().toString().substring(0, 8) + ".example.test";
+        long provider = Objects.requireNonNull(providers
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, origin))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+        var erasedRows = leftover(origin, subject);
+        var control = leftover(origin, UUID.randomUUID().toString());
+        long workspaceId = erasedRows.workspaceId();
+
+        // The earlier erasure completed: its request keeps no scope, and the restriction has no active request.
+        var administrator = new Account("Erasure administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long admin = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID earlier = UUID.randomUUID();
+        jdbc.sql("INSERT INTO person_data_request(id,administrator_account_id,state,counts_json,completed_json,"
+                        + "created_at,expires_at,completed_at,version)"
+                        + " VALUES(:id,:admin,'COMPLETE','{}',:receipts,now()-interval '60 days',"
+                        + "now()-interval '58 days',now()-interval '60 days',0)")
+                .param("id", earlier)
+                .param("admin", admin)
+                .param(
+                        "receipts",
+                        "{\"review_item\":{\"count\":0,\"completedAt\":\"2026-10-01T00:00:00Z\","
+                                + "\"administratorAccountId\":" + admin + "}}")
+                .update();
+        UUID restrictionId = UUID.randomUUID();
+        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES(:id,:provider,:subject,'','ERASED')")
+                .param("id", restrictionId)
+                .param("provider", provider)
+                .param("subject", subject)
+                .update();
+
+        assertThat(jdbc.sql("SELECT team_id FROM review_item_copied_identity"
+                                + " WHERE workspace_id=:ws AND subject=:subject")
+                        .param("ws", workspaceId)
+                        .param("subject", subject)
+                        .query(String.class)
+                        .single())
+                .isEqualTo(COPY_TEAM);
+        assertThat(jdbc.sql("SELECT count(*) FROM review_item WHERE workspace_id=:ws AND review_id=:review"
+                                + " AND job_id IS NULL AND jsonb_exists(detail->'custody'->'sourceJobIds',:job)")
+                        .param("ws", workspaceId)
+                        .param("review", erasedRows.review())
+                        .param("job", erasedRows.job().toString())
+                        .query(Long.class)
+                        .single())
+                .isOne();
+        assertThat(detected()).contains(provider + ":" + subject);
+
+        // The runbook: an ordinary instance-only preview of the identity.
+        var identity = new PersonIdentity(provider, subject, null);
+        var preview = service.preview(admin, null, List.of(identity)).request();
+        UUID id = preview.getId();
+        var scope = json.readValue(Objects.requireNonNull(preview.getScopeJson()), PersonScope.class);
+        assertThat(scope.accountId()).isNull();
+        assertThat(scope.outlineDocumentIds()).contains(erasedRows.document());
+        var counts = counts(preview.getCountsJson());
+        for (String store : LEFTOVER_STORES)
+            assertThat(counts)
+                    .as(store)
+                    .hasEntrySatisfying(store, count -> assertThat(count).isPositive());
+
+        service.requestErasure(id, admin, true, false);
+
+        // The admission reuses the restriction and makes this request its owner.
+        assertThat(restriction(provider, subject)).isEqualTo(new Restriction(restrictionId, "ERASED", id));
+
+        service.run(id);
+
+        var done = service.get(id).request();
+        assertThat(done.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        var receipts = PersonDataStoreReceipt.read(json, done.getCompletedJson());
+        assertThat(receipts).containsKeys(LEFTOVER_STORES.toArray(String[]::new));
+        for (String store : List.of("review_item", "result", "feedback", "outline_document"))
+            assertThat(receipts)
+                    .as(store)
+                    .hasEntrySatisfying(
+                            store, receipt -> assertThat(receipt.count()).isPositive());
+        // The copy, its review item, the result and the feedback go through the team-less copy match
+        // (CopiedIdentityMatch): the copy names COPY_TEAM, and the request names no team.
+        assertThat(rows(erasedRows)).containsOnly(0L);
+        // The document goes through its own person keys (OutlineDocumentRepository.findPersonSourceIds), not through
+        // the copy match, so it cannot prove that match. It proves that a request without a team reaches a document in
+        // another team than the copy's.
+        // The document is the team's: the erasure takes the person off it and keeps its words.
+        var erased = documents.findById(erasedRows.document()).orElseThrow();
+        assertThat(erased.getTitle()).isEqualTo(WORDS);
+        assertThat(erased.getBodyMarkdown()).isEqualTo(WORDS);
+        assertThat(erased.getCreatedBySubject()).isNull();
+        assertThat(erased.getUpdatedBySubject()).isNull();
+        assertThat(erased.getCollaboratorSubjects()).isNullOrEmpty();
+        assertThat(restriction(provider, subject)).isEqualTo(new Restriction(restrictionId, "ERASED", null));
+        assertThat(jdbc.sql("SELECT state FROM person_data_request WHERE id=:id")
+                        .param("id", earlier)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("COMPLETE");
+
+        // The other person of the same instance keeps every row.
+        assertThat(rows(control)).as("the other person's rows").containsOnly(1L);
+        var kept = documents.findById(control.document()).orElseThrow();
+        assertThat(kept.getBodyMarkdown()).isEqualTo(WORDS);
+        assertThat(kept.getTitle()).isEqualTo(WORDS);
+        assertThat(kept.getCreatedBySubject()).isEqualTo(control.subject());
+        assertThat(kept.getUpdatedBySubject()).isEqualTo(control.subject());
+        assertThat(kept.getCollaboratorSubjects()).containsExactly(control.subject());
+
+        // The query still lists the restriction, which is never deleted. A new preview shows only the rows that an
+        // erasure keeps, as the runbook's check says.
+        assertThat(detected()).contains(provider + ":" + subject);
+        var again =
+                counts(service.preview(admin, null, List.of(identity)).request().getCountsJson());
+        for (String store : LEFTOVER_STORES)
+            assertThat(again)
+                    .as(store)
+                    .hasEntrySatisfying(store, count -> assertThat(count).isZero());
+        assertThat(again.entrySet().stream()
+                        .filter(e -> e.getValue() != 0)
+                        .map(Map.Entry::getKey)
+                        .toList())
+                .as("Stores the new preview still lists: %s", again)
+                .isSubsetOf(AccountErasureIntegrationTest.RETAINED_AFTER_ERASURE);
+    }
+
+    /**
+     * #5225: the detection query lists only a completed instance-only Outline erasure. It leaves out a restriction that
+     * an active request owns, a team-keyed erasure, a {@code HIDE_PUBLIC} restriction, and an erasure on another
+     * provider. Only an Outline request without a team covers the person in every team.
+     */
+    @Test
+    void shouldListOnlyCompletedInstanceOnlyOutlineErasuresWhenTheDetectionQueryRuns() {
+        String key = UUID.randomUUID().toString().substring(0, 8);
+        long outline = Objects.requireNonNull(providers
+                .saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.OUTLINE, "https://outline-" + key + ".example.test"))
+                .getId());
+        long gitlab = Objects.requireNonNull(providers
+                .saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab-" + key + ".example.test"))
+                .getId());
+        UUID failed = UUID.randomUUID();
+        jdbc.sql("INSERT INTO person_data_request(id,state,counts_json,completed_json,created_at,expires_at,"
+                        + "failure_code,version)"
+                        + " VALUES(:id,'FAILED','{}','{}',now(),now()+interval '2 days','STORE_ERASURE_FAILED',0)")
+                .param("id", failed)
+                .update();
+        restrict(outline, "completed", "", "ERASED");
+        restrict(outline, "resumable", "", "ERASED");
+        jdbc.sql("UPDATE identity_restriction SET active_request_id=:request"
+                        + " WHERE provider_id=:provider AND provider_user_key='resumable'")
+                .param("request", failed)
+                .param("provider", outline)
+                .update();
+        restrict(outline, "team-erased", COPY_TEAM, "ERASED");
+        restrict(outline, "hidden", "", "HIDE_PUBLIC");
+        restrict(gitlab, "gitlab-erased", "", "ERASED");
+
+        assertThat(detected())
+                .contains(outline + ":completed")
+                .doesNotContain(
+                        outline + ":resumable",
+                        outline + ":team-erased",
+                        outline + ":hidden",
+                        gitlab + ":gitlab-erased");
+    }
+
+    /** The rows that one Outline person's copy left in a workspace of its own. */
+    private record Leftover(
+            String subject, long workspaceId, UUID review, UUID result, UUID feedback, long document, UUID job) {}
+
+    /**
+     * A completed scan whose judged file copied the Outline person {@code subject} under {@link #COPY_TEAM}, with its
+     * result, delivered feedback that quotes the result, and the person's document in {@link #DOCUMENT_TEAM}. Job
+     * retention already removed the job, so only the copy custody keeps its id.
+     */
+    private Leftover leftover(String origin, String subject) {
         var scenario = scans.scenario();
         var scan = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(3600));
         // The feedback below quotes the result, and a feedback basis names the result's own developer.
         long developer = Objects.requireNonNull(scenario.owner().account().getId());
         var result = scans.result(scenario, scan, developer);
         long workspaceId = scan.getWorkspaceId();
-        String origin = "https://outline-" + UUID.randomUUID().toString().substring(0, 8) + ".example.test";
-        long provider = Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, origin))
-                .getId());
-        String subject = UUID.randomUUID().toString();
 
         // The capture copied the Outline person under a team, as the copy custody records it.
         var member = members.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
@@ -199,168 +371,30 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setUpdatedBySubject(subject);
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        long documentId = document.getId();
-
-        // The earlier erasure completed: its request keeps no scope, and the restriction has no active request.
-        var administrator = new Account("Erasure administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long admin = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        UUID earlier = UUID.randomUUID();
-        jdbc.sql("INSERT INTO person_data_request(id,administrator_account_id,state,counts_json,completed_json,"
-                        + "created_at,expires_at,completed_at,version)"
-                        + " VALUES(:id,:admin,'COMPLETE','{}',:receipts,now()-interval '60 days',"
-                        + "now()-interval '58 days',now()-interval '60 days',0)")
-                .param("id", earlier)
-                .param("admin", admin)
-                .param(
-                        "receipts",
-                        "{\"review_item\":{\"count\":0,\"completedAt\":\"2026-10-01T00:00:00Z\","
-                                + "\"administratorAccountId\":" + admin + "}}")
-                .update();
-        UUID restrictionId = UUID.randomUUID();
-        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
-                        + " VALUES(:id,:provider,:subject,'','ERASED')")
-                .param("id", restrictionId)
-                .param("provider", provider)
-                .param("subject", subject)
-                .update();
-
-        assertThat(jdbc.sql("SELECT team_id FROM review_item_copied_identity"
-                                + " WHERE workspace_id=:ws AND subject=:subject")
-                        .param("ws", workspaceId)
-                        .param("subject", subject)
-                        .query(String.class)
-                        .single())
-                .isEqualTo(COPY_TEAM);
-        assertThat(jdbc.sql("SELECT count(*) FROM review_item WHERE workspace_id=:ws AND review_id=:review"
-                                + " AND job_id IS NULL AND jsonb_exists(detail->'custody'->'sourceJobIds',:job)")
-                        .param("ws", workspaceId)
-                        .param("review", scan.getId())
-                        .param("job", job.toString())
-                        .query(Long.class)
-                        .single())
-                .isOne();
-        assertThat(detected()).contains(provider + ":" + subject);
-
-        // The runbook: an ordinary instance-only preview of the identity.
-        var identity = new PersonIdentity(provider, subject, null);
-        var preview = service.preview(admin, null, List.of(identity)).request();
-        UUID id = preview.getId();
-        var scope = json.readValue(Objects.requireNonNull(preview.getScopeJson()), PersonScope.class);
-        assertThat(scope.accountId()).isNull();
-        assertThat(scope.outlineDocumentIds()).contains(documentId);
-        var counts = counts(preview.getCountsJson());
-        for (String store : LEFTOVER_STORES)
-            assertThat(counts)
-                    .as(store)
-                    .hasEntrySatisfying(store, count -> assertThat(count).isPositive());
-
-        service.requestErasure(id, admin, true, false);
-
-        // The admission reuses the restriction and makes this request its owner.
-        assertThat(restriction(provider, subject)).isEqualTo(new Restriction(restrictionId, "ERASED", id));
-
-        service.run(id);
-
-        var done = service.get(id).request();
-        assertThat(done.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        var receipts = PersonDataStoreReceipt.read(json, done.getCompletedJson());
-        assertThat(receipts).containsKeys(LEFTOVER_STORES.toArray(String[]::new));
-        for (String store : List.of("review_item", "result", "feedback", "outline_document_content"))
-            assertThat(receipts)
-                    .as(store)
-                    .hasEntrySatisfying(
-                            store, receipt -> assertThat(receipt.count()).isPositive());
-        assertThat(count(
-                        "SELECT count(*) FROM review_item_copied_identity WHERE workspace_id=:ws AND subject=:key",
-                        workspaceId,
-                        subject))
-                .isZero();
-        assertThat(count(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=:ws AND review_id=CAST(:key AS uuid)",
-                        workspaceId,
-                        scan.getId().toString()))
-                .isZero();
-        assertThat(count(
-                        "SELECT count(*) FROM result WHERE workspace_id=:ws AND id=CAST(:key AS uuid)",
-                        workspaceId,
-                        result.getId().toString()))
-                .isZero();
-        assertThat(count(
-                        "SELECT count(*) FROM feedback WHERE workspace_id=:ws AND id=CAST(:key AS uuid)",
-                        workspaceId,
-                        feedback.toString()))
-                .isZero();
-        var erased = documents.findById(documentId).orElseThrow();
-        assertThat(erased.getTitle()).isNull();
-        assertThat(erased.getBodyMarkdown()).isNull();
-        assertThat(erased.getCreatedBySubject()).isNull();
-        assertThat(erased.getUpdatedBySubject()).isNull();
-        assertThat(erased.getCollaboratorSubjects()).isNullOrEmpty();
-        assertThat(restriction(provider, subject)).isEqualTo(new Restriction(restrictionId, "ERASED", null));
-        assertThat(jdbc.sql("SELECT state FROM person_data_request WHERE id=:id")
-                        .param("id", earlier)
-                        .query(String.class)
-                        .single())
-                .isEqualTo("COMPLETE");
-
-        // The query still lists the restriction, which is never deleted. A new preview shows only the rows that an
-        // erasure keeps, as the runbook's check says.
-        assertThat(detected()).contains(provider + ":" + subject);
-        var again =
-                counts(service.preview(admin, null, List.of(identity)).request().getCountsJson());
-        for (String store : LEFTOVER_STORES)
-            assertThat(again)
-                    .as(store)
-                    .hasEntrySatisfying(store, count -> assertThat(count).isZero());
-        assertThat(again.entrySet().stream()
-                        .filter(e -> e.getValue() != 0)
-                        .map(Map.Entry::getKey)
-                        .toList())
-                .as("Stores the new preview still lists: %s", again)
-                .isSubsetOf(AccountErasureIntegrationTest.RETAINED_AFTER_ERASURE);
+        return new Leftover(subject, workspaceId, scan.getId(), result.getId(), feedback, document.getId(), job);
     }
 
-    /**
-     * #5225: the detection query lists only a completed instance-only Outline erasure. It leaves out a restriction that
-     * an active request owns, a team-keyed erasure, a {@code HIDE_PUBLIC} restriction, and an erasure on another
-     * provider. Only an Outline request without a team covers the person in every team.
-     */
-    @Test
-    void shouldListOnlyCompletedInstanceOnlyOutlineErasuresWhenTheDetectionQueryRuns() {
-        String key = UUID.randomUUID().toString().substring(0, 8);
-        long outline = Objects.requireNonNull(providers
-                .saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.OUTLINE, "https://outline-" + key + ".example.test"))
-                .getId());
-        long gitlab = Objects.requireNonNull(providers
-                .saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab-" + key + ".example.test"))
-                .getId());
-        UUID failed = UUID.randomUUID();
-        jdbc.sql("INSERT INTO person_data_request(id,state,counts_json,completed_json,created_at,expires_at,"
-                        + "failure_code,version)"
-                        + " VALUES(:id,'FAILED','{}','{}',now(),now()+interval '2 days','STORE_ERASURE_FAILED',0)")
-                .param("id", failed)
-                .update();
-        restrict(outline, "completed", "", "ERASED");
-        restrict(outline, "resumable", "", "ERASED");
-        jdbc.sql("UPDATE identity_restriction SET active_request_id=:request"
-                        + " WHERE provider_id=:provider AND provider_user_key='resumable'")
-                .param("request", failed)
-                .param("provider", outline)
-                .update();
-        restrict(outline, "team-erased", COPY_TEAM, "ERASED");
-        restrict(outline, "hidden", "", "HIDE_PUBLIC");
-        restrict(gitlab, "gitlab-erased", "", "ERASED");
-
-        assertThat(detected())
-                .contains(outline + ":completed")
-                .doesNotContain(
-                        outline + ":resumable",
-                        outline + ":team-erased",
-                        outline + ":hidden",
-                        gitlab + ":gitlab-erased");
+    /** The count of the copy, its review's items, the result and the feedback of {@code rows}, in that order. */
+    private List<Long> rows(Leftover rows) {
+        return List.of(
+                count(
+                        "SELECT count(*) FROM review_item_copied_identity WHERE workspace_id=:ws AND subject=:key",
+                        rows.workspaceId(),
+                        rows.subject()),
+                Math.min(
+                        1L,
+                        count(
+                                "SELECT count(*) FROM review_item WHERE workspace_id=:ws AND review_id=CAST(:key AS uuid)",
+                                rows.workspaceId(),
+                                rows.review().toString())),
+                count(
+                        "SELECT count(*) FROM result WHERE workspace_id=:ws AND id=CAST(:key AS uuid)",
+                        rows.workspaceId(),
+                        rows.result().toString()),
+                count(
+                        "SELECT count(*) FROM feedback WHERE workspace_id=:ws AND id=CAST(:key AS uuid)",
+                        rows.workspaceId(),
+                        rows.feedback().toString()));
     }
 
     private List<String> detected() {

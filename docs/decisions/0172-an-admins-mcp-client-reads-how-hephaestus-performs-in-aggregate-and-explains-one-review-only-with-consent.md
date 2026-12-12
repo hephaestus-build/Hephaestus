@@ -6,6 +6,8 @@
 
 **Amends:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (§ Data contract: "No tool returns … any count of results, outcomes or feedback"; its revisit trigger "Admins ask to read outcomes or feedback from a client")
 
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-insights-keep-adr-0125s-limits) (accepted, Felix 2026-12-07, voice): the insights keep ADR 0125's limits. The rest of this ADR stays proposed.
+
 **Builds on:** [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
 ## Context
@@ -195,3 +197,31 @@ Each tool pull request reports its before and after numbers in its body.
 - [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents): few task-shaped tools, meaningful identifiers, concise results, actionable errors, eval-driven development.
 - [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp): the 25,000-token default output limit, and descriptions cut at 4,096 characters.
 - [Grafana MCP server](https://github.com/grafana/mcp-grafana) § Context Window Management and [Datadog, Designing MCP tools for agents](https://www.datadoghq.com/blog/engineering/mcp-server-agent-tools): summary first, then drill down by id, with bounded ranges.
+
+## Amendment of 2026-12-07: the insights keep ADR 0125's limits
+
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+
+The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md). No exception for the reader's own work, and no small-group exception, exists.
+
+- **The cells follow ADR 0125 decision 14 in full.** Each cell of decision 2 counts at least 5 people. A unanimous cell is suppressed. A closed week is released once and never recomputed. A correction can only suppress a released cell.
+  - The suppression rules of decision 2 stay and apply on top of this floor.
+  - A cell of the reader's own work follows the same floor. The reader's own work is not an exception.
+- **`explain_review` exposes observations only where ADR 0125 decision 3 allows it.** It returns the result of a practice for a review of a person's work only inside a required validation or a correction. A correction starts when the person asks for it (ADR 0125 § Consequences). The maintainer's words are "only in required validation, or in a person-started correction". The [ADR 0125 amendment of 2026-12-06](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 3, defines that validation and who gives it. It replaces the Approve-first step.
+  - This also holds when the review is about the reader's own work.
+  - Otherwise it returns each practice's status and reason code, and each feedback's destination, state and stop reason, with no result.
+- **The source and audience checks stay.** A team review's content goes only to a current member of the team ([ADR 0167](0167-a-project-has-one-reviews-workflow.md), amendment of 2026-12-07, in #6245). The console's overview counts only reviews that its reader may read.
+- **This replaces these clauses:**
+  - Decision 2: "An admin's own work is never hidden from that admin", the exception for a review that attributes its item only to the reading admin, and the accepted trade-off for cells of two people. Dropping the exception for a review of the reading admin's item is a coordinator decision of 2026-12-07, within the maintainer's "no extra broad self-review exception".
+  - § Decision drivers, **Least data**, and § Consequences, the line on new consent: the words "outside the accepted trade-off of decision 2" and "outside the accepted trade-off" are dropped.
+  - Decision 5: the consent text of `reviews:explain` promises each practice's result only inside a required validation or a correction.
+  - Considered option 5 rejected a floor as too strict for a small team. That cost is now accepted: many cells of a small course team are suppressed.
+  - Decision 2: the sentence that the console counts a team's results and feedback for staff.
+  - Decision 6: the result of each practice outside the cases above.
+  - § Consequences: the line on cells of two people. § Revisit trigger: the two-person trade-off.
+  - § Confirmation: "when a cell of the reader's own work is suppressed" now reads "when a cell of fewer than 5 people goes out, the reader's own work included".
+
+**Confirmation of this amendment:**
+
+- `PracticeInsightServiceTest` fails when a cell of fewer than 5 people goes out, the reader's own work included, when a unanimous cell goes out, or when a released week changes.
+- `McpExplainReviewIntegrationTest` fails when `explain_review` returns a result outside a required validation or a correction, the reader's own review included.

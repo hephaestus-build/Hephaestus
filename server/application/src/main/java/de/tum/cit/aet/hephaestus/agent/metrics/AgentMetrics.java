@@ -4,6 +4,7 @@ public final class AgentMetrics {
     public static final String AGENT_JOB_BUDGET_HELD = "agent.job.budget.held";
     public static final String AGENT_JOB_BUDGET_REFUSED = "agent.job.budget.refused";
     public static final String AGENT_JOB_COMPOSITION_STOPPED = "agent.job.composition.stopped";
+    public static final String AGENT_JOB_COMPOSITION_INPUTS_READ = "agent.job.composition.inputs.read";
     public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_INFRA_RETRY_REQUEUED = "agent.job.infra.retry.requeued";
     public static final String AGENT_JOB_MODEL_REFUSED = "agent.job.model.refused";
@@ -74,6 +75,18 @@ public final class AgentMetrics {
     public static final String ATTEMPT_KEY_SYNC_FAILURES = "attempt.key.sync.failures";
     public static final String ATTEMPT_TOKEN_VERIFY = "attempt.token.verify";
     public static final String LLM_BUDGET_ALERT_FAILURE = "llm.budget.alert.failure";
+    /**
+     * Dispatch grants of personal model calls, by {@code result}: {@code granted} or the refusal's reason in lower case.
+     * A steady {@code unbounded} means that the server sends calls without a valid bound; any {@code unknown_spend}
+     * means that a personal call of this month has an unknown cost, which stops every personal call.
+     */
+    public static final String LLM_PERSONAL_GRANTS = "llm.personal.grants";
+    /**
+     * This UTC month's calls of unknown cost, by {@code source}: {@code personal_conversation} or {@code probe}. One
+     * personal call of unknown cost refuses every personal call until a trusted measurement prices it.
+     */
+    public static final String LLM_USAGE_UNKNOWN_COST_CALLS = "llm.usage.unknown.cost.calls";
+
     public static final String LLM_BUDGET_BLOCKED = "llm.budget.blocked";
     public static final String LLM_BUDGET_EXHAUSTED = "llm.budget.exhausted";
     public static final String LLM_POOL_COOLDOWN_ACTIVE = "llm.pool.cooldown.active";

@@ -41,14 +41,15 @@ public class PracticeTrialController {
             description = "Runs the practice on the item as a review does, but records no observation and sends no"
                     + " feedback. The trial counts against the workspace's AI budget.")
     public ResponseEntity<TrialDTO> start(WorkspaceContext context, @Valid @RequestBody StartTrialRequestDTO request) {
-        var id = trials.start(
-                context.id(), request, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(trials.get(context.id(), id));
+        long accountId = SecurityUtils.getCurrentAccountId().orElseThrow();
+        var id = trials.start(context.id(), request, accountId);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(trials.get(context.id(), id, accountId));
     }
 
     @GetMapping("/{trialId}")
     @Operation(operationId = "getPracticeTrial", summary = "Read a trial and what it found")
     public TrialDTO get(WorkspaceContext context, @PathVariable UUID trialId) {
-        return trials.get(context.id(), trialId);
+        return trials.get(
+                context.id(), trialId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

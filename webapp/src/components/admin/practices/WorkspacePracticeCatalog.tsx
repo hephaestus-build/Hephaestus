@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { GripVertical, Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
+import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
@@ -57,11 +57,11 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { itemKindNoun, type KnownItemKind } from "@/lib/item-kinds";
-import { feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
+import { feedbackModeSourceOf, postsNothingOnTheWork } from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
 import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";
@@ -174,6 +174,7 @@ export function WorkspacePracticeCatalog({
 			<QueryErrorAlert
 				error={library.state.error}
 				title="We could not load the catalog"
+				pending={library.state.pending}
 				onRetry={library.state.onRetry}
 			/>
 		);
@@ -233,6 +234,7 @@ export function WorkspacePracticeCatalog({
 						name={group.name}
 						icon={group.icon}
 						color={group.color}
+						savesOnChange
 						onChange={(patch) => onSetGroupVisual(group.slug, patch)}
 						disabled={pending.groupSlugs.has(group.slug)}
 					/>
@@ -280,12 +282,6 @@ export function WorkspacePracticeCatalog({
 						pending={pending.practiceSlugs.has(row.slug)}
 						onDelete={onDeletePractice}
 						onDownload={onDownloadPractice}
-					/>
-				)}
-				renderEntryPreview={(row) => (
-					<PracticeDragPreview
-						practice={row.practice}
-						inheritedFrom={inheritedFromFor(row.practice)}
 					/>
 				)}
 				getEmptyLabel={(groupSlug, total) => {
@@ -639,6 +635,9 @@ function PracticeRowDetails({
 							key="source"
 							source={feedbackModeSourceOf(practice.feedbackMode, "PRACTICE", inheritedFrom)}
 						/>,
+						...(postsNothingOnTheWork(practice.feedbackMode)
+							? [<span key="work-copy-off">Nothing is posted on the work</span>]
+							: []),
 						...(by === "HEPHAESTUS"
 							? []
 							: [
@@ -657,26 +656,5 @@ function PracticeRowDetails({
 				/>
 			</ItemDescription>
 		</ItemContent>
-	);
-}
-
-function PracticeDragPreview({
-	practice,
-	inheritedFrom,
-}: {
-	practice: Practice;
-	inheritedFrom: string | null;
-}) {
-	return (
-		<Item aria-hidden="true" variant="overlay" size="xs" className="flex-nowrap">
-			<div className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-				<GripVertical className="size-4" />
-			</div>
-			<PracticeRowDetails
-				practice={practice}
-				inheritedFrom={inheritedFrom}
-				title={<span className="break-words">{currentDefinition(practice).name}</span>}
-			/>
-		</Item>
 	);
 }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.auth.ratelimit;
 import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import io.github.bucket4j.ConsumptionProbe;
@@ -11,7 +12,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.Inet6Address;
 import java.net.URI;
+import java.util.HexFormat;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -86,7 +89,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         PUBLIC_USAGE("public-usage", false, false),
         // What a browser measured or met: losing a report costs less than refusing it with a 503. Anyone
         // can send one, so a refusal is counted, never logged: a log line per refusal is the flood itself.
-        BROWSER_REPORTS("browser-reports", true, true, false);
+        BROWSER_REPORTS("browser-reports", true, true, false),
+        // An editor host's pairing request: no credential yet, so keyed by the address (ADR 0166 rule 8). Both pairing
+        // limits refuse when the store cannot answer: a request that passed unchecked could guess codes.
+        HOST_PAIRING("host-pairing", false, false, true, true),
+        // A member's pairing page: the read, the approval and the refusal of a pairing request.
+        HOST_CODE_ENTRY("host-code-entry", true, false, true, true);
 
         private final String namespace;
         /** Whether the limit keys by account (with IP fallback) vs. always by IP. */
@@ -96,15 +104,24 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
         private final boolean logsRefusal;
 
+        /** Whether an IPv6 client is keyed by its /64, which one host usually holds whole. */
+        private final boolean ipv6ByNetwork;
+
         Endpoint(String namespace, boolean accountScoped, boolean failOpen) {
             this(namespace, accountScoped, failOpen, true);
         }
 
         Endpoint(String namespace, boolean accountScoped, boolean failOpen, boolean logsRefusal) {
+            this(namespace, accountScoped, failOpen, logsRefusal, false);
+        }
+
+        Endpoint(
+                String namespace, boolean accountScoped, boolean failOpen, boolean logsRefusal, boolean ipv6ByNetwork) {
             this.namespace = namespace;
             this.accountScoped = accountScoped;
             this.failOpen = failOpen;
             this.logsRefusal = logsRefusal;
+            this.ipv6ByNetwork = ipv6ByNetwork;
         }
     }
 
@@ -227,6 +244,15 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         || path.equals("/workspaces/gitlab/projects"))) {
             return Endpoint.GITLAB_PREFLIGHT;
         }
+        if ("POST".equals(method) && path.equals("/host/pairings")) {
+            return Endpoint.HOST_PAIRING;
+        }
+        if ((("GET".equals(method) || "HEAD".equals(method)) && path.matches("/user/host-pairings/[^/]+"))
+                || ("POST".equals(method)
+                        && (path.matches("/user/host-pairings/[^/]+/refusal")
+                                || path.matches("/workspaces/[^/]+/host-pairings/[^/]+/approval")))) {
+            return Endpoint.HOST_CODE_ENTRY;
+        }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
             return Endpoint.BROWSER_REPORTS;
         }
@@ -249,6 +275,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case PUBLIC_ACTIVITY -> properties.publicActivity();
             case PUBLIC_USAGE -> properties.publicUsage();
             case BROWSER_REPORTS -> properties.browserReports();
+            case HOST_PAIRING -> properties.hostPairing();
+            case HOST_CODE_ENTRY -> properties.hostCodeEntry();
         };
     }
 
@@ -265,7 +293,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 return endpoint.namespace + ":acct:" + sub.get();
             }
         }
-        return endpoint.namespace + ":ip:" + clientIp(request);
+        String clientIp = clientIp(request);
+        return endpoint.namespace + ":ip:" + (endpoint.ipv6ByNetwork ? network(clientIp) : clientIp);
     }
 
     private static Optional<String> currentSubject() {
@@ -287,6 +316,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     String clientIp(HttpServletRequest request) {
         String remote = request.getRemoteAddr();
         return remote != null ? remote : "unknown";
+    }
+
+    /** An IPv6 address as its /64; any other address as it is. */
+    static String network(String clientIp) {
+        return HostAddresses.literal(clientIp)
+                .filter(Inet6Address.class::isInstance)
+                .map(address -> HexFormat.of().formatHex(address.getAddress(), 0, 8) + "::/64")
+                .orElse(clientIp);
     }
 
     private void writeServiceUnavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {

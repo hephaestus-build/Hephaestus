@@ -47,6 +47,10 @@ import de.tum.cit.aet.hephaestus.practices.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.project.HostGrantController;
+import de.tum.cit.aet.hephaestus.project.HostPairingController;
+import de.tum.cit.aet.hephaestus.project.TeamProjectJoinController;
+import de.tum.cit.aet.hephaestus.project.UserHostGrantController;
+import de.tum.cit.aet.hephaestus.project.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
@@ -314,6 +318,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own support shares: each read binds the caller's account, and a share names its workspace
             // only for display (SupportShareIntegrationTest).
             OwnSupportShareController.class,
+            // The caller's own editor grants: each read and revoke binds the caller's account, and a grant names its
+            // workspace and team only for display (UserHostGrantControllerIntegrationTest).
+            UserHostGrantController.class,
             // The records that an instance admin delivered for the caller's access request: a delivery answers only
             // the account that its preview froze, across every workspace, and 404 to anyone else
             // (PersonDataDeliveryIntegrationTest).
@@ -347,6 +354,15 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The team grant (ADR 0166): the grant names its workspace and team. A host handler takes its scope from
             // the HostGrantPrincipal alone, after rule 5 held at this request (HostGrantAuthenticationIntegrationTest).
             HostGrantController.class,
+            // A pairing request precedes any workspace, and the caller's own read and refusal name none. The read
+            // lists only the caller's own teams in workspaces where they are an active member; approval is
+            // workspace-scoped (HostPairingIntegrationTest).
+            HostPairingController.class,
+            UserHostPairingController.class,
+            // A team project's join link: the token names its team and workspace, and the service finds it only in
+            // the team workspace that the path's slug names, under that workspace's row lock. Every other slug, token
+            // or workspace answers the same 404 and writes nothing (TeamProjectJoinIntegrationTest).
+            TeamProjectJoinController.class,
             // The attempt credential: a review attempt's token, or a sandbox token whose run resolves as above, names
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
@@ -696,6 +712,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // An account-wide security change; an unlink ends the account's Slack grants
+                                        // in every workspace of that link.
+                                        "AccountSecurityChangedEvent",
                                         // ConversationLedgerEvents carry workspaceId directly (Hephaestus ledger
                                         // notifications)
                                         "LedgerChanged",

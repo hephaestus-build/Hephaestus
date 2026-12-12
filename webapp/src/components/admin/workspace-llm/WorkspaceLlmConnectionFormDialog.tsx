@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type {
 	CreateWorkspaceLlmConnectionRequest,
@@ -16,7 +16,7 @@ import {
 	type LlmConnectionFieldsValue,
 	validateConnectionFields,
 } from "@/components/admin/llm/LlmConnectionFields";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -39,7 +39,7 @@ export interface WorkspaceLlmConnectionFormDialogProps {
 	editing: WorkspaceLlmConnection | null;
 	/** Shown above the fields, such as a failed refresh of the providers the form edits. */
 	notice?: ReactNode;
-	isSubmitting: boolean;
+	pending: boolean;
 	onCreate: (body: CreateWorkspaceLlmConnectionRequest) => void;
 	onUpdate: (id: number, body: UpdateWorkspaceLlmConnectionRequest) => void;
 }
@@ -71,7 +71,7 @@ type WorkspaceLlmConnectionFormDialogContentProps = Omit<
 function WorkspaceLlmConnectionFormDialogContent({
 	editing,
 	notice,
-	isSubmitting,
+	pending,
 	onCreate,
 	onUpdate,
 }: WorkspaceLlmConnectionFormDialogContentProps) {
@@ -82,7 +82,6 @@ function WorkspaceLlmConnectionFormDialogContent({
 	);
 	const [enabled, setEnabled] = useState(editing?.enabled ?? false);
 	const [errors, setErrors] = useState<FieldErrors<LlmConnectionFormField>>({});
-	const enabledId = useId();
 
 	const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -123,35 +122,40 @@ function WorkspaceLlmConnectionFormDialogContent({
 
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor={enabledId}>Active</FieldLabel>
+							<FieldLabel>Active</FieldLabel>
 							<FieldDescription>
 								{isEdit
 									? "Turn off to stop new requests using this connection."
 									: "Starts inactive. Turn it on after you add a priced model."}
 							</FieldDescription>
 						</FieldContent>
-						<Switch
-							id={enabledId}
-							checked={enabled}
-							disabled={!isEdit}
-							onCheckedChange={setEnabled}
-						/>
+						<Switch checked={enabled} disabled={!isEdit} onCheckedChange={setEnabled} />
 					</Field>
-					{editing?.enabled === true && !enabled && (
-						<Alert variant="warning">
-							<AlertTriangle aria-hidden />
-							<AlertTitle>All workspace models will stop immediately</AlertTitle>
-							<AlertDescription>
-								Practice reviews and conversations cannot run until you reactivate this provider or
-								pick another model.
-							</AlertDescription>
-						</Alert>
-					)}
+					<AlertRegion>
+						{editing?.enabled === true && !enabled && (
+							<Alert variant="warning">
+								<AlertTriangle aria-hidden />
+								<AlertTitle>All workspace models will stop immediately</AlertTitle>
+								<AlertDescription>
+									Practice reviews and conversations cannot run until you reactivate this provider
+									or pick another model.
+								</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
 				</DialogBody>
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-					<Button pending={isSubmitting} type="submit">
-						{isSubmitting ? "Saving…" : submitLabel}
+					<Button
+						pending={pending}
+						type="submit"
+						data-agent-confirm={
+							isEdit
+								? "Saves your changes to this AI provider."
+								: "Adds this AI provider to this workspace."
+						}
+					>
+						{pending ? "Saving…" : submitLabel}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

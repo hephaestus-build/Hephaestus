@@ -276,12 +276,14 @@ export const Loading = meta.story({
 });
 
 export const Unavailable = meta.story({
-	args: { state: { status: "error", error: new Error("Network Error"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network Error"), onRetry: fn() },
+	},
 });
 
 /** A refused read shows no release and offers no retry that would be refused again. */
 export const Refused = meta.story({
-	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/ask a workspace admin or instance admin/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).toBeNull();

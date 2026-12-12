@@ -19,15 +19,12 @@ export interface ModelWait {
 	waitsForModel: () => boolean;
 	/** Since when the session has waited for the model without a break; null while no call waits. */
 	waitingSince: () => number | null;
-	/** The session called the model at least once, so its length says how long a practice takes. */
-	measured: () => boolean;
 	holdsStarts: () => boolean;
 	onChange: () => void;
 }
 
 export function newModelWait(now: () => number = Date.now): ModelWait {
 	let calls = 0;
-	let called = false;
 	let since: number | null = null;
 	let starting: NodeJS.Timeout | undefined;
 	const wait: ModelWait = {
@@ -44,7 +41,6 @@ export function newModelWait(now: () => number = Date.now): ModelWait {
 		},
 		call: () => {
 			calls += 1;
-			called = true;
 			since ??= now();
 			wait.started();
 			let open = true;
@@ -61,7 +57,6 @@ export function newModelWait(now: () => number = Date.now): ModelWait {
 		},
 		waitsForModel: () => calls > 0,
 		waitingSince: () => since,
-		measured: () => called,
 		holdsStarts: () => calls > 0 || starting !== undefined,
 		onChange: () => undefined,
 	};
@@ -96,10 +91,8 @@ export class SessionPace {
 	/**
 	 * Waits until a session may start. An empty Pod may always start one, or a review could never
 	 * finish. False if `signal` ended the wait, or if the time left before `deadline` is shorter than
-	 * the sessions so far took: a session that the deadline stops spends its work for nothing. Only a
-	 * session that called the model counts. A practice whose start finds its sources stale ends in
-	 * seconds with no call, and counting it would let a real practice start too late to finish.
-	 * Before any such session has finished there is no estimate, so the session starts.
+	 * the sessions so far took: a session that the deadline stops spends its work for nothing. Before
+	 * any session has finished there is no estimate, so the session starts.
 	 */
 	async nextStart(signal: AbortSignal, deadline = Number.POSITIVE_INFINITY): Promise<boolean> {
 		while (!signal.aborted && !this.mayStart()) {
@@ -133,7 +126,7 @@ export class SessionPace {
 		wait.started();
 		wait.onChange = () => undefined;
 		const startedAt = this.running.get(wait);
-		if (startedAt !== undefined && wait.measured()) {
+		if (startedAt !== undefined) {
 			this.finished = {
 				sessions: this.finished.sessions + 1,
 				ms: this.finished.ms + this.now() - startedAt,

@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796771746655-1" author="hephaestus">
+        <comment>A sealed review whose producer is the work place has a mentor inbox owned by that work place (ADR 0160, amendment of 2026-12-08): its event, request and attempts name the workspace and the reviewed item, and no account or team. They answer only to a transaction that binds that work place. They go with their review and with the workspace's purge, as a person's sealed review rows do, and a person's erasure never reaches them. The other mentor stores keep a person's or a team's rows only. NOT VALID adds each check without a table scan, so each table is locked only for a moment, and the next change set validates them. The previous release writes only PERSONAL and TEAM rows.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- The work place is the reviewed item of the workspace. Only a sealed review's event, request and attempts are a work
+-- place's, and none of them names a person.
+ALTER TABLE public.mentor_request
+    ADD COLUMN work_place_id BIGINT,
+    DROP CONSTRAINT ck_mentor_request_owner_kind,
+    ADD CONSTRAINT ck_mentor_request_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+    ADD CONSTRAINT ck_mentor_request_work_place CHECK ((owner_kind = 'WORK_PLACE') = (work_place_id IS NOT NULL))
+        NOT VALID,
+    ADD CONSTRAINT ck_mentor_request_work_place_shape CHECK (owner_kind <> 'WORK_PLACE'
+        OR (kind = 'REVIEW' AND workspace_id IS NOT NULL)) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_owner,
+    ADD CONSTRAINT ck_mentor_request_owner CHECK ((account_id IS NULL)
+        = (owner_kind IN ('TEAM', 'WORK_PLACE') AND kind = 'REVIEW')) NOT VALID,
+    -- The key that a reference to a work place's request names its owner by.
+    ADD CONSTRAINT uk_mentor_request_work_place UNIQUE (work_place_id, workspace_id, id);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DELETE FROM public.mentor_request WHERE owner_kind = 'WORK_PLACE';
+ALTER TABLE public.mentor_request DROP CONSTRAINT uk_mentor_request_work_place,
+    DROP CONSTRAINT ck_mentor_request_owner,
+    ADD CONSTRAINT ck_mentor_request_owner CHECK ((account_id IS NULL) = (owner_kind = 'TEAM' AND kind = 'REVIEW')),
+    DROP CONSTRAINT ck_mentor_request_work_place_shape, DROP CONSTRAINT ck_mentor_request_work_place,
+    DROP CONSTRAINT ck_mentor_request_owner_kind,
+    ADD CONSTRAINT ck_mentor_request_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    DROP COLUMN work_place_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-2" author="hephaestus">
+        <comment>Validation reads every row of mentor_request without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_owner_kind;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_place;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_place_shape;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_owner;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-3" author="hephaestus">
+        <comment>A work place's attempt names the work place and the workspace, and no account. NOT VALID adds each check and the key without a table scan, and the next change set validates them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt
+    ADD COLUMN work_place_id BIGINT,
+    DROP CONSTRAINT ck_mentor_attempt_owner_kind,
+    ADD CONSTRAINT ck_mentor_attempt_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+    ADD CONSTRAINT ck_mentor_attempt_work_place CHECK ((owner_kind = 'WORK_PLACE') = (work_place_id IS NOT NULL))
+        NOT VALID,
+    ADD CONSTRAINT ck_mentor_attempt_work_place_shape CHECK (owner_kind <> 'WORK_PLACE'
+        OR (account_id IS NULL AND workspace_id IS NOT NULL)) NOT VALID,
+    DROP CONSTRAINT ck_mentor_attempt_owner,
+    ADD CONSTRAINT ck_mentor_attempt_owner CHECK (account_id IS NOT NULL OR owner_kind IN ('TEAM', 'WORK_PLACE'))
+        NOT VALID;
+-- uk_mentor_attempt_version does not hold without an account.
+CREATE UNIQUE INDEX uk_mentor_attempt_work_place_version
+    ON public.mentor_attempt (work_place_id, request_id, request_version) WHERE owner_kind = 'WORK_PLACE';
+
+-- A foreign key ignores row-level security, and a key with a NULL column is not checked. So a work place's reference
+-- to its request names the work place and the workspace, as a team's names the team: the request's deletion with its
+-- review then removes its attempts for every owner.
+ALTER TABLE public.mentor_attempt
+    ADD CONSTRAINT sfk_mentor_attempt_request_work_place FOREIGN KEY (work_place_id, workspace_id, request_id)
+        REFERENCES public.mentor_request (work_place_id, workspace_id, id) ON DELETE CASCADE NOT VALID;
+-- The key leads an index, so a request's delete does not scan the attempts.
+CREATE INDEX idx_mentor_attempt_work_place_request ON public.mentor_attempt (work_place_id, workspace_id, request_id);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DELETE FROM public.mentor_attempt WHERE owner_kind = 'WORK_PLACE';
+DROP INDEX public.idx_mentor_attempt_work_place_request;
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT sfk_mentor_attempt_request_work_place;
+DROP INDEX public.uk_mentor_attempt_work_place_version;
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_owner,
+    ADD CONSTRAINT ck_mentor_attempt_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM'),
+    DROP CONSTRAINT ck_mentor_attempt_work_place_shape, DROP CONSTRAINT ck_mentor_attempt_work_place,
+    DROP CONSTRAINT ck_mentor_attempt_owner_kind,
+    ADD CONSTRAINT ck_mentor_attempt_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    DROP COLUMN work_place_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-4" author="hephaestus">
+        <comment>Validation reads every row of mentor_attempt without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_owner_kind;
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_work_place;
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_work_place_shape;
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_owner;
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT sfk_mentor_attempt_request_work_place;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-5" author="hephaestus">
+        <comment>A work place's event names the work place and the workspace, and no account. NOT VALID adds each check and the key without a table scan, and the next change set validates them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_event
+    ADD COLUMN work_place_id BIGINT,
+    DROP CONSTRAINT ck_mentor_event_owner_kind,
+    ADD CONSTRAINT ck_mentor_event_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+    ADD CONSTRAINT ck_mentor_event_work_place CHECK ((owner_kind = 'WORK_PLACE') = (work_place_id IS NOT NULL))
+        NOT VALID,
+    ADD CONSTRAINT ck_mentor_event_work_place_shape CHECK (owner_kind <> 'WORK_PLACE'
+        OR (kind = 'REVIEW_SEALED' AND workspace_id IS NOT NULL)) NOT VALID,
+    DROP CONSTRAINT ck_mentor_event_owner,
+    ADD CONSTRAINT ck_mentor_event_owner CHECK ((account_id IS NULL)
+        = (owner_kind IN ('TEAM', 'WORK_PLACE') AND kind = 'REVIEW_SEALED')) NOT VALID,
+    ADD CONSTRAINT sfk_mentor_event_request_work_place FOREIGN KEY (work_place_id, workspace_id, request_id)
+        REFERENCES public.mentor_request (work_place_id, workspace_id, id) NOT VALID;
+-- The key leads an index, so a request's delete does not scan the events.
+CREATE INDEX idx_mentor_event_work_place_request ON public.mentor_event (work_place_id, workspace_id, request_id);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DELETE FROM public.mentor_event WHERE owner_kind = 'WORK_PLACE';
+DROP INDEX public.idx_mentor_event_work_place_request;
+ALTER TABLE public.mentor_event DROP CONSTRAINT sfk_mentor_event_request_work_place,
+    DROP CONSTRAINT ck_mentor_event_owner,
+    ADD CONSTRAINT ck_mentor_event_owner CHECK ((account_id IS NULL)
+        = (owner_kind = 'TEAM' AND kind = 'REVIEW_SEALED')),
+    DROP CONSTRAINT ck_mentor_event_work_place_shape, DROP CONSTRAINT ck_mentor_event_work_place,
+    DROP CONSTRAINT ck_mentor_event_owner_kind,
+    ADD CONSTRAINT ck_mentor_event_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    DROP COLUMN work_place_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-6" author="hephaestus">
+        <comment>Validation reads every row of mentor_event without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_event VALIDATE CONSTRAINT ck_mentor_event_owner_kind;
+            ALTER TABLE public.mentor_event VALIDATE CONSTRAINT ck_mentor_event_work_place;
+            ALTER TABLE public.mentor_event VALIDATE CONSTRAINT ck_mentor_event_work_place_shape;
+            ALTER TABLE public.mentor_event VALIDATE CONSTRAINT ck_mentor_event_owner;
+            ALTER TABLE public.mentor_event VALIDATE CONSTRAINT sfk_mentor_event_request_work_place;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-7" author="hephaestus">
+        <comment>The other stores hold a person's or a team's rows only. NOT VALID adds the checks of mentor_source without a table scan, and the next change set validates them.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_source
+                DROP CONSTRAINT ck_mentor_source_owner_kind,
+                ADD CONSTRAINT ck_mentor_source_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+                ADD CONSTRAINT ck_mentor_source_not_work_place CHECK (owner_kind &lt;&gt; 'WORK_PLACE') NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.mentor_source DROP CONSTRAINT ck_mentor_source_not_work_place,
+                    DROP CONSTRAINT ck_mentor_source_owner_kind,
+                    ADD CONSTRAINT ck_mentor_source_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-8" author="hephaestus">
+        <comment>Validation reads every row of mentor_source without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_source VALIDATE CONSTRAINT ck_mentor_source_owner_kind;
+            ALTER TABLE public.mentor_source VALIDATE CONSTRAINT ck_mentor_source_not_work_place;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-9" author="hephaestus">
+        <comment>NOT VALID adds the checks of mentor_effect without a table scan, and the next change set validates them.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_effect
+                DROP CONSTRAINT ck_mentor_effect_owner_kind,
+                ADD CONSTRAINT ck_mentor_effect_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+                ADD CONSTRAINT ck_mentor_effect_not_work_place CHECK (owner_kind &lt;&gt; 'WORK_PLACE') NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.mentor_effect DROP CONSTRAINT ck_mentor_effect_not_work_place,
+                    DROP CONSTRAINT ck_mentor_effect_owner_kind,
+                    ADD CONSTRAINT ck_mentor_effect_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-10" author="hephaestus">
+        <comment>Validation reads every row of mentor_effect without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_effect VALIDATE CONSTRAINT ck_mentor_effect_owner_kind;
+            ALTER TABLE public.mentor_effect VALIDATE CONSTRAINT ck_mentor_effect_not_work_place;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-11" author="hephaestus">
+        <comment>NOT VALID adds the checks of mentor_attempt_basis without a table scan, and the next change set validates them.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt_basis
+                DROP CONSTRAINT ck_mentor_attempt_basis_owner_kind,
+                ADD CONSTRAINT ck_mentor_attempt_basis_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+                ADD CONSTRAINT ck_mentor_attempt_basis_not_work_place CHECK (owner_kind &lt;&gt; 'WORK_PLACE') NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.mentor_attempt_basis DROP CONSTRAINT ck_mentor_attempt_basis_not_work_place,
+                    DROP CONSTRAINT ck_mentor_attempt_basis_owner_kind,
+                    ADD CONSTRAINT ck_mentor_attempt_basis_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-12" author="hephaestus">
+        <comment>Validation reads every row of mentor_attempt_basis without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt_basis VALIDATE CONSTRAINT ck_mentor_attempt_basis_owner_kind;
+            ALTER TABLE public.mentor_attempt_basis VALIDATE CONSTRAINT ck_mentor_attempt_basis_not_work_place;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-13" author="hephaestus">
+        <comment>NOT VALID adds the checks of mentor_attempt_basis_edge without a table scan, and the next change set validates them.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt_basis_edge
+                DROP CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind,
+                ADD CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM', 'WORK_PLACE')) NOT VALID,
+                ADD CONSTRAINT ck_mentor_attempt_basis_edge_not_work_place CHECK (owner_kind &lt;&gt; 'WORK_PLACE') NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE public.mentor_attempt_basis_edge DROP CONSTRAINT ck_mentor_attempt_basis_edge_not_work_place,
+                    DROP CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind,
+                    ADD CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-14" author="hephaestus">
+        <comment>Validation reads every row of mentor_attempt_basis_edge without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt_basis_edge VALIDATE CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind;
+            ALTER TABLE public.mentor_attempt_basis_edge VALIDATE CONSTRAINT ck_mentor_attempt_basis_edge_not_work_place;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796771746655-15" author="hephaestus">
+        <comment>A work place's rows answer only to a transaction that binds its workspace and work place. A person's or a team's binding never shows them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- The work place bound to the transaction, as current_owner_team() is the team: OwnerScope.ofWorkPlaceJob binds it
+-- with its workspace, and never with an account or a team.
+CREATE FUNCTION public.current_owner_work_place() RETURNS bigint
+    LANGUAGE sql STABLE
+    AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_work_place', true), '')::bigint $$;
+
+CREATE POLICY mentor_event_work_place ON public.mentor_event TO hephaestus_app
+    USING (owner_kind = 'WORK_PLACE' AND workspace_id = public.current_owner_workspace()
+        AND work_place_id = public.current_owner_work_place())
+    WITH CHECK (owner_kind = 'WORK_PLACE' AND workspace_id = public.current_owner_workspace()
+        AND work_place_id = public.current_owner_work_place());
+CREATE POLICY mentor_request_work_place ON public.mentor_request TO hephaestus_app
+    USING (owner_kind = 'WORK_PLACE' AND workspace_id = public.current_owner_workspace()
+        AND work_place_id = public.current_owner_work_place())
+    WITH CHECK (owner_kind = 'WORK_PLACE' AND workspace_id = public.current_owner_workspace()
+        AND work_place_id = public.current_owner_work_place());
+CREATE POLICY mentor_attempt_work_place ON public.mentor_attempt TO hephaestus_app
+    USING (owner_kind = 'WORK_PLACE' AND workspace_id = public.current_owner_workspace()
+        AND work_place_id = public.current_owner_work_place())
+    WITH CHECK (owner_kind = 'WORK_PLACE' AND workspace_id = public.current_owner_workspace()
+        AND work_place_id = public.current_owner_work_place());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP POLICY mentor_attempt_work_place ON public.mentor_attempt;
+DROP POLICY mentor_request_work_place ON public.mentor_request;
+DROP POLICY mentor_event_work_place ON public.mentor_event;
+DROP FUNCTION public.current_owner_work_place();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

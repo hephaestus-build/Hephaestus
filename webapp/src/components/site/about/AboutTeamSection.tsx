@@ -24,7 +24,7 @@ export function AboutTeamSection({
 			<ProjectManagerCard projectManager={projectManager} />
 			<ContributorSection
 				contributors={contributors}
-				isLoading={isContributorsLoading}
+				loading={isContributorsLoading}
 				isError={isContributorsError}
 			/>
 		</section>

@@ -51,10 +51,11 @@ export const STATUS_VARIANT = {
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
 	followedJobId?: number;
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the jobs again failed; the jobs last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	page?: number;
@@ -266,10 +267,11 @@ function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 export function WorkspaceSyncJobsTable({
 	jobs,
 	followedJobId,
-	isLoading = false,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	page,
 	totalPages,
@@ -277,11 +279,16 @@ export function WorkspaceSyncJobsTable({
 }: WorkspaceSyncJobsTableProps) {
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load the sync history" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load the sync history"
+				pending={pending}
+				onRetry={onRetry}
+			/>
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table aria-label="Sync jobs">
 				<JobsTableHeader />

@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { adminListUsersInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { AdminAccountView, InstanceSettings } from "@/api/types.gen";
@@ -9,6 +9,7 @@ import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred, type Deferred } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -84,6 +85,43 @@ function serveRoleChanges(earlierAccounts: AdminAccountView[] = [], failFirstCha
 }
 
 describe("instance users route", () => {
+	it("keeps the same Retry focused while the next page loads again", async () => {
+		const held = deferred<Response>();
+		const ada = { id: 7, displayName: "Ada Lovelace", appRole: "USER", status: "ACTIVE" };
+		const grace = { id: 8, displayName: "Grace Hopper", appRole: "USER", status: "ACTIVE" };
+		const replies = [
+			HttpResponse.json(accountPage([ada], 0, 2)),
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+			held.promise,
+		];
+		const pages: number[] = [];
+		server.use(
+			http.get("*/admin/users", async ({ request }) => {
+				pages.push(Number(new URL(request.url).searchParams.get("page")));
+				const response = replies.shift();
+				assert(response);
+				return response;
+			}),
+		);
+		renderRouteAt("/admin/users");
+		const user = userEvent.setup();
+		try {
+			await user.click(await screen.findByRole("button", { name: "Load more" }, ROUTE_RENDER_WAIT));
+			const title = await screen.findByText("We could not load more users");
+			const alert = title.closest<HTMLElement>('[role="alert"]');
+			assert(alert);
+			const retry = within(alert).getByRole("button", { name: "Retry" });
+			await expectPendingRetry(retry, () => pages.length, user);
+			screen.getByText("We could not load more users");
+			within(screen.getByRole("table", { name: "Application users" })).getByText("Ada Lovelace");
+			expect(pages).toStrictEqual([0, 1, 1]);
+		} finally {
+			held.resolve(HttpResponse.json(accountPage([grace], 1, 2)));
+		}
+		await screen.findByText("Grace Hopper");
+		expect(screen.queryByText("We could not load more users")).toBeNull();
+	});
+
 	it("shows the saved role and its inverse action after a successful role change", async () => {
 		const { reads, changes } = serveRoleChanges();
 		renderRouteAt("/admin/users");

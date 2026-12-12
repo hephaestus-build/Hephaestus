@@ -46,24 +46,24 @@ class WorkspaceScopeFilterTest {
 
     @Test
     void shouldAllowRepositoriesOfAnAllowedNestedGroupWithoutAllowingItsSiblings() {
-        WorkspaceScopeFilter filter = filter(Set.of("hephaestustest/introcourse"), Set.of());
+        WorkspaceScopeFilter filter = filter(Set.of("course.fixture.invalid/workshop"), Set.of());
 
         assertThat(filter.isRepositoryAllowed(
-                        workspace("hephaestustest/introcourse"), "hephaestustest/introcourse/team-1/project"))
+                        workspace("course.fixture.invalid/workshop"), "course.fixture.invalid/workshop/team1/project"))
                 .isTrue();
-        assertThat(filter.isRepositoryAllowed(
-                        workspace("hephaestustest/other-course"), "hephaestustest/other-course/project"))
+        String sibling = "course.fixture.invalid/other-course";
+        assertThat(filter.isRepositoryAllowed(workspace(sibling), sibling + "/project"))
                 .isFalse();
     }
 
     @Test
     void shouldStillRequireTheExactRepositoryWhenRepositoriesAreFiltered() {
-        WorkspaceScopeFilter filter = filter(Set.of(), Set.of("hephaestustest/introcourse/allowed"));
-        Workspace workspace = workspace("hephaestustest/introcourse");
+        WorkspaceScopeFilter filter = filter(Set.of(), Set.of("course.fixture.invalid/workshop/allowed"));
+        Workspace workspace = workspace("course.fixture.invalid/workshop");
 
-        assertThat(filter.isRepositoryAllowed(workspace, "hephaestustest/introcourse/allowed"))
+        assertThat(filter.isRepositoryAllowed(workspace, "course.fixture.invalid/workshop/allowed"))
                 .isTrue();
-        assertThat(filter.isRepositoryAllowed(workspace, "hephaestustest/introcourse/other"))
+        assertThat(filter.isRepositoryAllowed(workspace, "course.fixture.invalid/workshop/other"))
                 .isFalse();
     }
 }

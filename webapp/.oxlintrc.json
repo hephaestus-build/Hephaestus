@@ -9,7 +9,8 @@
 	"env": { "browser": true, "es2022": true },
 	"settings": {
 		"react": { "version": "19.2" },
-		"jsx-a11y": { "components": { "Label": "label", "FieldLabel": "label" } }
+		// FieldLabel associates through UI SDK context, which the JSX rule cannot see.
+		"jsx-a11y": { "components": { "Label": "label" } }
 	},
 
 	"ignorePatterns": [
@@ -89,7 +90,7 @@
 					{ "pattern": "^Card$", "allow": ["layout", "effects", "outline-none"] },
 					// A box the caller fills: its padding and gap are the caller's.
 					{
-						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationContent|PopoverContent|SidebarGroup|Tabs|TabsList|ToggleGroup)$",
+						"pattern": "^(AlertDescription|CardContent|CardHeader|CardFooter|DialogBody|DialogHeader|DrawerBody|DrawerHeader|FieldGroup|HoverCardContent|ItemActions|ItemContent|ItemGroup|Message|MessageFooter|MessageHeader|MessageScrollerContent|PaginationList|PopoverContent|SidebarGroup|Tabs|TabsList|TimelineItem|ToggleGroup)$",
 						"allow": ["layout", "spacing"]
 					},
 					// A layout root — a grid, a flex column, a bare trigger — has nothing to restyle;
@@ -101,7 +102,7 @@
 					// A text slot: its type, tone, and the padding or gap around what it holds follow the
 					// text around it.
 					{
-						"pattern": "^(AccordionContent|ButtonGroupText|CardTitle|DialogTitle|DrawerTitle|DropdownMenuLabel|FieldDescription|FieldLegend|ItemDescription|ItemTitle|Label|PopoverTitle|TableCell|TableHead)$",
+						"pattern": "^(AccordionContent|ButtonGroupText|CardTitle|DialogTitle|DrawerTitle|DropdownMenuLabel|FieldDescription|FieldLegend|ItemDescription|ItemTitle|Label|PopoverTitle|TableCell|TableHead|TimelineTime|TimelineTitle)$",
 						"allow": ["layout", "typography", "color", "spacing"]
 					},
 					// A label that wraps its control takes that control's surface, dimming and easing, and
@@ -216,6 +217,7 @@
 		"hephaestus/new-tab-link-says-so": "error",
 		"hephaestus/no-context-provider": "error",
 		"hephaestus/no-manual-query-key": "error",
+		"hephaestus/destructive-is-a-button": "error",
 		"hephaestus/no-unsafe-definition-lookup": "error",
 		"hephaestus/no-spinner-in-button": "error",
 		"hephaestus/confirm-keeps-focus": "error"
@@ -286,6 +288,11 @@
 			"rules": { "shadcn/no-raw-colors": ["error", { "scanAllStrings": true }] }
 		},
 		{
+			// The primitive defines the destructive look; only its callers are held to `<Button>`.
+			"files": ["src/components/ui/**"],
+			"rules": { "hephaestus/destructive-is-a-button": "off" }
+		},
+		{
 			// `@/` maps to `src/`, so nothing here can spell a sibling any other way. This is a
 			// self-contained tool, not part of the app tree.
 			"files": ["tools/**"],
@@ -298,7 +305,7 @@
 			"rules": { "import/no-relative-parent-imports": "off" }
 		},
 		{
-			// The three entries below restate the `sonner` entry for their own trees, and the entry after them
+			// The three entries below restate the toast entry for their own trees, and the entry after them
 			// exempts the two adapters.
 			"files": ["src/**"],
 			"excludeFiles": ["src/lib/**", "src/components/**"],
@@ -314,9 +321,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -347,9 +354,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -390,9 +397,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -429,9 +436,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -472,9 +479,9 @@
 								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
 							},
 							{
-								"name": "sonner",
+								"name": "@ui-sdk/react/toast",
 								"allowTypeImports": true,
-								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
 							}
 						],
 						"patterns": [
@@ -496,9 +503,8 @@
 			}
 		},
 		{
-			// The two adapters over sonner, and the only files that may import it. Each imports nothing else
-			// that the entries above restrict.
-			"files": ["src/lib/toast.ts", "src/components/ui/sonner.tsx"],
+			// Only the toast facade and host may import the SDK toast parts.
+			"files": ["src/lib/toast.ts", "src/components/ui/ToastHost.tsx"],
 			"rules": { "no-restricted-imports": "off" }
 		},
 		{

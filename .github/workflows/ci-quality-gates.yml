@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         default: "false"
+      story_plays:
+        description: "Whether to open every story in a plain frame of the built Storybook: the Storybook setup changed, or the nightly run"
+        required: false
+        type: string
+        default: "false"
     secrets:
       CHROMATIC_PROJECT_TOKEN:
         required: false
@@ -722,3 +727,35 @@ jobs:
             echo "::error::Storybook interaction tests failed."
             exit 1
           fi
+
+  # The story tests run each play in Vitest, inside React's act. The Storybook interface and Chromatic
+  # open it in a plain frame of the built Storybook, where it can fail although the tests pass (#5911).
+  # Only the Storybook setup can make the two disagree, so this runs when that setup changes and
+  # nightly on main (story-plays-nightly.yml). Each shard builds Storybook itself, so no shard waits
+  # for another.
+  webapp-story-plays:
+    name: Webapp story plays
+    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-browsers
+      - name: Build Storybook
+        run: vp run --filter webapp build-storybook
+      # The deadline leaves room above the slowest shard and stays under the job's 20 minutes.
+      - name: Open every story in a plain frame
+        env:
+          HEPHAESTUS_NODE_TEST_SHARD: ${{ matrix.shard }}/4
+        run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 900 vp run ci:webapp-story-plays

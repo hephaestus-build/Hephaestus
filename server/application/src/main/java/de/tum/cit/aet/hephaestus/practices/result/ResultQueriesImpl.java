@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
-import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -54,6 +53,9 @@ public class ResultQueriesImpl implements ResultQueries {
                     + " i.id=r.item_id AND i.workspace_id=r.workspace_id LEFT JOIN practice_version v ON"
                     + " v.id=r.practice_version_id AND v.workspace_id=r.workspace_id JOIN practice_version cv ON"
                     + " cv.id=p.current_version_id AND cv.workspace_id=p.workspace_id ";
+    private static final String PROBLEM_JOIN =
+            JOIN + " JOIN problem child ON child.result_id=r.id AND child.workspace_id=r.workspace_id ";
+
     private static final String INCORRECT =
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
                     + " m.kind='INCORRECT' AND m.removed_at IS NULL)";
@@ -62,8 +64,10 @@ public class ResultQueriesImpl implements ResultQueries {
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
     private static final String DISAGREED =
             "EXISTS(SELECT 1 FROM feedback_basis b JOIN feedback_response s ON s.feedback_id=b.feedback_id AND"
-                    + " s.workspace_id=b.workspace_id WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id AND"
-                    + " s.resolution='DISAGREE' AND s.id=(SELECT latest.id FROM feedback_response latest WHERE"
+                    + " s.workspace_id=b.workspace_id JOIN feedback f ON f.workspace_id=b.workspace_id"
+                    + " AND f.id=b.feedback_id WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id AND "
+                    + TeamAudience.FEEDBACK_AVAILABLE
+                    + " AND s.resolution='DISAGREE' AND s.id=(SELECT latest.id FROM feedback_response latest WHERE"
                     + " latest.workspace_id=s.workspace_id AND latest.feedback_id=s.feedback_id ORDER BY latest.created_at"
                     + " DESC,latest.id::text DESC LIMIT 1))";
     private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION
@@ -74,8 +78,7 @@ public class ResultQueriesImpl implements ResultQueries {
     @Override
     public Page<Result> list(
             long workspaceId, ResultQueryFilter filter, ResultSort sort, boolean displayableOnly, Pageable page) {
-        var selection = selection(workspaceId, filter);
-        String where = selection.where() + (displayableOnly ? " AND r.outcome <> 'DOES_NOT_APPLY'" : "");
+        var selection = resultSelection(workspaceId, filter, displayableOnly);
         String order = switch (sort) {
             case ACTIONABILITY ->
                 "CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 WHEN 'MINOR' THEN 2 WHEN 'TRIVIAL'"
@@ -83,13 +86,10 @@ public class ResultQueriesImpl implements ResultQueries {
             case OLDEST -> "r.recorded_at ASC,r.id::text ASC";
             case NEWEST -> "r.recorded_at DESC,r.id::text DESC";
         };
-        long total = session()
-                .createNativeQuery("SELECT count(*)" + JOIN + where, Long.class)
-                .setProperties(selection.params())
-                .getSingleResult();
+        long total = count(JOIN, selection);
         var rows = session()
                 .createNativeQuery(
-                        "SELECT r.*" + JOIN + where + " ORDER BY " + order + " LIMIT :limit OFFSET :offset",
+                        "SELECT r.*" + JOIN + selection.where() + " ORDER BY " + order + " LIMIT :limit OFFSET :offset",
                         Result.class)
                 .setProperties(selection.params())
                 .setParameter("limit", page.getPageSize())
@@ -99,7 +99,50 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     @Override
+    public long countMatching(long workspaceId, ResultQueryFilter filter, boolean displayableOnly) {
+        return count(JOIN, resultSelection(workspaceId, filter, displayableOnly));
+    }
+
+    private Selection resultSelection(long workspaceId, ResultQueryFilter filter, boolean displayableOnly) {
+        var selection = selection(workspaceId, filter);
+        return displayableOnly
+                ? new Selection(selection.where() + " AND r.outcome <> 'DOES_NOT_APPLY'", selection.params())
+                : selection;
+    }
+
+    @Override
+    public long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child) {
+        return count(PROBLEM_JOIN, problemSelection(workspaceId, filter, child));
+    }
+
+    @Override
     public Page<Problem> problems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
+        var selection = problemSelection(workspaceId, filter, child);
+        long total = count(PROBLEM_JOIN, selection);
+        var rows = session()
+                .createNativeQuery(
+                        "SELECT child.*" + PROBLEM_JOIN + selection.where()
+                                + " ORDER BY "
+                                + (child.sort() == ReviewListSort.OLDEST
+                                        ? "r.recorded_at ASC,r.id::text ASC"
+                                        : "r.recorded_at DESC,r.id::text DESC")
+                                + ",child.position ASC LIMIT :limit OFFSET :offset",
+                        Problem.class)
+                .setProperties(selection.params())
+                .setParameter("limit", page.getPageSize())
+                .setParameter("offset", page.getOffset())
+                .getResultList();
+        return new PageImpl<>(rows, page, total);
+    }
+
+    private long count(String join, Selection selection) {
+        return session()
+                .createNativeQuery("SELECT count(*)" + join + selection.where(), Long.class)
+                .setProperties(selection.params())
+                .getSingleResult();
+    }
+
+    private Selection problemSelection(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child) {
         var s = selection(workspaceId, filter);
         var where = new StringBuilder(s.where());
         var params = new LinkedHashMap<>(s.params());
@@ -121,26 +164,8 @@ public class ResultQueriesImpl implements ResultQueries {
         if (child.openOnly())
             where.append(
                     " AND r.ended_at IS NULL AND r.outcome='NOT_MET' AND NOT " + INCORRECT + " AND NOT " + ACCEPTED);
-        String joined = JOIN + " JOIN problem child ON child.result_id=r.id AND child.workspace_id=r.workspace_id ";
-        if (child.openOnly()) sourceCurrentness(workspaceId, joined, where, params, Currentness.CURRENT);
-        long total = session()
-                .createNativeQuery("SELECT count(*)" + joined + where, Long.class)
-                .setProperties(params)
-                .getSingleResult();
-        var rows = session()
-                .createNativeQuery(
-                        "SELECT child.*" + joined + where
-                                + " ORDER BY "
-                                + (child.sort() == ReviewListSort.OLDEST
-                                        ? "r.recorded_at ASC,r.id::text ASC"
-                                        : "r.recorded_at DESC,r.id::text DESC")
-                                + ",child.position ASC LIMIT :limit OFFSET :offset",
-                        Problem.class)
-                .setProperties(params)
-                .setParameter("limit", page.getPageSize())
-                .setParameter("offset", page.getOffset())
-                .getResultList();
-        return new PageImpl<>(rows, page, total);
+        if (child.openOnly()) sourceCurrentness(workspaceId, PROBLEM_JOIN, where, params, Currentness.CURRENT);
+        return new Selection(where.toString(), params);
     }
 
     @Override
@@ -318,7 +343,8 @@ public class ResultQueriesImpl implements ResultQueries {
         var where = new StringBuilder(" WHERE r.workspace_id=:ws AND " + TeamAudience.RESULT_READABLE);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("readableTeams", TeamReaders.parameter(f.readableTeams()));
+        params.put("readableTeams", f.teamContent().teamsParameter());
+        params.put("endedReviews", f.teamContent().endedReviewsParameter());
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());
         if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());

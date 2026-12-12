@@ -318,7 +318,14 @@ const onRetryOverview = fn();
 
 /** Every region reads the overview, so its failure takes the page, with no window toggle to press. */
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: onRetryOverview } },
+	args: {
+		state: {
+			status: "error",
+			pending: false,
+			error: new Error("Network down"),
+			onRetry: onRetryOverview,
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(GROUPS_LOAD_ERROR)).toBeVisible();
 		await expect(canvas.queryByRole("radiogroup", { name: "Time range" })).toBeNull();
@@ -331,7 +338,14 @@ const onRetryTiles = fn();
 
 /** The window's figures failed: their section says so, and the bars, which read no window, stay. */
 export const TilesLoadError = meta.story({
-	args: { tiles: { status: "error", error: new Error("Network down"), onRetry: onRetryTiles } },
+	args: {
+		tiles: {
+			status: "error",
+			pending: false,
+			error: new Error("Network down"),
+			onRetry: onRetryTiles,
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(FIGURES_LOAD_ERROR)).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "All practice groups" })).toBeVisible();

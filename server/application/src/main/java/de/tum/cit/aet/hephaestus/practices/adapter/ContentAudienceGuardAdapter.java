@@ -27,15 +27,12 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
 
     @Override
     public boolean mayReadTeam(long workspaceId, UUID teamId, long accountId) {
-        if (teams.isCurrentMember(workspaceId, teamId, accountId)) {
-            return workspaceMembers.isActiveMember(workspaceId, accountId);
-        }
-        return workspaceMembers.isAdministrator(workspaceId, accountId) && teams.isStandingTeam(workspaceId, teamId);
+        return workspaceMembers.isActiveMember(workspaceId, accountId)
+                && teams.isCurrentMember(workspaceId, teamId, accountId);
     }
 
     @Override
     public Set<UUID> readableTeams(long workspaceId, long accountId) {
-        if (workspaceMembers.isAdministrator(workspaceId, accountId)) return teams.standingTeams(workspaceId);
         if (!workspaceMembers.isActiveMember(workspaceId, accountId)) return Set.of();
         return teams.currentTeams(workspaceId, accountId);
     }

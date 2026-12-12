@@ -29,7 +29,7 @@ const meta = preview.meta({
 		submitLabel: "Save cap",
 		removeLabel: "Remove cap",
 		currentValueUsd: 25,
-		isPending: false,
+		pending: false,
 		serverError: null,
 		onOpenChange: fn(),
 		onSubmit: fn(),
@@ -43,7 +43,7 @@ export const Uncapped = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 });
 
 export const ServerRejection = meta.story({
@@ -108,7 +108,7 @@ export const ZeroPausesImmediately = meta.story({
 		await userEvent.type(input, "0");
 		await userEvent.click(dialog.getByRole("button", { name: /save cap/iu }));
 
-		await expect(input).toHaveAttribute("aria-invalid", "false");
+		await expect(input).toBeValid();
 		await expect(dialog.queryByRole("alert")).toBeNull();
 		dialog.getByRole("button", { name: /remove cap/iu });
 		await expect(args.onSubmit).toHaveBeenCalledWith(0);

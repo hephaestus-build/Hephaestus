@@ -8,20 +8,16 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter.Footer;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,25 +31,17 @@ public class GitHubSummaryWriter implements SummaryWriter {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubSummaryWriter.class);
 
-    private static final int EXISTING_SUMMARY_SEARCH_PAGE_SIZE = 100;
-
-    // An unscanned tail is UNKNOWN; recovery must read again rather than repost.
-    private static final int EXISTING_SUMMARY_SEARCH_PAGE_BUDGET = 3;
-
     private final GitHubGraphQlClientProvider gitHubProvider;
-    private final GitHubPrNodeIdResolver prNodeIdResolver;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
     private final ScmFeedbackFormatter formatter;
 
     public GitHubSummaryWriter(
             GitHubGraphQlClientProvider gitHubProvider,
-            GitHubPrNodeIdResolver prNodeIdResolver,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
         this.gitHubProvider = gitHubProvider;
-        this.prNodeIdResolver = prNodeIdResolver;
         this.egressGuard = egressGuard;
         this.targets = targets;
         this.formatter = formatter;
@@ -62,38 +50,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;
-    }
-
-    @Override
-    public SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
-        long scopeId = target.integration().workspaceId();
-        String subjectNodeId;
-        Footer footer;
-        try {
-            footer = formatter.footer(target.item());
-            subjectNodeId = resolveSubject(scopeId, targets.subject(target, IntegrationKind.GITHUB));
-        } catch (RuntimeException e) {
-            throw new FeedbackNotSentException("GitHub comment not sent: " + e.getMessage(), e);
-        }
-        SummaryHandle handle = createComment(scopeId, subjectNodeId, footer.summary(content));
-        log.info(
-                "Posted GitHub comment: workspaceId={}, subjectNodeId={}, commentId={}",
-                scopeId,
-                subjectNodeId,
-                handle.externalRef());
-        return handle;
-    }
-
-    private String resolveSubject(long scopeId, String subject) {
-        if (gitHubProvider.isRateLimitCritical(scopeId)) {
-            throw new FeedbackDeliveryException("The GitHub rate limit is critical for scope " + scopeId);
-        }
-        if (isIssueSubject(subject)) {
-            IssueCoordinates issue = parseIssueSubjectExternalId(subject);
-            return prNodeIdResolver.resolveIssue(scopeId, issue.owner(), issue.name(), issue.number());
-        }
-        PrCoordinates pr = parseSubjectExternalId(subject);
-        return prNodeIdResolver.resolve(scopeId, pr.owner(), pr.name(), pr.number());
     }
 
     /**
@@ -181,104 +137,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
                                 .getValue()));
     }
 
-    /** Search newest-first; a marker without the viewer's exact posted copy cannot establish success or absence. */
-    @Override
-    public SummaryLookup findExistingSummary(FeedbackTarget target, SummaryContent expected) {
-        String marker = expected.writeMarker();
-        if (marker == null || marker.isBlank()) {
-            return SummaryLookup.unknown();
-        }
-        long scopeId = target.integration().workspaceId();
-        if (gitHubProvider.isRateLimitCritical(scopeId)) {
-            return SummaryLookup.unknown();
-        }
-        String subject = targets.subject(target, IntegrationKind.GITHUB);
-        String documentName;
-        String owner;
-        String name;
-        int number;
-        String commentsPath;
-        if (isIssueSubject(subject)) {
-            IssueCoordinates issue = parseIssueSubjectExternalId(subject);
-            documentName = "GetIssueCommentsNewest";
-            owner = issue.owner();
-            name = issue.name();
-            number = issue.number();
-            commentsPath = "repository.issue.comments";
-        } else {
-            PrCoordinates pr = parseSubjectExternalId(subject);
-            documentName = "GetPullRequestCommentsNewest";
-            owner = pr.owner();
-            name = pr.name();
-            number = pr.number();
-            commentsPath = "repository.pullRequest.comments";
-        }
-
-        String cursor = null;
-        boolean conflict = false;
-        for (int page = 0; page < EXISTING_SUMMARY_SEARCH_PAGE_BUDGET; page++) {
-            try {
-                ClientGraphQlResponse response = gitHubProvider
-                        .forScope(scopeId)
-                        .documentName(documentName)
-                        .variable("owner", owner)
-                        .variable("name", name)
-                        .variable("number", number)
-                        .variable("last", EXISTING_SUMMARY_SEARCH_PAGE_SIZE)
-                        .variable("before", cursor)
-                        .execute()
-                        .block(GRAPHQL_TIMEOUT);
-                if (response == null
-                        || (response.getErrors() != null
-                                && !response.getErrors().isEmpty())) {
-                    return SummaryLookup.unknown();
-                }
-                gitHubProvider.trackRateLimit(scopeId, response);
-
-                Map<String, Object> connection = response.field(commentsPath).getValue();
-                if (connection == null
-                        || !(connection.get("nodes") instanceof List<?> nodes)
-                        || !(connection.get("pageInfo") instanceof Map<?, ?> pageInfo)) {
-                    return SummaryLookup.unknown();
-                }
-                for (Object node : nodes) {
-                    if (!(node instanceof Map<?, ?> comment) || !(comment.get("body") instanceof String body)) {
-                        conflict = true;
-                        continue;
-                    }
-                    if (!body.contains(marker)) continue;
-                    if (Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
-                            && ScmFeedbackFormatter.carries(body, marker)
-                            && comment.get("id") instanceof String id
-                            && !id.isBlank()) {
-                        return SummaryLookup.found(
-                                new SummaryHandle(id, comment.get("url") instanceof String url ? url : null));
-                    }
-                    conflict = true;
-                }
-
-                Object hasPreviousPage = pageInfo.get("hasPreviousPage");
-                if (Boolean.FALSE.equals(hasPreviousPage)) {
-                    return conflict ? SummaryLookup.unknown() : SummaryLookup.absent();
-                }
-                if (!Boolean.TRUE.equals(hasPreviousPage)
-                        || !(pageInfo.get("startCursor") instanceof String next)
-                        || next.isBlank()
-                        || next.equals(cursor)) {
-                    return SummaryLookup.unknown();
-                }
-                cursor = next;
-            } catch (RuntimeException e) {
-                log.debug(
-                        "Existing-summary dedup lookup failed (treated as unknown, not absent): scopeId={}, error={}",
-                        scopeId,
-                        e.getClass().getSimpleName());
-                return SummaryLookup.unknown();
-            }
-        }
-        return SummaryLookup.unknown();
-    }
-
     // GitHub reports deleted comments through free-text top-level errors.
     static boolean looksGone(List<String> errors) {
         return errors.stream()
@@ -312,33 +170,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
     }
 
     record IssueCoordinates(String owner, String name, int number) {}
-
-    private SummaryHandle createComment(long scopeId, String subjectId, String body) {
-        egressGuard.requireDeliveryAllowed("github.post-summary");
-        ClientGraphQlResponse response = gitHubProvider
-                .forScope(scopeId)
-                .documentName("AddPullRequestComment")
-                .variable("subjectId", subjectId)
-                .variable("body", body)
-                .execute()
-                .block(GRAPHQL_TIMEOUT);
-
-        if (response == null) {
-            throw new FeedbackDeliveryException("The AddPullRequestComment mutation returned no response");
-        }
-        gitHubProvider.trackRateLimit(scopeId, response);
-
-        if (response.getErrors() != null && !response.getErrors().isEmpty()) {
-            throw new FeedbackDeliveryException("GitHub addComment failed: " + response.getErrors());
-        }
-
-        String commentNodeId = response.field("addComment.commentEdge.node.id").getValue();
-        if (commentNodeId == null) {
-            throw new FeedbackDeliveryException("No comment ID in AddPullRequestComment response");
-        }
-        return new SummaryHandle(
-                commentNodeId, response.field("addComment.commentEdge.node.url").getValue());
-    }
 
     static PrCoordinates parseSubjectExternalId(String subjectExternalId) {
         if (subjectExternalId == null || subjectExternalId.isBlank()) {

@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-an-automatic-work-copy-keeps-the-seal-deadline) (accepted, Felix 12-05 call).
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decision 14. [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-11: compose deadlines.
 
@@ -120,3 +121,22 @@ Not enforced. The implementing issues add the checks below, and review of each i
 ## Sources
 
 - Kluger and DeNisi, [The effects of feedback interventions on performance](https://doi.org/10.1037/0033-2909.119.2.254), Psychological Bulletin 119(2), 1996. Feedback improved performance on average, but over one third of the feedback interventions decreased performance. Feedback can harm, so decision 6 posts no fallback text that nobody composed for this work.
+
+## Amendment of 2026-12-06: an automatic work copy keeps the seal deadline
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W3.6 and W4.2.
+
+This amendment applies the existing time limits to the delivery that [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) selects.
+
+1. Keep the two-hour window from the seal to staging and to the first write of an automatic work copy.
+   A decision to defer uses the same window. Late validation keeps the original deadline.
+2. If the deadline passes before the first write, close the copy with its reason.
+   The Practice Review and its Results keep their states.
+   An explicit request for a new copy uses a new generation and checks current authority and evidence.
+3. A write that may already exist keeps its delivery key. Read the provider back before any retry.
+   Keep the means to reconcile or correct that write after the deadline.
+4. Decision 5's one-day approval window is retired with **Approve first** in the cutover ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), amendment of 2026-12-06, item 4). No unsent draft is posted.
+5. If the exact-words action is implemented, apply the eligibility and confirmation rules of decision 9.
+
+**Planned check.** Hold an expired copy before its first write. Recover a write that started within the window through readback.
+A later request checks and stages a new copy under a new generation.

@@ -160,37 +160,13 @@ void test("no session starts in less time than the sessions so far took", async 
 	);
 	const first = newModelWait();
 	pace.begin(first);
-	first.call()();
+	first.started();
 	assert.equal(await pace.nextStart(open, 1000), true, "no estimate before a session ends");
 	now = 600;
 	pace.end(first);
 	assert.equal(pace.timeFor(1200), true);
 	assert.equal(pace.timeFor(1199), false);
 	assert.equal(await pace.nextStart(open, 1199), false);
-});
-
-void test("a session that never called the model does not shorten the estimate", async () => {
-	let now = 0;
-	const pace = new SessionPace(
-		() => true,
-		10_000,
-		() => now,
-	);
-	const practice = newModelWait();
-	pace.begin(practice);
-	practice.call()();
-	now = 600;
-	pace.end(practice);
-	// Practices whose start found their sources stale: each ends in a moment with no model call.
-	for (let stale = 0; stale < 9; stale += 1) {
-		const refused = newModelWait();
-		pace.begin(refused);
-		now += 2;
-		pace.end(refused);
-	}
-	assert.equal(pace.timeFor(now + 599), false, "the estimate stays the measured practice's 600 ms");
-	assert.equal(await pace.nextStart(open, now + 599), false);
-	assert.equal(pace.timeFor(now + 600), true);
 });
 
 void test("two unanswered sessions in a row end measuring, and an answered one resets the count", () => {

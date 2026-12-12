@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentRunController;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agent.gateway.testing.AgentNextWaitsFixtures;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
@@ -168,7 +170,11 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var verifier = new AttemptTokenVerifier(keys, context.getBean(MeterRegistry.class));
         var next = new AgentNextController(
                 sandboxes, kinds, AgentReviewDrainFixtures.started(context), AgentNextWaitsFixtures.immediate(context));
-        gateway = MockMvcBuilders.standaloneSetup(next, new AgentRunController(runs, sandboxes, transactions, kinds))
+        gateway = MockMvcBuilders.standaloneSetup(
+                        next,
+                        new AgentRunController(
+                                runs, sandboxes, transactions, kinds, mock(SourceCarrierSandboxes.class)))
+                .defaultRequest(get("/").requestAttr(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1"))
                 .setCustomArgumentResolvers(
                         new AuthenticationPrincipalArgumentResolver(),
                         new SandboxRunArgumentResolver(runs, context.getBean(AgentRunAuthority.class), Tracer.NOOP))
@@ -530,7 +536,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         Account reporter = accounts.save(account);
         UUID id = feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, null, false),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, false),
                         Objects.requireNonNull(reporter.getId()),
                         null,
                         false)

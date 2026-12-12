@@ -34,6 +34,7 @@
             "core::exception",
             "core::person-data",
             "core::runtime",
+            "core::security",
             "core::team-redaction",
             "core::web",
             "evidence",

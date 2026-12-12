@@ -30,7 +30,9 @@ class PendingItemEventReaperTest {
                 1,
                 Duration.ofDays(30),
                 Duration.ofMinutes(2),
-                Duration.ofMinutes(10));
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(30),
+                Duration.ofMinutes(60));
         var reaper = new PendingItemEventReaper(
                 repository,
                 properties,
@@ -52,8 +54,8 @@ class PendingItemEventReaperTest {
         }
     }
 
-    private static ItemEventRepository.DueEvent event() {
-        var event = mock(ItemEventRepository.DueEvent.class);
+    private static ItemEventRepository.RetryableEvent event() {
+        var event = mock(ItemEventRepository.RetryableEvent.class);
         when(event.getId()).thenReturn(UUID.randomUUID());
         when(event.getWorkspaceId()).thenReturn(1L);
         when(event.getItemId()).thenReturn(2L);

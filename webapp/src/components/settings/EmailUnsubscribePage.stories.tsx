@@ -1,13 +1,19 @@
 import { fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
+
 import { EmailUnsubscribePage } from "./EmailUnsubscribePage";
 
 const meta = preview.meta({
 	component: EmailUnsubscribePage,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen" },
-	args: { state: { status: "confirm", onConfirm: fn() } },
+	args: {
+		back: <PageBack parent={HOME_BACK_PARENT} />,
+		state: { status: "confirm", onConfirm: fn() },
+	},
+	argTypes: { back: { control: false } },
 });
 
 export const Default = meta.story();

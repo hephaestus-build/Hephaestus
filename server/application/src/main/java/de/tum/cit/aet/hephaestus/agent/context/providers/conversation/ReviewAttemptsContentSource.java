@@ -65,7 +65,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
     /** One pull request's or issue's retained reviews, read now; {@code NOT_FOUND} when none is the developer's. */
     @Override
     @Transactional(readOnly = true)
-    public Optional<JsonNode> read(long workspaceId, long accountId, String path) {
+    public Optional<JsonNode> read(
+            long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         return selectionOf(path).map(selection -> render(workspaceId, accountId, Optional.of(selection)));
     }
 

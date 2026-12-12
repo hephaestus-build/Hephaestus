@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.agent.handler.composition;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -68,6 +71,41 @@ class FeedbackCompositionInputsTest {
                         .asInt())
                 .isEqualTo(1);
         assertThat(input.path("onWorkCopyForms").isEmpty()).isTrue();
+    }
+
+    @Test
+    void shouldComposeNoOnWorkFeedbackForAnIssueAndKeepItsPrivateDestinations() {
+        var input = mapper.readTree(FeedbackCompositionInputs.request(
+                        ReviewKind.ITEM,
+                        ReviewOrigin.EVENT,
+                        EnumSet.allOf(FeedbackDestination.class),
+                        new IssueItemDescriptor().copyCapabilities(),
+                        mapper)
+                .orElseThrow());
+        assertThat(input.path("destinations").has("ON_WORK")).isFalse();
+        assertThat(input.path("destinations").has("PRACTICE_PAGE")).isTrue();
+        assertThat(input.path("destinations").has("CONVERSATION")).isTrue();
+        assertThat(input.path("onWorkCopyForms").isEmpty()).isTrue();
+        var thread = mapper.readTree(FeedbackCompositionInputs.request(
+                        ReviewKind.ITEM,
+                        ReviewOrigin.EVENT,
+                        EnumSet.allOf(FeedbackDestination.class),
+                        new ThreadItemDescriptor().copyCapabilities(),
+                        mapper)
+                .orElseThrow());
+        assertThat(input).as("an issue composes what a thread composes").isEqualTo(thread);
+    }
+
+    @Test
+    void shouldStillComposeOnWorkFeedbackForAPullRequest() {
+        var input = mapper.readTree(FeedbackCompositionInputs.request(
+                        ReviewKind.ITEM,
+                        ReviewOrigin.EVENT,
+                        EnumSet.allOf(FeedbackDestination.class),
+                        new PullRequestItemDescriptor().copyCapabilities(),
+                        mapper)
+                .orElseThrow());
+        assertThat(input.path("destinations").has("ON_WORK")).isTrue();
     }
 
     @Test

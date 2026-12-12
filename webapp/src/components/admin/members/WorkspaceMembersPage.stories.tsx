@@ -18,11 +18,13 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: {
+		retryPending: false,
+		teamsRetrying: false,
 		workspaceSlug: "acme",
 		members,
 		rowCount: members.length,
 		teams: mockTeams,
-		isLoading: false,
+		loading: false,
 		onToggleHidden: fn(),
 		onRoleChange: fn(),
 		onRemove: fn(),
@@ -51,7 +53,7 @@ export const Loading = meta.story({
 		members: [],
 		rowCount: 0,
 		teams: [],
-		isLoading: true,
+		loading: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Workspace members" })).toHaveAttribute(
@@ -66,7 +68,7 @@ export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
-		isLoading: false,
+		loading: false,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();
@@ -77,7 +79,7 @@ export const TeamsUnavailable = meta.story({
 	args: {
 		members,
 		teams: [],
-		isLoading: false,
+		loading: false,
 		teamsError: { status: 503 },
 		onRetryTeams: fn(),
 	},
@@ -93,7 +95,7 @@ export const TeamsRefused = meta.story({
 	args: {
 		members,
 		teams: [],
-		isLoading: false,
+		loading: false,
 		teamsError: { status: 403 },
 		onRetryTeams: fn(),
 	},
@@ -115,6 +117,16 @@ export const Error = meta.story({
 		await expect(canvas.getByText("We could not load members")).toBeVisible();
 		await expect(canvas.queryByText("No members found")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+	},
+});
+
+export const RetryPending = meta.story({
+	args: { ...Error.input.args, retryPending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

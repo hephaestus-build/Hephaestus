@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
@@ -118,6 +119,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorSourceEvidence evidence;
+
+    @Autowired
+    private SlackPersonalContextService grants;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -583,6 +587,122 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * Grant cases 1 and 21: an active grant puts its generation in the stamp of a question in the asker's DM, read after
+     * every other guard. A channel never receives it.
+     */
+    @Test
+    void shouldStampTheGrantGenerationInADirectMessageOnly() {
+        grants.grant(workspaceId(), account, 1);
+
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(grantGeneration());
+        assertThat(capture(actor, binding, new Audience(Transport.SLACK, connection, channel(), null))
+                        .orElseThrow()
+                        .consentEpoch())
+                .isEqualTo(ScopeStamp.NO_GRANT);
+    }
+
+    /** Grant case 6: the owner's revocation ends the grant, not the request; a new question opens on the default list. */
+    @Test
+    void shouldEndTheGrantNotTheRequestWhenTheOwnerRevokes() {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+
+        grants.revoke(workspaceId(), account);
+
+        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
+    }
+
+    /** Grant case 7: a recheck holds the grant first, so the revocation waits for its commit. */
+    @Test
+    void shouldHoldARevocationOfTheGrantUntilTheRecheckCommits() throws Exception {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        var reader = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
+
+        var revoke = CompletableFuture.runAsync(() -> grants.revoke(workspaceId(), account));
+        reader.commitAfter(
+                revoke,
+                () -> assertThat(revoke)
+                        .as("the revocation waits for the recheck")
+                        .isNotDone());
+        revoke.join();
+
+        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
+    }
+
+    /** Grant case 8: while a revocation is uncommitted, capture and recheck answer busy, never the old generation. */
+    @Test
+    void shouldAnswerBusyWhileARevocationOfTheGrantIsUncommitted() throws Exception {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        var revoking = HeldTransaction.holdIn(transactions, jdbc, () -> grants.revoke(workspaceId(), account));
+
+        try {
+            assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
+            assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
+                    .isEqualTo(new Capture.Busy());
+        } finally {
+            revoking.commitAfter(CompletableFuture.completedFuture(null));
+        }
+
+        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
+    }
+
+    /** Grant case 9: a grant given again has a higher generation; the old stamp's grant ended, and a new one has it. */
+    @Test
+    void shouldEndTheOldGrantAndStampTheNewGenerationAfterAGrantAgain() {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        grants.revoke(workspaceId(), account);
+
+        grants.grant(workspaceId(), account, 1);
+
+        assertThat(grantGeneration()).isGreaterThan(stamp.consentEpoch());
+        assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(grantGeneration());
+    }
+
+    /**
+     * Grant case 14: a leave refuses the asker before the grant is read, and revokes the grant in its transaction. After
+     * a rejoin, the grant stays revoked, so a new question opens on the default list.
+     */
+    @Test
+    void shouldRefuseALeaverAndOpenTheDefaultListAfterARejoin() {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+
+        memberships.leave(workspaceId(), account);
+
+        assertThat(grantRevoked()).isTrue();
+        assertThat(recheck(stamp)).isEqualTo(Recheck.STALE);
+        memberships.createMembership(workspaces.findById(workspaceId()).orElseThrow(), account, WorkspaceRole.MEMBER);
+        assertThat(recheck(stamp)).as("a rejoin does not revive it").isEqualTo(Recheck.STALE);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
+    }
+
+    /**
+     * Grant case 15: an unlink refuses the asker before the grant is read, and revokes the grant in its transaction.
+     * After a relink, the grant stays revoked, so a new question opens on the default list.
+     */
+    @Test
+    void shouldRefuseAnUnlinkedAskerAndOpenTheDefaultListAfterARelink() {
+        grants.grant(workspaceId(), account, 1);
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+
+        accountService.unlinkIdentity(account, identity);
+
+        assertThat(grantRevoked()).isTrue();
+        assertThat(recheck(stamp)).isEqualTo(Recheck.STALE);
+        link(account, subject, team);
+        assertThat(recheck(stamp)).as("a relink does not revive it").isEqualTo(Recheck.STALE);
+        assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(ScopeStamp.NO_GRANT);
+    }
+
     /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */
     private Optional<ScopeStamp> capture(VerifiedActor who, Binding where, Audience audience) {
         Capture captured = inTransaction(() -> authorization.captureSlack(who, where, audience));
@@ -595,6 +715,27 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         Recheck answer = inTransaction(() -> authorization.recheck(stamp, audience));
         assertThat(answer).as("no writer holds a guard").isNotEqualTo(Recheck.BUSY);
         return answer == Recheck.CURRENT;
+    }
+
+    /** The recheck's answer, busy included. */
+    private Recheck recheck(ScopeStamp stamp) {
+        return inTransaction(() -> authorization.recheck(stamp, dm));
+    }
+
+    private long grantGeneration() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT generation FROM slack_personal_context_grant WHERE account_id = ? AND connection_id = ?",
+                Long.class,
+                account,
+                connection));
+    }
+
+    private boolean grantRevoked() {
+        return Boolean.TRUE.equals(owner.queryForObject(
+                "SELECT revoked_at IS NOT NULL FROM slack_personal_context_grant WHERE account_id = ? AND connection_id = ?",
+                Boolean.class,
+                account,
+                connection));
     }
 
     private <T> T inTransaction(Supplier<T> work) {

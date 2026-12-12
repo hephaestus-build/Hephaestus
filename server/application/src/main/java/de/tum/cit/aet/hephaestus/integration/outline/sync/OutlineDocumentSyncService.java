@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.Sy
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
-import de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar;
 import java.time.Instant;
@@ -87,6 +86,8 @@ public class OutlineDocumentSyncService {
     /** Archive is soft: it stamps {@code archivedAt} and never wipes body/hash/authors. */
     private static final String ARCHIVE_EVENT = "documents.archive";
 
+    private static final String UPDATE_EVENT = "documents.update";
+
     private static final int MAX_ERROR_LENGTH = 2048;
 
     /** Matches {@code outline_collection.description}'s column width. */
@@ -100,8 +101,11 @@ public class OutlineDocumentSyncService {
     private final OutlineProperties properties;
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineMirrorRetentionService retention;
+    /**
+     * Record outside any transaction of ours: submission opens one of its own and locks the workspace inside it. A
+     * failed offer never fails the sync, because the ledger row already written is what a later pass re-offers.
+     */
     private final OutlineDocumentEventRecorder eventRecorder;
-    private final OutlineRosterIdentityResolver people;
 
     public OutlineDocumentSyncService(
             ConnectionService connectionService,
@@ -112,8 +116,7 @@ public class OutlineDocumentSyncService {
             OutlineProperties properties,
             OutlineMirrorWriter mirrorWriter,
             OutlineMirrorRetentionService retention,
-            OutlineDocumentEventRecorder eventRecorder,
-            OutlineRosterIdentityResolver people) {
+            OutlineDocumentEventRecorder eventRecorder) {
         this.connectionService = connectionService;
         this.outlineApiClient = outlineApiClient;
         this.documentRepository = documentRepository;
@@ -123,21 +126,6 @@ public class OutlineDocumentSyncService {
         this.mirrorWriter = mirrorWriter;
         this.retention = retention;
         this.eventRecorder = eventRecorder;
-        this.people = people;
-    }
-
-    /**
-     * Must run outside any transaction of ours: submission opens one of its own and locks the workspace
-     * inside it. A failed offer never fails the sync — the ledger row already written is what a later
-     * pass re-offers.
-     */
-    private void recordAndOffer(
-            long workspaceId,
-            @Nullable OutlineDocumentSnapshot document,
-            String eventName,
-            Instant occurredAt,
-            FoundBy foundBy) {
-        eventRecorder.record(workspaceId, document, eventName, occurredAt, foundBy);
     }
 
     /**
@@ -385,11 +373,25 @@ public class OutlineDocumentSyncService {
      * collection is mirrored, and a vanished document tombstones.
      *
      * <p>{@code prefetchedMeta} is the payload's own {@code model}, authenticated by the envelope's HMAC, so
-     * a usable one is trusted and the {@code documents.info} round-trip is skipped; the body still exports,
-     * since the payload never carries content.
+     * a usable one is trusted and the {@code documents.info} round-trip is skipped. The body still exports
+     * if the mirror needs it, since the payload never carries content.
      */
     public void refreshDocument(
             long workspaceId, String eventName, String documentId, @Nullable OutlineDocumentModel prefetchedMeta) {
+        refreshDocument(
+                workspaceId,
+                eventName,
+                documentId,
+                prefetchedMeta,
+                UPDATE_EVENT.equals(eventName) && DeliveryInbox.isDispatching());
+    }
+
+    private void refreshDocument(
+            long workspaceId,
+            String eventName,
+            String documentId,
+            @Nullable OutlineDocumentModel prefetchedMeta,
+            boolean recordReconciledUpdate) {
         SyncContext ctx = resolveContext(workspaceId).orElse(null);
         if (ctx == null || documentId == null || documentId.isBlank()) {
             return;
@@ -418,9 +420,10 @@ public class OutlineDocumentSyncService {
             if (current.get().getUpdatedAt() == null) return;
             refreshDocument(
                     workspaceId,
-                    current.get().getArchivedAt() == null ? "documents.update" : ARCHIVE_EVENT,
+                    current.get().getArchivedAt() == null ? UPDATE_EVENT : ARCHIVE_EVENT,
                     documentId,
-                    current.get());
+                    current.get(),
+                    false);
             return;
         }
         // Reject older payloads before resuming a committed step, but let a tied retry finish its event.
@@ -439,7 +442,7 @@ public class OutlineDocumentSyncService {
                 Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
                         ? archivedAt
                         : DeliveryInbox.receivedAtOr(Instant.now());
-                recordAndOffer(workspaceId, document, eventName, occurredAt, FoundBy.WEBHOOK);
+                eventRecorder.record(workspaceId, document, eventName, occurredAt, FoundBy.WEBHOOK);
             });
             return;
         }
@@ -450,6 +453,20 @@ public class OutlineDocumentSyncService {
                 && (mirrored.get().hasBody()
                         || TOMBSTONE_EVENTS.contains(eventName)
                         || ARCHIVE_EVENT.equals(eventName))) {
+            // Older versions have already returned. Reconciliation can store this version without its occasion.
+            var document = mirrored.get();
+            if (recordReconciledUpdate
+                    && documentId.equals(prefetchedMeta.getId())
+                    && document.collectionId().equals(prefetchedMeta.getCollectionId())
+                    && collectionRepository
+                            .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                                    workspaceId, ctx.connectionId(), document.collectionId())
+                            .filter(OutlineCollection::isEnabled)
+                            .isPresent()) {
+                eventRecorder.record(
+                        workspaceId, document, eventName, DeliveryInbox.receivedAtOr(Instant.now()), FoundBy.WEBHOOK);
+                return;
+            }
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
             return;
         }
@@ -470,7 +487,7 @@ public class OutlineDocumentSyncService {
                             doc.setArchivedAt(archivedAt);
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
                         });
-                recordAndOffer(workspaceId, archived, eventName, archivedAt, FoundBy.WEBHOOK);
+                eventRecorder.record(workspaceId, archived, eventName, archivedAt, FoundBy.WEBHOOK);
             });
             return;
         }
@@ -506,7 +523,8 @@ public class OutlineDocumentSyncService {
             // the document's hash, and this event records a content change.
             documentRepository
                     .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                    .ifPresent(refreshed -> recordAndOffer(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
+                    .ifPresent(
+                            refreshed -> eventRecorder.record(workspaceId, refreshed, eventName, now, FoundBy.WEBHOOK));
         } catch (OutlineRateLimitedException e) {
             logRateLimited(workspaceId, e);
         }
@@ -796,30 +814,11 @@ public class OutlineDocumentSyncService {
         if (!bodyUnchanged && authored == null) {
             return UpsertOutcome.UNCHANGED;
         }
-        // A person under an erasure restriction gets no words back, so the body is not exported, and the budget is
-        // kept.
-        boolean withheld = !bodyUnchanged
-                && authored != null
-                && people.withheld(
-                        ctx.workspaceId(),
-                        ctx.connectionId(),
-                        authored.getCreatedBy() == null
-                                ? null
-                                : authored.getCreatedBy().getId(),
-                        authored.getUpdatedBy() == null
-                                ? null
-                                : authored.getUpdatedBy().getId(),
-                        authored.getCollaboratorIds());
-        if (withheld && existingRow != null && existingRow.title() == null && existingRow.contentHash() == null) {
-            return UpsertOutcome.UNCHANGED;
-        }
-        if (!bodyUnchanged && !withheld && budget != null && !budget.tryConsume()) {
+        if (!bodyUnchanged && budget != null && !budget.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
 
-        String body = bodyUnchanged || withheld
-                ? null
-                : outlineApiClient.exportDocument(ctx.serverUrl(), ctx.token(), documentId);
+        String body = bodyUnchanged ? null : outlineApiClient.exportDocument(ctx.serverUrl(), ctx.token(), documentId);
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -851,7 +850,7 @@ public class OutlineDocumentSyncService {
         if (written != null) {
             existing.put(documentId, written);
         }
-        return bodyUnchanged || withheld ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
+        return bodyUnchanged ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
     }
 
     /**
@@ -906,17 +905,7 @@ public class OutlineDocumentSyncService {
             Instant now) {
         String documentId = Objects.requireNonNull(meta.getId(), "Outline document must have an id");
         OutlineDocumentSnapshot snapshot = existing.get(documentId);
-        boolean withheld = people.withheld(
-                ctx.workspaceId(),
-                ctx.connectionId(),
-                meta.getCreatedBy() == null ? null : meta.getCreatedBy().getId(),
-                meta.getUpdatedBy() == null ? null : meta.getUpdatedBy().getId(),
-                meta.getCollaboratorIds());
-        // A person under an erasure restriction gets no words back, so the body is not exported.
-        if (withheld && snapshot != null && snapshot.title() == null && snapshot.contentHash() == null) {
-            return true;
-        }
-        boolean needsExport = !withheld && (snapshot == null || snapshot.isDeleted() || !snapshot.hasBody());
+        boolean needsExport = snapshot == null || snapshot.isDeleted() || !snapshot.hasBody();
         if (needsExport && !budget.tryConsume()) {
             return false;
         }
@@ -936,11 +925,7 @@ public class OutlineDocumentSyncService {
                     doc.setSlug(OutlineSyncMapping.resolveSlug(null, meta));
                     doc.setArchivedAt(meta.getArchivedAt() != null ? meta.getArchivedAt() : now);
                     doc.setDeletedAt(null);
-                    if (!needsExport) {
-                        // The write admits these people, so it must know them to strip the words.
-                        if (withheld) OutlineSyncMapping.applyAuthorship(doc, meta);
-                        return;
-                    }
+                    if (!needsExport) return;
                     doc.setBodyMarkdown(body);
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null);

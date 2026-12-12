@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import java.util.List;
 import java.util.Objects;
@@ -29,7 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class GitLabBulkPublicationTest extends BaseUnitTest {
-    private static final String MARKER = "<!-- hephaestus-feedback-copy:summary -->";
+    private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
             new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", "c".repeat(40));
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
@@ -67,7 +68,7 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
                                 "AI-generated",
                                 "Answer or disagree",
                                 "settings#practice-feedback",
-                                "<!-- hephaestus-feedback-copy:"));
+                                "<!-- hephaestus:v1 lane="));
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
                 .anySatisfy(note -> assertThat(note.body())
                         .isEqualTo(ScmFeedbackFixtures.formatter()
@@ -181,7 +182,11 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         assertThat(provider.bulkPublications()).isEqualTo(1);
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
                 .hasSize(3)
-                .allSatisfy(note -> assertThat(note.body()).contains("hephaestus-feedback-copy:other-"));
+                .allSatisfy(note -> assertThat(note.body())
+                        .containsAnyOf(
+                                FeedbackTestMarkers.marker("other-summary", "summary"),
+                                FeedbackTestMarkers.marker("other-line", "line-1"),
+                                FeedbackTestMarkers.marker("other-file", "file-1")));
     }
 
     @Test
@@ -198,8 +203,8 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         provider.failDelete(true);
         writer.postPackage(TARGET, publication(), (ids, done) -> provider.pendingDrafts() < 2);
         provider.failDelete(false);
-        provider.personDraft("See this note:\n" + "<!-- hephaestus-feedback-copy:line -->\n"
-                + ScmFeedbackFormatter.deliveryTag("line") + "\nI disagree with it.");
+        provider.personDraft(
+                "See this note:\n" + FeedbackTestMarkers.marker("line", "line-1") + "\nI disagree with it.");
 
         assertThat(writer.findPosted(TARGET, publication())).isEmpty();
         assertThat(provider.pendingDrafts()).isEqualTo(1);
@@ -342,7 +347,7 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
                         ScmFeedbackFixtures.copyId("other-summary"),
                         "A later review summary.",
                         "other-summary",
-                        "<!-- hephaestus-feedback-copy:other-summary -->"),
+                        FeedbackTestMarkers.marker("other-summary", "summary")),
                 List.of(
                         note("other-line", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW)),
                         note("other-file", new FeedbackAnchor("new.java", null, null, CitationSide.NEW))));
@@ -361,14 +366,15 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
     }
 
     private static LineNote note(String key, FeedbackAnchor anchor, String body) {
-        return ScmFeedbackFixtures.line(anchor, body, "<!-- hephaestus-feedback-copy:" + key + " -->", key);
+        return ScmFeedbackFixtures.workNote(anchor, body, key);
     }
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
                 + "<sub>AI-generated feedback. Answer or disagree in [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
-                + "<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
-                + "<!-- hephaestus-feedback-copy:" + key + " -->\n<!-- hephaestus-diff-note-ck=" + key + " -->";
+                + "<sub>[Why you see this and how to stop"
+                + " it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
+                + FeedbackTestMarkers.marker(key, "line-1");
     }
 }

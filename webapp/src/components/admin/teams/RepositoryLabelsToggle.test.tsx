@@ -48,4 +48,23 @@ describe("RepositoryLabelsToggle", () => {
 		expect(result.ok).toBe(false);
 		expect(onAddLabel).not.toHaveBeenCalled();
 	});
+
+	it("keeps a saving label focusable, so focus doesn't drop to the page", async () => {
+		render(
+			<RepositoryLabelsToggle
+				team={team}
+				repository={repository}
+				catalogLabels={[{ id: 9, name: "bug", color: "d73a4a", repository }]}
+				onAddLabel={vi.fn<(teamId: number, labelId: number) => Promise<void>>()}
+				isLabelPending={() => true}
+			/>,
+		);
+		const label = await screen.findByRole("button", { name: "Add bug label" });
+
+		expect({
+			disabled: label.hasAttribute("disabled"),
+			ariaDisabled: label.getAttribute("aria-disabled"),
+			busy: label.getAttribute("aria-busy"),
+		}).toStrictEqual({ disabled: false, ariaDisabled: "true", busy: "true" });
+	});
 });

@@ -57,6 +57,14 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      */
     private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.ofEntries(
             Map.entry(
+                    "host_pairing",
+                    "an editor host's request precedes any workspace; workspace_id names the team project that its"
+                            + " approval chose, and the team's delete deletes the request"),
+            Map.entry(
+                    "person_data_external_removal",
+                    "a mentor post that an instance admin's erasure removes; workspace_id names the post's Slack"
+                            + " connection"),
+            Map.entry(
                     "person_data_reply_deletion",
                     "a reply that an instance admin's erasure deletes; workspace_id names the Slack connection that"
                             + " deletes it"),

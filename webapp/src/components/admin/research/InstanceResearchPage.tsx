@@ -1,7 +1,7 @@
 import { type SubmitEvent, useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,6 +22,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { lastDayBefore, type ResearchReleaseReceipt } from "@/lib/research-release";
 import { hasText } from "@/lib/text";
 
@@ -33,7 +34,7 @@ import {
 /** The research question this instance asks now, as the server reports it. */
 export type ResearchProgramState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** No organization means the instance runs no research program; nothing new can be released. */
 	| { status: "ready"; organization?: string; noticeVersion: string };
 
@@ -43,7 +44,7 @@ export type ResearchProgramState =
  */
 export type ResearchPasskeyState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	/** The instance turned additional confirmation off. */
 	| { status: "notRequired" }
 	| {
@@ -57,7 +58,7 @@ export type ResearchPasskeyState =
 
 export type ResearchWorkspacesState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: { id: string; label: string }[] };
 
 /** The release form as entered: UTC calendar days, the last one included. */
@@ -136,6 +137,7 @@ function PasskeyCard({ passkey }: { passkey: ResearchPasskeyState }) {
 					<QueryErrorAlert
 						error={passkey.error}
 						title="We could not load your passkey status"
+						pending={passkey.pending}
 						onRetry={passkey.onRetry}
 					/>
 				</CardContent>
@@ -183,7 +185,7 @@ function ReleaseCard({
 					One workspace, one window of days, for the research organization the instance names.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-6">
+			<CardContent className="flex flex-col gap-6">
 				{program.status === "loading" && (
 					<div aria-busy="true" className="space-y-3">
 						<Skeleton className="h-5 w-2/3" />
@@ -195,6 +197,7 @@ function ReleaseCard({
 					<QueryErrorAlert
 						error={program.error}
 						title="We could not load the research question"
+						pending={program.pending}
 						onRetry={program.onRetry}
 					/>
 				)}
@@ -223,6 +226,7 @@ function ReleaseCard({
 							<QueryErrorAlert
 								error={workspaces.error}
 								title="We could not load the workspaces"
+								pending={workspaces.pending}
 								onRetry={workspaces.onRetry}
 							/>
 						)}
@@ -237,19 +241,44 @@ function ReleaseCard({
 						)}
 					</>
 				)}
-				{release.error !== undefined && (
-					<>
-						<QueryErrorAlert
-							error={release.error}
-							title="The dataset was not delivered to this browser"
-						/>
-						<p className="text-sm text-muted-foreground">
-							The export may have been recorded before the download failed. Check open datasets
-							before you export again. A recorded export appears there and can be closed.
-						</p>
-					</>
+				{release.error !== undefined &&
+					(isProblemType(release.error, "research-too-few-participants") ? (
+						<Alert variant="destructive">
+							<AlertTitle>We could not export the dataset</AlertTitle>
+							<AlertDescription>
+								{problemDetailOf(
+									release.error,
+									"This dataset has too few participants to export. Nothing was exported.",
+								)}{" "}
+								Choose a longer window or another workspace.
+							</AlertDescription>
+						</Alert>
+					) : (
+						<>
+							<QueryErrorAlert
+								error={release.error}
+								title="The dataset was not delivered to this browser"
+							/>
+							<p className="text-sm text-muted-foreground">
+								The export may have been recorded before the download failed. Check open datasets
+								before you export again. A recorded export appears there and can be closed.
+							</p>
+						</>
+					))}
+				<AlertRegion>
+					{release.outcome?.kind === "downloaded" && (
+						<Alert>
+							<AlertTitle>The file downloaded</AlertTitle>
+							<AlertDescription>
+								This page could not read the file’s header. The dataset is listed under open
+								datasets.
+							</AlertDescription>
+						</Alert>
+					)}
+				</AlertRegion>
+				{release.outcome?.kind === "receipt" && (
+					<ReleaseReceipt receipt={release.outcome.receipt} />
 				)}
-				{release.outcome && <ReleaseOutcome outcome={release.outcome} />}
 			</CardContent>
 		</Card>
 	);
@@ -322,15 +351,15 @@ function ReleaseForm({
 	return (
 		<form onSubmit={submit}>
 			<FieldGroup>
-				<Field orientation="responsive" data-invalid={missingWorkspace}>
-					<FieldLabel htmlFor={`${id}-workspace`}>Workspace</FieldLabel>
+				<Field orientation="responsive" invalid={missingWorkspace}>
+					<FieldLabel>Workspace</FieldLabel>
 					<Select
 						items={options.map((option) => ({ value: option.id, label: option.label }))}
 						value={hasText(draft.workspaceId) ? draft.workspaceId : null}
 						disabled={release.pending}
 						onValueChange={(value) => setDraft({ ...draft, workspaceId: value })}
 					>
-						<SelectTrigger id={`${id}-workspace`} className="w-full @md/field-group:w-56">
+						<SelectTrigger className="w-full @md/field-group:w-56">
 							<SelectValue placeholder="Select a workspace" />
 						</SelectTrigger>
 						<SelectContent aria-label="Workspace">
@@ -341,14 +370,13 @@ function ReleaseForm({
 							))}
 						</SelectContent>
 					</Select>
-					{missingWorkspace && <FieldError>Choose a workspace.</FieldError>}
+					{missingWorkspace && <FieldError match>Choose a workspace.</FieldError>}
 				</Field>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-first`}>First day (UTC)</FieldLabel>
+						<FieldLabel>First day (UTC)</FieldLabel>
 					</FieldContent>
 					<Input
-						id={`${id}-first`}
 						type="date"
 						required
 						disabled={release.pending}
@@ -357,11 +385,13 @@ function ReleaseForm({
 						onChange={(event) => setDraft({ ...draft, firstDay: event.target.value })}
 					/>
 				</Field>
-				<Field orientation="responsive" data-invalid={reversed}>
+				<Field orientation="responsive" invalid={reversed}>
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-last`}>Last day (UTC)</FieldLabel>
+						<FieldLabel>Last day (UTC)</FieldLabel>
 						<FieldDescription>Included. The window can span up to 400 days.</FieldDescription>
-						{reversed && <FieldError>The last day cannot come before the first day.</FieldError>}
+						{reversed && (
+							<FieldError match>The last day cannot come before the first day.</FieldError>
+						)}
 					</FieldContent>
 					<Input
 						id={`${id}-last`}
@@ -375,13 +405,12 @@ function ReleaseForm({
 				</Field>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-use`}>Use allowed through (UTC)</FieldLabel>
+						<FieldLabel>Use allowed through (UTC)</FieldLabel>
 						<FieldDescription>
 							From the study protocol. After this day the dataset must be deleted or anonymized.
 						</FieldDescription>
 					</FieldContent>
 					<Input
-						id={`${id}-use`}
 						type="date"
 						required
 						disabled={release.pending}
@@ -390,24 +419,19 @@ function ReleaseForm({
 						onChange={(event) => setDraft({ ...draft, usePermittedThrough: event.target.value })}
 					/>
 				</Field>
-				<Field orientation="horizontal" data-invalid={missingAcknowledgement}>
+				<Field orientation="horizontal" invalid={missingAcknowledgement}>
 					<Checkbox
-						id={`${id}-acknowledge`}
 						checked={acknowledged}
 						disabled={release.pending}
 						onCheckedChange={setAcknowledged}
-						aria-invalid={missingAcknowledgement}
-						aria-describedby={missingAcknowledgement ? `${id}-acknowledge-error` : undefined}
 					/>
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-acknowledge`}>
+						<FieldLabel>
 							I give this file only to the research team, and I will check removals before it is
 							used again.
 						</FieldLabel>
 						{missingAcknowledgement && (
-							<FieldError id={`${id}-acknowledge-error`}>
-								Confirm this before you export.
-							</FieldError>
+							<FieldError match>Confirm this before you export.</FieldError>
 						)}
 					</FieldContent>
 				</Field>
@@ -419,18 +443,7 @@ function ReleaseForm({
 	);
 }
 
-function ReleaseOutcome({ outcome }: { outcome: ResearchReleaseOutcome }) {
-	if (outcome.kind === "downloaded") {
-		return (
-			<Alert>
-				<AlertTitle>The file downloaded</AlertTitle>
-				<AlertDescription>
-					This page could not read the file’s header. The dataset is listed under open datasets.
-				</AlertDescription>
-			</Alert>
-		);
-	}
-	const { receipt } = outcome;
+function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 	return (
 		<section aria-labelledby="research-release-receipt" className="space-y-2 rounded-lg border p-4">
 			<h3 id="research-release-receipt" className="font-medium">

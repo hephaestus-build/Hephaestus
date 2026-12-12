@@ -39,7 +39,7 @@ public class RestoreChecks {
     static final int SLOTS = 8;
 
     /** Longer than any provider read that a check makes. */
-    static final Duration LEASE = Duration.ofMinutes(2);
+    static final Duration LEASE = Duration.ofMinutes(10);
 
     private final RestoreCheckStore store;
     private final ObjectMapper mapper;
@@ -58,8 +58,8 @@ public class RestoreChecks {
     }
 
     /**
-     * Lifts first, so that a run that finds nothing to check still lifts. Checks run also after the lift: an action that
-     * its caller enqueued while the lift ran commits pending after it. The next run starts a second later.
+     * Lifts first, so that a run that finds nothing to check still lifts. Checks keep running after the lift for
+     * actions that enter the outbox pending. The next run starts a second later.
      */
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
@@ -92,18 +92,35 @@ public class RestoreChecks {
 
     void run(RestoreCheckStore.CheckClaim claim) {
         ActionAdapter adapter = Objects.requireNonNull(adapters.get(claim.kind()));
-        CheckResult result;
+        CheckResult.Decision decision;
+        Runnable followUp = () -> {};
         try {
-            result = adapter.check(new ActionCheck(
+            var check = new ActionCheck(
                     claim.id(),
                     claim.workspaceId(),
                     claim.kind(),
                     claim.idempotencyKey(),
+                    claim.deliveryKey(),
                     mapper.readTree(claim.payload()),
                     claim.readbackRef(),
                     claim.nativeRecipient() == null
                             ? null
-                            : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class)));
+                            : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class),
+                    claim.barrierHeldSince());
+            switch (adapter.check(check)) {
+                case CheckResult.Decision checked -> decision = checked;
+                case CheckResult.WithFollowUp checked -> {
+                    decision = checked.decision();
+                    followUp = () -> ((RestoreFollowUp) adapter).apply(check, checked.data());
+                }
+            }
+            // A provider that could not answer holds the barrier as a failure does, so the operator sees each one.
+            if (decision instanceof CheckResult.Unknown)
+                log.atWarn()
+                        .addKeyValue("event.name", "restore.check.unknown")
+                        .addKeyValue("action.id", claim.id())
+                        .addKeyValue("action.kind", claim.kind().name())
+                        .log("Restore check proved nothing");
         } catch (RuntimeException failed) {
             // The class only: a provider's message can quote what it read. Only a complete read proves absence.
             log.atWarn()
@@ -112,10 +129,10 @@ public class RestoreChecks {
                     .addKeyValue("action.kind", claim.kind().name())
                     .addKeyValue("error.type", failed.getClass().getName())
                     .log("Restore check failed");
-            result = new CheckResult.Unknown();
+            decision = new CheckResult.Unknown();
         }
         try {
-            store.settle(claim, result, this::ended).ifPresent(this::recordEnd);
+            store.settle(claim, decision, followUp, this::ended).ifPresent(this::recordEnd);
         } catch (RuntimeException failed) {
             // Nothing recorded: the check lease runs out, and the action is checked again.
             recordFailed(claim.id(), "check", failed);

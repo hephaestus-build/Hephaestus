@@ -209,13 +209,4 @@ public class PracticePageFeedbackBasis {
                 });
         return resolved;
     }
-
-    public UUID resultId(long workspaceId, long practiceId, WorkResolution.Work work) {
-        return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspaceId, work.reviewId()).stream()
-                .filter(result -> result.getPracticeId() == practiceId && result.getItemId() == work.itemId())
-                .max(Comparator.comparing(Result::getRecordedAt)
-                        .thenComparing(result -> result.getId().toString()))
-                .orElseThrow(() -> new IllegalStateException("Resolution work has no retained result."))
-                .getId();
-    }
 }

@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -36,6 +37,7 @@ public class CompositionToolTrace {
     private final ResultAdmissionService admission;
     private final ReviewCompositionBasisRepository bases;
     private final ReviewCompositionContinuation continuation;
+    private final ObjectMapper mapper;
 
     /**
      * What one tool call decided at its destination.
@@ -66,11 +68,8 @@ public class CompositionToolTrace {
             Decision decision) {
         continuation.holdRecoveryCustody();
         var job = admission.ownedJob(identity);
-        var basis = bases.findByWorkspaceIdAndJobId(identity.workspaceId(), identity.jobId())
-                .orElseThrow();
-        continuation.requireCustody(job, basis);
-        var payload = (ObjectNode) basis.getPayload().deepCopy();
-        var trace = payload.withArray("tools");
+        continuation.requireRetained(job);
+        var trace = trace(identity);
         long room = JobEvidenceFiles.TRACE_BYTE_BUDGET - size(trace) - 1;
         var entry = JSON.objectNode()
                 .put("attempt", identity.attempt())
@@ -84,11 +83,23 @@ public class CompositionToolTrace {
         full.set("arguments", arguments);
         full.put("outcome", outcome);
         if (decision.proposal() != null) full.set("proposal", decision.proposal());
-        if (size(full) <= room) trace.add(full);
-        else if (size(entry) <= room) trace.add(entry.put("cut", true));
+        ObjectNode kept;
+        if (size(full) <= room) kept = full;
+        else if (size(entry) <= room) kept = entry.put("cut", true);
         else return;
-        basis.setPayload(payload);
-        bases.save(basis);
+        // Retention can remove the row after the custody check: the call then answers that the inputs are gone, never
+        // that it was recorded.
+        if (bases.appendTool(identity.workspaceId(), identity.jobId(), kept.toString()) != 1) throw removed();
+    }
+
+    /** The job's tool trace alone: the retained files stay in the database. */
+    private JsonNode trace(ResultAdmissionService.AdmissionIdentity identity) {
+        return mapper.readTree(
+                bases.findTrace(identity.workspaceId(), identity.jobId()).orElseThrow(CompositionToolTrace::removed));
+    }
+
+    private static ReviewCompositionContinuation.InputsUnavailableException removed() {
+        return new ReviewCompositionContinuation.InputsUnavailableException("The original inputs were removed", false);
     }
 
     private static long size(JsonNode node) {
@@ -99,11 +110,9 @@ public class CompositionToolTrace {
     @Transactional
     public List<Decision> decisions(ResultAdmissionService.AdmissionIdentity identity) {
         var job = admission.ownedJob(identity);
-        var basis = bases.findByWorkspaceIdAndJobId(identity.workspaceId(), identity.jobId())
-                .orElseThrow();
-        continuation.requireCustody(job, basis);
+        continuation.requireRetained(job);
         var decisions = new ArrayList<Decision>();
-        for (JsonNode entry : basis.getPayload().path("tools")) {
+        for (JsonNode entry : trace(identity)) {
             if (entry.path("attempt").asInt(-1) != identity.attempt() || !entry.hasNonNull("destination")) continue;
             JsonNode proposal = entry.path("proposal");
             decisions.add(new Decision(

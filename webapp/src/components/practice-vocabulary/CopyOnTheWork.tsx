@@ -1,0 +1,345 @@
+import { useId, useState } from "react";
+
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { InlineLink } from "@/components/common/InlineLink";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { SectionLabel } from "@/components/common/SectionLabel";
+import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
+import { useNow } from "@/components/common/use-now";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDayTime } from "@/lib/dates";
+
+import {
+	COMMAND_LABEL,
+	COMMAND_PREVIEW,
+	type CopyCommandChoice,
+	type CopyCommandOutcome,
+	type CopyCommands,
+	outcomeText,
+	PENDING_TEXT,
+	problemPreview,
+	stillOffered,
+} from "./copy-commands";
+import {
+	COPY_STATE_TEXT,
+	type CopyOnTheWork as CopyOnTheWorkData,
+	type CopyProblem,
+	type CopyWords,
+	noteLocation,
+	UNKNOWN_COPY_STATE_TEXT,
+	withheldReasonText,
+	withdrawnText,
+} from "./copy-on-the-work";
+
+type CopyCard = CopyOnTheWorkData & CopyCommands;
+
+export interface CopyOnTheWorkProps {
+	/** The card read of one piece of the person's own feedback. */
+	state: PanelState<{ copy: CopyCard }>;
+	/** What the last confirmation came back with, when it changed nothing. */
+	outcome?: CopyCommandOutcome;
+	/** Called once the person confirms a command after its preview. */
+	onConfirm: (choice: CopyCommandChoice) => void;
+}
+
+/**
+ * The copy on the work of one piece of feedback, on its owner's practice page: what state it is in,
+ * its exact words, the problems it states, and the commands that apply now. Every value comes from
+ * the card read; nothing here derives a state or a command. Each command shows what it does and its
+ * reverse before the person confirms it.
+ */
+export function CopyOnTheWork({ state, outcome, onConfirm }: CopyOnTheWorkProps) {
+	const labelId = useId();
+	return (
+		<section aria-labelledby={labelId} className="flex flex-col gap-3">
+			<SectionLabel id={labelId}>Copy on the work</SectionLabel>
+			{state.status === "loading" && (
+				<div aria-busy="true" className="flex flex-col gap-2">
+					<Skeleton className="h-4 w-2/3" />
+					<Skeleton className="h-4 w-1/3" />
+				</div>
+			)}
+			{state.status === "error" && (
+				<QueryErrorAlert
+					error={state.error}
+					title="We could not load the copy on the work"
+					onRetry={state.onRetry}
+					pending={state.pending}
+				/>
+			)}
+			{state.status === "ready" && (
+				<ReadyCopy copy={state.copy} outcome={outcome} onConfirm={onConfirm} />
+			)}
+		</section>
+	);
+}
+
+function ReadyCopy({
+	copy,
+	outcome,
+	onConfirm,
+}: { copy: CopyCard } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
+	const [choice, setChoice] = useState<CopyCommandChoice | null>(null);
+	const { pendingCommand, allowedCommands } = copy;
+	// A newer read can take the chosen command away, such as when another command started: its
+	// preview closes, so it can no longer be confirmed. Derived in render, as the dialog's own state is.
+	if (choice !== null && !stillOffered(copy, "problems" in copy ? copy.problems : [], choice)) {
+		setChoice(null);
+	}
+	return (
+		<>
+			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? setChoice : undefined} />
+			{/* Mounted empty and kept in the accessibility tree (hidden visually, not removed), so a screen
+			    reader announces the text when a command starts. */}
+			<p role="status" className="text-sm text-muted-foreground empty:sr-only">
+				{pendingCommand === undefined ? "" : PENDING_TEXT[pendingCommand.command]}
+			</p>
+			{outcome !== undefined && (
+				<Alert variant="warning">
+					<AlertDescription>{outcomeText(outcome)}</AlertDescription>
+				</Alert>
+			)}
+			{pendingCommand === undefined && allowedCommands.length > 0 && (
+				<div className="flex flex-wrap gap-2">
+					{allowedCommands.map((command) => (
+						<Button key={command} variant="outline" onClick={() => setChoice({ command })}>
+							{COMMAND_LABEL[command]}
+						</Button>
+					))}
+				</div>
+			)}
+			<ConfirmDialog
+				subject={choice}
+				title={(chosen) => previewOf(copy, chosen).title}
+				description={(chosen) => <CommandPreview copy={copy} choice={chosen} />}
+				details={(chosen) =>
+					chosen.command === "POST_EXACT" && "words" in copy ? <Words words={copy.words} /> : null
+				}
+				confirmLabel={(chosen) => previewOf(copy, chosen).confirm}
+				confirmVariant={(chosen) => (chosen.command === "WITHDRAW" ? "destructive" : "default")}
+				onConfirm={onConfirm}
+				onClose={() => setChoice(null)}
+			/>
+		</>
+	);
+}
+
+function previewOf(copy: CopyCard, choice: CopyCommandChoice) {
+	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
+		return problemPreview(choice.command, copy.copyState === "POSTED");
+	}
+	return { ...COMMAND_PREVIEW[choice.command], confirm: COMMAND_LABEL[choice.command] };
+}
+
+/** What a command acts on, from the card's own fields. */
+function previewScope(copy: CopyCard, choice: CopyCommandChoice): string | undefined {
+	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
+		return "problems" in copy
+			? copy.problems.find(({ problemId }) => problemId === choice.problemId)?.label
+			: undefined;
+	}
+	if (choice.command === "WITHDRAW" && "copies" in copy) {
+		const count = copy.copies.length;
+		return `${count === 1 ? "1 copy" : `${count} copies`} on ${copy.item.label}.`;
+	}
+	return `On ${copy.item.label}.`;
+}
+
+/** The scope of a command, then its result and its reverse. */
+function CommandPreview({ copy, choice }: { copy: CopyCard; choice: CopyCommandChoice }) {
+	const { result, reverse } = previewOf(copy, choice);
+	const scope = previewScope(copy, choice);
+	return (
+		<span className="flex flex-col gap-2">
+			{scope !== undefined && <span className="font-medium break-words">{scope}</span>}
+			<span>{result}</span>
+			<span>{reverse}</span>
+		</span>
+	);
+}
+
+function CopyBody({
+	copy,
+	onChoose,
+}: {
+	copy: CopyCard;
+	/** Absent while a command runs: nothing else applies then. */
+	onChoose?: (choice: CopyCommandChoice) => void;
+}) {
+	const now = new Date(useNow());
+	const at = (date: Date) => formatDayTime(date, now);
+	switch (copy.copyState) {
+		case "NONE": {
+			return <p className="text-sm">{COPY_STATE_TEXT.NONE}</p>;
+		}
+		case "PENDING": {
+			return (
+				<>
+					<Lead text={COPY_STATE_TEXT.PENDING} detail={`It is due by ${at(copy.deadlineAt)}.`} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
+				</>
+			);
+		}
+		case "STAGED": {
+			return (
+				<>
+					<Lead text={COPY_STATE_TEXT.STAGED} detail={`It posts by ${at(copy.deadlineAt)}.`} />
+					<Words words={copy.words} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
+				</>
+			);
+		}
+		case "AWAITING_APPROVAL": {
+			return (
+				<>
+					<Lead text={COPY_STATE_TEXT.AWAITING_APPROVAL} />
+					<Words words={copy.words} />
+					<Problems problems={copy.problems} onChoose={onChoose} />
+				</>
+			);
+		}
+		case "POSTING":
+		case "READBACK_FAILED": {
+			return (
+				<Lead
+					text={COPY_STATE_TEXT[copy.copyState]}
+					detail={`Posting started ${at(copy.startedAt)}.`}
+				/>
+			);
+		}
+		case "POSTED": {
+			return (
+				<>
+					<Lead text={COPY_STATE_TEXT.POSTED} detail={`Posted ${at(copy.postedAt)}.`} />
+					<ul className="flex flex-col gap-1 text-sm">
+						{copy.copies
+							.filter((posted) => posted.externalUrl !== undefined)
+							.map((posted, index, linked) => (
+								<li key={posted.id}>
+									<InlineLink href={posted.externalUrl} external>
+										{linked.length === 1
+											? "View it on the work"
+											: `View copy ${index + 1} on the work`}
+									</InlineLink>
+								</li>
+							))}
+					</ul>
+					<Problems problems={copy.problems} onChoose={onChoose} />
+				</>
+			);
+		}
+		case "WITHDRAWN": {
+			return (
+				<>
+					<Lead
+						text={withdrawnText(copy.withdrawnBy)}
+						detail={`Taken off ${at(copy.withdrawnAt)}. Your practice page keeps this feedback.`}
+					/>
+					<Words words={copy.words} />
+				</>
+			);
+		}
+		case "DEADLINE_PASSED": {
+			return copy.composed ? (
+				<>
+					<Lead
+						text={COPY_STATE_TEXT.DEADLINE_PASSED}
+						detail="It was ready, and its words are kept."
+					/>
+					<Words words={copy.words} />
+				</>
+			) : (
+				<Lead
+					text={COPY_STATE_TEXT.DEADLINE_PASSED}
+					detail="Hephaestus did not finish writing it in time."
+				/>
+			);
+		}
+		case "WITHHELD": {
+			return <Lead text={COPY_STATE_TEXT.WITHHELD} detail={withheldReasonText(copy.reason)} />;
+		}
+		default: {
+			// An open code: a state that a newer server sends and this build does not know.
+			return <p className="text-sm">{UNKNOWN_COPY_STATE_TEXT}</p>;
+		}
+	}
+}
+
+function Lead({ text, detail }: { text: string; detail?: string }) {
+	return (
+		<p className="text-sm">
+			{text}
+			{detail !== undefined && <span className="text-muted-foreground"> {detail}</span>}
+		</p>
+	);
+}
+
+/** The exact words of the copy, written by Hephaestus, so rendered as untrusted text. */
+function Words({ words }: { words: CopyWords }) {
+	return (
+		<div className="flex flex-col gap-2 rounded-md border p-3">
+			<div className={UNTRUSTED_MARKDOWN_PROSE}>
+				<UntrustedMarkdown>{words.summary}</UntrustedMarkdown>
+			</div>
+			{words.notes.length > 0 && (
+				<ul className="flex flex-col gap-2">
+					{words.notes.map((note, index) => (
+						// Two notes can share a place and words; their order is their identity.
+						<li key={`${index}:${noteLocation(note)}`} className="flex flex-col gap-1">
+							<span className="font-mono text-xs break-all text-muted-foreground">
+								{noteLocation(note)}
+							</span>
+							<div className={UNTRUSTED_MARKDOWN_PROSE}>
+								<UntrustedMarkdown>{note.body}</UntrustedMarkdown>
+							</div>
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
+}
+
+function Problems({
+	problems,
+	onChoose,
+}: {
+	problems: CopyProblem[];
+	onChoose?: (choice: CopyCommandChoice) => void;
+}) {
+	if (problems.length === 0) {
+		return null;
+	}
+	return (
+		<div className="flex flex-col gap-1">
+			<SectionLabel>Problems in the copy</SectionLabel>
+			<ul className="flex flex-col gap-1 text-sm">
+				{problems.map((problem) => (
+					<li key={problem.problemId} className="flex flex-wrap items-center gap-2">
+						<span className="min-w-0 break-words">{problem.label}</span>
+						{problem.excluded && <Badge variant="outline">Left out</Badge>}
+						{onChoose !== undefined && problem.exclusionAllowed && (
+							<Button
+								size="sm"
+								variant="outline"
+								aria-label={`${problem.excluded ? "Include again" : "Exclude"}: ${problem.label}`}
+								onClick={() =>
+									onChoose({
+										command: problem.excluded ? "INCLUDE_PROBLEM" : "EXCLUDE_PROBLEM",
+										problemId: problem.problemId,
+									})
+								}
+							>
+								{problem.excluded ? "Include again" : "Exclude"}
+							</Button>
+						)}
+					</li>
+				))}
+			</ul>
+		</div>
+	);
+}

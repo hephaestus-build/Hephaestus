@@ -1,11 +1,18 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { COMPLETE_SCAN } from "@/components/admin/practice-scans/fixtures";
+import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
+import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
-import { GITLAB_WORKSPACE, MCP_REQUEST } from "@/test/confirm-sweep-fixtures";
+import {
+	GITLAB_WORKSPACE,
+	MCP_REQUEST,
+	TEAM_PROJECT_ID,
+	TEAM_REVIEW_ID,
+} from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
 type RouteId = keyof FileRoutesById;
@@ -131,6 +138,18 @@ export const GITLAB_WORKSPACE_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+/**
+ * Review settings lists a feedback mode for every practice, so it has the most controls of any page.
+ * Its own file sweeps them in shares, which a test shard can run apart from the other practice pages.
+ */
+export const PRACTICE_REVIEW_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
+		url: "/w/acme/admin/practices/review",
+		heading: "Review settings",
+		parts: 12,
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
@@ -139,10 +158,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
 		url: "/w/acme/admin/practices/releases",
 		heading: "Catalog updates",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
-		url: "/w/acme/admin/practices/review",
-		heading: "Review settings",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
@@ -175,6 +190,8 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
+
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/activity": { url: "/w/acme/activity", heading: "Activity" },
 	"/_authenticated/w/$workspaceSlug/conversation": {
@@ -201,6 +218,18 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/practices-across-the-workspace",
 		heading: "Practices across the workspace",
 	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/": {
+		url: PROJECT_REVIEWS_URL,
+		heading: "Journey map, version 1",
+	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/": {
+		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
+		heading: "Journey map, version 1",
+	},
+	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
+		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,
+		heading: "What this review covered",
+	},
 	"/_authenticated/w/$workspaceSlug/teams/": { url: "/w/acme/teams", heading: "Teams" },
 	"/_authenticated/w/$workspaceSlug/workspace-activity": {
 		url: "/w/acme/workspace-activity",
@@ -215,6 +244,7 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
+	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
 ].flatMap((group) => Object.keys(group));
 
@@ -237,4 +267,62 @@ export function signedInPageIds(): string[] {
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
 	return pageIds(routeTree).filter((id) => id.startsWith("/_authenticated/"));
+}
+
+const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
+	ACCOUNT_ROUTES,
+	INSTANCE_ROUTES,
+	WORKSPACE_ADMIN_ROUTES,
+	GITLAB_WORKSPACE_ROUTES,
+	PRACTICE_ADMIN_ROUTES,
+	PRACTICE_REVIEW_ROUTES,
+	MEMBER_ROUTES,
+].flatMap((group) => Object.values<SweptRoute>(group));
+
+/** A page that `open_page` opens, at the link that its command produces. */
+export interface OpenablePage extends SweptRoute {
+	/** The command's id and label, which name the page in a failure. */
+	name: string;
+}
+
+/**
+ * Every page that `open_page` can open (ADR 0170 decision 7), for an instance admin who owns the
+ * workspace `acme` and for a member of it, at the link that each command produces, with its search.
+ * The heading comes from the sweep's own route tables, so a page lists its heading once.
+ */
+export function openablePageRoutes(): OpenablePage[] {
+	const router = createRouter({
+		...ROUTER_SEARCH,
+		routeTree,
+		context: { queryClient: testQueryClient(), auth: undefined },
+	});
+	const activeWorkspace = { workspaceSlug: "acme", practicesEnabled: true };
+	const roles = [
+		{ isAdmin: true, isOwner: true, isAppAdmin: true },
+		{ isAdmin: false, isOwner: false, isAppAdmin: false },
+	];
+	const pages = new Map<string, OpenablePage>();
+	for (const role of roles) {
+		const commands = commandList({
+			workspaces: [{ workspaceSlug: "acme", displayName: "Acme" }],
+			activeWorkspace,
+			showConversation: true,
+			...role,
+		});
+		for (const { id } of openablePages(commands, "acme")) {
+			const command = commands.find((each) => each.kind === "page" && each.id === id);
+			if (command?.kind !== "page") {
+				continue;
+			}
+			const { href, pathname } = router.buildLocation(command.link);
+			const swept = ALL_SWEPT_ROUTES.find(
+				({ url }) => new URL(url, "http://localhost").pathname === pathname,
+			);
+			if (swept === undefined) {
+				throw new Error(`${href}: the command "${id}" opens a page that no sweep group renders.`);
+			}
+			pages.set(href, { name: `${command.label} (${id})`, url: href, heading: swept.heading });
+		}
+	}
+	return [...pages.values()];
 }

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 
 import type { Workspace } from "@/api/types.gen";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
@@ -51,7 +51,7 @@ it("refreshes the repository list and reports the pending copy after monitoring 
 		return (
 			<QueryClientProvider client={queryClient}>
 				<AuthProvider>{children}</AuthProvider>
-				<Toaster />
+				<ToastHost />
 			</QueryClientProvider>
 		);
 	}
