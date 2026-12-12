@@ -4,6 +4,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -26,6 +27,7 @@ import java.net.InetAddress;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.BridgeMethodResolver;
 import org.springframework.data.repository.Repository;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
@@ -128,7 +130,49 @@ class SpringCorrectnessArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldRequireTransactionalMethodsToBeProxyable() {
-        ArchRule rule = methods()
+        proxyableTransactions().check(classes);
+    }
+
+    @Test
+    void shouldCheckTheOverrideBehindAGenericBridgeButLeaveOverloadsAlone() {
+        var fixture = classesWithTests.that(JavaClass.Predicates.belongToAnyOf(FinalWrite.class, OpenWrite.class));
+        assertThat(proxyableTransactions().evaluate(fixture).getFailureReport().getDetails())
+                .singleElement()
+                .asString()
+                .contains("FinalWrite.write(java.lang.String)");
+        assertThat(methods()
+                        .should(notCallTransactionalMethodsOnSelf())
+                        .evaluate(fixture)
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains("OpenWrite.writeAgain()", "OpenWrite.write(java.lang.String)");
+    }
+
+    interface Write<T> {
+        @Transactional
+        void write(T value);
+    }
+
+    static class FinalWrite implements Write<String> {
+        @Override
+        public final void write(String value) {}
+
+        public final void write(int value) {}
+    }
+
+    static class OpenWrite implements Write<String> {
+        @Override
+        public void write(String value) {}
+
+        public void writeAgain() {
+            write("second");
+        }
+    }
+
+    private static ArchRule proxyableTransactions() {
+        return methods()
                 .that(transactionalMethods())
                 .should()
                 .bePublic()
@@ -139,8 +183,6 @@ class SpringCorrectnessArchitectureTest extends HephaestusArchitectureTest {
                 .andShould(beDeclaredInANonFinalClass())
                 .because(
                         "public instance methods work consistently with JDK and class-based proxies, while class-based proxies cannot advise final methods or classes");
-
-        rule.check(classes);
     }
 
     @Test
@@ -252,7 +294,8 @@ class SpringCorrectnessArchitectureTest extends HephaestusArchitectureTest {
         return new ArchCondition<>("not call a transactional method on the same class") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                if (method.getOwner().isInterface()) {
+                // A compiler bridge forwards the call that already entered through the proxy.
+                if (method.getOwner().isInterface() || method.getModifiers().contains(JavaModifier.BRIDGE)) {
                     return;
                 }
                 method.getMethodCallsFromSelf().stream()
@@ -334,9 +377,16 @@ class SpringCorrectnessArchitectureTest extends HephaestusArchitectureTest {
     private static boolean isTransactionallyAnnotatedMethod(JavaMethod method) {
         return method.getOwner().getAllMethods().stream()
                 .filter(candidate -> candidate.getName().equals(method.getName()))
-                .filter(candidate -> candidate.getRawParameterTypes().equals(method.getRawParameterTypes()))
-                .anyMatch(candidate -> candidate.isAnnotatedWith(Transactional.class)
-                        || candidate.isMetaAnnotatedWith(Transactional.class));
+                .filter(candidate -> candidate.getRawParameterTypes().size()
+                        == method.getRawParameterTypes().size())
+                .filter(candidate -> candidate.isAnnotatedWith(Transactional.class)
+                        || candidate.isMetaAnnotatedWith(Transactional.class))
+                // A generic interface can erase the annotated parameter to Object. Spring resolves the
+                // corresponding bridge to the actual override, which can be final even when the bridge is open.
+                .anyMatch(candidate -> candidate.getRawParameterTypes().equals(method.getRawParameterTypes())
+                        || BridgeMethodResolver.getMostSpecificMethod(
+                                        candidate.reflect(), method.getOwner().reflect())
+                                .equals(method.reflect()));
     }
 
     private static ArchCondition<JavaMethod> notReturnOptionalCollection() {
