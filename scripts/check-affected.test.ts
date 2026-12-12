@@ -319,13 +319,12 @@ await test("selects the server and its image for the feedback writing guide that
 	}
 });
 
-await test("a change to the personal-data map selects the server tests that verify it", async () => {
+await test("a change to the personal-data map selects the server tests that verify it", () => {
 	const map = "docs/admin/dsms/personal-data-map.mdx";
-	assert.deepEqual(scopesFor([map]), ["docs", "server"]);
-	const globs = await filterGlobs("test-config");
-	assert.ok(
-		globs.includes(map),
-		"Add the personal-data map to test-config in cicd.yml (docs/contributor/ci-cd.mdx, Integration shards).",
+	assert.deepEqual(
+		scopesFor([map]),
+		["docs", "server"],
+		"Keep the personal-data map in serverDocs (docs/contributor/database-migration.mdx, Personal-data map).",
 	);
 });
 

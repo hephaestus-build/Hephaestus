@@ -93,7 +93,7 @@ Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.t
 
 ## Personal-data map
 
-A change to the [personal-data map](../admin/dsms/personal-data-map) selects the server tests.
+For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.
 The Architecture job runs `PersonalDataInventoryArchTest` without a database.
 If it fails, check the Java paths in the map.
 Declare each store on one `PersonDataCatalog` with `@PersonDataStores`.
