@@ -78,7 +78,7 @@ export const JoinFailed = meta.story({
 		state: {
 			status: "preview",
 			team,
-			joinError: "Another change got in the way. Try again.",
+			joinProblem: { kind: "rejected", message: "Another change got in the way. Try again." },
 			onJoin: fn(),
 		},
 	},
@@ -100,6 +100,24 @@ export const WorkspaceMemberAlready = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Practice Lab")).toBeVisible();
 		await expect(canvas.queryByText(/member of the workspace as well/u)).toBeNull();
+	},
+});
+
+/** No answer arrived, so the person may be a member already: the page says it could not confirm, and Join stays. */
+export const JoinUnconfirmed = meta.story({
+	args: {
+		state: {
+			status: "preview",
+			team,
+			joinProblem: { kind: "unconfirmed", message: "The server did not answer." },
+			onJoin: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not confirm that you joined")).toBeVisible();
+		await expect(canvas.queryByText("You did not join")).toBeNull();
+		await expect(canvas.getByText(/joining again changes nothing/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Join" })).toBeEnabled();
 	},
 });
 
