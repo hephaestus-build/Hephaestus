@@ -422,6 +422,15 @@ export function createMessageScroller({ peek, controller }: MessageScrollerOptio
 		leaveAnchor,
 		scrollable,
 		visibility,
+		/**
+		 * Whether the end of the rows was in view before the view lost `shrunk` pixels at its bottom, read
+		 * from the layout now. `scrollable` would answer a frame late, after the shrink has already moved
+		 * the end out of view.
+		 */
+		endWasInView: (shrunk: number) =>
+			viewport !== null &&
+			viewport.scrollHeight - spacerHeight - viewport.scrollTop - viewport.clientHeight <=
+				shrunk + END_THRESHOLD,
 		/** Scrolls to the end of the rows, and lets go of the anchor and the room below it. */
 		scrollToEnd: ({ behavior }: { behavior: "instant" | "smooth" }) => {
 			leaveAnchor();
