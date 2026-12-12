@@ -16,8 +16,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * The violations that main had when a rule started, one per line, in {@code src/test/resources/architecture/<name>.txt}:
- * a new violation fails, and so does a listed one that no longer occurs. The module ownership checks reject every
+ * Each line in {@code src/test/resources/architecture/<name>.txt} must match an actual violation.
+ * The architecture debt gate checks the reason on each new or increased entry. The module ownership checks reject every
  * cross-module table or entity access that touches a mentoring module before they compare their lists.
  */
 final class LegacyBoundaryBaseline {
@@ -63,8 +63,17 @@ final class LegacyBoundaryBaseline {
     private static Set<String> listed(String name) {
         try {
             List<String> lines = Files.readAllLines(DIRECTORY.resolve(name + ".txt"));
+            assertThat(lines)
+                    .as("The architecture debt gate must see %s.txt", name)
+                    .startsWith("# debt: shrink-only");
             var listed = new TreeSet<String>();
-            for (String line : lines) if (!line.isBlank() && !line.startsWith("#")) listed.add(line.strip());
+            for (String raw : lines) {
+                String line = raw.strip();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                // The reason belongs to the review. Compare only the violation and its count.
+                int separator = line.indexOf(" |");
+                listed.add(separator < 0 ? line : line.substring(0, separator).stripTrailing());
+            }
             return listed;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

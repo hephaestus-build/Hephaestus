@@ -23,7 +23,7 @@ import org.springframework.data.jpa.repository.NativeQuery;
 /**
  * One run model (ADR 0079). A table that holds a lease expiry is a lease model: its own claim,
  * expiry, retry and recovery. Only {@code agent_run} runs work, the outbox ({@code agent_action}) runs effects, and
- * {@code provider_event} runs intake. Any other lease model is listed in {@code run-models.txt}, which only shrinks.
+ * {@code provider_event} runs intake. Any other lease model is listed in {@code run-models.txt}.
  */
 class RunModelArchTest extends HephaestusArchitectureTest {
     private static final Set<String> RUN_MODELS = Set.of("agent_run", "agent_action", "provider_event");

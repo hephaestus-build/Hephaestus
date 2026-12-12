@@ -14,8 +14,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 /**
  * Each concept has one way in. A type named {@code *Intake}, {@code *Ingress}, {@code *Scheduler} or {@code *Driver}
  * outside the provider adapters can introduce another entry point. A method with {@code @Scheduled} can bypass
- * the domain scheduler. Both lists in {@code entry-points.txt} and
- * {@code domain-schedules.txt} only shrink.
+ * the domain scheduler. The lists in {@code entry-points.txt} and {@code domain-schedules.txt} identify
+ * the reviewed entry points and schedules.
  */
 class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ENTRY_POINT = Pattern.compile(".*(?:Intake|Ingress|Scheduler|Driver)");

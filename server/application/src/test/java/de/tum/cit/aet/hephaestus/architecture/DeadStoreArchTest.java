@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
  * A table that no production code writes is a dead store. Its readers return nothing, its erasure and its tenancy rule
  * guard nothing, and each one is schema and code to delete or a writer that never landed. A table counts as written
  * when production code creates one of its entities, or when production SQL or a changelog inserts into it, as a
- * trigger does. {@code dead-stores.txt} lists the dead stores of today and only shrinks.
+ * trigger does. {@code dead-stores.txt} lists the mapped entities for which the rule finds no writer.
  */
 class DeadStoreArchTest extends HephaestusArchitectureTest {
     private static final Pattern INSERT =

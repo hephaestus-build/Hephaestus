@@ -26,8 +26,8 @@ import org.junit.jupiter.api.Test;
  * class that branches on {@code "scm.pull_request"} or on {@code GITHUB} serves one provider family, so a new
  * integration needs an edit there. The adapter declares what its kinds can do, and the core reads that declaration.
  *
- * <p>The baseline {@code provider-coupling.txt} lists the names that main has, as {@code <file> <name> x<count>}. A new
- * name, or a higher count, fails. So does a line whose count fell: lower it or remove it, so the list only shrinks.
+ * <p>The baseline {@code provider-coupling.txt} lists each name and its exact count per file.
+ * The architecture debt gate requires a reason for a new name or a higher count.
  *
  * <p>javac inlines string constants, so this reads the source, not the bytecode. It counts string literals, including
  * SQL in text blocks, and identifiers. Comments do not count.

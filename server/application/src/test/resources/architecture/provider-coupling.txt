@@ -1,8 +1,8 @@
 # debt: shrink-only
 # Provider names in production code outside the provider adapters (ProviderCouplingArchTest): a source-control
 # item kind ("scm.*") or a provider (GITHUB, GITLAB, SLACK, OUTLINE, FIGMA, APOLLON) in a literal or an identifier.
-# Format: <file under src/main/java> <name> x<count>. A new name or a higher count fails. Lower or remove a line
-# when you remove a use: the core reads an item kind's traits from its descriptor (ADR 0095 as amended), not its name.
+# Format: <file under src/main/java> <name> x<count> | <reason for a new name or higher count>.
+# Use the item kind's descriptor for its traits (ADR 0095). Lower or remove a line when you remove a use.
 de/tum/cit/aet/hephaestus/activity/ActivityLedgerRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/activity/overview/ActivityPeopleQueryRepository.java GITHUB x2
 de/tum/cit/aet/hephaestus/activity/overview/ActivityPeopleQueryRepository.java GITLAB x2

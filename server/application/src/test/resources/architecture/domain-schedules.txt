@@ -1,27 +1,27 @@
 # debt: shrink-only
 # Domain methods with @Scheduled. Remove the entry when the method no longer schedules work.
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService.tick
-de.tum.cit.aet.hephaestus.agent.job.ReviewJobRetentionService.runRetention
-de.tum.cit.aet.hephaestus.agent.scan.ScanDriver.tick
-de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sampleDeadlineMargin
-de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweep
-de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweepCopies
-de.tum.cit.aet.hephaestus.conversation.support.SupportShareRetentionSweeper.sweep
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick
-de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionResultSweeper.sweep
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryFreshness.sample
-de.tum.cit.aet.hephaestus.practices.feedback.FeedbackMarkRecovery.reconsider
-de.tum.cit.aet.hephaestus.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep
-de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService.purge
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchDriver.tick
-de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler.tick
-de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler.tick
-de.tum.cit.aet.hephaestus.practices.usage.UsageReleaseJob.release
-de.tum.cit.aet.hephaestus.productfeedback.CleanupService.announceDue
-de.tum.cit.aet.hephaestus.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces
-de.tum.cit.aet.hephaestus.productfeedback.DestinationService.refreshSnapshot
-de.tum.cit.aet.hephaestus.productfeedback.FilingService.fileDue
-de.tum.cit.aet.hephaestus.productfeedback.FilingService.measureWaiting
-de.tum.cit.aet.hephaestus.productfeedback.FollowService.followDue
-de.tum.cit.aet.hephaestus.productfeedback.RoutingService.routeAnswered
+de.tum.cit.aet.hephaestus.agent.job.ReviewJobCompletionService.tick | Terminal jobs need a completion pass even when no new job arrives.
+de.tum.cit.aet.hephaestus.agent.job.ReviewJobRetentionService.runRetention | The retention pass removes stale job data independently of job execution.
+de.tum.cit.aet.hephaestus.agent.scan.ScanDriver.tick | Active scans need a periodic pass to enumerate and advance their files.
+de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | The retention alert needs a deadline sample between deletion passes.
+de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
+de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.
+de.tum.cit.aet.hephaestus.conversation.support.SupportShareRetentionSweeper.sweep | Support shares must expire even when nobody reads them.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The pass processes due mentor work for both accounts and teams.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | The runner claims due review attempts when slots become available.
+de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionResultSweeper.sweep | Results for ended versions need cleanup without another review.
+de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
+de.tum.cit.aet.hephaestus.practices.feedback.FeedbackMarkRecovery.reconsider | Recovery rechecks feedback marks that normal delivery could not settle.
+de.tum.cit.aet.hephaestus.practices.feedback.delivery.ConversationFeedbackTtlSweeper.sweep | Conversation feedback expires even when the conversation stays idle.
+de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService.purge | Review and trial results must expire under their retention policies.
+de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchDriver.tick | Running batches need a periodic check for completed reviews.
+de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler.tick | The scheduler starts reviews when their cadence falls due.
+de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler.tick | Each review setup has its own cadence and enable switch.
+de.tum.cit.aet.hephaestus.practices.usage.UsageReleaseJob.release | Due usage releases must run without a new review request.
+de.tum.cit.aet.hephaestus.productfeedback.CleanupService.announceDue | Pending cleanup announcements must reach the operator after a retry.
+de.tum.cit.aet.hephaestus.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces | The private feedback repository must stay outside workspace imports.
+de.tum.cit.aet.hephaestus.productfeedback.DestinationService.refreshSnapshot | Routing needs a current snapshot of the public destination.
+de.tum.cit.aet.hephaestus.productfeedback.FilingService.fileDue | The filing queue needs retries that respect the write interval.
+de.tum.cit.aet.hephaestus.productfeedback.FilingService.measureWaiting | The queue alert needs the age of the oldest waiting filing.
+de.tum.cit.aet.hephaestus.productfeedback.FollowService.followDue | Filed feedback needs a follow-up check after the initial write.
+de.tum.cit.aet.hephaestus.productfeedback.RoutingService.routeAnswered | Answered routing requests need processing even without another submission.

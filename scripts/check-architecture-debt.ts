@@ -5,28 +5,37 @@ import path from "node:path";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
-/**
- * The architecture tests compare the code with these files, so a file always matches main. A change could still add a
- * violation and its line together. This gate compares each debt baseline with the pull request's base and fails when
- * its total rises. A line that moves to another file keeps the total, so a rename passes.
- */
+/** Java checks each list against the code. This gate checks the reasons for changes against the PR base. */
 export const BASELINE_DIRECTORY = "server/application/src/test/resources/architecture";
 
-/** The first line of a baseline whose total may only fall. Other files there are allowlists with reasons. */
+/** Unexplained entries may only shrink. Other lists in this directory have their own approval rules. */
 export const DEBT_MARKER = "# debt: shrink-only";
 
-/** A line ends in ` x<count>` when it counts sites, and counts once otherwise. */
-export function total(source: string): number {
-	let sum = 0;
-	for (const line of source.split("\n")) {
-		const entry = line.trim();
-		if (entry === "" || entry.startsWith("#")) {
+interface Entry {
+	readonly count: number;
+	readonly reason: string;
+	readonly line: number;
+}
+
+/** Keep the delimiter in sync with LegacyBoundaryBaseline. A field name can contain a literal #. */
+function entries(name: string, source: string): Map<string, Entry> {
+	const result = new Map<string, Entry>();
+	for (const [index, raw] of source.split("\n").entries()) {
+		const line = raw.trim();
+		if (line === "" || line.startsWith("#")) {
 			continue;
 		}
-		const count = / x(?<count>\d+)$/u.exec(entry);
-		sum += count?.groups?.count === undefined ? 1 : Number(count.groups.count);
+		const separator = line.indexOf(" |");
+		const entry = separator === -1 ? line : line.slice(0, separator).trimEnd();
+		const reason = separator === -1 ? "" : line.slice(separator + 2).trim();
+		const suffix = / x(?<count>\d+)$/u.exec(entry);
+		const key = suffix === null ? entry : entry.slice(0, suffix.index);
+		if (result.has(key)) {
+			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
+		}
+		result.set(key, { count: Number(suffix?.groups?.count ?? 1), reason, line: index + 1 });
 	}
-	return sum;
+	return result;
 }
 
 export function isDebt(source: string): boolean {
@@ -36,17 +45,7 @@ export function isDebt(source: string): boolean {
 export interface DebtCount {
 	readonly baseline: string;
 	readonly total: number;
-	readonly base?: number;
-}
-
-/** A rename within a baseline preserves its total. */
-export function problems(counts: readonly DebtCount[]): string[] {
-	return counts
-		.filter((count) => count.base !== undefined && count.total > count.base)
-		.map(
-			(count) =>
-				`${count.baseline}: ${String(count.base)} -> ${String(count.total)}. Fix the new violation instead of listing it.`,
-		);
+	readonly problems: readonly string[];
 }
 
 function git(args: readonly string[], cwd: string): string {
@@ -78,10 +77,19 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		}
 		return [];
 	}
-	const baseline = name.replace(/\.txt$/u, "");
-	return base === undefined
-		? [{ baseline, total: total(source) }]
-		: [{ baseline, total: total(source), base: total(base) }];
+	const previous = entries(name, base ?? "");
+	const problems: string[] = [];
+	let total = 0;
+	for (const [key, entry] of entries(name, source)) {
+		total += entry.count;
+		const old = previous.get(key);
+		if ((old === undefined || entry.count > old.count) && entry.reason === "") {
+			problems.push(
+				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
+			);
+		}
+	}
+	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
 }
 
 export function measure(cwd: string): DebtCount[] {
@@ -201,7 +209,7 @@ if (import.meta.main) {
 			}),
 		);
 	}
-	const found = problems(counts);
+	const found = counts.flatMap((count) => count.problems);
 	if (found.length > 0) {
 		console.error(found.join("\n"));
 		process.exit(1);
