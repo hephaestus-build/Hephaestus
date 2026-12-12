@@ -302,7 +302,7 @@ Each person whose account existed before the restore sees one banner in the app 
 It says that settings, disagreements and mutes changed after that point may be lost.
 The recovery records the restore in `instance_settings.restored_at`.
 Each open browser drops its cached data the next time it checks.
-A tab checks when it gets focus, and every 5 minutes while it is in front.
+A tab checks when it becomes visible again, and every 5 minutes while it stays visible.
 An account that you create after the restore sees no banner.
 
 1. Set `server.stopped=true`, remove the sandbox workloads as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes, and pause reconciliation.
