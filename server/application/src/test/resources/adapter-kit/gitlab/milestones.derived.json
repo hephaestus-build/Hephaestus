@@ -9,16 +9,14 @@
     "created": {
       "headers": {
         "X-Gitlab-Event-UUID": "00000000-0000-4000-8000-000000000001",
-        "X-Gitlab-Event": "Milestone Hook",
-        "X-Gitlab-Instance": "https://gitlab.example.test"
+        "X-Gitlab-Event": "Milestone Hook"
       },
       "body": {
         "object_kind": "milestone",
         "project": {
           "id": 702,
           "name": "sample",
-          "path_with_namespace": "kit-group/sample",
-          "web_url": "https://gitlab.example.test/kit-group/sample"
+          "path_with_namespace": "kit-group/sample"
         },
         "event_type": "milestone",
         "action": "create",
@@ -36,16 +34,14 @@
     "renamed": {
       "headers": {
         "X-Gitlab-Event-UUID": "00000000-0000-4000-8000-000000000003",
-        "X-Gitlab-Event": "Milestone Hook",
-        "X-Gitlab-Instance": "https://gitlab.example.test"
+        "X-Gitlab-Event": "Milestone Hook"
       },
       "body": {
         "object_kind": "milestone",
         "project": {
           "id": 702,
           "name": "sample",
-          "path_with_namespace": "kit-group/sample",
-          "web_url": "https://gitlab.example.test/kit-group/sample"
+          "path_with_namespace": "kit-group/sample"
         },
         "event_type": "milestone",
         "action": "update",
@@ -63,16 +59,14 @@
     "late": {
       "headers": {
         "X-Gitlab-Event-UUID": "00000000-0000-4000-8000-000000000002",
-        "X-Gitlab-Event": "Milestone Hook",
-        "X-Gitlab-Instance": "https://gitlab.example.test"
+        "X-Gitlab-Event": "Milestone Hook"
       },
       "body": {
         "object_kind": "milestone",
         "project": {
           "id": 702,
           "name": "sample",
-          "path_with_namespace": "kit-group/sample",
-          "web_url": "https://gitlab.example.test/kit-group/sample"
+          "path_with_namespace": "kit-group/sample"
         },
         "event_type": "milestone",
         "action": "update",
@@ -90,16 +84,14 @@
     "unknown": {
       "headers": {
         "X-Gitlab-Event-UUID": "00000000-0000-4000-8000-000000000004",
-        "X-Gitlab-Event": "Future Hook",
-        "X-Gitlab-Instance": "https://gitlab.example.test"
+        "X-Gitlab-Event": "Future Hook"
       },
       "body": {
         "object_kind": "future_event",
         "project": {
           "id": 702,
           "name": "sample",
-          "path_with_namespace": "kit-group/sample",
-          "web_url": "https://gitlab.example.test/kit-group/sample"
+          "path_with_namespace": "kit-group/sample"
         }
       }
     }

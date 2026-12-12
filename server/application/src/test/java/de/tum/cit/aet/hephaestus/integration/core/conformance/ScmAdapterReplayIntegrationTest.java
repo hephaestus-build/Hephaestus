@@ -75,7 +75,9 @@ import tools.jackson.databind.ObjectMapper;
 class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private static final String OWNER = "kit-group";
     private static final String PROJECT = OWNER + "/sample";
-    private static final String GITLAB = "https://gitlab.example.test";
+
+    @Autowired
+    private GitLabProperties gitLabProperties;
 
     @Autowired
     private ApplicationContext context;
@@ -153,12 +155,16 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             boolean github = kind == IntegrationKind.GITHUB;
             IdentityProvider provider = github
                     ? IdentityProviderFixtures.gitHub(providers)
-                    : providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB));
+                    : providers.saveAndFlush(
+                            new IdentityProvider(IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl()));
             workspace = github
                     ? WorkspaceTestFixtures.persistInstallationWorkspace(
                             workspaces, connections, WorkspaceTestFixtures.installationWorkspace(701, OWNER), 701)
                     : WorkspaceTestFixtures.persistGitLabWorkspace(
-                            workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(OWNER), GITLAB);
+                            workspaces,
+                            connections,
+                            WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
+                            gitLabProperties.defaultServerUrl());
             var project = new Repository();
             project.setProvider(provider);
             project.setNativeId(702L);
@@ -175,6 +181,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         void run() throws Exception {
             webhook("invalid", "created", false, 401, false);
             webhook("created", "created", true, 202, true);
+            assertThat(stored()).containsExactly(new Item(1, "Initial", "OPEN"));
             webhook("duplicate", "created", true, 202, false);
             webhook("renamed", "renamed", true, 202, true);
             webhook("late", "late", true, 202, true);
@@ -244,11 +251,13 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getId());
                 var route = context.getBean(GitLabRouteCredential.class)
-                        .issue(new GitLabRouteCredential.Route(id, workspace.getId(), GITLAB, 42L, OWNER));
+                        .issue(new GitLabRouteCredential.Route(
+                                id, workspace.getId(), gitLabProperties.defaultServerUrl(), 42L, OWNER));
                 signed = post.uri(ApiWebTestClient.root(
                                 context,
                                 GitLabConnectionWebhookController.PATH_PREFIX + id + "/" + route.keyId() + "/"
                                         + route.routeId()))
+                        .header("X-Gitlab-Instance", gitLabProperties.defaultServerUrl())
                         .header("X-Gitlab-Token", valid ? route.token() : "invalid");
             }
             int status = signed.contentType(MediaType.APPLICATION_JSON)
@@ -280,7 +289,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                                         context.getBean(GitLabProjectAdmission.class),
                                         mapper,
                                         transactions,
-                                        GITLAB)
+                                        gitLabProperties.defaultServerUrl())
                                 .handle(workspace, repository, request.body(), handle);
                     } else {
                         handle.run();
@@ -320,7 +329,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     context.getBean(GitLabGraphQlResponseHandler.class),
                     context.getBean(GitLabMilestoneProcessor.class),
                     milestones,
-                    context.getBean(GitLabProperties.class),
+                    gitLabProperties,
                     context.getBean(GitLabProjectAdmission.class));
             return () -> service.syncMilestonesForRepository(scope, repository);
         }
