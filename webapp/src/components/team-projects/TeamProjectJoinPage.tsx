@@ -16,6 +16,16 @@ export interface TeamProjectJoinView {
 }
 
 /**
+ * What a join that did not end in a joined person says. `rejected`: the server answered that it did not join the
+ * person, such as another change at the same time. `unconfirmed`: no answer arrived, or the server failed, so the
+ * person may be a member already. Joining again changes nothing in that case, and the page says so.
+ */
+export interface TeamProjectJoinProblem {
+	kind: "rejected" | "unconfirmed";
+	message: string;
+}
+
+/**
  * `refused` is every link that leads nowhere: no token, an unknown, expired or revoked token, or a team
  * that the person cannot join. The page says the same thing for each, so it never tells whether the
  * team or the workspace exists.
@@ -28,8 +38,8 @@ export type TeamProjectJoinState =
 			status: "preview";
 			team: TeamProjectJoinView;
 			pending?: boolean;
-			/** Why the last join failed, when trying again can help. */
-			joinError?: string;
+			/** Why the last join did not end in a joined person, when trying again can help. */
+			joinProblem?: TeamProjectJoinProblem;
 			onJoin: () => void;
 	  }
 	| { status: "joined"; team: TeamProjectJoinView };
@@ -135,7 +145,7 @@ function Body({ state }: TeamProjectJoinPageProps) {
 function Preview({
 	team,
 	pending = false,
-	joinError,
+	joinProblem,
 	onJoin,
 }: Extract<TeamProjectJoinState, { status: "preview" }>) {
 	return (
@@ -153,10 +163,21 @@ function Preview({
 			</div>
 			{/* The one announcer of a failed join: it exists before a message lands in it. */}
 			<div aria-live="polite" aria-atomic="true">
-				{joinError !== undefined && !pending && (
+				{joinProblem !== undefined && !pending && (
 					<Alert role="none" variant="destructive">
-						<AlertTitle>You did not join</AlertTitle>
-						<AlertDescription>{joinError}</AlertDescription>
+						<AlertTitle>
+							{joinProblem.kind === "rejected"
+								? "You did not join"
+								: "We could not confirm that you joined"}
+						</AlertTitle>
+						<AlertDescription>
+							<p>{joinProblem.message}</p>
+							{joinProblem.kind === "unconfirmed" && (
+								<p>
+									Select Join to try again. If you joined already, joining again changes nothing.
+								</p>
+							)}
+						</AlertDescription>
 					</Alert>
 				)}
 			</div>
