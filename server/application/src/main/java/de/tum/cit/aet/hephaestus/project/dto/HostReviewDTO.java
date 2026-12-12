@@ -19,6 +19,15 @@ import org.jspecify.annotations.Nullable;
  */
 public record HostReviewDTO(
         @NonNull UUID reviewId,
+
+        @Schema(requiredMode = RequiredMode.REQUIRED, description = "The team item of the reviewed version")
+        long itemId,
+
+        @NonNull UUID versionId,
+
+        @Schema(requiredMode = RequiredMode.REQUIRED, description = "The number of the reviewed version in its item")
+        int sequence,
+
         @NonNull String statusText,
         @NonNull String audienceText,
 
@@ -39,6 +48,9 @@ public record HostReviewDTO(
     public static HostReviewDTO from(TeamReviewObservations.Page page, Map<ElementRef, String> labels) {
         return new HostReviewDTO(
                 page.reviewId(),
+                page.itemId(),
+                page.versionId(),
+                page.sequence(),
                 text("status", page.status()),
                 MentoringCopy.text("host.review.audience"),
                 page.evidenceAvailable(),

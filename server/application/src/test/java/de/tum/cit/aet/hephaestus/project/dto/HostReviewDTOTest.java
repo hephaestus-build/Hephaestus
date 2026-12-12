@@ -21,6 +21,7 @@ class HostReviewDTOTest {
     private static final UUID REVIEW = UUID.randomUUID();
     private static final UUID TEAM = UUID.randomUUID();
     private static final UUID VERSION = UUID.randomUUID();
+    private static final long ITEM = 41L;
     private static final UUID SNAPSHOT = UUID.randomUUID();
     private static final Instant RECORDED = Instant.parse("2026-12-01T10:00:00Z");
 
@@ -46,6 +47,9 @@ class HostReviewDTOTest {
         var page = new TeamReviewObservations.Page(
                 REVIEW,
                 TEAM,
+                ITEM,
+                VERSION,
+                2,
                 "COMPLETE",
                 true,
                 List.of(new TeamReviewObservations.Observation(
@@ -67,6 +71,9 @@ class HostReviewDTOTest {
         assertThat(review)
                 .isEqualTo(new HostReviewDTO(
                         REVIEW,
+                        ITEM,
+                        VERSION,
+                        2,
                         "Review complete",
                         "Your team and workspace staff can see this review.",
                         true,
@@ -87,11 +94,14 @@ class HostReviewDTOTest {
 
     @Test
     void shouldSayEvidenceNoLongerAvailableOnceTheVersionHasEnded() {
-        var page = new TeamReviewObservations.Page(REVIEW, TEAM, "COMPLETE", false, List.of(), null);
+        var page = new TeamReviewObservations.Page(REVIEW, TEAM, ITEM, VERSION, 2, "COMPLETE", false, List.of(), null);
 
         assertThat(HostReviewDTO.from(page, Map.of()))
                 .isEqualTo(new HostReviewDTO(
                         REVIEW,
+                        ITEM,
+                        VERSION,
+                        2,
                         "Review complete",
                         "Your team and workspace staff can see this review.",
                         false,

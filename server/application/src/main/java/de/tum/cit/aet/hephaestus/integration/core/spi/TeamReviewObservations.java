@@ -32,7 +32,8 @@ public interface TeamReviewObservations {
 
     /**
      * The review and one page of its observations, newest first, or empty for a review that the account may not read,
-     * of another workspace, unknown, or not a team review: the caller answers it as for an unknown review. Once the
+     * of another workspace, unknown, not a team review, or of no version that the workspace stores: the caller answers
+     * it as for an unknown review. Once the
      * version that the review read ended, the page has no observation and {@link Page#evidenceAvailable()} is false.
      *
      * @param cursor {@link Page#nextCursor()} of the page before, or null for the first page
@@ -42,11 +43,17 @@ public interface TeamReviewObservations {
 
     /**
      * @param teamId the team project that the review belongs to; a caller that acts for one team compares it
+     * @param itemId the team item of the version that the review read
+     * @param versionId the submitted version that the review read
+     * @param sequence the number of that version in its item
      * @param status the review's status, one of {@link #STATUSES}
      */
     record Page(
             UUID reviewId,
             UUID teamId,
+            long itemId,
+            UUID versionId,
+            int sequence,
             String status,
             boolean evidenceAvailable,
             List<Observation> observations,

@@ -224,6 +224,9 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(mapper.treeToValue(body, HostReviewDTO.class))
                 .isEqualTo(new HostReviewDTO(
                         started.reviewId(),
+                        version.itemId(),
+                        version.versionId(),
+                        version.sequence(),
                         "Review queued",
                         "Your team and workspace staff can see this review.",
                         true,
@@ -244,6 +247,9 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(reviewOf(team, started.reviewId()))
                 .isEqualTo(new HostReviewDTO(
                         started.reviewId(),
+                        version.itemId(),
+                        version.versionId(),
+                        version.sequence(),
                         "Review queued",
                         "Your team and workspace staff can see this review.",
                         false,
@@ -311,6 +317,9 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(reviewOf(team, review))
                 .isEqualTo(new HostReviewDTO(
                         review,
+                        board,
+                        version,
+                        1,
                         "Review complete",
                         "Your team and workspace staff can see this review.",
                         true,
