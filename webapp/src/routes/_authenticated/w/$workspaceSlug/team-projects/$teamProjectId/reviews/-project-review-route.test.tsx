@@ -482,6 +482,36 @@ describe("the project review page", () => {
 		await within(observations).findByText("Evidence no longer available");
 	});
 
+	it("shows no evidence-gone line while the discussion read can still answer 404", async () => {
+		const answer = deferred<Response>();
+		server.use(
+			http.get(`${REVIEW}/results`, () =>
+				HttpResponse.json(
+					{ type: "about:blank", title: "Gone", status: 410 },
+					{ status: 410, headers: { "Content-Type": "application/problem+json" } },
+				),
+			),
+			http.get(DISCUSSION, async () => answer.promise),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		try {
+			await screen.findByRole(
+				"heading",
+				{ level: 1, name: "Journey map, version 2" },
+				ROUTE_RENDER_WAIT,
+			);
+			await waitFor(() =>
+				expect(document.querySelector("[aria-hidden='true'].h-24")).not.toBeNull(),
+			);
+			expect(screen.queryByText("Evidence no longer available")).toBeNull();
+		} finally {
+			answer.resolve(notFound());
+		}
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("Evidence no longer available")).toBeNull();
+	});
+
 	it("shows the problem changes by what became of each problem", async () => {
 		server.use(
 			http.get(COMPARE, () =>

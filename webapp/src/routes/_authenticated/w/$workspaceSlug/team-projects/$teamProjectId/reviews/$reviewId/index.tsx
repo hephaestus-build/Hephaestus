@@ -68,21 +68,24 @@ function ProjectReviewRoute() {
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||
 		[detail, results].some((query) => query.isError && isNotFound(query.error)) ||
-		(discussion.status === "error" && isNotFound(discussion.error));
+		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
+		(shown && discussion.status === "error" && isNotFound(discussion.error));
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
-	const observations: ProjectObservationsState =
-		results.isError && problemStatusOf(results.error) === 410
-			? { status: "gone" }
-			: panelState(results, (data): ProjectObservationsState =>
-					hasNextPage
-						? { status: "loading" }
-						: {
-								status: "ready",
-								observations: loadedPages(data).flatMap((page) =>
-									page.content.map(projectObservation),
-								),
-							},
-				);
+	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. Until that read
+	// settles, the observations stay loading, so "Evidence no longer available" never flashes before the not-found view.
+	const evidenceGone = results.isError && problemStatusOf(results.error) === 410;
+	const observations: ProjectObservationsState = evidenceGone
+		? { status: discussion.status === "loading" ? "loading" : "gone" }
+		: panelState(results, (data): ProjectObservationsState =>
+				hasNextPage
+					? { status: "loading" }
+					: {
+							status: "ready",
+							observations: loadedPages(data).flatMap((page) =>
+								page.content.map(projectObservation),
+							),
+						},
+			);
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
 	useEffect(() => {
 		// The router's first scroll can run before the observation's page arrives.
