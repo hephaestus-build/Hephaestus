@@ -122,7 +122,8 @@ Rule 6 and the endpoint sweep of rule 9 are not enforced. Code review catches th
 Rule 10 let an unknown form or a failed analysis run.
 The inspector now reports these conditions as violations.
 An analysis failure increments `tenancy.parse_failure.total` when the inspector analyzes the statement.
-Every refusal increments `tenancy.violation.total` with `table=unknown`.
+The inspector increments `tenancy.violation.total` once for each unguarded table.
+It uses `table=unknown` when it cannot identify a table.
 This makes a statement that escapes the inspector's text checks visible before it can read workspace data.
 
 The supported forms start with SELECT, WITH, INSERT INTO, UPDATE or DELETE FROM, after any leading comments.
