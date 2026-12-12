@@ -54,7 +54,10 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldAnswerNoContentWhenTheInstanceWasNeverRestored() {
-        client.get().uri(NOTICE).headers(headers -> headers.setBearerAuth(token(signup()))).exchange()
+        client.get()
+                .uri(NOTICE)
+                .headers(headers -> headers.setBearerAuth(token(signup())))
+                .exchange()
                 .expectStatus()
                 .isNoContent();
     }
@@ -110,7 +113,10 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
         restoreAt(Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MILLIS));
         String token = token(signup());
 
-        client.get().uri(NOTICE).headers(headers -> headers.setBearerAuth(token)).exchange()
+        client.get()
+                .uri(NOTICE)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
                 .expectStatus()
                 .isNoContent();
     }
@@ -184,7 +190,8 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private long signup() {
-        return Objects.requireNonNull(accounts.save(new Account("Restore notice developer")).getId());
+        return Objects.requireNonNull(
+                accounts.save(new Account("Restore notice developer")).getId());
     }
 
     private String token(long account) {

@@ -37,8 +37,6 @@ public class RestoreNotices {
     private Optional<RestoreNoticeDTO> notice(long accountId) {
         return settings.findRestoreNotice(accountId)
                 .map(row -> new RestoreNoticeDTO(
-                        row.restoredAt(),
-                        row.restorePoint(),
-                        row.restoredAt().equals(row.dismissedAt())));
+                        row.restoredAt(), row.restorePoint(), row.restoredAt().equals(row.dismissedAt())));
     }
 }

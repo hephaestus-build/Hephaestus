@@ -63,6 +63,7 @@ public class RestoreNoticeController {
     }
 
     private static ResponseEntity<RestoreNoticeDTO> respond(Optional<RestoreNoticeDTO> notice) {
-        return notice.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+        return notice.map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 }
