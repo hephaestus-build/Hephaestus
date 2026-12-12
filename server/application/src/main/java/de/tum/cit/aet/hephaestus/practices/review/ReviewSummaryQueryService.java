@@ -434,7 +434,7 @@ public class ReviewSummaryQueryService {
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
         var review = require(ws, id);
         if (isOtherAdminsTrial(review, accountId)) throw new EntityNotFoundException("Review", id.toString());
-        return detail(ws, id, summary(review));
+        return detail(ws, review, false);
     }
 
     /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */
