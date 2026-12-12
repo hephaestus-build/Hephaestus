@@ -55,7 +55,11 @@ public class FeedbackOwnCopyEditor {
         if (previousFeedback.isEmpty()
                 && attempt.copies().stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
             return;
-        if (previousFeedback.orElseThrow().getComposition().path("humanControlled").asBoolean()) return;
+        if (previousFeedback
+                .orElseThrow()
+                .getComposition()
+                .path("humanControlled")
+                .asBoolean()) return;
         var owned = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace, previous);
         var matching = readers.stream()
                 .filter(reader -> reader.kind() == target.integration().kind())
