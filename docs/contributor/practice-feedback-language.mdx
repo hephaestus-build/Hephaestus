@@ -556,7 +556,7 @@ A connected identity does not grant membership or permission for AI processing.
 No AI does not stop source sync, storage or authorized reads.
 It does not retract a request already sent to a model.
 A required choice that is missing is a policy refusal, not missing evidence.
-The server checks the applicable choices of every person whose work it reads.
+In a review, an AI choice covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 An unanswered choice is not explicit consent.
 Where a choice is optional, the existing unchosen-model policy still applies.
 
@@ -565,7 +565,7 @@ Where a choice is optional, the existing unchosen-model policy still applies.
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests may process the person's work. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests may process the person's own work and the feedback about them. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |
