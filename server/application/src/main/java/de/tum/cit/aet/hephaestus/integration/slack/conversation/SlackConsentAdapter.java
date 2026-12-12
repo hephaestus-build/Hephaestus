@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentAnnouncement;
@@ -77,12 +79,12 @@ class SlackConsentAdapter implements ActionAdapter {
                 request.retry() ? activation.announcementKeys(workspace, request.channelId()) : Set.of(),
                 20);
         if (result instanceof ActionResult.Done done && done.readbackRef() != null) {
-            var receipt = mapper.readValue(done.readbackRef(), SlackPostAdapter.Receipt.class);
-            Long micros = SlackTs.toEpochMicros(receipt.ts());
+            String ts = timestamp(done.readbackRef());
+            Long micros = SlackTs.toEpochMicros(ts);
             if (micros == null) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
             // The confirmed post can be an earlier one, whose text is out of date. Nothing is read until it is current.
             if (request.retry() || attempt.writeStarted()) {
-                var failure = renewNotice(client, attempt, request, receipt.ts());
+                var failure = renewNotice(client, attempt, request, ts);
                 if (failure != null) return failure;
             }
             return new ActionResult.Done(Long.toString(micros));
@@ -107,6 +109,24 @@ class SlackConsentAdapter implements ActionAdapter {
             // The next attempt finds the post again and renews it. No second post follows.
             return new ActionResult.Reread(Duration.ofMillis(Math.max(60_000, e.retryAfterMillis())));
         }
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var request = mapper.treeToValue(check.payload(), SlackConsentAnnouncement.class);
+        var result = posts.checkHistory(
+                check,
+                request.teamId(),
+                new SlackPostAdapter.Destination(request.channelId(), null, request.oldestTs(), null),
+                message -> SlackConversationPosts.isNoticeOf(message, check.deliveryKey()));
+        if (!(result instanceof CheckResult.Found found)) return result;
+        String ref = found.readbackRef();
+        Long micros = ref == null ? null : SlackTs.toEpochMicros(timestamp(ref));
+        return micros == null ? new CheckResult.Unknown() : new CheckResult.Found(Long.toString(micros));
+    }
+
+    private String timestamp(String ref) {
+        return mapper.readValue(ref, SlackPostAdapter.Receipt.class).ts();
     }
 
     @Override

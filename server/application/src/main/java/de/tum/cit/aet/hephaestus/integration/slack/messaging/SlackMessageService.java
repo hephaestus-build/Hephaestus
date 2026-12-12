@@ -95,6 +95,8 @@ public class SlackMessageService implements AutoCloseable {
      */
     private static final int HISTORY_MATCH_LIMIT = 15;
 
+    private static final int RESTORE_HISTORY_MAX_PAGES = 20;
+
     private final Slack slack;
     private final SlackCredentialProvider credentialProvider;
     private final SlackRateLimitTracker rateLimitTracker;
@@ -626,6 +628,32 @@ public class SlackMessageService implements AutoCloseable {
                 oldest,
                 message -> match.test(message) ? Candidate.MATCH : Candidate.IGNORE,
                 maxPages);
+    }
+
+    /** Checks the original team's history without changing the connection's credential status. */
+    public Matches readRestoreMessages(
+            long workspaceId,
+            String team,
+            String channel,
+            @Nullable String threadTs,
+            String oldest,
+            Predicate<Message> match) {
+        var bot = credentialProvider
+                .resolveRestoreTeam(workspaceId, team)
+                .orElseThrow(() -> new SlackSendException(workspaceId, channel, "no_active_slack_connection"));
+        return readMessages(
+                workspaceId,
+                bot.credential().token(),
+                channel,
+                threadTs,
+                oldest,
+                message -> {
+                    if (!match.test(message)) return Candidate.IGNORE;
+                    String author = message.getUser();
+                    if (author == null) return Candidate.INCOMPLETE;
+                    return bot.userId().equals(author) ? Candidate.MATCH : Candidate.IGNORE;
+                },
+                RESTORE_HISTORY_MAX_PAGES);
     }
 
     private enum Candidate {

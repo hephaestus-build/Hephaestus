@@ -10,15 +10,18 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
@@ -167,6 +170,38 @@ class SlackPostAdapter implements ActionAdapter {
         var delivery = new SlackPayload(
                 route.kind(), attempt.deliveryKey(), answered ? List.of(route.sourceTs()) : List.of(), null);
         return post(attempt, delivery, new Post(destination, blocks, fallback), recorded);
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        // The delivery key belongs to the recorded route, even if the developer has since moved to
+        // another DM.
+        var route = replies.payload(check.payload()).reply();
+        if (route == null) return new CheckResult.Unknown();
+        return checkHistory(
+                check,
+                route.team(),
+                new Destination(route.channel(), route.threadTs(), route.sourceTs(), null),
+                message -> SlackConversationPosts.isPostOf(message, check.deliveryKey()));
+    }
+
+    /** Reads one destination. A match proves presence even when more history remains. */
+    CheckResult checkHistory(ActionCheck check, String team, Destination destination, Predicate<Message> matches) {
+        Long workspace = check.workspaceId();
+        var client = slack.getIfAvailable();
+        // Pre-delivery-key actions have no marker that this build can match.
+        if (workspace == null || client == null || check.deliveryKey().startsWith("v0:"))
+            return new CheckResult.Unknown();
+        try {
+            var found = client.readRestoreMessages(
+                    workspace, team, destination.channelId(), destination.threadTs(), destination.oldestTs(), matches);
+            if (!found.ts().isEmpty())
+                return new CheckResult.Found(mapper.writeValueAsString(
+                        new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient())));
+            return found.more() ? new CheckResult.Unknown() : new CheckResult.Absent();
+        } catch (SlackSendException | EncryptionException unreadable) {
+            return new CheckResult.Unknown();
+        }
     }
 
     private ActionResult readReply(ActionAttempt attempt, long workspace, UUID questionId, Destination destination) {
