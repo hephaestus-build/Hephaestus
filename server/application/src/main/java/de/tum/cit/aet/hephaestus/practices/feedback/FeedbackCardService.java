@@ -118,7 +118,7 @@ public class FeedbackCardService {
 
     /**
      * The rules of CARD-COMMANDS § 3.4 with § 11 G2, G3, G6 and G7, in order; the first that matches decides. A state
-     * that {@link FeedbackState#VISIBLE_TO_DEVELOPER} keeps from the person reads as {@link #hidden}.
+     * that {@link FeedbackState#VISIBLE_TO_DEVELOPER} keeps from the person reads as no copy.
      */
     private FeedbackCardDTO card(Feedback row, ItemRefDTO item, long developerId) {
         var own = ownCopies(row);
