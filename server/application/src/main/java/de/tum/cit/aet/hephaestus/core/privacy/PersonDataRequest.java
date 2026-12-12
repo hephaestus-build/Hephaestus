@@ -115,10 +115,13 @@ public class PersonDataRequest {
         stopWaiting();
     }
 
-    /** Records that the erasure waits for {@code reason}, from {@code now} on unless it already waited. */
+    /**
+     * Records that the erasure waits for {@code reason}. The wait starts {@code now} unless it already waited, also
+     * before a failed pass ({@link #pauseWaiting}); a wait for another reason starts anew.
+     */
     public void waitFor(WaitingFor reason, Instant now, Instant nextCheck) {
         if (state != State.ERASING) throw new IllegalStateException("Only an erasing request waits");
-        if (waitingFor != reason || waitingSince == null) waitingSince = now;
+        if (waitingSince == null || (waitingFor != null && waitingFor != reason)) waitingSince = now;
         waitingFor = reason;
         nextCheckAt = nextCheck;
     }
@@ -127,6 +130,15 @@ public class PersonDataRequest {
     public void stopWaiting() {
         waitingFor = null;
         waitingSince = null;
+        nextCheckAt = null;
+    }
+
+    /**
+     * Ends the wait for a failed pass but keeps its start, so the stuck-erasure alert keeps the wait's first deadline
+     * when the next pass waits again.
+     */
+    public void pauseWaiting() {
+        waitingFor = null;
         nextCheckAt = null;
     }
 
