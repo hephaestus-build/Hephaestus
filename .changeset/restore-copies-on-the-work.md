@@ -1,4 +1,4 @@
 ---
 ---
 
-Restore checks for feedback on GitHub and GitLab verify each started write against its own marker. A later note on the same work leaves an earlier uncertain write open for readback. The restore barrier is inactive in this release.
+The restore checks of feedback on GitHub and GitLab. Nothing raises the restore barrier in this release, so no check runs, and nothing changes for an operator or a user yet.
