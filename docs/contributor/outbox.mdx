@@ -266,11 +266,9 @@ It raises each candidate lane's generation floor from the published and draft ma
 The candidates are the target's author and the accounts with restored feedback on it.
 Only a published part can prove delivery.
 The settle records a complete target read and recovers its confirmed parts.
-A partly found package can send its remaining unstarted parts after the lift.
-For a part whose write started, the check requires that part's stored marker.
-A higher generation on the same lane still raises the floor.
+A partly found copy sends its remaining parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
-A send that reconciles a post on a pull or merge request reads the package back before it uses an existing receipt to resolve the earlier write.
+A started action still needs readback.
 A thread resolution checks the state of its provider thread.
 
 A row that this build cannot decode gets `NOT_DECODED` and does not hold the lift.

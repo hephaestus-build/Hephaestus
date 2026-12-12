@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
@@ -105,13 +106,41 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(resolution(uncertain)).isNull();
     }
 
+    @Test
+    void shouldKeepThePriorResolutionAbsentWhenARepostFinishesAtANewGeneration() {
+        long workspaceId = workspace.getId();
+        var uncertain = leaveSummaryUncertain();
+        var original = DeliveryKeys.workMarkerOf(
+                        Objects.requireNonNull(children().getFirst().getWriteMarker()))
+                .orElseThrow();
+
+        settledWrites();
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+        assertThat(resolution(uncertain)).isEqualTo("ABSENT");
+
+        store.retry(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        var copy = children().getFirst();
+        var repost = DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getWriteMarker()))
+                .orElseThrow();
+        assertThat(repost.gen()).isEqualTo(Objects.requireNonNull(original.gen()) + 1);
+        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        var send = sends.findById(feedbackId).orElseThrow();
+        assertThat(send.getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(send.getAttempts()).isOne();
+        assertThat(send.getLastError()).isNull();
+        assertThat(resolution(uncertain)).isEqualTo("ABSENT");
+    }
+
     private UUID leaveSummaryUncertain() {
         prepare(false);
         var owner = claimSend(feedbackId);
         var copyId = children().getFirst().getId();
         assertThat(owner.fence()
-                        .beginWrite(() ->
-                                transactions.fence(workspace.getId(), feedbackId, owner, List.of(copyId), List.of())))
+                        .beginWrite(() -> transactions.fencePackage(
+                                workspace.getId(), feedbackId, owner, List.of(copyId), List.of())))
                 .isTrue();
         finishSend(feedbackId, owner, true);
         return owner.id();
