@@ -4,6 +4,9 @@ import de.tum.cit.aet.hephaestus.core.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.Kind;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -45,10 +48,16 @@ public class ConversationSlackReplies {
      * What an action posts.
      *
      * @param turnId the turn whose reply it is; {@code null} on a note of the retired weekly digest
+     * @param reply where the reply goes; {@code null} on a note of the retired weekly digest
      */
-    public record Payload(UUID entryId, @Nullable UUID turnId) {}
+    public record Payload(
+            UUID entryId, @Nullable UUID turnId, @Nullable ReplyRoute reply) {}
+
+    public record ReplyRoute(
+            String team, String channel, @Nullable String threadTs, String sourceTs, SlackKind kind) {}
 
     private final ConversationEntryRepository entries;
+    private final ConversationSlackMessages messages;
     private final AgentActions actions;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
@@ -102,11 +111,30 @@ public class ConversationSlackReplies {
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(ConversationTurn turn, long accountId, ConversationEntry question) {
         UUID questionId = question.getId();
-        String key = replyKey(questionId);
+        long workspaceId = turn.getWorkspaceId();
+        var access = messages.slackTurn(workspaceId, turn.getId()).orElse(null);
+        if (access == null) return;
+        String team = access.teamId();
+        String ts = access.questionSlackTs();
+        String channel = access.channelId();
+        String source = turn.getRequestId();
+        if (team == null || ts == null || !source.equals("slack:" + team + ":" + channel + ":" + ts)) return;
+        boolean answer = turn.getStatus() == ConversationTurn.Status.DONE
+                && access.messages().stream()
+                        .anyMatch(row -> !row.text().isBlank() || !row.links().isEmpty());
+        String deliveryKey = answer
+                ? DeliveryKeys.key(Kind.SLACK, workspaceId, team, channel, source)
+                : DeliveryKeys.key(Kind.SLACK, workspaceId, team, channel, "FAILURE", source);
+        var route = new ReplyRoute(team, channel, access.threadTs(), ts, answer ? SlackKind.ANSWER : SlackKind.FAILURE);
         Instant sourceTime =
                 Objects.requireNonNullElse(SlackMessageTime.toInstant(question.getSlackTs()), Instant.EPOCH);
-        actions.enqueue(
-                request(turn.getWorkspaceId(), accountId, key, new Payload(questionId, turn.getId()), sourceTime));
+        actions.enqueue(request(
+                workspaceId,
+                accountId,
+                replyKey(questionId),
+                deliveryKey,
+                new Payload(questionId, turn.getId(), route),
+                sourceTime));
     }
 
     /**
@@ -143,14 +171,19 @@ public class ConversationSlackReplies {
         actions.forgetEnded(workspaceId, keys);
     }
 
-    private ActionRequest request(long workspaceId, long accountId, String key, Payload payload, Instant sourceTime) {
-        return ActionRequest.keyedByIdempotency(
+    private ActionRequest request(
+            long workspaceId, long accountId, String key, String deliveryKey, Payload payload, Instant sourceTime) {
+        return new ActionRequest(
                 ActionKind.SLACK_POST,
                 workspaceId,
                 key,
                 key,
+                deliveryKey,
                 mapper.valueToTree(payload),
-                new ActionRequest.Options(
-                        accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(sourceTime)));
+                accountId,
+                MAX_ATTEMPTS,
+                null,
+                null,
+                new RestoreScope.SourceTime(sourceTime));
     }
 }

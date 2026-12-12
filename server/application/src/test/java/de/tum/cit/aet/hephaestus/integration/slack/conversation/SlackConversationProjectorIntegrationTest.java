@@ -217,11 +217,13 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ConversationTurnService.Submission ask(Conversation conversation, ConversationTurn.Surface surface) {
+        String ts = nextQuestion++ + ".1";
+        var root = conversations.require(workspace.getId(), conversation.rootId());
+        String source = "slack:" + root.getSlackTeamId() + ":" + root.getSlackChannelId() + ":" + ts;
         return turns.submit(
                 workspace.getId(),
                 conversation.getId(),
-                new ConversationTurnService.Question(
-                        surface, "How are my reviews?", "slack:" + UUID.randomUUID(), nextQuestion++ + ".1", null));
+                new ConversationTurnService.Question(surface, "How are my reviews?", source, ts, null));
     }
 
     private void end(ConversationTurn running, String text) {
@@ -365,12 +367,19 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         verify(slack, times(1))
                 .postAdmitted(
                         eq(workspace.getId()),
-                        argThat(post -> "D9".equals(post.channelId())
-                                && post.threadTs() == null
-                                && post.text().contains("Your reviews")
-                                && SlackConversationPosts.metadata(
-                                                asked.question().getId())
-                                        .equals(post.metadata())),
+                        argThat(post -> {
+                            var metadata = post.metadata();
+                            return "D9".equals(post.channelId())
+                                    && post.threadTs() == null
+                                    && post.text().contains("Your reviews")
+                                    && metadata != null
+                                    && "hephaestus_delivery".equals(metadata.getEventType())
+                                    && "answer"
+                                            .equals(metadata.getEventPayload().get("kind"))
+                                    && List.of(Objects.requireNonNull(
+                                                    asked.question().getSlackTs()))
+                                            .equals(metadata.getEventPayload().get("covers"));
+                        }),
                         any());
         assertThat(replies.delivery(workspace.getId(), key(asked)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
@@ -429,21 +438,24 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldKeepTheWinningSendDestinationWhenAnExpiredAttemptResumes() {
+    void shouldWithdrawAReplyWhenTheDeveloperMovesToAnotherDmBeforeTheWrite() {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "Complete answer");
         changed(running);
 
-        when(slack.postAdmitted(anyLong(), any(), any()))
-                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D10", "200.1")));
+        var admitted = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(invocation -> {
+            admitted.incrementAndGet();
+            return new SlackMessageService.Posted("D9", "200.1");
+        }));
         var pausedSummaries = mock(WorkspaceSummaryQuery.class);
         when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
             // The first attempt has read D9 and is preparing the reply before the write fence.
             conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
             expired(asked);
             assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
-                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Done.class));
+                    .contains(new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE));
             return Optional.empty();
         });
 
@@ -456,7 +468,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
                         String.class,
                         asked.question().getId()))
-                .isEqualTo("D10");
+                .isNull();
+        // The fence refused the expired attempt, so no reply reached Slack.
+        assertThat(admitted).hasValue(0);
+        verify(slack, never()).postAdmitted(anyLong(), argThat(post -> "D10".equals(post.channelId())), any());
     }
 
     /** #5447: the post records the DM of its reply on the question when the write is admitted. */

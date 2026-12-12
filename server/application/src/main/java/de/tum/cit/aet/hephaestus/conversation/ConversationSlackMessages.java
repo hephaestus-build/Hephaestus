@@ -54,6 +54,10 @@ public class ConversationSlackMessages {
             return question.getSlackTs();
         }
 
+        public boolean questionRedacted() {
+            return question.isRedacted();
+        }
+
         /**
          * Where the reply went once its write started: the DM recorded when its send was admitted, or, for a reply
          * sent before that was recorded, the conversation's current DM.
@@ -157,8 +161,19 @@ public class ConversationSlackMessages {
      * first, so no redaction of the reply's answer commits before the send is admitted ({@link #stillShown}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean admitReply(long workspaceId, UUID questionId, UUID turnId, Runnable requireDeliveryAllowed) {
-        conversations.shareTreeOfTurn(workspaceId, turnId);
+    public boolean admitReply(
+            long workspaceId,
+            UUID questionId,
+            UUID turnId,
+            String team,
+            String channel,
+            Runnable requireDeliveryAllowed) {
+        var root = conversations
+                .shareTreeOfTurn(workspaceId, turnId)
+                .flatMap(id -> conversations.findByIdAndWorkspaceId(id, workspaceId));
+        if (root.isEmpty()
+                || !team.equals(root.get().getSlackTeamId())
+                || !channel.equals(root.get().getSlackChannelId())) return false;
         boolean unchanged =
                 entries.lockUnredactedQuestion(workspaceId, questionId, turnId).isPresent();
         if (!unchanged) return false;

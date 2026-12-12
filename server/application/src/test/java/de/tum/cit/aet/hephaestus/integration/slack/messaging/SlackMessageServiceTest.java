@@ -13,6 +13,7 @@ import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -669,6 +671,38 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("xoxb-" + UUID.randomUUID(), null))));
         return service.bind(new Route(Transport.SLACK, "T1", "D1", parent, "100.000001", 7L, 42L, 9L, "U1"))
                 .orElseThrow();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSendTheFullRestoreWindowAndCursorToSlack(boolean threaded) throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.start();
+            api.enqueue(json("""
+                {"ok":true,"messages":[],"has_more":true,"response_metadata":{"next_cursor":"more"}}
+                """));
+            SlackConfig config = localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            config.getMethodsConfig().setStatsEnabled(false);
+            try (var local = serviceWithLocalSlack(config)) {
+                var target = new SlackConversation("T1", "D1", threaded ? "90.000001" : null, "100.0", "200.0");
+                var page = local.deliveryPage(
+                        7L, target, new BoundBot("U1", new BearerToken("test-token", null)), "prior");
+                assertThat(page.nextCursor()).isEqualTo("more");
+            }
+            var request = api.takeRequest();
+            assertThat(request.getUrl().encodedPath())
+                    .isEqualTo(threaded ? "/api/conversations.replies" : "/api/conversations.history");
+            String body = bodyOf(request);
+            assertThat(body)
+                    .contains(
+                            "channel=D1",
+                            "oldest=100.0",
+                            "latest=200.0",
+                            "cursor=prior",
+                            "inclusive=1",
+                            "include_all_metadata=1");
+            if (threaded) assertThat(body).contains("ts=90.000001");
+        }
     }
 
     @Test
