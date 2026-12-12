@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.core.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.core.action.RestoreChecks;
+import de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
@@ -106,15 +108,22 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private InstanceSettingsService settings;
+
     private final SlackMessageService slack = mock();
     private long workspace;
     private Conversation main;
     private RestoreDrillRepository rows;
     private SlackPostAdapter adapter;
     private ActionExecutor executor;
+    private boolean silentBefore;
 
     @BeforeEach
     void setUp() {
+        // The baseline engages Silent Mode, and the egress guard refuses a post under it even after the lift.
+        silentBefore = settings.isSilentModeEngaged();
+        setSilentMode(false);
         rows = new RestoreDrillRepository(jdbc);
         var developer = persistUser("slack-restore-drill");
         workspace = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, developer)
@@ -137,6 +146,17 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @AfterEach
     void lowerTheBarrier() {
         rows.clearBarrier(workspace);
+        setSilentMode(silentBefore);
+    }
+
+    private void setSilentMode(boolean engaged) {
+        var current = settings.get();
+        if (current.isSilentModeEngaged() != engaged)
+            settings.updateSilentMode(
+                    engaged,
+                    engaged ? "slack restore drill" : null,
+                    null,
+                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
     }
 
     /** Case 19: Slack accepted the reply in the lost interval. */
