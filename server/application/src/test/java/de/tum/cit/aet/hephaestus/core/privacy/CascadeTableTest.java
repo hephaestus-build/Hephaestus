@@ -596,6 +596,8 @@ class CascadeTableTest extends BaseUnitTest {
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
+            // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.
+            Map.entry("PostgreSQL erasure removals", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
             // A team's ordering lock: workspace and team IDs only.
             Map.entry("PostgreSQL mentor team ordering", EnumSet.noneOf(CascadeDependent.class)),
@@ -812,6 +814,7 @@ class CascadeTableTest extends BaseUnitTest {
             "project_team_member",
             "project_team_placement",
             "team_decision",
+            "team_join_block",
             "growth_point",
             "team_context",
             "team_element",

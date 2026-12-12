@@ -21,6 +21,7 @@ record PracticeReviewSnapshot(
         String deliveryStatus,
         long revision,
         @Nullable String defaultFeedbackMode,
+        boolean workCopyEnabled,
         Map<String, List<String>> generatedPaths)
         implements ConfigAuditSnapshot {
     boolean sameRolloutPolicyAs(PracticeReviewSnapshot other) {
@@ -28,6 +29,7 @@ record PracticeReviewSnapshot(
                 && Objects.equals(reviewScope, other.reviewScope)
                 && Objects.equals(deliveryStatus, other.deliveryStatus)
                 && Objects.equals(defaultFeedbackMode, other.defaultFeedbackMode)
+                && workCopyEnabled == other.workCopyEnabled
                 && Objects.equals(generatedPaths, other.generatedPaths));
     }
 
@@ -40,6 +42,7 @@ record PracticeReviewSnapshot(
                 s.deliveryStatus().name(),
                 s.rolloutRevision(),
                 s.defaultFeedbackMode(),
+                s.workCopyEnabled(),
                 generatedPaths);
     }
 }

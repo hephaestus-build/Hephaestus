@@ -50,7 +50,10 @@ An erasure that cannot complete also stops startup.
 
 The manifest lists each privacy fact after the recovery point.
 A fact has the shape of a journal object: its kind, its references and, if known, its entry ID and recording time.
-Take each fact from its `privacy.journal.recorded` event, and cross-check it with the restricted incident record.
+Find default project end facts as described under `TEAM_WORK_END_CHANGED` below.
+For other kinds, start with the `privacy.journal.recorded` event.
+Cross-check each fact with the restricted incident record.
+
 The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.journal.entry.id` and the recording time as `privacy.journal.recorded.at`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
 Use the incident record for provider identities and research subject links.
@@ -58,10 +61,11 @@ Use the incident record for provider identities and research subject links.
 Keep any research subject links in protected recovery records for the backup retention period.
 The journal records a subsequent fact when a research mapping is erased.
 Restrict access to the recovery log and keep it while the oldest retained backup can restore data that a fact removed.
+Keep the `team_work.retention.changed` records of a release that recorded no default project end fact, until the oldest retained backup is newer than your upgrade.
 
 1. Write a JSON manifest with `version` 6, the `restorePoint` and a `facts` list.
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
-   Always give `entryId`: the event carries it as `privacy.journal.entry.id`.
+   Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
    Do not copy the object's `version` field into the fact.
    Recovery skips a fact whose entry ID the restored journal already holds.
@@ -111,11 +115,38 @@ Rules for these kinds:
 
 - `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
 - `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
-- `TEAM_WORK_END_CHANGED`: each default project end that a workspace admin set or cleared.
-  Take the references from the `team_work.retention.changed` event with the same `privacy.journal.entry.id`.
-  It carries them as `team_work.end_scope`, `team_work.cleared`, `team_work.ends_on_day` and `team_work.keep_until_day`.
-  `endScope` is `WORKSPACE`. This release stops startup for any other scope, and for a fact without one.
-  Always give `recordedAt`: the last fact of a workspace sets its default project end, and a fact without it stops startup.
+- `TEAM_WORK_END_CHANGED` covers each set or clear of a default project end.
+  If you have a journal bucket, list its objects under the configured journal prefix.
+  Entries have keys of the form `<prefix>YYYY-MM-DD/<entryId>.json`, with the recording date in UTC.
+
+  Read the JSON objects from the day before the recovery point's UTC date through the stop.
+  Copy `kind`, `entryId`, `recordedAt` and `refs` from every object of this kind.
+  A change can commit after the recovery point although its recording time is earlier.
+  Recovery skips each fact that the restored database already holds.
+  The last fact of a workspace sets its default project end.
+
+  Without a bucket, use the logs and the restricted incident record.
+  Also check them for facts whose bucket copies are missing.
+  Match each `team_work.retention.changed` event with a `privacy.journal.recorded` event by `privacy.journal.entry.id`.
+  Take `kind` and `recordedAt` from the journal event.
+  If either event is missing, use the incident record if it gives the missing fields.
+  Give each entry ID once.
+
+  In a fact from the logs, map these fields of `team_work.retention.changed` to `refs`:
+
+  | Log field | Reference |
+  | --- | --- |
+  | `workspace.id` | `workspaceId` |
+  | `team_work.end_scope` | `endScope` |
+  | `team_work.cleared` | `cleared` |
+  | `team_work.ends_on_day` | `endsOnDay` for a set |
+  | `team_work.keep_until_day` | `keepUntilDay` for a set |
+
+  Give `endScope` as `WORKSPACE` and always give `recordedAt`.
+  Recovery requires both.
+  An empty result from the bucket or the logs gives no proof that nothing changed.
+  Record gaps in coverage in the incident record.
+  Follow [Replay the default project end changes](#replay-the-default-project-end-changes) if default project end coverage is uncertain.
 - `SLACK_CHANNEL_ERASED`: a channel that an admin revoked, or that Slack deleted.
   `erasedAt` is the original erasure time, and `copiesErasedThrough` is the copy cutoff.
   `collected` says whether the erasure also erased the answers that used the channel's messages.
@@ -315,6 +346,18 @@ What each fact does:
   Some pages can still show the data until an administrator resolves the erasure.
   The `person_data.recovery.completed` record counts these erasures as `erasures.waiting_for_administrator`.
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+- If the mentor posted to the person in Slack, recovery requests the removal of each post again.
+  No removal runs during recovery, so the erasure waits with its hold, and startup continues.
+  The completion record counts these erasures as `erasures.waiting_for_removal`.
+  The page shows **Waiting for Slack to confirm deletion** meanwhile, as [Person data requests](./person-data-requests) describes.
+  - Slack refuses each removal while silent mode is on.
+    The removal runs after step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation) turns silent mode off, and then the erasure finishes.
+  - A removal has 24 hours from its request.
+    A restore keeps that time when the backup holds the request.
+    Otherwise, the 24 hours count from the request that recovery writes again.
+    If it does not confirm in that time, the erasure stops for an administrator instead.
+    It also stops when recovery finds no running removal for it.
+    Step 13 of the restore finds it, and you resume it there.
 - Recovery deletes no Slack reply. A reply that the restored database does not show as deleted or resolved needs evidence:
   - A replayed resolution covers a reply whose delete already failed in the restored database.
   - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact that names that reply.
@@ -346,7 +389,10 @@ Recovery also deletes every team project join link, whatever the manifest lists.
 Otherwise a link that staff revoked after the restore point works again.
 Tell staff to make new links.
 
-If no privacy fact occurred after the recovery point, declare it:
+A gap in the default project end evidence can leave you without a fact to declare.
+Record that gap in the incident record, and later [replay the default project end changes](#replay-the-default-project-end-changes).
+
+If no privacy fact occurred after the recovery point, or you have none to declare because of that gap, declare it:
 
 ```json
 {
@@ -438,6 +484,133 @@ Silence it in your Alertmanager for the time of the recovery.
 4. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
    That step starts the normal server with Helm.
 
+## Replay the default project end changes
+
+Recovery replays default project end facts from the manifest.
+Earlier releases only logged changes.
+Use this procedure if the recovery point predates default project end facts or the manifest has a gap in its default project end evidence.
+Do it in step 9 of [Recover the live installation](./backup-restore#recover-the-live-installation), while the address limit is still in place.
+
+:::caution[CAUTION: A restore can bring back old dates]
+Team work can end later than its members were told.
+The restored default project end can also be wrong for new submissions.
+Ending team work early cannot be undone.
+:::
+
+1. Find the `team_work.retention.changed` log records between the recovery point and the stop.
+   Look for the event name in the message on releases that logged no fact.
+   Use only records without `privacy.journal.entry.id`.
+   They name `workspaceId`, `courseEndsOn` and `keepUntil`.
+   `courseEndsOn` is the default project end.
+   Take `keepUntil` as logged for each dated change. A clear has no keep-until.
+   See [When records are missing](#when-records-are-missing) for other changes the admin recalls.
+2. Find each workspace with team work in the restored database.
+   Add IDs from the incident record, manifest, logs and your project records to the array in this query.
+   Keep the array empty if you have no IDs from these sources.
+   The database shows no sign of a workspace that turned team mentoring on after the recovery point.
+
+   ```bash
+   kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+     sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+   SELECT w.id, w.slug, r.default_project_ends_on FROM workspace w
+     LEFT JOIN team_work_retention r ON r.workspace_id = w.id
+    WHERE w.team_mentor_enabled OR r.workspace_id IS NOT NULL
+       OR EXISTS (SELECT 1 FROM team_item_version v WHERE v.workspace_id = w.id)
+       OR w.id = ANY (ARRAY[]::bigint[]);
+   SQL
+   ```
+
+   If an ID has no restored workspace, record that it has no target and tell its admin.
+   Skip the changes for that workspace.
+3. For each workspace, take the earliest keep-until from step 1 and the changes the admin recalls.
+   If there is a keep-until, run [Shorten stored end dates](#shorten-stored-end-dates).
+   With no keep-until, go to step 4.
+4. Send no request for a workspace with a `TEAM_WORK_END_CHANGED` fact. Keep the recovered default project end and go to step 5.
+   A fact counts even if you could not put it in the manifest.
+   A `privacy.journal.recorded` event of this kind or the incident record can show it.
+   The event names the workspace in `privacy.journal.target.ids`.
+   Tell the admin in step 5 that this change is missing.
+
+   For any other workspace, ask its admin which default project end applies now.
+   Send a request only for a date or a clear that the admin confirms.
+   If the admin does not know, record the uncertainty and go to step 5.
+
+   An instance admin sends the request to `/api/workspaces/{slug}/admin/team-work/retention`.
+   To clear the default project end, send `DELETE`.
+   For a date, first send `GET` and read `keepAfterProjectEnd`.
+   Use that period and the date to calculate the keep-until as described in [When records are missing](#when-records-are-missing).
+
+   Run [Shorten stored end dates](#shorten-stored-end-dates) with this keep-until.
+   If there were no rows to shorten or you committed the change, send `PUT` with `{"defaultProjectEndsOn":"<date>"}`.
+   Otherwise, keep the restored default project end.
+
+   - For `404`, stop the requests. Ask the admin to set or clear the default project end when team mentoring and the workspace are available.
+   - For `409 concurrent-modification`, send the same request again.
+   - For `409 retention-shortens`, run the locked SQL again with the keep-until from the response.
+     Send the same `PUT` again only if there are no rows to shorten or you commit the change. Omit `confirm`.
+   - For `503 journal-pending`, the change took effect. Continue. The server retries the journal copy.
+   - For another error, keep the address limit in place and resolve the error before continuing.
+
+5. Read the stored default project end with the query in step 2. An empty date means the default project end is clear.
+   Check it against the last fact, the admin's completed request or the restored date you kept.
+   If the dates differ, keep the address limit and resolve the difference before you continue.
+   For every workspace, record the recovery window, log coverage, default project end and outcome in the incident record.
+   Send its admin the result, including any gaps and the caution above.
+
+### Shorten stored end dates
+
+Use this transaction for each keep-until that the procedure asks you to apply.
+It moves end dates earlier without changing the default project end or writing a journal fact.
+
+Open an interactive session with the bundled database:
+
+```bash
+kubectl --namespace <release namespace> exec -it <release>-postgresql-0 -c postgresql -- \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+1. Lock and list the rows that would change:
+
+   ```sql
+   BEGIN;
+   SELECT id, expires_at,
+          expires_at > statement_timestamp() AND TIMESTAMPTZ '<keep-until>' <= statement_timestamp() AS ends_now
+     FROM team_item_version
+    WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > TIMESTAMPTZ '<keep-until>'
+    ORDER BY id FOR NO KEY UPDATE;
+   ```
+
+2. If the list is empty, send `ROLLBACK;`. No dates need to move, so return to the step that sent you here.
+   Otherwise, show the admin the keep-until, the row count and how many rows show `ends_now`.
+   Get agreement on all three before you update.
+   If the admin declines or cannot agree, send `ROLLBACK;`.
+   Record that you skipped this keep-until, and return to the step that sent you here.
+   Run the same `SELECT` again before the update. If either count changes, get agreement again.
+3. Run this statement with the same workspace ID and keep-until:
+
+   ```sql
+   UPDATE team_item_version SET expires_at = TIMESTAMPTZ '<keep-until>'
+    WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > TIMESTAMPTZ '<keep-until>';
+   ```
+
+   If the row count matches the agreed count, send `COMMIT;`. Otherwise, send `ROLLBACK;` and start again at step 1.
+   Run the query from step 1 without `BEGIN` and `FOR NO KEY UPDATE`. It must return no rows.
+   If rows remain, start again at step 1.
+   Record the keep-until and the row count in the incident record.
+
+### When records are missing
+
+Treat logs as incomplete unless you can confirm coverage for the full recovery window.
+Ask each workspace admin which changes they made during that window.
+For a dated change without a record, find the keep period in effect when the admin made it.
+Check the deployment history for `config.teamWorkKeepAfterProjectEnd`, which defaults to `P6M`.
+Older releases name it `config.teamWorkKeepAfterCourseEnd`.
+If the period is unknown, record the gap and skip that change.
+
+Add the period and then one day to the default project end. The keep-until is the start of that day in UTC.
+For example, `2027-02-28` with `P6M` gives `2027-08-29T00:00:00Z`.
+Use this keep-until in step 3 of [Replay the default project end changes](#replay-the-default-project-end-changes).
+
 ## Check that it worked
 
 1. The recovery Pod became ready in step 4 of the recovery start.
@@ -474,6 +647,10 @@ Silence it in your Alertmanager for the time of the recovery.
 8. Check each person whom an admin added again after their membership ended.
    That add has no fact, so recovery ends the membership again.
    Add the person again in the workspace.
+9. If you did [Replay the default project end changes](#replay-the-default-project-end-changes), check each applied keep-until against the stored end dates.
+   The check in [Shorten stored end dates](#shorten-stored-end-dates) returns no rows.
+10. If you did that replay, check the incident record for each workspace. Confirm that you notified its admin.
+    The record includes any missing evidence or changes that you skipped.
 
 ## Troubleshooting
 
@@ -502,7 +679,7 @@ It does not quote the manifest or the identities.
 
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
-   - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format from the `privacy.journal.recorded` events.
+   - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
    - For `MANIFEST_INVALID`, check the facts. A fact kind that this release does not know also gives this reason.
      Restore with the release that wrote the journal.
    - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.

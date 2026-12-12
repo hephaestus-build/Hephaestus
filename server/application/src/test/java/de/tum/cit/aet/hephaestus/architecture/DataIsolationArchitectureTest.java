@@ -146,6 +146,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Account ↔ Workspace association lives on Membership, not on these rows.
             "PersonDataRequest",
             "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
+            "PersonDataExternalRemoval", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
             "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary

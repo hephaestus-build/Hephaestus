@@ -1,3 +1,4 @@
+# debt: shrink-only
 # legacy-entity-uses: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x3
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
@@ -469,7 +470,6 @@ de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettin
 de.tum.cit.aet.hephaestus.integration.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspace.Workspace x23
 de.tum.cit.aet.hephaestus.integration.scm.workspace.team.TeamService -> de.tum.cit.aet.hephaestus.workspace.Workspace x12
 de.tum.cit.aet.hephaestus.integration.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
-de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x2
 de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackPostAdapter -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x13
 de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
 de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationService -> de.tum.cit.aet.hephaestus.conversation.Conversation x7

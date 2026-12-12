@@ -341,13 +341,16 @@ Scheduled sync cannot recover every event in the gap.
    It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
    The recovery replays them as version 6 facts. Add a missing fact and run the recovery again.
    Do this before access or delivery resumes.
+
+   If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
+   Do this also if the recovery manifest has a gap in its default project end evidence.
    Then remove the limit of step 1 from the public address.
    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
    Its page stays off from step 6 until then.
 10. Remove the values of step 3, and upgrade with your site values. Keep silent mode on.
 11. Recover the provider writes and deliveries of the gap, as [Reconcile provider writes after a restore](./reconcile-after-restore) describes.
 12. Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
-13. Resume each erasure that waits for an administrator because of a Slack reply.
+13. Resume each erasure that waits for an administrator because of a Slack reply or a mentor post.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.
     Run this query as in step 5. It lists the erasures that wait.
     Requests that stopped before the backup can also appear.

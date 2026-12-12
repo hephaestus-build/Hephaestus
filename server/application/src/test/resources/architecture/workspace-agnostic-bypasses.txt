@@ -632,6 +632,7 @@ de.tum.cit.aet.hephaestus.project.HostPairingSweeper
 de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository.deleteAllLinks()
 de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
+de.tum.cit.aet.hephaestus.project.TeamJoinBlockRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.findById_AccountId(java.lang.Long)

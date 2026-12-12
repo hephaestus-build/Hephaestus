@@ -52,4 +52,12 @@ public record UpdatePracticeReviewSettingsRequestDTO(
                         "Patch generated-path patterns per monitored repository. An empty list clears that repository."
                                 + " Null leaves all unchanged.")
         @Nullable
-        Map<String, List<String>> generatedPaths) {}
+        Map<String, List<String>> generatedPaths,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                description = "Whether the workspace default lets a copy appear on the work. Null leaves it unchanged."
+                        + " Turning it on with no stored default mode stores Automatic, the mode a default"
+                        + " without a choice already has.")
+        @Nullable
+        Boolean workCopyEnabled) {}

@@ -723,7 +723,18 @@ export type CatalogPracticePreview = {
 	definition?: PracticeDefinition;
 	etag?: string;
 	group?: CatalogAdoptionGroup;
-	initialFeedbackMode?: FeedbackMode;
+	/**
+	 * The mode the practice follows after adoption. It sets none of its own.
+	 */
+	inheritedFeedbackMode?: FeedbackMode;
+	/**
+	 * The level that the inherited mode comes from: the group, the workspace or the instance.
+	 */
+	inheritedFeedbackModeSource?: FeedbackModeSource;
+	/**
+	 * Whether a copy of its feedback appears on the work after adoption.
+	 */
+	inheritedWorkCopyEnabled?: boolean;
 	kind?: string;
 	offeredDigest?: string;
 	slug?: string;
@@ -2525,12 +2536,29 @@ export type FeedbackModeAssignment = {
 	effective: FeedbackMode;
 	override: FeedbackMode | null;
 	source: FeedbackModeSource;
+	/**
+	 * Whether the override lets a copy appear on the work. False drops only that place.
+	 */
+	workCopyEnabled: boolean;
+	/**
+	 * Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.
+	 */
+	workCopyInEffect: boolean;
 };
 
 export type FeedbackModeRollup = {
 	approveFirst: number;
 	automatic: number;
+	automaticWorkCopyOff: number;
 	defaultMode: FeedbackMode;
+	/**
+	 * Whether the workspace stored a default mode. Without one, nothing posts on the work.
+	 */
+	defaultModeChosen: boolean;
+	/**
+	 * Whether the workspace default lets a copy appear on the work.
+	 */
+	defaultWorkCopyEnabled: boolean;
 	off: number;
 	onRequest: number;
 };
@@ -2644,6 +2672,8 @@ export type FeedbackStopReason =
 	| "OUTSIDE_CURRENT_SCOPE"
 	| "APPROVAL_STALE"
 	| "PRACTICE_REQUIRES_APPROVAL"
+	| "APPROVAL_RETIRED"
+	| "WORK_COPY_OFF"
 	| "BACKFILL_QUIET"
 	| "RESULT_MARKED_INCORRECT"
 	| "REVIEWED_VERSION_CHANGED"
@@ -4851,7 +4881,7 @@ export type PersonDataScope = {
 	identities: Array<Identity>;
 };
 
-export type PersonDataWaitingFor = "SLACK_REPLY_DELETION";
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT";
 
 /**
  * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.
@@ -5335,7 +5365,7 @@ export type PracticeReviewSettings = {
 	 */
 	defaultFeedbackMode: FeedbackMode;
 	/**
-	 * Raw override; null inherits APPROVE_FIRST
+	 * Raw override; null inherits AUTOMATIC with no copy on the work
 	 */
 	defaultFeedbackModeOverride: FeedbackMode | null;
 	/**
@@ -5369,6 +5399,10 @@ export type PracticeReviewSettings = {
 	 */
 	revision: string;
 	scopeSummary: PracticeReviewScopeSummary;
+	/**
+	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
+	 */
+	workCopyEnabled: boolean;
 };
 
 export type PracticeScriptRun = {
@@ -7866,6 +7900,10 @@ export type SetCatalogStatusRequest = {
 
 export type SetFeedbackModeRequest = {
 	feedbackMode: FeedbackMode | null;
+	/**
+	 * Whether this override lets a copy appear on the work. Null leaves it as it is. A null feedbackMode resets the override, and this switch with it. An override only narrows: it cannot turn on what the workspace turned off.
+	 */
+	workCopyEnabled?: boolean | null;
 };
 
 export type SetMemberHiddenRequest = {
@@ -8086,7 +8124,8 @@ export type StartScanRequest = {
 };
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+ * work can also name its version.
  */
 export type StartTrialRequest = {
 	itemId?: string;
@@ -8099,6 +8138,10 @@ export type StartTrialRequest = {
 	 * The version to try, current or not; without it the trial tries the current version
 	 */
 	practiceVersionId?: string;
+	/**
+	 * For a team's submitted work, the submitted version to try; without it the trial tries the newest version that can still be read
+	 */
+	versionId?: string;
 };
 
 export type StateBasis = Omit<ClaimBasis, "type"> & {
@@ -8635,6 +8678,7 @@ export type TeamProject = {
  * A fact that the page states before and after a person joins a team project
  */
 export type TeamProjectDisclosure =
+	| "JOINING_MAKES_YOU_A_WORKSPACE_MEMBER"
 	| "TEAM_HISTORY_IS_SHARED"
 	| "COURSE_AI_RULE"
 	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";
@@ -8650,13 +8694,18 @@ export type TeamProjectJoin = {
 	joinedAt: Date;
 	name: string;
 	teamId: string;
+	workspace: TeamProjectJoinWorkspace;
 };
 
 /**
- * A team project's join link. Any current member of the workspace who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team
  */
 export type TeamProjectJoinLink = {
 	createdAt: Date;
+	/**
+	 * Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run
+	 */
+	onlyCurrentMembersCanJoin: boolean;
 	/**
 	 * The secret part of the link. Put it in the link's fragment, never in its path or query
 	 */
@@ -8670,6 +8719,7 @@ export type TeamProjectJoinPreview = {
 	disclosures: Array<TeamProjectDisclosure>;
 	name: string;
 	teamId: string;
+	workspace: TeamProjectJoinWorkspace;
 };
 
 /**
@@ -8680,6 +8730,20 @@ export type TeamProjectJoinRequest = {
 	 * The secret part of the join link
 	 */
 	token: string;
+};
+
+/**
+ * The workspace of the team project that a join link leads to
+ */
+export type TeamProjectJoinWorkspace = {
+	/**
+	 * The workspace's name, as its members see it
+	 */
+	name: string;
+	/**
+	 * The workspace's slug, for its links
+	 */
+	slug: string;
 };
 
 /**
@@ -9254,6 +9318,10 @@ export type UpdatePracticeReviewSettingsRequest = {
 	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
 	 */
 	reviewScope?: WorkspaceReviewScope;
+	/**
+	 * Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.
+	 */
+	workCopyEnabled?: boolean;
 };
 
 export type UpdateProductFeedbackDestinations = {
@@ -15191,6 +15259,90 @@ export type GetPublicActivityPersonWorkResponses = {
 
 export type GetPublicActivityPersonWorkResponse =
 	GetPublicActivityPersonWorkResponses[keyof GetPublicActivityPersonWorkResponses];
+
+export type JoinTeamProjectData = {
+	body: TeamProjectJoinRequest;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/team-project-joins/{workspaceSlug}";
+};
+
+export type JoinTeamProjectErrors = {
+	/**
+	 * The body holds no well-formed token
+	 */
+	400: ProblemDetail;
+	/**
+	 * The link leads to no team project that the caller can join
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type JoinTeamProjectError = JoinTeamProjectErrors[keyof JoinTeamProjectErrors];
+
+export type JoinTeamProjectResponses = {
+	/**
+	 * The caller is a member of the team project
+	 */
+	200: TeamProjectJoin;
+};
+
+export type JoinTeamProjectResponse = JoinTeamProjectResponses[keyof JoinTeamProjectResponses];
+
+export type PreviewTeamProjectJoinData = {
+	body: TeamProjectJoinRequest;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/team-project-joins/{workspaceSlug}/preview";
+};
+
+export type PreviewTeamProjectJoinErrors = {
+	/**
+	 * The body holds no well-formed token
+	 */
+	400: ProblemDetail;
+	/**
+	 * The link leads to no team project that the caller can join
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewTeamProjectJoinError =
+	PreviewTeamProjectJoinErrors[keyof PreviewTeamProjectJoinErrors];
+
+export type PreviewTeamProjectJoinResponses = {
+	/**
+	 * Where the link leads
+	 */
+	200: TeamProjectJoinPreview;
+};
+
+export type PreviewTeamProjectJoinResponse =
+	PreviewTeamProjectJoinResponses[keyof PreviewTeamProjectJoinResponses];
 
 export type DeleteCurrentUserData = {
 	body?: never;
@@ -26546,96 +26698,6 @@ export type GetWorkspaceSyncProgressResponses = {
 
 export type GetWorkspaceSyncProgressResponse =
 	GetWorkspaceSyncProgressResponses[keyof GetWorkspaceSyncProgressResponses];
-
-export type PreviewTeamProjectJoinData = {
-	body: TeamProjectJoinRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/team-projects/join-preview";
-};
-
-export type PreviewTeamProjectJoinErrors = {
-	/**
-	 * The body holds no well-formed token
-	 */
-	400: ProblemDetail;
-	/**
-	 * The link leads to no team project that the caller can join
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewTeamProjectJoinError =
-	PreviewTeamProjectJoinErrors[keyof PreviewTeamProjectJoinErrors];
-
-export type PreviewTeamProjectJoinResponses = {
-	/**
-	 * Where the link leads
-	 */
-	200: TeamProjectJoinPreview;
-};
-
-export type PreviewTeamProjectJoinResponse =
-	PreviewTeamProjectJoinResponses[keyof PreviewTeamProjectJoinResponses];
-
-export type JoinTeamProjectData = {
-	body: TeamProjectJoinRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/team-projects/joins";
-};
-
-export type JoinTeamProjectErrors = {
-	/**
-	 * The body holds no well-formed token
-	 */
-	400: ProblemDetail;
-	/**
-	 * The link leads to no team project that the caller can join
-	 */
-	404: ProblemDetail;
-	/**
-	 * Another change got in the way (problem type concurrent-modification)
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type JoinTeamProjectError = JoinTeamProjectErrors[keyof JoinTeamProjectErrors];
-
-export type JoinTeamProjectResponses = {
-	/**
-	 * The caller is a member of the team project
-	 */
-	200: TeamProjectJoin;
-};
-
-export type JoinTeamProjectResponse = JoinTeamProjectResponses[keyof JoinTeamProjectResponses];
 
 export type ListMyTeamProjectsData = {
 	body?: never;

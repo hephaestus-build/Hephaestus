@@ -53,7 +53,7 @@ export function FeedbackModeLadder({
 			}}
 			className={cn(
 				"grid min-w-0 grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border",
-				"sm:grid-cols-3",
+				"sm:grid-cols-2",
 				muted && "opacity-70",
 				className,
 			)}

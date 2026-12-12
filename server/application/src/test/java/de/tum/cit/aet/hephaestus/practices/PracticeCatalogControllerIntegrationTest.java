@@ -251,7 +251,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .uri(uri)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new SetFeedbackModeRequestDTO(FeedbackMode.OFF))
+                .bodyValue(new SetFeedbackModeRequestDTO(FeedbackMode.OFF, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -264,7 +264,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .uri(uri)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new SetFeedbackModeRequestDTO(null))
+                .bodyValue(new SetFeedbackModeRequestDTO(null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -272,7 +272,44 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .jsonPath("$.feedbackMode.override")
                 .isEmpty()
                 .jsonPath("$.feedbackMode.effective")
-                .isEqualTo("APPROVE_FIRST");
+                .isEqualTo("AUTOMATIC");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTurnAPracticesWorkCopyOffAndOnAgainAndResetItWithTheOverride() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("wire-copy", "Copies", "wire-copy-org", AccountType.ORG, owner);
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "copy-definition",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+        String uri =
+                "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/" + practice.getSlug() + "/feedback-mode";
+        assertWorkCopy(uri, new SetFeedbackModeRequestDTO(FeedbackMode.AUTOMATIC, false), false);
+        assertWorkCopy(uri, new SetFeedbackModeRequestDTO(FeedbackMode.AUTOMATIC, true), true);
+        assertWorkCopy(uri, new SetFeedbackModeRequestDTO(FeedbackMode.AUTOMATIC, false), false);
+        // A reset leaves no switch of its own behind, so a later mode does not bring back the old "off".
+        assertWorkCopy(uri, new SetFeedbackModeRequestDTO(null, null), true);
+        assertWorkCopy(uri, new SetFeedbackModeRequestDTO(FeedbackMode.AUTOMATIC, null), true);
+    }
+
+    private void assertWorkCopy(String uri, SetFeedbackModeRequestDTO body, boolean workCopyEnabled) {
+        client.patch()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.feedbackMode.workCopyEnabled")
+                .isEqualTo(workCopyEnabled);
     }
 
     @Test

@@ -1142,7 +1142,13 @@ export const zFeedbackModeRollup = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	automaticWorkCopyOff: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	defaultMode: zFeedbackMode,
+	defaultModeChosen: z.boolean(),
+	defaultWorkCopyEnabled: z.boolean(),
 	off: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -1159,6 +1165,8 @@ export const zFeedbackModeAssignment = z.object({
 	effective: zFeedbackMode,
 	override: zFeedbackMode.nullable(),
 	source: zFeedbackModeSource,
+	workCopyEnabled: z.boolean(),
+	workCopyInEffect: z.boolean(),
 });
 
 /**
@@ -1235,6 +1243,8 @@ export const zFeedbackStopReason = z.enum([
 	"OUTSIDE_CURRENT_SCOPE",
 	"APPROVAL_STALE",
 	"PRACTICE_REQUIRES_APPROVAL",
+	"APPROVAL_RETIRED",
+	"WORK_COPY_OFF",
 	"BACKFILL_QUIET",
 	"RESULT_MARKED_INCORRECT",
 	"REVIEWED_VERSION_CHANGED",
@@ -2735,7 +2745,7 @@ export const zPersonDataScope = z.object({
 	identities: z.array(zIdentity),
 });
 
-export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION"]);
+export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "MENTOR_RETRACT"]);
 
 export const zPersonDataRequest = z.object({
 	completed: z.record(z.string(), z.int()),
@@ -5110,7 +5120,9 @@ export const zCatalogPracticePreview = z.object({
 	definition: zPracticeDefinition.optional(),
 	etag: z.string().optional(),
 	group: zCatalogAdoptionGroup.optional(),
-	initialFeedbackMode: zFeedbackMode.optional(),
+	inheritedFeedbackMode: zFeedbackMode.optional(),
+	inheritedFeedbackModeSource: zFeedbackModeSource.optional(),
+	inheritedWorkCopyEnabled: z.boolean().optional(),
 	kind: z.string().optional(),
 	offeredDigest: z.string().optional(),
 	slug: z.string().optional(),
@@ -5520,6 +5532,7 @@ export const zSetCatalogStatusRequest = z.object({
 
 export const zSetFeedbackModeRequest = z.object({
 	feedbackMode: zFeedbackMode.nullable(),
+	workCopyEnabled: z.boolean().nullish(),
 });
 
 export const zSetMemberHiddenRequest = z.object({
@@ -5728,7 +5741,8 @@ export const zStartScanRequest = z.object({
 });
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+ * work can also name its version.
  */
 export const zStartTrialRequest = z.object({
 	itemId: z
@@ -5741,6 +5755,7 @@ export const zStartTrialRequest = z.object({
 		.string()
 		.regex(/^[1-9][0-9]*$/)
 		.optional(),
+	versionId: z.uuid().optional(),
 });
 
 export const zStateBasis = zClaimBasis.and(
@@ -6161,10 +6176,35 @@ export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
  * A fact that the page states before and after a person joins a team project
  */
 export const zTeamProjectDisclosure = z.enum([
+	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 	"TEAM_HISTORY_IS_SHARED",
 	"COURSE_AI_RULE",
 	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 ]);
+
+/**
+ * A team project's join link. A signed-in person who has it can join the team
+ */
+export const zTeamProjectJoinLink = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	onlyCurrentMembersCanJoin: z.boolean(),
+	token: z.string(),
+});
+
+/**
+ * The token of a team project's join link
+ */
+export const zTeamProjectJoinRequest = z.object({
+	token: z.string().regex(/[A-Za-z0-9_-]{43}/),
+});
+
+/**
+ * The workspace of the team project that a join link leads to
+ */
+export const zTeamProjectJoinWorkspace = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
 
 /**
  * The team project that the person is a member of now, and what that means
@@ -6174,14 +6214,7 @@ export const zTeamProjectJoin = z.object({
 	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	name: z.string(),
 	teamId: z.uuid(),
-});
-
-/**
- * A team project's join link. Any current member of the workspace who has it can join the team
- */
-export const zTeamProjectJoinLink = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	token: z.string(),
+	workspace: zTeamProjectJoinWorkspace,
 });
 
 /**
@@ -6191,13 +6224,7 @@ export const zTeamProjectJoinPreview = z.object({
 	disclosures: z.array(zTeamProjectDisclosure),
 	name: z.string(),
 	teamId: z.uuid(),
-});
-
-/**
- * The token of a team project's join link
- */
-export const zTeamProjectJoinRequest = z.object({
-	token: z.string().regex(/[A-Za-z0-9_-]{43}/),
+	workspace: zTeamProjectJoinWorkspace,
 });
 
 /**
@@ -7907,6 +7934,7 @@ export const zPracticeReviewSettings = z.object({
 	reviewScope: zWorkspaceReviewScope,
 	revision: z.string(),
 	scopeSummary: zPracticeReviewScopeSummary,
+	workCopyEnabled: z.boolean(),
 });
 
 /**
@@ -7920,6 +7948,7 @@ export const zUpdatePracticeReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+	workCopyEnabled: z.boolean().optional(),
 });
 
 export const zWorkspaceSplitsVerdict = z.enum(["DEVELOPING", "MIXED", "STRENGTH"]);

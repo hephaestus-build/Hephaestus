@@ -10,14 +10,12 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -26,7 +24,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -40,7 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Makes {@code docs/admin/dsms/personal-data-map.mdx} enforceable: a new table has to be classified
- * before it can ship, and the map's evidence links cannot rot silently.
+ * before it can ship. {@link PersonalDataInventoryArchTest} checks the declarations and citations.
  *
  * <p>The authority is the migrated PostgreSQL schema, so a native table without a JPA mapping is
  * classified too. A table declared free of personal data must not reference a person: the schema,
@@ -60,12 +57,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Autowired
     private List<AccountErasureContributor> accountErasure;
-
-    private static final Path REPOSITORY_ROOT = Path.of("../..");
-    private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    private static final Path MAP = REPOSITORY_ROOT.resolve("docs/admin/dsms/personal-data-map.mdx");
-
-    private static final Pattern CODE_SPAN = Pattern.compile("`([^`]+)`");
 
     /**
      * Tables that hold no personal data and therefore need no row in the map: instance and workspace
@@ -121,6 +112,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
+            // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
+            // ids and the post's effect id, no words. It goes with the request's completion.
+            "person_data_external_removal",
             // What each practice script of a job did: a status, counts and model slots, no content or person.
             "review_job_script_run",
             // A run's queue state: its kind, band, subject key, epoch and times, no content or person; an erasure
@@ -220,7 +214,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void securityRetentionIsExplicitPersonalDataWithAnAcceptedDecisionAndDeletionProof() throws Exception {
-        String map = Files.readString(MAP);
+        String map = Files.readString(PersonalDataInventoryArchTest.MAP);
         assertThat(SECURITY_RETENTION.keySet())
                 .as(
                         "SECURITY_RETENTION is closed: adding a table requires an accepted ADR and deletion integration proofs")
@@ -229,7 +223,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         for (var entry : SECURITY_RETENTION.entrySet()) {
             SecurityRetention retention = entry.getValue();
             assertThat(retention.adr()).startsWith("docs/decisions/").endsWith(".md");
-            assertThat(Files.readString(REPOSITORY_ROOT.resolve(retention.adr())))
+            assertThat(Files.readString(PersonalDataInventoryArchTest.REPOSITORY_ROOT.resolve(retention.adr())))
                     .contains("**Status:** Accepted");
             assertThat(retention.purpose()).isNotBlank();
             assertThat(retention.legalBasis()).contains("integrity", "security", "6(1)(f)");
@@ -305,7 +299,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {
-        Set<String> mapped = codeSpans();
+        Set<String> mapped = PersonalDataInventoryArchTest.codeSpans();
         List<String> unclassified = new ArrayList<>();
         for (String table : tableNames()) {
             if (!mapped.contains(table) && !NOT_PERSONAL_DATA.contains(table)) {
@@ -314,7 +308,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         }
 
         assertThat(unclassified)
-                .as("tables named in neither personal-data-map.mdx nor NOT_PERSONAL_DATA")
+                .as(
+                        "Classify each table in docs/admin/dsms/personal-data-map.mdx (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
 
@@ -326,62 +321,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     }
 
     @Test
-    void everyCitedEvidenceFileExists() throws IOException {
-        List<String> missing = codeSpans().stream()
-                .filter(span -> span.endsWith(".java"))
-                .filter(span -> !Files.exists(REPOSITORY_ROOT.resolve(span)))
-                .toList();
-
-        assertThat(missing)
-                .as("evidence cited by personal-data-map.mdx that no longer exists")
-                .isEmpty();
-    }
-
-    @Test
-    void everyPersonalStoreHasImplementedExportAndErasureCitations() throws IOException {
-        String map = Files.readString(MAP);
-        Set<String> declared = new TreeSet<>();
-        List<String> inventory = implementationRows(map);
-        for (Path source : productionSources()) {
-            if (!Files.readString(source).contains("@PersonDataStores")) continue;
-            Class<?> owner = sourceClass(source);
-            PersonDataStores declaration = owner.getDeclaredAnnotation(PersonDataStores.class);
-            assertThat(declaration)
-                    .as("runtime store declaration on %s", source)
-                    .isNotNull();
-            assertThat(PersonDataCatalog.class.isAssignableFrom(owner))
-                    .as("store owner implements PersonDataCatalog: %s", source)
-                    .isTrue();
-            String citation = "`server/application/" + source.toString().replace('\\', '/') + "`";
-            for (String store : declaration.value()) {
-                assertThat(declared.add(store))
-                        .as("single contributor owner for %s", store)
-                        .isTrue();
-                List<String> rows = inventory.stream()
-                        .filter(line -> inventoryStores(line).contains(store))
-                        .toList();
-                assertThat(rows)
-                        .as("export and erasure implementation citations for %s", store)
-                        .singleElement()
-                        .satisfies(row -> {
-                            String[] cells = row.split("\\|", -1);
-                            assertThat(cells.length).isGreaterThanOrEqualTo(4);
-                            assertThat(cells[2]).contains(citation);
-                            assertThat(cells[3]).contains(citation);
-                        });
-            }
-        }
-        Set<String> documented = new TreeSet<>();
-        for (String row : inventory) {
-            for (String store : inventoryStores(row)) {
-                assertThat(documented.add(store))
-                        .as("single inventory row for %s", store)
-                        .isTrue();
-            }
-        }
-        assertThat(documented)
-                .as("the implementation inventory matches the runtime declarations")
-                .containsExactlyInAnyOrderElementsOf(declared);
+    void everyPersonalTableHasARegisteredStore() throws IOException {
+        Set<String> declared = PersonalDataInventoryArchTest.storeOwners().keySet();
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
@@ -391,11 +332,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
                 .contains("personal_goal.account_id");
         assertThat(declared)
-                .as("every personal table must have a full contributor, not an operator path")
+                .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);
         // By store id or by the table that a store erases: a store can carry another id than its table.
         assertThat(withoutRuntimeStore(required, registry.stores()))
-                .as("personal tables that a declaration names but no registered store erases")
+                .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
 
@@ -431,7 +372,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(registry.stores(), catalogs);
-        var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
+        var unerased = unerasedColumns(
+                personColumns(), PersonalDataInventoryArchTest.storeOwners().keySet(), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();
@@ -751,69 +693,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    /** The tables that a person-data store declares. */
-    private static Set<String> cataloguedTables() throws IOException {
-        var tables = new TreeSet<String>();
-        for (Path source : productionSources()) {
-            if (!Files.readString(source).contains("@PersonDataStores")) continue;
-            PersonDataStores declaration = sourceClass(source).getDeclaredAnnotation(PersonDataStores.class);
-            if (declaration != null) tables.addAll(List.of(declaration.value()));
-        }
-        return tables;
-    }
-
-    @Test
-    void proseAndImplementationCitationsDoNotDeclareStoreOwnership() {
-        String map = "| Store | Person export implementation | Person erasure implementation |\n"
-                + "|---|---|---|\n"
-                + "| `owned_store` | `Owner.java` mentions `unowned_store` | `Owner.java` |\n"
-                + "\n### Notes\n"
-                + "| `unowned_store` | `Owner.java` | `Owner.java` |\n";
-        assertThat(implementationRows(map)).hasSize(1);
-        assertThat(inventoryStores(implementationRows(map).getFirst())).containsExactly("owned_store");
-    }
-
-    private static List<String> implementationRows(String map) {
-        String header = "| Store | Person export implementation | Person erasure implementation |";
-        int start = map.indexOf(header);
-        assertThat(start).as("dedicated person-store implementation inventory").isNotNegative();
-        return map.substring(start + header.length())
-                .stripLeading()
-                .lines()
-                .takeWhile(line -> line.startsWith("|"))
-                .filter(line -> line.startsWith("| `"))
-                .toList();
-    }
-
-    private static List<String> inventoryStores(String row) {
-        Matcher spans = CODE_SPAN.matcher(row.split("\\|", -1)[1]);
-        return spans.results().map(match -> match.group(1)).toList();
-    }
-
-    private static Class<?> sourceClass(Path source) {
-        String className = "de.tum.cit.aet.hephaestus."
-                + PRODUCTION_SOURCES
-                        .relativize(source)
-                        .toString()
-                        .replace('/', '.')
-                        .replace('\\', '.')
-                        .replace(".java", "");
-        try {
-            return Class.forName(className, false, PersonalDataMapArchTest.class.getClassLoader());
-        } catch (ClassNotFoundException exception) {
-            throw new IllegalStateException("Cannot inspect a production class", exception);
-        }
-    }
-
-    private static Set<String> codeSpans() throws IOException {
-        Set<String> spans = new TreeSet<>();
-        Matcher matcher = CODE_SPAN.matcher(Files.readString(MAP));
-        while (matcher.find()) {
-            spans.add(matcher.group(1));
-        }
-        return spans;
-    }
-
     @Test
     void noTableDeclaredFreeOfPersonalDataReferencesAPerson() {
         assertThat(Stream.concat(SOURCE_NAMESPACE.stream(), NOT_A_PERSON.keySet().stream()))
@@ -865,12 +744,5 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                           AND (parent.relname IN ('account', 'user', 'identity')
                             OR (parent.relname = 'membership' AND pa.attname = 'account_id'))))
                 """, String.class));
-    }
-
-    private static List<Path> productionSources() throws IOException {
-        try (var paths = Files.walk(PRODUCTION_SOURCES)) {
-            return paths.filter(candidate -> candidate.toString().endsWith(".java"))
-                    .toList();
-        }
     }
 }

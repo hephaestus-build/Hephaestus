@@ -213,7 +213,7 @@ Each record has an `event.name` and `workspace.id`.
 
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
-| `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage`, `review.stage.outcome`, `duration.ms` |
+| `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage.name`, `review.stage.outcome`, `duration.ms` |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.kind`, `review.status`, `review.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |

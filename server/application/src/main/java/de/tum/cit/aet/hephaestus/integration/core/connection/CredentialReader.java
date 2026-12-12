@@ -100,20 +100,29 @@ public class CredentialReader {
         return connectionRepository
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .filter(connection -> connection.getKind() == IntegrationKind.SLACK)
-                .filter(connection ->
-                        connection.getState() == IntegrationState.ACTIVE && teamId.equals(connection.getInstanceKey()))
-                .flatMap(connection -> {
-                    if (!(connection.getConfig() instanceof ConnectionConfig.SlackConfig config)
-                            || !teamId.equals(config.teamId())
-                            || config.botUserId() == null) {
-                        return Optional.empty();
-                    }
-                    String botUserId = config.botUserId();
-                    return credentialsOf(connection)
-                            .flatMap(bundle -> bundle instanceof BearerToken token
-                                    ? Optional.of(new BoundBot(botUserId, token))
-                                    : Optional.empty());
-                });
+                .flatMap(connection -> slackBot(connection, teamId, true));
+    }
+
+    /** The verified bot for restore, without changing the credential's readability status. */
+    @Transactional(readOnly = true)
+    public Optional<BoundBot> findActiveSlackBot(long workspaceId, String teamId) {
+        return connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
+                .flatMap(connection -> slackBot(connection, teamId, false));
+    }
+
+    private Optional<BoundBot> slackBot(Connection connection, String teamId, boolean recordReadability) {
+        if (connection.getState() != IntegrationState.ACTIVE
+                || !teamId.equals(connection.getInstanceKey())
+                || !(connection.getConfig() instanceof ConnectionConfig.SlackConfig config)
+                || !teamId.equals(config.teamId())
+                || config.botUserId() == null) {
+            return Optional.empty();
+        }
+        String botUserId = config.botUserId();
+        var credentials = recordReadability ? credentialsOf(connection) : connection.credentials(converter);
+        return credentials.flatMap(bundle ->
+                bundle instanceof BearerToken token ? Optional.of(new BoundBot(botUserId, token)) : Optional.empty());
     }
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */

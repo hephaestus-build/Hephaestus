@@ -222,6 +222,19 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         assertWithheld(review(ReviewOrigin.EVENT, team), FeedbackProducerReason.NOT_REQUESTED); // T8
     }
 
+    /**
+     * ADR 0118, amendment of 2026-12-09: a trial of the team's board is for the team and the team mentor is on, and its
+     * seal still records nothing for the team.
+     */
+    @Test
+    void shouldRecordNothingForTheTeamWhenATrialOfItsBoardSeals() {
+        var trial = review(ReviewOrigin.TRIAL, team);
+
+        assertThat(seal(trial).producer()).isEqualTo(FeedbackProducer.OBSERVATIONS);
+        assertThat(teamFeedback(trial)).isEmpty();
+        assertThat(events(trial)).isZero();
+    }
+
     @Test
     void shouldGiveOnlyTheObservationsOfAnInactiveWorkspace() {
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);

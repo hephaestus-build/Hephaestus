@@ -294,3 +294,14 @@ Decision 3 still holds. Hephaestus posts no copy on an issue.
 The issue declares no summary and no line note, so it supports no copy on the work.
 Thus, the composition request of an issue review contains no destination on the work.
 Preparation withholds a draft on the work for an issue with `RECIPIENT_UNAVAILABLE`.
+
+## Update — 2026-12-09: Approve first ended at the cutover (C8)
+
+Item 4 of the amendment of 2026-12-06 took effect in one migration, with no compatibility mode.
+
+- A former Approve first scope is now Automatic with its work copy off. It keeps its Results, its practice page feedback and its conversations. Its work copies stay off until an admin turns them on.
+- The setting is `work_copy_enabled` on the workspace default, the practice group and the practice. A false value drops only the destination on the work. A practice or a group can only narrow the workspace.
+- A draft that was awaiting approval and had no started write closed with the stop reason `APPROVAL_RETIRED`. It was never posted. Its Results and private feedback stay.
+- A copy with a started write keeps its receipt, readback and correction. Past approval decisions stay as history.
+- The delivery gate records `WORK_COPY_OFF` when the work copy is off.
+- The value `APPROVE_FIRST` stays in the stored enums until the clean-up (D1).

@@ -53,6 +53,19 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("versionId") UUID versionId);
 
     /**
+     * The newest version of the workspace's standing item that is available now, as {@link #findAvailableSequence}
+     * reads it.
+     */
+    @Query(
+            value = "SELECT v.id FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+                    + " ORDER BY v.sequence_number DESC LIMIT 1",
+            nativeQuery = true)
+    Optional<UUID> findNewestAvailable(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /**
      * Every element of every snapshot of the version, with its snapshot, in line order, while the version is available
      * as {@link #findAvailableSequence} reads it. A snapshot without elements comes as one row with no element. One
      * statement, so an end that commits beside it is either read or not.

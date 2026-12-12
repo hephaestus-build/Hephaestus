@@ -4,13 +4,15 @@ import { Switch } from "@/components/ui/switch";
 export interface PracticeFeedbackSectionProps {
 	practiceFeedbackDeliveryEnabled: boolean;
 	onTogglePracticeFeedback: (checked: boolean) => void;
-	isLoading?: boolean;
+	loading?: boolean;
+	pending?: boolean;
 }
 
 export function PracticeFeedbackSection({
 	practiceFeedbackDeliveryEnabled,
 	onTogglePracticeFeedback,
-	isLoading = false,
+	loading = false,
+	pending = false,
 }: PracticeFeedbackSectionProps) {
 	return (
 		<section
@@ -44,8 +46,9 @@ export function PracticeFeedbackSection({
 						details.cancel();
 						onTogglePracticeFeedback(checked);
 					}}
-					disabled={isLoading}
-					aria-busy={isLoading}
+					disabled={loading}
+					pending={pending}
+					aria-busy={loading || pending}
 					data-agent-confirm="Turns comments from Hephaestus on your pull requests and merge requests on or off in every workspace."
 				/>
 			</Field>

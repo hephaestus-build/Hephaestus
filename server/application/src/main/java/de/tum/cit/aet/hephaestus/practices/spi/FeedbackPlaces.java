@@ -7,7 +7,7 @@ import java.util.Set;
  * Where a practice's feedback may appear, from its feedback mode (ADR 0137 decisions 3, 4 and 8). Every writer reads
  * this one rule; the delivery gate enforces it.
  *
- * <p>Until a practice stores its own destinations, they follow from the mode alone.
+ * <p>Until a practice stores its own destinations, they follow from the mode and from whether a work copy is on.
  *
  * @param destinations the places its feedback may appear at all
  * @param onlyOnRequest its feedback appears there only after the person asks, never unasked
@@ -17,7 +17,25 @@ public record FeedbackPlaces(FeedbackMode mode, Set<FeedbackDestination> destina
         destinations = Set.copyOf(destinations);
     }
 
+    /** The places the mode alone gives. A writer of feedback reads the effective places from the query instead. */
     public static FeedbackPlaces of(FeedbackMode mode) {
+        return of(mode, true);
+    }
+
+    /**
+     * The places of {@code mode} when a work copy is {@code workCopyOn} or not. Off drops only
+     * {@link FeedbackDestination#ON_WORK}: the practice page and the conversation stay, and so does what the result
+     * counts for ({@link #countsForGrowth()}).
+     */
+    public static FeedbackPlaces of(FeedbackMode mode, boolean workCopyOn) {
+        var places = modeOnly(mode);
+        if (workCopyOn || !places.destinations().contains(FeedbackDestination.ON_WORK)) return places;
+        var kept = EnumSet.copyOf(places.destinations());
+        kept.remove(FeedbackDestination.ON_WORK);
+        return new FeedbackPlaces(mode, kept, places.onlyOnRequest());
+    }
+
+    private static FeedbackPlaces modeOnly(FeedbackMode mode) {
         return switch (mode) {
             case OFF -> new FeedbackPlaces(mode, Set.of(), false);
             case ON_REQUEST ->

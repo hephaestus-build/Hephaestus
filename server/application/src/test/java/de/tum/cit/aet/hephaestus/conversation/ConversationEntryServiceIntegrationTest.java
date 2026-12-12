@@ -129,29 +129,33 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         AgentRunBand.BACKGROUND,
                         "conversation:" + main.getId(),
                         Duration.ofHours(1)));
-        ConversationTurn turn = turnRepository.saveAndFlush(new ConversationTurn(
-                main,
-                "weekly-digest:queued",
-                ConversationTurn.Surface.SYSTEM,
-                null,
-                JsonNodeFactory.instance.arrayNode(),
-                run.id(),
-                Instant.now()));
-        ConversationEntry digest = entries.append(
-                workspace.getId(),
-                main.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.DIGEST,
-                        ConversationEntry.Surface.SYSTEM,
-                        "Weekly digest",
-                        JsonNodeFactory.instance.objectNode(),
-                        turn.getId(),
-                        "weekly-digest:queued",
-                        null));
+        // The deferred turn-run trigger needs the digest entry of a digest turn at commit, so both commit together.
+        ConversationEntry digest = new TransactionTemplate(transactionManager).execute(status -> {
+            ConversationTurn queued = turnRepository.saveAndFlush(new ConversationTurn(
+                    main,
+                    "weekly-digest:queued",
+                    ConversationTurn.Surface.SYSTEM,
+                    null,
+                    JsonNodeFactory.instance.arrayNode(),
+                    run.id(),
+                    Instant.now()));
+            return entries.append(
+                    workspace.getId(),
+                    main.getId(),
+                    new ConversationEntryDraft(
+                            ConversationEntry.Kind.DIGEST,
+                            ConversationEntry.Surface.SYSTEM,
+                            "Weekly digest",
+                            JsonNodeFactory.instance.objectNode(),
+                            queued.getId(),
+                            "weekly-digest:queued",
+                            null));
+        });
+        UUID turnId = Objects.requireNonNull(digest.getTurnId());
 
         redaction.redact(List.of(digest.getId()));
 
-        assertThat(turnRepository.findById(turn.getId()).orElseThrow().getStatus())
+        assertThat(turnRepository.findById(turnId).orElseThrow().getStatus())
                 .isEqualTo(ConversationTurn.Status.STOPPED);
         assertThat(agentRuns.find(run).orElseThrow().getStopReason()).isEqualTo(AgentRunStopReason.CANCELLED);
     }

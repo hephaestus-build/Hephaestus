@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -341,6 +342,107 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         error -> assertThat(error.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+    }
+
+    /** A tree capture asks about the pull request's own people and commits, and about no past committer. */
+    @Test
+    void shouldAskOnlyThePullRequestsPeopleWhenATreeCaptureChecksConsent() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider.setId(1L);
+        var author = person(provider, 11);
+        var identities = mock(PersonIdentityResolver.class);
+        var accounts = mock(AccountDirectory.class);
+        var suppression = mock(PersonProcessingSuppression.class);
+        var users = mock(UserRepository.class);
+        var queries = mock(ScmContributorQueryRepository.class);
+        when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
+        when(accounts.find(101))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
+        var contributors = new ScmCaptureContributors(
+                users,
+                new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class)),
+                queries);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of());
+
+        verify(queries).diffContributors(456);
+        verifyNoMoreInteractions(queries);
+        verify(identities).accountFor(new PersonIdentity(1L, "11", null));
+        verifyNoMoreInteractions(identities);
+    }
+
+    /** The reviewed head holds a commit co-author's changes, so their refusal also withholds a tree-only capture. */
+    @Test
+    void shouldWithholdATreeCaptureWhenACommitCoAuthorOfThePullRequestChoseNoAi() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider.setId(1L);
+        var author = person(provider, 11);
+        var coAuthor = person(provider, 22);
+        var identities = mock(PersonIdentityResolver.class);
+        var accounts = mock(AccountDirectory.class);
+        when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
+        when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
+        when(accounts.find(101))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
+        when(accounts.find(102))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        102, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, Instant.now(), true)));
+        var users = mock(UserRepository.class);
+        when(users.findAllById(List.of(22L))).thenReturn(List.of(coAuthor));
+        var queries = mock(ScmContributorQueryRepository.class);
+        when(queries.diffContributors(456)).thenReturn(List.of(22L));
+        var contributors = new ScmCaptureContributors(
+                users,
+                new ScmCaptureConsent(
+                        identities,
+                        accounts,
+                        mock(PersonProcessingSuppression.class),
+                        mock(PersonDataCopyRecorder.class)),
+                queries);
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        assertThatThrownBy(() -> contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+    }
+
+    /** The pull request's own author is a subject of the review, so their refusal still withholds the tree. */
+    @Test
+    void shouldWithholdATreeCaptureOfAPullRequestThatTheRefusingPersonAuthoredWithoutNamingThem() {
+        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
+        provider.setId(1L);
+        var author = person(provider, 11);
+        var identities = mock(PersonIdentityResolver.class);
+        var accounts = mock(AccountDirectory.class);
+        when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
+        when(accounts.find(101))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        101, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, Instant.now(), true)));
+        var contributors = new ScmCaptureContributors(
+                mock(UserRepository.class),
+                new ScmCaptureConsent(
+                        identities,
+                        accounts,
+                        mock(PersonProcessingSuppression.class),
+                        mock(PersonDataCopyRecorder.class)),
+                mock(ScmContributorQueryRepository.class));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        assertThatThrownBy(() -> contributors.require(work, null, Set.of(RepositoryTreeContentSource.KIND), List.of()))
+                .isInstanceOfSatisfying(ItemCaptureException.class, refusal -> {
+                    assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
+                    assertThat(refusal.getMessage()).doesNotContain("11");
+                });
     }
 
     private User person(IdentityProvider provider, long nativeId) {

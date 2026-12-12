@@ -402,7 +402,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
-| **Team project join link** | A link that a workspace admin makes for one team project. A current member of the workspace who has it joins that team by their own act. It is not the workspace join link that gives a workspace membership. | team invite, team code |
+| **Team project join link** | A link that a workspace admin makes for one team project. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
 | **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
@@ -467,7 +467,7 @@ Use the research word only when you quote or cite the research.
 | Contribution | Work, or item in contributor docs. **Contributions** on Workspace activity is a separate count. |
 | Assessment | Observation and its outcome |
 | Delivery strategy: in-context, in-app, in-chat | Destination: On the work, On the practice page, In conversation |
-| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode |
+| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode, which ended at the cutover (C8) |
 | Reply: agree, disagree, question, usefulness | Response (resolution and usefulness), Disagreement, or a question in the conversation |
 | Feedback on software engineering practices | Practice feedback |
 | Mentoring (the functions of a mentor) | Only coaching through feedback is an AI mentor's function. See [What the category claims](#what-the-category-claims). |
@@ -556,7 +556,7 @@ A connected identity does not grant membership or permission for AI processing.
 No AI does not stop source sync, storage or authorized reads.
 It does not retract a request already sent to a model.
 A required choice that is missing is a policy refusal, not missing evidence.
-The server checks the applicable choices of every person whose work it reads.
+In a review, an AI choice covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 An unanswered choice is not explicit consent.
 Where a choice is optional, the existing unchosen-model policy still applies.
 
@@ -565,7 +565,7 @@ Where a choice is optional, the existing unchosen-model policy still applies.
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests may process the person's work. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests may process the person's own work and the feedback about them. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |

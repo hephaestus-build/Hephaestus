@@ -553,12 +553,13 @@ groups:
           summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureStuck
-        # The bounded retry of a reply delete ends 24 h after its first attempt; an hour more is a stuck wait.
+        # A reply delete's bounded retry ends 24 h after its first attempt, and a mentor post removal's wait 24 h after
+        # its enqueue; an hour more is a stuck wait.
         expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
         labels:
           severity: warning
         annotations:
-          summary: A person erasure has waited for Slack longer than the delete retry allows
+          summary: A person erasure has waited for Slack longer than its removal bound allows
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusCopyFenceStuck
         # A copy or an erasure waits for the other side for seconds; ten minutes is a wait that does not end.

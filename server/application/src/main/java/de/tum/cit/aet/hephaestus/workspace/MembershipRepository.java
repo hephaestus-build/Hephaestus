@@ -228,6 +228,27 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Long> findAccountIdsByWorkspaceIdAndRole(
             @Param("workspaceId") Long workspaceId, @Param("role") WorkspaceRole role);
 
+    /**
+     * A new membership of an account that joins by its own act through a team project join link: {@code MEMBER}, with
+     * a role that a person decided. A membership row that exists stays as it is.
+     */
+    @Modifying
+    @Query(value = """
+        INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
+                                public_activity_seen, joined_at)
+        VALUES (:workspaceId, :accountId, 'MEMBER', 'PERSON', false, false, false, CURRENT_TIMESTAMP)
+        ON CONFLICT (workspace_id, account_id) DO NOTHING
+        """, nativeQuery = true)
+    int insertJoinedByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    /** An ended membership that comes back by the account's own act: {@code MEMBER}, with a role a person decided. */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON'
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
+        """, nativeQuery = true)
+    int rejoinByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     /** Does not replace an existing membership or its role under concurrent insertion. */
     @Modifying
     @Transactional

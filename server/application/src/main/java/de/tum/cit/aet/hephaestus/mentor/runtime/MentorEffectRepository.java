@@ -221,6 +221,34 @@ interface MentorEffectRepository extends Repository<MentorEffect, UUID> {
             """, nativeQuery = true)
     List<RetractState> retractStates(@Param("originals") String originals);
 
+    /**
+     * The person's own erasure retracts, under the person's binding: which original each removes, its outbox action and
+     * when it was enqueued. A deleted question's retract of the same post has a key of its own and is not here. A team
+     * question's retracts belong to the team and are not here either.
+     */
+    @Query(value = """
+            SELECT r.id AS retractId, r.retracts_effect_id AS originalId, r.workspace_id AS workspaceId,
+                   r.action_id AS actionId, r.created_at AS enqueuedAt
+              FROM mentor_effect r
+             WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.kind = 'RETRACT'
+               AND r.retract_reason = 'ERASURE'
+             ORDER BY r.created_at, r.id
+            """, nativeQuery = true)
+    List<PersonalRetract> personalErasureRetracts(@Param("account") long account);
+
+    interface PersonalRetract {
+        UUID getRetractId();
+
+        UUID getOriginalId();
+
+        long getWorkspaceId();
+
+        @Nullable
+        UUID getActionId();
+
+        Instant getEnqueuedAt();
+    }
+
     /** The teams whose questions the person asked and whose effects name them, through the member owner function. */
     @Query(value = """
             SELECT DISTINCT CAST(r ->> 'team_id' AS uuid) AS team, CAST(r ->> 'workspace_id' AS bigint) AS workspace

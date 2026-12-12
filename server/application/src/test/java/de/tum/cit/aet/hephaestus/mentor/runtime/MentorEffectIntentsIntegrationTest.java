@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.DriverManager;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -102,6 +103,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SystemSecrets secrets;
+
+    @Autowired
+    private Clock clock;
 
     @Autowired
     private PersonDataCopyFence copies;
@@ -184,7 +188,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                                         : MentorAuthorization.Recheck.CURRENT);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
-        effects = new MentorEffects(effectRows, actions, secrets, authorization, coverage, coverageRows, meters);
+        effects = new MentorEffects(effectRows, actions, secrets, authorization, coverage, coverageRows, meters, clock);
         // No personal admission is wired, so a prepare refuses the route and the question gets its fixed failure.
         var rules = new MessageKindRules(
                 authorization,
@@ -556,11 +560,13 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         when(busy.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Busy());
 
         assertThat(unprompted(
-                        new MentorEffects(effectRows, actions, secrets, refusing, coverage, coverageRows, meters),
+                        new MentorEffects(
+                                effectRows, actions, secrets, refusing, coverage, coverageRows, meters, clock),
                         "refused"))
                 .isEmpty();
         assertThatThrownBy(() -> unprompted(
-                        new MentorEffects(effectRows, actions, secrets, busy, coverage, coverageRows, meters), "busy"))
+                        new MentorEffects(effectRows, actions, secrets, busy, coverage, coverageRows, meters, clock),
+                        "busy"))
                 .as("a busy guard fails the transaction for a retry, and is no refusal")
                 .isInstanceOf(CannotAcquireLockException.class);
         assertThat(owner.queryForObject(

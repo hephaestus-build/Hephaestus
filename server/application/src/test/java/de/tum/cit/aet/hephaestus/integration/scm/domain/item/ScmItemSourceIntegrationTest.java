@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
 import static de.tum.cit.aet.hephaestus.practices.result.ResultTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
@@ -573,33 +574,56 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
         }
         assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
-        var historyAuthor = users.saveAndFlush(TestUserFactory.createUser(
+        // A past committer who is no subject of this pull request does not stop its tree capture, whether they chose
+        // No AI or were erased.
+        var refusing = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "history-" + UUID.randomUUID(),
                 fixture.provider()));
-        var historicalCommit = new Commit();
-        historicalCommit.setSha("e".repeat(40));
-        historicalCommit.setMessage("Earlier repository work");
-        historicalCommit.setAuthoredAt(Instant.now());
-        historicalCommit.setCommittedAt(Instant.now());
-        historicalCommit.setRepository(fixture.repository());
-        historicalCommit.setAuthor(historyAuthor);
-        commits.saveAndFlush(historicalCommit);
-        UUID restriction = databaseTestUtils.erase(
-                Objects.requireNonNull(fixture.provider().getId()), Long.toString(historyAuthor.getNativeId()), "");
+        var refusingIdentity = new Identity();
+        refusingIdentity.setAccount(resultData.member(holder.workspaceId()));
+        refusingIdentity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        refusingIdentity.setProviderUserKey(String.valueOf(refusing.getNativeId()));
+        identityRows.saveAndFlush(refusingIdentity);
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
+                refusingIdentity.getAccount().getId());
+        var erased = users.saveAndFlush(TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "erased-" + UUID.randomUUID(),
+                fixture.provider()));
+        var historicalCommits = new ArrayList<Commit>();
+        for (var past : List.of(refusing, erased)) {
+            var historicalCommit = new Commit();
+            historicalCommit.setSha((Objects.equals(past.getId(), refusing.getId()) ? "e" : "d").repeat(40));
+            historicalCommit.setMessage("Earlier repository work");
+            historicalCommit.setAuthoredAt(Instant.now());
+            historicalCommit.setCommittedAt(Instant.now());
+            historicalCommit.setRepository(fixture.repository());
+            historicalCommit.setAuthor(past);
+            historicalCommits.add(commits.saveAndFlush(historicalCommit));
+        }
+        var treeRequest = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.1.0", 3);
+        assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
+        // The control: the same person's commit on the pull request makes them a subject, and the capture refuses.
+        Long refusingCommit = historicalCommits.getFirst().getId();
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                refusingCommit,
+                pull.getId());
         try {
-            assertThatThrownBy(() -> sources.capture(
-                            pullSnapshot,
-                            new CaptureRequest(
-                                    UUID.randomUUID(),
-                                    UUID.randomUUID(),
-                                    1,
-                                    Set.of(RepositoryTreeContentSource.KIND),
-                                    "3.1.0",
-                                    3)))
+            assertThatThrownBy(() -> sources.capture(pullSnapshot, treeRequest))
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+        } finally {
+            jdbc.update("DELETE FROM commit_pull_request WHERE commit_id=?", refusingCommit);
+        }
+        UUID restriction = databaseTestUtils.erase(
+                Objects.requireNonNull(fixture.provider().getId()), Long.toString(erased.getNativeId()), "");
+        try {
+            assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
         } finally {
             jdbc.update("DELETE FROM identity_restriction WHERE id=?", restriction);
         }

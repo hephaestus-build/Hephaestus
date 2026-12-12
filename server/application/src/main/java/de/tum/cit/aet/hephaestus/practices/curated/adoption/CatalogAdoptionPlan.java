@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeSource;
 import org.jspecify.annotations.Nullable;
 
 public record CatalogAdoptionPlan(
@@ -15,7 +16,9 @@ public record CatalogAdoptionPlan(
         @Nullable String groupSlug,
         @Nullable GroupDefinition groupDefinition,
         int groupPosition,
-        FeedbackMode initialFeedbackMode,
+        FeedbackMode inheritedFeedbackMode,
+        FeedbackModeSource inheritedFeedbackModeSource,
+        boolean inheritedWorkCopyEnabled,
         String offeredDigest,
         String etag) {
     static CatalogAdoptionPlan create(
@@ -26,6 +29,9 @@ public record CatalogAdoptionPlan(
             @Nullable String groupSlug,
             @Nullable GroupDefinition group,
             int position,
+            FeedbackMode inheritedMode,
+            FeedbackModeSource inheritedSource,
+            boolean inheritedWorkCopy,
             String offeredDigest) {
         String tag = new CanonicalDigest()
                 .add(slug)
@@ -47,7 +53,9 @@ public record CatalogAdoptionPlan(
                 groupSlug,
                 group,
                 position,
-                FeedbackMode.APPROVE_FIRST,
+                inheritedMode,
+                inheritedSource,
+                inheritedWorkCopy,
                 offeredDigest,
                 tag);
     }
@@ -59,7 +67,9 @@ public record CatalogAdoptionPlan(
                 document.definition(),
                 availability,
                 new CatalogAdoptionGroupDTO(groupDisposition, groupSlug, groupDefinition),
-                initialFeedbackMode,
+                inheritedFeedbackMode,
+                inheritedFeedbackModeSource,
+                inheritedWorkCopyEnabled,
                 offeredDigest,
                 EntityTagPrecondition.format(etag));
     }

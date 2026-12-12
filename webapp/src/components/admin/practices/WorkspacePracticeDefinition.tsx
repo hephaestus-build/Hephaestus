@@ -8,7 +8,7 @@ import { FeedbackModeBadge } from "@/components/practice-vocabulary/FeedbackMode
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { FEEDBACK_MODE_DESCRIPTIONS, feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
+import { feedbackModeDescription, feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
 
 export interface WorkspacePracticeDefinitionProps {
 	practice: Practice;
@@ -55,7 +55,7 @@ export function WorkspacePracticeDefinition({
 									/>
 								</ItemTitle>
 								<ItemDescription className="line-clamp-none">
-									{FEEDBACK_MODE_DESCRIPTIONS[feedbackMode.effective]}
+									{feedbackModeDescription(feedbackMode)}
 								</ItemDescription>
 							</ItemContent>
 						</Item>

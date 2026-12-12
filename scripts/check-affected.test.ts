@@ -319,6 +319,15 @@ await test("selects the server and its image for the feedback writing guide that
 	}
 });
 
+await test("a change to the personal-data map selects the server tests that verify it", () => {
+	const map = "docs/admin/dsms/personal-data-map.mdx";
+	assert.deepEqual(
+		scopesFor([map]),
+		["docs", "server"],
+		"Keep the personal-data map in serverDocs (docs/contributor/database-migration.mdx, Personal-data map).",
+	);
+});
+
 await test("selects documentation changes", () => {
 	assert.deepEqual(scopesFor(["docs/contributor/example.mdx"]), ["docs"]);
 	assert.deepEqual(scopesFor(["docs/images/readme/example.png"]), ["docs", "webapp"]);

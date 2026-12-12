@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
@@ -29,6 +30,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -114,7 +116,7 @@ public class PersonDataService {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, ListedCopies.listed(registry, replies, selected, null));
+        return new Snapshot(request, ListedCopies.listed(registry, replies, selected, null, null));
     }
 
     @Transactional(readOnly = true)
@@ -124,7 +126,7 @@ public class PersonDataService {
                 r,
                 r.getSelectionsJson() == null
                         ? List.of()
-                        : ListedCopies.listed(registry, replies, selections(r), r.getId()));
+                        : ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
     }
 
     /**
@@ -157,6 +159,27 @@ public class PersonDataService {
     @Transactional(noRollbackFor = ExternalCopiesFoundOnResume.class)
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolve);
+    }
+
+    /**
+     * Erasure recovery's {@link #requestErasure(UUID, long, boolean, boolean)}, with the administrator's replayed
+     * resolution. The resolution covered the copies that the page showed then. A removed copy's record may have ended
+     * only in this recovery, so the replay resolves only replies. A removed copy resolves only by a replayed fact that
+     * names it.
+     */
+    @Transactional(noRollbackFor = ExternalCopiesFoundOnResume.class)
+    public void requestErasureInRecovery(
+            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolveReplies);
+    }
+
+    private void startErasure(
+            UUID id,
+            long administratorId,
+            boolean externalCopiesRemoved,
+            boolean externalCopiesUnconfirmed,
+            Consumer<UUID> resolve) {
         if (externalCopiesRemoved && externalCopiesUnconfirmed)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -196,9 +219,18 @@ public class PersonDataService {
                 requests.saveAndFlush(r);
                 throw new ExternalCopiesFoundOnResume(found);
             }
-            requireExternalRemoval(selections(r), id, resolved);
-            // The resolution covers exactly the replies that Hephaestus could not delete and that the page showed.
-            if (resolved) replies.resolve(id);
+            // The resolution covers exactly the replies and removed copies that Hephaestus could not remove and that
+            // the page showed. Both read the record before the resume reads any removal's outcome: a copy whose removal
+            // ends only now was not shown, so the next pass lists it, also in a recovery that replays a resolution.
+            requireExternalRemoval(selections(r), id, scope(r), resolved);
+            if (resolved) resolve.accept(id);
+            // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
+            for (var store : registry.stores())
+                if (store instanceof ExternalRemovals source && selections(r).containsKey(store.store()))
+                    replies.settleRemovals(
+                            id,
+                            source.externalRemovals(
+                                    Objects.requireNonNull(selections(r).get(store.store())), scope(r)));
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {
@@ -216,7 +248,7 @@ public class PersonDataService {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
-        requireExternalRemoval(selected, null, resolved);
+        requireExternalRemoval(selected, null, null, resolved);
         if (person.accountId() != null) {
             Boolean busy = jdbc.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE id<>? AND state"
@@ -291,7 +323,7 @@ public class PersonDataService {
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
-        if (!PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null))
+        if (!PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null, null))
                 .isEmpty()) {
             request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
             requests.saveAndFlush(request);
@@ -392,10 +424,30 @@ public class PersonDataService {
                 }
                 for (var store : registry.stores()) {
                     activeStore.set(store.store());
-                    store.prepareErasure(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
+                    var selection = Objects.requireNonNull(frozen.get(store.store()));
+                    // Each removal is on the request from the commit of its preparation on, so a disconnect during
+                    // an earlier store's wait cannot drop one unlisted.
+                    if (store instanceof ExternalRemovals source)
+                        source.prepareRemovals(
+                                selection,
+                                admitted.scope(),
+                                removals -> replies.recordRemovals(id, store.store(), removals));
+                    else store.prepareErasure(selection, admitted.scope());
                     activeStore.set(null);
                 }
                 for (var store : registry.stores()) {
+                    // A writer that slipped past the preparation before the steps, such as a re-armed notice, gets its
+                    // removal now, before the step reads what it waits for. It commits on its own connection wherever
+                    // it runs. Until the step's read, the account's write fence keeps out every new writer of the
+                    // person.
+                    if (store instanceof ExternalRemovals source) {
+                        activeStore.set(store.store());
+                        source.prepareRemovals(
+                                Objects.requireNonNull(frozen.get(store.store())),
+                                admitted.scope(),
+                                removals -> replies.recordRemovals(id, store.store(), removals));
+                        activeStore.set(null);
+                    }
                     Boolean proceed = tx.execute(status -> {
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
@@ -429,13 +481,46 @@ public class PersonDataService {
                                     activeStore.set(null);
                                     return false;
                                 }
-                                r.stopWaiting();
+                                // Each gate ends only its own wait, so a wait keeps its start across passes.
+                                if (r.getWaitingFor() == PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION)
+                                    r.stopWaiting();
                                 // The first pass that settles frozen replies records it for a later recovery (#5979).
                                 if (recovery == null
                                         && !completed.containsKey(store.store())
                                         && !frozenReplies.rows().isEmpty())
                                     ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                             .run(() -> replies.settled(id, scope(r)));
+                            }
+                            if (store instanceof ExternalRemovals source) {
+                                var removed = source.externalRemovals(selection, scope(r));
+                                var gate = replies.removalGate(id, store.store(), removed, recovery);
+                                if (gate == PersonDataReplyDeletions.Gate.WAITING) {
+                                    // The database clock, which every runtime shares.
+                                    Instant now = Objects.requireNonNull(
+                                                    jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                                            .toInstant();
+                                    r.waitFor(
+                                            PersonDataRequest.WaitingFor.MENTOR_RETRACT,
+                                            now,
+                                            now.plus(
+                                                    replies.removing(id, store.store())
+                                                            ? PersonDataReplyDeletions.CHECK_AGAIN
+                                                            : PersonDataExternalRemovals.CHECK_IDLE));
+                                    requests.saveAndFlush(r);
+                                    activeStore.set(null);
+                                    return false;
+                                }
+                                if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
+                                    r.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+                                    requests.saveAndFlush(r);
+                                    activeStore.set(null);
+                                    return false;
+                                }
+                                if (r.getWaitingFor() == PersonDataRequest.WaitingFor.MENTOR_RETRACT) r.stopWaiting();
+                                // The first pass through the step records the removed copies for a later recovery.
+                                if (recovery == null && !completed.containsKey(store.store()))
+                                    ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
+                                            .run(() -> replies.settledRemovals(id, store.store(), scope(r)));
                             }
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                     .call(() -> store.erase(erasing, scope(r)));
@@ -505,8 +590,11 @@ public class PersonDataService {
                     var r = requests.lock(id).orElseThrow(() -> notFound());
                     if (r.getState() != PersonDataRequest.State.ERASING) return r.getState();
                     boolean retryPending = temporary && !"STORE_ERASURE_RETRY_PENDING".equals(r.getFailureCode());
-                    if (retryPending) r.setFailureCode("STORE_ERASURE_RETRY_PENDING");
-                    else
+                    if (retryPending) {
+                        r.setFailureCode("STORE_ERASURE_RETRY_PENDING");
+                        // A failed pass waits for nothing. Recovery counts only a request that still waits.
+                        r.pauseWaiting();
+                    } else
                         r.fail(
                                 isSelectionIncomplete(exception)
                                         ? PersonDataSelectionIncomplete.FAILURE_CODE
@@ -595,17 +683,21 @@ public class PersonDataService {
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
     List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r) {
-        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId()));
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId())).stream()
+        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r))).stream()
                 .filter(delivery -> !shown.contains(delivery))
                 .toList();
     }
 
     private void requireExternalRemoval(
-            Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
+            Map<String, PersonDataSelection> selected,
+            @Nullable UUID request,
+            @Nullable PersonScope scope,
+            boolean resolved) {
         if (!resolved
-                && !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, request))
+                && !PersonDataReplyDeletions.forAdministrator(
+                                ListedCopies.listed(registry, replies, selected, request, scope))
                         .isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

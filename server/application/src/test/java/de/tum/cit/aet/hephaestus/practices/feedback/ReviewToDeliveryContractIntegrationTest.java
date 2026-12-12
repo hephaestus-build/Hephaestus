@@ -3191,6 +3191,40 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWithholdThePreparedObservationAsWorkCopyOffWhenTheWorkspaceTurnedTheCopyOffBeforeTheSend() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var response = admitStaged(review.identity(), request(review));
+            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
+            jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
+
+            ActionTestSupport.drain(executor, jdbc);
+
+            assertThat(github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber())))
+                    .isEmpty();
+            assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
+                    .hasValueSatisfying(row -> {
+                        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+                        assertThat(row.getDeliveredAt()).isNull();
+                    });
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), feedbackId))
+                    .singleElement()
+                    .satisfies(copy -> {
+                        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                        assertThat(copy.getWriteStartedAt()).isNull();
+                        assertThat(copy.getExternalRef()).isNull();
+                    });
+            // The refusal is the only reason on the review's pieces: never missing evidence, never a capture failure.
+            assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
+                            review.workspaceId(), review.reviewId()))
+                    .extracting(Feedback::getStopReason)
+                    .containsOnly(FeedbackStopReason.WORK_COPY_OFF);
+        }
+    }
+
+    @Test
     void shouldWithholdThePreparedObservationWithoutPostingWhenThePullRequestMovedBeforeTheSend() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
@@ -4884,6 +4918,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             boolean withCheckout) {
         var scenario = data.scenario(definition);
         var workspace = scenario.workspace();
+        // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
+        // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
+        jdbc.update(
+                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
+                workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),

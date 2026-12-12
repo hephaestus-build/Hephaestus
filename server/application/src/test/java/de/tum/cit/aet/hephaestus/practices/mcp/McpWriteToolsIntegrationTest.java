@@ -289,6 +289,13 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode off = structured(
                 call(writeToken, "set_practice_feedback_mode", Map.of("slug", "mcp-moded", "feedbackMode", "OFF")));
         assertThat(off.path("feedbackMode").path("override").asString()).isEqualTo("OFF");
+        assertThat(off.path("feedbackMode").path("workCopyEnabled").asBoolean()).isTrue();
+        JsonNode copyOff = structured(call(
+                writeToken,
+                "set_practice_feedback_mode",
+                Map.of("slug", "mcp-moded", "feedbackMode", "OFF", "workCopyEnabled", false)));
+        assertThat(copyOff.path("feedbackMode").path("workCopyEnabled").asBoolean())
+                .isFalse();
         Map<String, Object> inherit = new HashMap<>();
         inherit.put("slug", "mcp-moded");
         inherit.put("feedbackMode", null);
@@ -316,6 +323,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "adopt_catalog_practice",
                 Map.of("slug", slug, "previewEtag", preview.path("previewEtag").asString())));
         assertThat(adopted.path("slug").asString()).isEqualTo(slug);
+        // An adopted practice sets no mode of its own: it follows its group or the workspace.
+        assertThat(adopted.path("feedbackMode").path("override").isNull()).isTrue();
+        assertThat(preview.path("inheritedFeedbackMode").asString())
+                .isEqualTo(adopted.path("feedbackMode").path("effective").asString());
+        assertThat(preview.path("inheritedWorkCopyEnabled").asBoolean())
+                .isEqualTo(adopted.path("feedbackMode").path("workCopyInEffect").asBoolean());
         JsonNode again = call(
                 writeToken,
                 "adopt_catalog_practice",
@@ -484,21 +497,54 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("etag", scoped.path("etag").asString(), "reviewScope", resumed.path("reviewScope"))));
         assertThat(restored.path("reviewScope")).isEqualTo(resumed.path("reviewScope"));
 
-        JsonNode approveFirst = structured(call(
+        // Approve first ended at the cutover: the tool no longer takes it.
+        JsonNode refused = call(
                 writeToken,
                 "set_default_feedback_mode",
-                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST")));
-        assertThat(approveFirst.path("defaultFeedbackMode").asString()).isEqualTo("APPROVE_FIRST");
-        assertThat(approveFirst.path("defaultFeedbackModeOverride").asString()).isEqualTo("APPROVE_FIRST");
+                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST"));
+        assertThat(refused.path("isError").asBoolean()).isTrue();
+        JsonNode onRequest = structured(call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
+        assertThat(onRequest.path("defaultFeedbackMode").asString()).isEqualTo("ON_REQUEST");
+        assertThat(onRequest.path("defaultFeedbackModeOverride").asString()).isEqualTo("ON_REQUEST");
+        assertThat(onRequest.path("workCopyEnabled").isBoolean()).isTrue();
         // The undo names the earlier override, so a workspace that inherited inherits again.
         assertThat(settings.path("defaultFeedbackModeOverride").isNull()).isTrue();
         Map<String, Object> undo = new HashMap<>();
-        undo.put("etag", approveFirst.path("etag").asString());
+        undo.put("etag", onRequest.path("etag").asString());
         undo.put("defaultFeedbackMode", null);
         JsonNode undone = structured(call(writeToken, "set_default_feedback_mode", undo));
         assertThat(undone.path("defaultFeedbackModeOverride").isNull()).isTrue();
         assertThat(undone.path("defaultFeedbackMode").asString())
                 .isEqualTo(settings.path("defaultFeedbackMode").asString());
+        assertThat(undone.path("workCopyEnabled").asBoolean()).isFalse();
+
+        // A mode alone leaves the work copy off. The switch turns it on, and a null mode turns it off again.
+        JsonNode copyOff = structured(call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of("etag", undone.path("etag").asString(), "defaultFeedbackMode", "AUTOMATIC")));
+        assertThat(copyOff.path("workCopyEnabled").asBoolean()).isFalse();
+        JsonNode copyOn = structured(call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of(
+                        "etag",
+                        copyOff.path("etag").asString(),
+                        "defaultFeedbackMode",
+                        "AUTOMATIC",
+                        "workCopyEnabled",
+                        true)));
+        assertThat(copyOn.path("workCopyEnabled").asBoolean()).isTrue();
+        Map<String, Object> noDefault = new HashMap<>();
+        noDefault.put("etag", copyOn.path("etag").asString());
+        noDefault.put("defaultFeedbackMode", null);
+        noDefault.put("workCopyEnabled", true);
+        JsonNode cleared = structured(call(writeToken, "set_default_feedback_mode", noDefault));
+        assertThat(cleared.path("defaultFeedbackModeOverride").isNull()).isTrue();
+        assertThat(cleared.path("workCopyEnabled").asBoolean()).isFalse();
 
         assertThat(jdbc.queryForList(
                         "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
@@ -513,7 +559,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "UPDATED reviewScope.accountIds,reviewScope.personMode,revision",
                         "UPDATED reviewScope.accountIds,reviewScope.personMode,revision",
                         "UPDATED defaultFeedbackMode,revision",
-                        "UPDATED defaultFeedbackMode,revision");
+                        "UPDATED defaultFeedbackMode,revision",
+                        "UPDATED defaultFeedbackMode,revision",
+                        "UPDATED revision,workCopyEnabled",
+                        "UPDATED defaultFeedbackMode,revision,workCopyEnabled");
     }
 
     private JsonNode call(String token, String tool, Map<String, Object> arguments) {

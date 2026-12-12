@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.catalog.EffectiveCatalog;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeSource;
@@ -49,11 +50,13 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         group.setCatalogBase(definition);
         group.setCreatedAt(Instant.EPOCH);
 
+        var defaults = mock(WorkspaceReviewDefaultsProvider.class);
+        when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
                         catalog,
                         mock(PracticeReviewDigest.class),
                         mock(PracticeVersionService.class),
-                        mock(WorkspaceReviewDefaultsProvider.class),
+                        defaults,
                         mock(PracticeVersionRepository.class),
                         mock(AccountReferenceService.class))
                 .present(10L, group);
@@ -86,6 +89,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                 false,
                 null);
         when(versions.view(version, null, null)).thenReturn(current);
+        when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
                         mock(CatalogService.class),
                         mock(PracticeReviewDigest.class),
@@ -97,7 +101,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         assertThat(dto.id()).isEqualTo("9007199254740993");
         assertThat(dto.currentVersion()).isEqualTo(current);
         assertThat(dto.catalogOrigin().state()).isEqualTo(CatalogEntryState.YOURS);
-        assertThat(dto.feedbackMode().effective()).isEqualTo(FeedbackMode.APPROVE_FIRST);
+        assertThat(dto.feedbackMode().effective()).isEqualTo(FeedbackMode.AUTOMATIC);
         assertThat(dto.feedbackMode().source()).isEqualTo(FeedbackModeSource.INSTANCE);
     }
 }

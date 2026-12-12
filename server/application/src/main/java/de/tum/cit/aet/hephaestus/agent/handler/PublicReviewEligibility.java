@@ -37,8 +37,8 @@ public class PublicReviewEligibility {
                         .noneMatch(capability ->
                                 capability == CopyCapability.SUMMARY || capability == CopyCapability.LINE_NOTE))
             return Set.of();
-        // An Off or On request practice's result stays recorded; it only cannot support feedback on the work.
-        var modes = feedbackModes.effectiveModes(
+        // An Off, On request or work-copy-off practice's result stays recorded; it only cannot reach the work.
+        var places = feedbackModes.effectivePlaces(
                 job.getWorkspaceId(),
                 results.stream().map(result -> result.candidate().practiceId()).toList());
         return results.stream()
@@ -50,8 +50,7 @@ public class PublicReviewEligibility {
                                         && practice.practiceVersionId()
                                                 == result.candidate().practiceVersionId()
                                         && practice.definition().about() == AboutRole.AUTHOR)
-                        && FeedbackPlaces.of(
-                                        modes.getOrDefault(result.candidate().practiceId(), FeedbackMode.OFF))
+                        && places.getOrDefault(result.candidate().practiceId(), FeedbackPlaces.of(FeedbackMode.OFF))
                                 .allowsUnasked(FeedbackDestination.ON_WORK))
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toSet());

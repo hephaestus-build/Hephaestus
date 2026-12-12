@@ -5,7 +5,7 @@ page_type: feature
 ---
 
 Practice reviews check your workspace's work against its [practices](./practices.mdx) and record observations.
-The feedback mode decides whether feedback on the work waits for your approval.
+The feedback mode decides whether Hephaestus gives feedback. The **Post on the work** switch decides whether a copy also appears on the work.
 Workspace admins and owners use **Review settings** and **Practice reviews**, under **Administration → Practices**.
 
 ## Reviews, observations, and feedback
@@ -27,15 +27,25 @@ A withheld practice says nothing about the work.
 | Mode | What happens |
 | --- | --- |
 | **Off** | Reviews record observations. Some practices also review when the work is opened, marked ready, merged, closed, published or archived. They record observations only then, not on every push or edit. No feedback reaches the work, practice pages, or conversations. These observations never count toward a standing, even after you turn feedback on, so you can watch a new practice before it affects anyone's standing. |
-| **Approve first** | Feedback on the work waits until a workspace admin approves it. Feedback on practice pages and in conversations needs no approval. This is the default. |
-| **Automatic** | Feedback goes out after all checks pass, without approval. |
+| **Automatic** | Feedback goes out after all checks pass. A copy appears on the work only while **Post on the work** is on. |
+
+Approve first has ended. No new feedback waits for approval, and no draft is posted.
+A scope that used Approve first is now **Automatic**. It keeps its results, its practice page feedback and its conversations.
+It posts no feedback on the work until a workspace admin turns work copies on again.
+An admin turns them on with the **Post on the work** switch under **Feedback mode**.
+
+The workspace, each practice group and each practice have one.
+A group or a practice can turn it off for itself. It cannot turn on what the workspace turned off.
+
+A workspace that has not chosen a mode posts nothing on the work.
+When you choose a mode for the first time, also turn on **Post on the work**. Choosing a mode does not turn it on.
 
 The workspace default applies to every practice group and practice.
 You can set a different mode for one group or one practice.
 
 <Screenshot
   src="workspace/feedback-mode"
-  alt="Review settings with the workspace feedback mode set to Approve first. Off and Automatic are the other choices."
+  alt="Review settings with the workspace feedback mode set to Automatic. Off is the other choice."
 />
 
 ## Choose the feedback mode
@@ -84,27 +94,17 @@ Select **Pause** to stop it, and **Resume** to continue from where it stopped.
 Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
 A request follows the review scope, the developer's AI choice, and the workspace budget.
 
-## Approve feedback before it posts
+## Feedback that waited for approval
 
-With **Approve first**, feedback on the work waits for a workspace admin.
-A badge beside **Practice reviews** shows how many pieces of feedback wait.
-
-1. Under **Administration → Practices**, open **Practice reviews**.
-2. Under **Awaiting your approval**, select **Review** with the number of waiting pieces.
-3. Read **What will be sent**.
-4. Select **Approve and open next**, or **Approve and close** on the last one.
-
-To reject a piece of feedback, select **Reject feedback**, choose a reason, and select **Reject feedback** again.
-Rejected feedback stays on the **Feedback** list.
-To approve it after all, open it and select **Approve after all**, then **Approve for delivery**.
-The rejection stays in its history.
-Approval sends exactly the text that you read, to the developer that it names.
+Approve first has ended. No feedback waits for approval.
+Hephaestus closed each draft that still waited when this release started, and never posted it.
+Past approval decisions stay in the history of the feedback.
 
 ## Control when feedback reaches the work
 
 These switches are in **Sending feedback**, under **Feedback mode**:
 
-- **Send feedback** pauses all comments and feedback from Hephaestus. Reviews and in-app feedback continue. Automatic feedback is not kept for later. Feedback that waits for approval stays in the queue.
+- **Send feedback** pauses all comments and feedback from Hephaestus. Reviews and in-app feedback continue. Automatic feedback is not kept for later.
 - **Post feedback after merge** lets feedback post on work that is merged or closed. It is off by default.
 
 A draft pull request or merge request gets no feedback on the work.
@@ -227,8 +227,9 @@ Then check that the work is in the **Review scope**, and that a practice reviews
 
 Check these causes in order:
 
-1. The feedback mode is **Off**, or the feedback waits under **Awaiting your approval**.
-2. **Send feedback** is off.
-3. The work is a draft, or it is merged or closed. The feedback appears under **The work moved on**.
-4. The developer turned off **Comments on your work**.
-5. The feedback shows **Delivery unconfirmed**. Select **Check delivery**.
+1. The feedback mode is **Off**, or the workspace never chose a mode.
+2. **Post on the work** is off for the workspace, the group or the practice.
+3. **Send feedback** is off.
+4. The work is a draft, or it is merged or closed. The feedback appears under **The work moved on**.
+5. The developer turned off **Comments on your work**.
+6. The feedback shows **Delivery unconfirmed**. Select **Check delivery**.

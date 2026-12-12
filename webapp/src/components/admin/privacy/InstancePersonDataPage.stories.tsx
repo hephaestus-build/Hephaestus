@@ -222,6 +222,32 @@ export const WaitingForSlack = meta.story({
 	},
 });
 
+/** The erasure waits for the mentor to remove the person's own Slack posts. */
+export const WaitingForMentorPosts = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "ERASING",
+				waitingFor: "MENTOR_RETRACT",
+				completed: { practice_result: 4 },
+				externalDeliveries: [
+					{ workspaceId: 7, locator: "slack:T1/D1/1700000001.000200", handler: "HEPHAESTUS" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Waiting for Slack to confirm deletion", {
+				selector: "[data-slot=card-title]",
+			}),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
+	},
+});
+
 /** Hephaestus could not delete a reply, so the erasure stopped for the administrator. */
 export const ReplyNotDeleted = meta.story({
 	args: {

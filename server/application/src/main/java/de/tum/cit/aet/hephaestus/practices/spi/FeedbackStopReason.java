@@ -38,6 +38,13 @@ public enum FeedbackStopReason {
     OUTSIDE_CURRENT_SCOPE,
     APPROVAL_STALE,
     PRACTICE_REQUIRES_APPROVAL,
+    /**
+     * Approve first ended at the cutover before this draft was sent, so it was never posted. Its Results and private
+     * feedback stay.
+     */
+    APPROVAL_RETIRED,
+    /** A copy on the work is turned off for this scope. Its Results and private feedback stay. */
+    WORK_COPY_OFF,
     BACKFILL_QUIET,
     RESULT_MARKED_INCORRECT,
     REVIEWED_VERSION_CHANGED,

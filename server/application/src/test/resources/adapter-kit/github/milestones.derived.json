@@ -1,0 +1,213 @@
+{
+  "header": {
+    "provider": "GITHUB",
+    "apiVersion": "GitHub GraphQL v4",
+    "date": "2026-12-12",
+    "scrubber": "synthetic-v1"
+  },
+  "webhooks": {
+    "created": {
+      "headers": {
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000001",
+        "X-GitHub-Event": "milestone"
+      },
+      "body": {
+        "installation": {
+          "id": 701
+        },
+        "repository": {
+          "id": 702,
+          "name": "sample",
+          "full_name": "kit-group/sample",
+          "owner": {
+            "login": "kit-group"
+          },
+          "private": true
+        },
+        "action": "created",
+        "milestone": {
+          "id": 801,
+          "title": "Initial",
+          "state": "open",
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "number": 1,
+          "html_url": "https://github.example.test/kit-group/sample/milestone/1",
+          "open_issues": 0,
+          "closed_issues": 0
+        }
+      }
+    },
+    "renamed": {
+      "headers": {
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000003",
+        "X-GitHub-Event": "milestone"
+      },
+      "body": {
+        "installation": {
+          "id": 701
+        },
+        "repository": {
+          "id": 702,
+          "name": "sample",
+          "full_name": "kit-group/sample",
+          "owner": {
+            "login": "kit-group"
+          },
+          "private": true
+        },
+        "action": "edited",
+        "milestone": {
+          "id": 801,
+          "title": "Renamed",
+          "state": "open",
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-03T00:00:00Z",
+          "number": 1,
+          "html_url": "https://github.example.test/kit-group/sample/milestone/1",
+          "open_issues": 0,
+          "closed_issues": 0
+        }
+      }
+    },
+    "late": {
+      "headers": {
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000002",
+        "X-GitHub-Event": "milestone"
+      },
+      "body": {
+        "installation": {
+          "id": 701
+        },
+        "repository": {
+          "id": 702,
+          "name": "sample",
+          "full_name": "kit-group/sample",
+          "owner": {
+            "login": "kit-group"
+          },
+          "private": true
+        },
+        "action": "edited",
+        "milestone": {
+          "id": 801,
+          "title": "Older",
+          "state": "open",
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-02T00:00:00Z",
+          "number": 1,
+          "html_url": "https://github.example.test/kit-group/sample/milestone/1",
+          "open_issues": 0,
+          "closed_issues": 0
+        }
+      }
+    },
+    "unknown": {
+      "headers": {
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000004",
+        "X-GitHub-Event": "future_event"
+      },
+      "body": {
+        "installation": {
+          "id": 701
+        },
+        "repository": {
+          "id": 702,
+          "name": "sample",
+          "full_name": "kit-group/sample",
+          "owner": {
+            "login": "kit-group"
+          },
+          "private": true
+        }
+      }
+    }
+  },
+  "responses": {
+    "throttled": {
+      "status": 429,
+      "headers": {
+        "Retry-After": "1"
+      },
+      "body": {
+        "message": "Rate limit exceeded"
+      }
+    },
+    "truncated": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "data": {
+          "repository": {
+            "milestones": {
+              "totalCount": 0,
+              "nodes": []
+            }
+          }
+        }
+      }
+    },
+    "first": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "data": {
+          "repository": {
+            "milestones": {
+              "totalCount": 2,
+              "pageInfo": {
+                "hasNextPage": true,
+                "endCursor": "page-two"
+              },
+              "nodes": [
+                {
+                  "title": "Missed",
+                  "state": "CLOSED",
+                  "createdAt": "2026-01-02T00:00:00Z",
+                  "updatedAt": "2026-01-04T00:00:00Z",
+                  "id": "MI_2",
+                  "number": 2,
+                  "url": "https://github.example.test/kit-group/sample/milestone/2",
+                  "progressPercentage": 0,
+                  "openIssueCount": 0,
+                  "closedIssueCount": 0
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "last": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "data": {
+          "repository": {
+            "milestones": {
+              "totalCount": 2,
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              },
+              "nodes": [
+                {
+                  "title": "Renamed",
+                  "state": "OPEN",
+                  "createdAt": "2026-01-01T00:00:00Z",
+                  "updatedAt": "2026-01-03T00:00:00Z",
+                  "id": "MI_1",
+                  "number": 1,
+                  "url": "https://github.example.test/kit-group/sample/milestone/1",
+                  "progressPercentage": 0,
+                  "openIssueCount": 0,
+                  "closedIssueCount": 0
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

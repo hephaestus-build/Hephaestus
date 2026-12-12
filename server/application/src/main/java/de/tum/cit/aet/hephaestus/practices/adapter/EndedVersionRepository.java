@@ -44,10 +44,11 @@ interface EndedVersionRepository extends Repository<Result, UUID> {
         String getVersionKind();
     }
 
-    /** The reviews among {@code reviews} that hold a result or staged content. */
+    /** The reviews among {@code reviews} that hold a result, staged content or a trial's report. */
     @Query(
             value = "SELECT v.id FROM review v WHERE v.workspace_id=:ws AND v.id=ANY(CAST(:reviews AS uuid[])) AND ("
-                    + "EXISTS(SELECT 1 FROM result r WHERE r.review_id=v.id AND r.workspace_id=v.workspace_id)"
+                    + "(v.origin='TRIAL' AND v.report IS NOT NULL)"
+                    + " OR EXISTS(SELECT 1 FROM result r WHERE r.review_id=v.id AND r.workspace_id=v.workspace_id)"
                     + " OR EXISTS(SELECT 1 FROM review_item m WHERE m.review_id=v.id AND m.workspace_id=v.workspace_id"
                     + " AND " + STAGED_CONTENT + "))",
             nativeQuery = true)
@@ -67,6 +68,14 @@ interface EndedVersionRepository extends Repository<Result, UUID> {
                     + " WHERE m.workspace_id=:ws AND m.review_id=:review AND " + STAGED_CONTENT,
             nativeQuery = true)
     int clearStagedContent(long ws, UUID review, String reason);
+
+    /** Clears the report of a trial, which can quote the version it read (ADR 0118). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            value = "UPDATE review SET report=NULL WHERE workspace_id=:ws AND id=:review AND origin='TRIAL'"
+                    + " AND report IS NOT NULL",
+            nativeQuery = true)
+    int clearTrialReport(long ws, UUID review);
 
     /** Locks the review and each review that reuses one of its results, in the ID order of every result deletion. */
     @Query(value = """

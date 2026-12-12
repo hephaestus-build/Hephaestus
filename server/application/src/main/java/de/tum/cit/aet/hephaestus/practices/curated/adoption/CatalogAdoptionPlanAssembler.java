@@ -8,6 +8,9 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeEditedIn;
+import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +24,7 @@ class CatalogAdoptionPlanAssembler {
     private final CatalogService catalog;
     private final PracticeDrafts drafts;
     private final PracticeGroupRepository groups;
+    private final WorkspaceReviewDefaultsProvider workspaceDefaults;
 
     List<CatalogPracticeSummaryDTO> list(WorkspaceContext ctx) {
         return catalog.effectiveCatalog().installablePractices().stream()
@@ -67,6 +71,11 @@ class CatalogAdoptionPlanAssembler {
                         ? catalog.group(groupSlug).effective()
                         : new GroupDefinition(
                                 group.getName(), group.getDescription(), group.getIcon(), group.getColor());
+        // The adopted practice sets no mode. It follows its group, or the workspace.
+        FeedbackMode workspaceMode = workspaceDefaults.rawDefaultFeedbackMode(ctx.id());
+        var inherited = FeedbackModeResolver.resolveGroup(group, workspaceMode);
+        boolean inheritedWorkCopy = FeedbackModeResolver.workCopyOnFollowing(
+                group, workspaceMode, workspaceDefaults.forWorkspace(ctx.id()).workCopyEnabled());
         return CatalogAdoptionPlan.create(
                 slug,
                 offer.effective(),
@@ -75,6 +84,9 @@ class CatalogAdoptionPlanAssembler {
                 groupSlug,
                 definition,
                 group == null ? groups.findMaxPosition(ctx.id()) + 1 : group.getPosition(),
+                inherited.mode(),
+                inherited.source(),
+                inheritedWorkCopy,
                 offer.etag());
     }
 

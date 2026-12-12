@@ -996,6 +996,18 @@ export const getPublicActivityPersonWorkResponseTransformer = async (
 	return data;
 };
 
+const teamProjectJoinSchemaResponseTransformer = (data: any) => {
+	data.joinedAt = new Date(data.joinedAt);
+	return data;
+};
+
+export const joinTeamProjectResponseTransformer = async (
+	data: any,
+): Promise<JoinTeamProjectResponse> => {
+	data = teamProjectJoinSchemaResponseTransformer(data);
+	return data;
+};
+
 const accountAiChoiceSchemaResponseTransformer = (data: any) => {
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
@@ -3588,18 +3600,6 @@ export const previewSupportShareResponseTransformer = async (
 	data: any,
 ): Promise<PreviewSupportShareResponse> => {
 	data = supportSharePreviewSchemaResponseTransformer(data);
-	return data;
-};
-
-const teamProjectJoinSchemaResponseTransformer = (data: any) => {
-	data.joinedAt = new Date(data.joinedAt);
-	return data;
-};
-
-export const joinTeamProjectResponseTransformer = async (
-	data: any,
-): Promise<JoinTeamProjectResponse> => {
-	data = teamProjectJoinSchemaResponseTransformer(data);
 	return data;
 };
 

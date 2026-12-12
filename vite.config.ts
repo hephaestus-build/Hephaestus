@@ -136,6 +136,7 @@ const policyGates = [
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
 ];
@@ -327,6 +328,9 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:architecture-debt": run(
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
+			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
 				`${gradlew} :application:test :application:jacocoTestCoverageVerification`,
@@ -408,7 +412,7 @@ export default defineConfig({
 				"node --test scripts/kubernetes-chart.test.ts scripts/kubernetes-chart-render*.test.ts",
 			),
 			"test:tooling": run(
-				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
+				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/lib/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
 			),
 
 			// The Prometheus alert rules that operators load: promtool's checks and unit tests, in Docker.
@@ -531,6 +535,7 @@ export default defineConfig({
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),

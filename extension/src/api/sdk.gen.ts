@@ -4558,6 +4558,58 @@ export const getPublicActivityPersonWork = <ThrowOnError extends boolean = false
 	>({ url: "/public/workspaces/{slug}/activity/people/{login}/work", ...options });
 
 /**
+ * Join a team project through its join link
+ *
+ * The caller becomes a member of the team now, and a member of its workspace when they are not one yet. Joining again changes nothing and answers the same team membership.
+ */
+export const joinTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<JoinTeamProjectData, ThrowOnError>,
+): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/team-project-joins/{workspaceSlug}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * See the team project that a join link leads to
+ *
+ * Answers the team's name, its workspace and what joining it means for the caller. It joins nothing and changes nothing.
+ */
+export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewTeamProjectJoinData, ThrowOnError>,
+): RequestResult<PreviewTeamProjectJoinResponses, PreviewTeamProjectJoinErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewTeamProjectJoinResponses,
+		PreviewTeamProjectJoinErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/team-project-joins/{workspaceSlug}/preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Delete the current account (GDPR Art. 17)
  */
 export const deleteCurrentUser = <ThrowOnError extends boolean = false>(
@@ -11264,58 +11316,6 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/sync/progress",
 		...options,
-	});
-
-/**
- * See the team project that a join link leads to
- *
- * Answers the team's name and what joining it means. It joins nothing and changes nothing for the team. An instance admin's elevation is audited, as on every workspace route.
- */
-export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewTeamProjectJoinData, ThrowOnError>,
-): RequestResult<PreviewTeamProjectJoinResponses, PreviewTeamProjectJoinErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewTeamProjectJoinResponses,
-		PreviewTeamProjectJoinErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/team-projects/join-preview",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Join a team project through its join link
- *
- * The caller becomes a member of the team now. Joining again changes nothing and answers the same membership.
- */
-export const joinTeamProject = <ThrowOnError extends boolean = false>(
-	options: Options<JoinTeamProjectData, ThrowOnError>,
-): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
-	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/team-projects/joins",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

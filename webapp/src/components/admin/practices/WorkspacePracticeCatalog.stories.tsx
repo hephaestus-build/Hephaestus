@@ -850,7 +850,7 @@ export const FeedbackModeLevels = meta.story({
 			{
 				...withDefinition(prDescriptionPractice, { name: "Its group decided" }),
 				slug: "from-group",
-				feedbackMode: inheritedFeedbackMode("APPROVE_FIRST", "GROUP"),
+				feedbackMode: inheritedFeedbackMode("ON_REQUEST", "GROUP"),
 			},
 			{
 				...withDefinition(prDescriptionPractice, { name: "Singled out" }),
@@ -864,7 +864,7 @@ export const FeedbackModeLevels = meta.story({
 		// just as well if every row carried the same one, which is the mix-up this story is about.
 		const expected = [
 			["Nobody has touched this one", "Automatic", "Follows the workspace default"],
-			["Its group decided", "Approve first", `Follows ${reviewReadyGroup.name}`],
+			["Its group decided", "On request", `Follows ${reviewReadyGroup.name}`],
 			["Singled out", "Off", "Set for this practice"],
 		] as const;
 
@@ -881,6 +881,30 @@ export const FeedbackModeLevels = meta.story({
 	},
 });
 
+/** Automatic with the work copy off at some level: the row says nothing is posted on the work. */
+export const AutomaticWithTheWorkCopyOff = meta.story({
+	args: {
+		groups: mockGroups,
+		practices: [
+			{
+				...withDefinition(prDescriptionPractice, { name: "Quiet on the work" }),
+				slug: "quiet-on-the-work",
+				groupSlug: reviewReadyGroup.slug,
+				feedbackMode: inheritedFeedbackMode("AUTOMATIC", "WORKSPACE", false),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const listitem = canvas.getByText("Quiet on the work").closest('[role="listitem"]');
+		if (!(listitem instanceof HTMLElement)) {
+			throw new Error("No row for the practice");
+		}
+		const row = within(listitem);
+		await expect(row.getByText("Automatic")).toBeVisible();
+		await expect(row.getByText("Nothing is posted on the work")).toBeVisible();
+	},
+});
+
 export const FeedbackModeIsReadOnlyHere = meta.story({
 	args: {
 		groups: mockGroups,
@@ -889,7 +913,7 @@ export const FeedbackModeIsReadOnlyHere = meta.story({
 				...withDefinition(prDescriptionPractice, { name: "Set here" }),
 				slug: "held",
 				groupSlug: reviewReadyGroup.slug,
-				feedbackMode: chosenFeedbackMode("APPROVE_FIRST"),
+				feedbackMode: chosenFeedbackMode("ON_REQUEST"),
 			},
 		],
 	},

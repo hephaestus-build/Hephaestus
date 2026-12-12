@@ -94,7 +94,7 @@ public final class ReviewStageTelemetry {
                 .record(duration);
         log.atInfo()
                 .addKeyValue("event.name", "practice_review.stage.ended")
-                .addKeyValue("review.stage", stage.tag)
+                .addKeyValue("review.stage.name", stage.tag)
                 .addKeyValue("review.stage.outcome", outcome.tag)
                 .addKeyValue("duration.ms", duration.toMillis())
                 .log("Review stage ended");
@@ -129,7 +129,7 @@ public final class ReviewStageTelemetry {
             span.tag("hephaestus.review.stage.outcome", outcome.tag);
             log.atInfo()
                     .addKeyValue("event.name", "practice_review.stage.ended")
-                    .addKeyValue("review.stage", stage.tag)
+                    .addKeyValue("review.stage.name", stage.tag)
                     .addKeyValue("review.stage.outcome", outcome.tag)
                     .addKeyValue("duration.ms", TimeUnit.NANOSECONDS.toMillis(nanos))
                     .log("Review stage ended");

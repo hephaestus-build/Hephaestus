@@ -22,7 +22,6 @@ import {
 	MessageScrollerProvider,
 	MessageScrollerViewport,
 	useMessageScroller,
-	useMessageScrollerScrollable,
 	useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import type { PendingMessage } from "@/lib/conversation-entry";
@@ -314,13 +313,8 @@ function LeaveNote({ turn }: { turn: ConversationTurn | undefined }) {
  * that also places the opening view; counted as growth, it would pull that view to the end.
  */
 function KeepsEndInView({ read, children }: { read: boolean; children: ReactNode }) {
-	const { scrollToEnd } = useMessageScroller();
-	const { end: canScrollToEnd } = useMessageScrollerScrollable();
-	const atEnd = useRef(!canScrollToEnd);
+	const { scrollToEnd, endWasInView } = useMessageScroller();
 	const area = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		atEnd.current = !canScrollToEnd;
-	}, [canScrollToEnd]);
 	useEffect(() => {
 		const element = area.current;
 		if (!read || element === null) {
@@ -329,14 +323,14 @@ function KeepsEndInView({ read, children }: { read: boolean; children: ReactNode
 		let { height } = element.getBoundingClientRect();
 		const observer = new ResizeObserver(() => {
 			const grown = element.getBoundingClientRect().height;
-			if (grown > height && atEnd.current) {
+			if (grown > height && endWasInView(grown - height)) {
 				scrollToEnd({ behavior: "instant" });
 			}
 			height = grown;
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [read, scrollToEnd]);
+	}, [read, scrollToEnd, endWasInView]);
 	return (
 		<div ref={area} className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-2">
 			{children}

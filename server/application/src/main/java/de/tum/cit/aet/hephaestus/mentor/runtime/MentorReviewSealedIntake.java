@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +48,7 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
     private final MentorEventRepository events;
     private final ProjectTeams teams;
     private final WorkspaceLocks workspaces;
+    private final Clock clock;
 
     @Override
     public Outcome admit(SealedReview sealed) {
@@ -69,7 +70,7 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
         // A random id keeps the review key the only unique key that two seals of one review can meet, so the
         // targeted conflict absorbs every race between them, and a provider event's keys are never absorbed.
         UUID id = UUID.randomUUID();
-        if (events.insertReviewSealed(id, sealed, Instant.now()) == 1) return new Outcome.Admitted(id);
+        if (events.insertReviewSealed(id, sealed, clock.instant()) == 1) return new Outcome.Admitted(id);
         // The review has an event. Only the same owner, job and admission is this seal again; row-level security hides
         // another owner's event, so that is a mismatch too.
         return events.findReviewSealed(sealed)
@@ -95,7 +96,7 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
         owners.ofTeamJob(sealed.workspaceId(), sealed.teamId());
         // A random id keeps the review key the only unique key that two seals of one review can meet.
         UUID id = UUID.randomUUID();
-        if (events.insertTeamReviewSealed(id, sealed, Instant.now()) == 1) return new TeamAdmission.Admitted(id);
+        if (events.insertTeamReviewSealed(id, sealed, clock.instant()) == 1) return new TeamAdmission.Admitted(id);
         return events.findTeamReviewSealed(sealed)
                 .<TeamAdmission>map(existing -> new TeamAdmission.Admitted(UUID.fromString(existing)))
                 .orElse(new TeamAdmission.Mismatched());
@@ -108,7 +109,7 @@ public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewI
         owners.ofWorkPlaceJob(sealed.workspaceId(), sealed.workPlaceId());
         // A random id keeps the review key the only unique key that two seals of one review can meet.
         UUID id = UUID.randomUUID();
-        if (events.insertWorkPlaceReviewSealed(id, sealed, Instant.now()) == 1)
+        if (events.insertWorkPlaceReviewSealed(id, sealed, clock.instant()) == 1)
             return new WorkPlaceAdmission.Admitted(id);
         // Row-level security hides another owner's event, so a person's or a team's event of the review mismatches.
         return events.findWorkPlaceReviewSealed(sealed)

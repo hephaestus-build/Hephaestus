@@ -1610,8 +1610,18 @@ export const CatalogPracticePreviewSchema = {
 		group: {
 			$ref: "#/components/schemas/CatalogAdoptionGroup",
 		},
-		initialFeedbackMode: {
+		inheritedFeedbackMode: {
 			$ref: "#/components/schemas/FeedbackMode",
+			description: "The mode the practice follows after adoption. It sets none of its own.",
+		},
+		inheritedFeedbackModeSource: {
+			$ref: "#/components/schemas/FeedbackModeSource",
+			description:
+				"The level that the inherited mode comes from: the group, the workspace or the instance.",
+		},
+		inheritedWorkCopyEnabled: {
+			type: "boolean",
+			description: "Whether a copy of its feedback appears on the work after adoption.",
 		},
 		kind: {
 			type: "string",
@@ -4966,8 +4976,18 @@ export const FeedbackModeAssignmentSchema = {
 		source: {
 			$ref: "#/components/schemas/FeedbackModeSource",
 		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the override lets a copy appear on the work. False drops only that place.",
+		},
+		workCopyInEffect: {
+			type: "boolean",
+			description:
+				"Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.",
+		},
 	},
-	required: ["effective", "override", "source"],
+	required: ["effective", "override", "source", "workCopyEnabled", "workCopyInEffect"],
 } as const;
 
 export const FeedbackModeRollupSchema = {
@@ -4981,8 +5001,21 @@ export const FeedbackModeRollupSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		automaticWorkCopyOff: {
+			type: "integer",
+			format: "int32",
+		},
 		defaultMode: {
 			$ref: "#/components/schemas/FeedbackMode",
+		},
+		defaultModeChosen: {
+			type: "boolean",
+			description:
+				"Whether the workspace stored a default mode. Without one, nothing posts on the work.",
+		},
+		defaultWorkCopyEnabled: {
+			type: "boolean",
+			description: "Whether the workspace default lets a copy appear on the work.",
 		},
 		off: {
 			type: "integer",
@@ -4993,7 +5026,16 @@ export const FeedbackModeRollupSchema = {
 			format: "int32",
 		},
 	},
-	required: ["approveFirst", "automatic", "defaultMode", "off", "onRequest"],
+	required: [
+		"approveFirst",
+		"automatic",
+		"automaticWorkCopyOff",
+		"defaultMode",
+		"defaultModeChosen",
+		"defaultWorkCopyEnabled",
+		"off",
+		"onRequest",
+	],
 } as const;
 
 export const FeedbackModeSourceSchema = {
@@ -5216,6 +5258,8 @@ export const FeedbackStopReasonSchema = {
 		"OUTSIDE_CURRENT_SCOPE",
 		"APPROVAL_STALE",
 		"PRACTICE_REQUIRES_APPROVAL",
+		"APPROVAL_RETIRED",
+		"WORK_COPY_OFF",
 		"BACKFILL_QUIET",
 		"RESULT_MARKED_INCORRECT",
 		"REVIEWED_VERSION_CHANGED",
@@ -9135,7 +9179,7 @@ export const PersonDataScopeSchema = {
 
 export const PersonDataWaitingForSchema = {
 	type: "string",
-	enum: ["SLACK_REPLY_DELETION"],
+	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT"],
 } as const;
 
 export const PersonalAiReadinessSchema = {
@@ -10463,13 +10507,13 @@ export const PracticeReviewSettingsSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/FeedbackMode",
-					description: "Raw override; null inherits APPROVE_FIRST",
+					description: "Raw override; null inherits AUTOMATIC with no copy on the work",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "Raw override; null inherits APPROVE_FIRST",
+			description: "Raw override; null inherits AUTOMATIC with no copy on the work",
 		},
 		deliverToMerged: {
 			type: "boolean",
@@ -10510,6 +10554,11 @@ export const PracticeReviewSettingsSchema = {
 		scopeSummary: {
 			$ref: "#/components/schemas/PracticeReviewScopeSummary",
 		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.",
+		},
 	},
 	required: [
 		"cooldownMinutes",
@@ -10524,6 +10573,7 @@ export const PracticeReviewSettingsSchema = {
 		"reviewScope",
 		"revision",
 		"scopeSummary",
+		"workCopyEnabled",
 	],
 } as const;
 
@@ -17860,6 +17910,11 @@ export const SetFeedbackModeRequestSchema = {
 				},
 			],
 		},
+		workCopyEnabled: {
+			type: ["boolean", "null"],
+			description:
+				"Whether this override lets a copy appear on the work. Null leaves it as it is. A null feedbackMode resets the override, and this switch with it. An override only narrows: it cannot turn on what the workspace turned off.",
+		},
 	},
 	required: ["feedbackMode"],
 } as const;
@@ -18236,7 +18291,7 @@ export const StartScanRequestSchema = {
 export const StartTrialRequestSchema = {
 	type: "object",
 	description:
-		"A request to try one practice on one item: name the item by its id or by its address, not both.",
+		"A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted\n work can also name its version.",
 	properties: {
 		itemId: {
 			type: "string",
@@ -18258,6 +18313,12 @@ export const StartTrialRequestSchema = {
 			description:
 				"The version to try, current or not; without it the trial tries the current version",
 			pattern: "^[1-9][0-9]*$",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"For a team's submitted work, the submitted version to try; without it the trial tries the newest version that can still be read",
 		},
 	},
 	required: ["practiceSlug"],
@@ -19183,7 +19244,12 @@ export const TeamProjectSchema = {
 export const TeamProjectDisclosureSchema = {
 	type: "string",
 	description: "A fact that the page states before and after a person joins a team project",
-	enum: ["TEAM_HISTORY_IS_SHARED", "COURSE_AI_RULE", "PERSONAL_CONVERSATIONS_STAY_PRIVATE"],
+	enum: [
+		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
+		"TEAM_HISTORY_IS_SHARED",
+		"COURSE_AI_RULE",
+		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+	],
 } as const;
 
 export const TeamProjectJoinSchema = {
@@ -19208,18 +19274,25 @@ export const TeamProjectJoinSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		workspace: {
+			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
+		},
 	},
-	required: ["disclosures", "joinedAt", "name", "teamId"],
+	required: ["disclosures", "joinedAt", "name", "teamId", "workspace"],
 } as const;
 
 export const TeamProjectJoinLinkSchema = {
 	type: "object",
-	description:
-		"A team project's join link. Any current member of the workspace who has it can join the team",
+	description: "A team project's join link. A signed-in person who has it can join the team",
 	properties: {
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		onlyCurrentMembersCanJoin: {
+			type: "boolean",
+			description:
+				"Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run",
 		},
 		token: {
 			type: "string",
@@ -19227,7 +19300,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "token"],
+	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {
@@ -19248,8 +19321,11 @@ export const TeamProjectJoinPreviewSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		workspace: {
+			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
+		},
 	},
-	required: ["disclosures", "name", "teamId"],
+	required: ["disclosures", "name", "teamId", "workspace"],
 } as const;
 
 export const TeamProjectJoinRequestSchema = {
@@ -19263,6 +19339,22 @@ export const TeamProjectJoinRequestSchema = {
 		},
 	},
 	required: ["token"],
+} as const;
+
+export const TeamProjectJoinWorkspaceSchema = {
+	type: "object",
+	description: "The workspace of the team project that a join link leads to",
+	properties: {
+		name: {
+			type: "string",
+			description: "The workspace's name, as its members see it",
+		},
+		slug: {
+			type: "string",
+			description: "The workspace's slug, for its links",
+		},
+	},
+	required: ["name", "slug"],
 } as const;
 
 export const TeamProjectMemberSchema = {
@@ -20251,6 +20343,11 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 		reviewScope: {
 			$ref: "#/components/schemas/WorkspaceReviewScope",
 			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.",
 		},
 	},
 } as const;

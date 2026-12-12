@@ -99,6 +99,14 @@ public class Practice {
     @Column(name = "feedback_mode", length = 16)
     private @Nullable FeedbackMode feedbackMode;
 
+    /**
+     * Whether this override lets a copy appear on the work. False keeps Results, the practice page and the
+     * conversation, and drops only the work. An override only narrows: it cannot turn on what the workspace turned off.
+     */
+    @Column(name = "work_copy_enabled", nullable = false)
+    @ColumnDefault("true")
+    private boolean workCopyEnabled = true;
+
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'ACTIVE'")
     @Column(name = "state", nullable = false, length = 8)

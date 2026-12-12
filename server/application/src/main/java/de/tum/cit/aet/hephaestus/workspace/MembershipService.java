@@ -268,6 +268,8 @@ public class MembershipService {
         var workspace = lockForMembershipChange(workspaceId);
         var member = requireMembership(workspaceId, accountId);
         authorizeRoleChange(workspace, accountId, member, null);
+        // An admin's removal also refuses the person's way back through every team project join link that exists now.
+        audit.removedByAdmin(workspaceId, accountId);
         if (member.getLeftAt() != null) {
             audit.confirmDeparture(workspaceId, accountId);
             return;
@@ -437,7 +439,7 @@ public class MembershipService {
             throw new LastOwnerRemovalException(workspace.getDisplayName());
     }
 
-    private static WorkspaceAuditSnapshots.RoleSnapshot snapshot(Membership member) {
+    static WorkspaceAuditSnapshots.RoleSnapshot snapshot(Membership member) {
         return new WorkspaceAuditSnapshots.RoleSnapshot(
                 member.getRole().name(),
                 member.isHidden(),

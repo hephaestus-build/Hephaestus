@@ -1,4 +1,9 @@
-import type { FeedbackModeAssignment, Practice, PracticeGroup } from "@/api/types.gen";
+import type {
+	FeedbackModeAssignment,
+	Practice,
+	PracticeGroup,
+	PracticeReviewSettings,
+} from "@/api/types.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import type { FeedbackMode, FeedbackModeLevel } from "@/lib/practice-feedback-mode";
 
@@ -118,3 +123,61 @@ export function countOverrides(
 		groups: groups.filter((group) => isOverridden(group.feedbackMode, "GROUP")).length,
 	};
 }
+
+/** What keeps a copy off the work at one level, or null when nothing at or above that level does. */
+export type WorkCopyLock = "workspace" | "group" | "off";
+
+/**
+ * Whether one level allows a copy on the work. A level with no mode of its own follows the level
+ * above, and only a level that set its mode can narrow. This mirrors the server, so an override
+ * can turn a copy off and can never turn on what the workspace turned off.
+ */
+function levelAllows(assignment: FeedbackModeAssignment): boolean {
+	return assignment.override === null || assignment.workCopyEnabled;
+}
+
+export interface WorkCopyState {
+	/** Whether every level down to this one allows a copy on the work. */
+	allowed: boolean;
+	/** Why the switch cannot change here, or null. Feedback that is off locks it, and so does a level above. */
+	lock: WorkCopyLock | null;
+}
+
+export function workspaceWorkCopy(
+	settings: Pick<PracticeReviewSettings, "workCopyEnabled" | "defaultFeedbackMode">,
+): WorkCopyState {
+	return {
+		allowed: settings.workCopyEnabled,
+		lock: settings.defaultFeedbackMode === "OFF" ? "off" : null,
+	};
+}
+
+export function groupWorkCopy(group: PracticeGroup, workspace: WorkCopyState): WorkCopyState {
+	const allowed = workspace.allowed && levelAllows(group.feedbackMode);
+	if (!workspace.allowed) {
+		return { allowed, lock: "workspace" };
+	}
+	return { allowed, lock: group.feedbackMode.effective === "OFF" ? "off" : null };
+}
+
+/** `group` is the group that holds the practice, or null when it holds none. */
+export function practiceWorkCopy(
+	practice: Practice,
+	workspace: WorkCopyState,
+	group: WorkCopyState | null,
+): WorkCopyState {
+	const allowed = (group ?? workspace).allowed && levelAllows(practice.feedbackMode);
+	if (!workspace.allowed) {
+		return { allowed, lock: "workspace" };
+	}
+	if (group !== null && !group.allowed) {
+		return { allowed, lock: "group" };
+	}
+	return { allowed, lock: practice.feedbackMode.effective === "OFF" ? "off" : null };
+}
+
+export const WORK_COPY_LOCK_REASONS: Record<WorkCopyLock, string> = {
+	workspace: "Off for the workspace. Turn it on there first.",
+	group: "Off for its group. Turn it on there first.",
+	off: "Feedback is off here, so nothing posts on the work.",
+};

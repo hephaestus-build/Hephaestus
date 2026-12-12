@@ -70,7 +70,6 @@ export interface SettingsPageProps {
 	supportSharesProps: SupportSharesSectionProps;
 	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
-	loading?: boolean;
 	settingsError?: boolean;
 	onRetrySettings?: () => void;
 }
@@ -96,18 +95,12 @@ export function SettingsPage({
 	supportSharesProps,
 	operatorStatementProps,
 	dangerZoneProps,
-	loading = false,
 	settingsError = false,
 	onRetrySettings,
 }: SettingsPageProps) {
-	const { isLoading: practiceFeedbackLoading = false, ...practiceFeedbackRest } =
-		practiceFeedbackProps;
-	const { isLoading: researchLoading = false, ...researchRest } = researchProps;
 	const { loading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
 	const { loading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
 	const { loading: slackLoading = false, ...slackRest } = slackPreferencesProps;
-
-	const practiceFeedbackPending = loading || practiceFeedbackLoading;
 
 	const destinations = [
 		{ id: "connected-accounts", label: "Connected accounts" },
@@ -180,10 +173,7 @@ export function SettingsPage({
 							)}
 						</section>
 					) : (
-						<PracticeFeedbackSection
-							{...practiceFeedbackRest}
-							isLoading={practiceFeedbackPending}
-						/>
+						<PracticeFeedbackSection {...practiceFeedbackProps} />
 					)}
 
 					{!settingsError && (
@@ -233,7 +223,7 @@ export function SettingsPage({
 					<>
 						<Separator />
 						<div id="research" className="scroll-mt-20">
-							<ResearchParticipationSection {...researchRest} isLoading={researchLoading} />
+							<ResearchParticipationSection {...researchProps} />
 						</div>
 					</>
 				)}

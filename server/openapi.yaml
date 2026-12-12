@@ -207,9 +207,19 @@ tags:
      answers 404 while team mentoring is off in the workspace.
   name: team-project
 - description: |-
-    A workspace member's own team project acts: see where a join link leads, join through it, and leave a team. Every
-     refusal of a link is the same answer. Every route answers 404 while team mentoring is off in the workspace.
+    A signed-in person sees where a team project's join link leads and joins through it.
+
+     <p>The routes are outside the workspace filter, because the filter admits only current members and a join link also
+     admits a person who is not one yet. The workspace comes from the link's token: the service finds the token only in
+     the team workspace that the path's slug names, under that workspace's row lock, and answers every other case with the
+     same 404. So the slug selects nothing that the token does not already prove. An instance admin's elevation plays no
+     part here: an instance admin joins as any person does. Leaving stays workspace-scoped
+     ({@link TeamProjectLeaveController TeamProjectLeaveController}).
   name: team-project-join
+- description: |-
+    A workspace member leaves a team project by their own act. The route answers 404 while team mentoring is off in the
+     workspace. Joining is {@link TeamProjectJoinController TeamProjectJoinController}'s.
+  name: team-project-leave
 - description: |-
     A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
      on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
@@ -5304,6 +5314,115 @@ paths:
       summary: Read a person's published work timeline
       tags:
       - public-activity
+  /team-project-joins/{workspaceSlug}:
+    post:
+      description: "The caller becomes a member of the team now, and a member of its\
+        \ workspace when they are not one yet. Joining again changes nothing and answers\
+        \ the same team membership."
+      operationId: joinTeamProject
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamProjectJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoin"
+          description: The caller is a member of the team project
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The body holds no well-formed token
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The link leads to no team project that the caller can join
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Join a team project through its join link
+      tags:
+      - team-project-join
+  /team-project-joins/{workspaceSlug}/preview:
+    post:
+      description: "Answers the team's name, its workspace and what joining it means\
+        \ for the caller. It joins nothing and changes nothing."
+      operationId: previewTeamProjectJoin
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamProjectJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoinPreview"
+          description: Where the link leads
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The body holds no well-formed token
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The link leads to no team project that the caller can join
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: See the team project that a join link leads to
+      tags:
+      - team-project-join
   /user:
     delete:
       operationId: deleteCurrentUser
@@ -19226,123 +19345,6 @@ paths:
       summary: Whether a sync is running in this workspace
       tags:
       - Sync
-  /workspaces/{workspaceSlug}/team-projects/join-preview:
-    post:
-      description: "Answers the team's name and what joining it means. It joins nothing\
-        \ and changes nothing for the team. An instance admin's elevation is audited,\
-        \ as on every workspace route."
-      operationId: previewTeamProjectJoin
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TeamProjectJoinRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoinPreview"
-          description: Where the link leads
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The body holds no well-formed token
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The link leads to no team project that the caller can join
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: See the team project that a join link leads to
-      tags:
-      - team-project-join
-  /workspaces/{workspaceSlug}/team-projects/joins:
-    post:
-      description: The caller becomes a member of the team now. Joining again changes
-        nothing and answers the same membership.
-      operationId: joinTeamProject
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TeamProjectJoinRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamProjectJoin"
-          description: The caller is a member of the team project
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The body holds no well-formed token
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The link leads to no team project that the caller can join
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change got in the way (problem type concurrent-modification)
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Join a team project through its join link
-      tags:
-      - team-project-join
   /workspaces/{workspaceSlug}/team-projects/mine:
     get:
       description: "The team projects that you are a current member of, by name. A\
@@ -19488,7 +19490,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Leave a team project
       tags:
-      - team-project-join
+      - team-project-leave
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews:
     get:
       description: "Open reviews come first, then the others by when they sealed,\
@@ -21398,8 +21400,17 @@ components:
           type: string
         group:
           $ref: "#/components/schemas/CatalogAdoptionGroup"
-        initialFeedbackMode:
+        inheritedFeedbackMode:
           $ref: "#/components/schemas/FeedbackMode"
+          description: The mode the practice follows after adoption. It sets none
+            of its own.
+        inheritedFeedbackModeSource:
+          $ref: "#/components/schemas/FeedbackModeSource"
+          description: "The level that the inherited mode comes from: the group, the\
+            \ workspace or the instance."
+        inheritedWorkCopyEnabled:
+          type: boolean
+          description: Whether a copy of its feedback appears on the work after adoption.
         kind:
           type: string
         offeredDigest:
@@ -24283,10 +24294,20 @@ components:
           - type: "null"
         source:
           $ref: "#/components/schemas/FeedbackModeSource"
+        workCopyEnabled:
+          type: boolean
+          description: Whether the override lets a copy appear on the work. False
+            drops only that place.
+        workCopyInEffect:
+          type: boolean
+          description: "Whether the workspace, the group and the practice all let\
+            \ a copy appear on the work. Only the Automatic mode posts there."
       required:
       - effective
       - override
       - source
+      - workCopyEnabled
+      - workCopyInEffect
     FeedbackModeRollup:
       type: object
       properties:
@@ -24296,8 +24317,18 @@ components:
         automatic:
           type: integer
           format: int32
+        automaticWorkCopyOff:
+          type: integer
+          format: int32
         defaultMode:
           $ref: "#/components/schemas/FeedbackMode"
+        defaultModeChosen:
+          type: boolean
+          description: "Whether the workspace stored a default mode. Without one,\
+            \ nothing posts on the work."
+        defaultWorkCopyEnabled:
+          type: boolean
+          description: Whether the workspace default lets a copy appear on the work.
         "off":
           type: integer
           format: int32
@@ -24307,7 +24338,10 @@ components:
       required:
       - approveFirst
       - automatic
+      - automaticWorkCopyOff
       - defaultMode
+      - defaultModeChosen
+      - defaultWorkCopyEnabled
       - "off"
       - onRequest
     FeedbackModeSource:
@@ -24501,6 +24535,8 @@ components:
       - OUTSIDE_CURRENT_SCOPE
       - APPROVAL_STALE
       - PRACTICE_REQUIRES_APPROVAL
+      - APPROVAL_RETIRED
+      - WORK_COPY_OFF
       - BACKFILL_QUIET
       - RESULT_MARKED_INCORRECT
       - REVIEWED_VERSION_CHANGED
@@ -27856,6 +27892,7 @@ components:
       type: string
       enum:
       - SLACK_REPLY_DELETION
+      - MENTOR_RETRACT
     PersonalAiReadiness:
       type: object
       description: "The signed-in person's readiness for personal AI conversations,\
@@ -28897,9 +28934,10 @@ components:
         defaultFeedbackModeOverride:
           anyOf:
           - $ref: "#/components/schemas/FeedbackMode"
-            description: Raw override; null inherits APPROVE_FIRST
+            description: Raw override; null inherits AUTOMATIC with no copy on the
+              work
           - type: "null"
-          description: Raw override; null inherits APPROVE_FIRST
+          description: Raw override; null inherits AUTOMATIC with no copy on the work
         deliverToMerged:
           type: boolean
           description: "Effective: deliver feedback to merged PRs/MRs"
@@ -28932,6 +28970,11 @@ components:
             review jobs
         scopeSummary:
           $ref: "#/components/schemas/PracticeReviewScopeSummary"
+        workCopyEnabled:
+          type: boolean
+          description: Whether the default lets a copy appear on the work. False keeps
+            Results and the private destinations. A default with no stored mode has
+            it off.
       required:
       - cooldownMinutes
       - cooldownMinutesOverride
@@ -28945,6 +28988,7 @@ components:
       - reviewScope
       - revision
       - scopeSummary
+      - workCopyEnabled
     PracticeScriptRun:
       type: object
       properties:
@@ -34871,6 +34915,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/FeedbackMode"
           - type: "null"
+        workCopyEnabled:
+          type:
+          - boolean
+          - "null"
+          description: "Whether this override lets a copy appear on the work. Null\
+            \ leaves it as it is. A null feedbackMode resets the override, and this\
+            \ switch with it. An override only narrows: it cannot turn on what the\
+            \ workspace turned off."
       required:
       - feedbackMode
     SetMemberHiddenRequest:
@@ -35201,8 +35253,9 @@ components:
       - reuse
     StartTrialRequest:
       type: object
-      description: "A request to try one practice on one item: name the item by its\
-        \ id or by its address, not both."
+      description: |-
+        A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+         work can also name its version.
       properties:
         itemId:
           type: string
@@ -35221,6 +35274,11 @@ components:
           description: "The version to try, current or not; without it the trial tries\
             \ the current version"
           pattern: "^[1-9][0-9]*$"
+        versionId:
+          type: string
+          format: uuid
+          description: "For a team's submitted work, the submitted version to try;\
+            \ without it the trial tries the newest version that can still be read"
       required:
       - practiceSlug
     StateBasis:
@@ -36004,6 +36062,7 @@ components:
       description: A fact that the page states before and after a person joins a team
         project
       enum:
+      - JOINING_MAKES_YOU_A_WORKSPACE_MEMBER
       - TEAM_HISTORY_IS_SHARED
       - COURSE_AI_RULE
       - PERSONAL_CONVERSATIONS_STAY_PRIVATE
@@ -36026,25 +36085,35 @@ components:
         teamId:
           type: string
           format: uuid
+        workspace:
+          $ref: "#/components/schemas/TeamProjectJoinWorkspace"
       required:
       - disclosures
       - joinedAt
       - name
       - teamId
+      - workspace
     TeamProjectJoinLink:
       type: object
-      description: A team project's join link. Any current member of the workspace
-        who has it can join the team
+      description: A team project's join link. A signed-in person who has it can join
+        the team
       properties:
         createdAt:
           type: string
           format: date-time
+        onlyCurrentMembersCanJoin:
+          type: boolean
+          description: "Whether only current members of the workspace can join through\
+            \ the link. True when the workspace's members come from a provider roster\
+            \ sync, which would remove a person who joined by the link at its next\
+            \ run"
         token:
           type: string
           description: "The secret part of the link. Put it in the link's fragment,\
             \ never in its path or query"
       required:
       - createdAt
+      - onlyCurrentMembersCanJoin
       - token
     TeamProjectJoinPreview:
       type: object
@@ -36060,10 +36129,13 @@ components:
         teamId:
           type: string
           format: uuid
+        workspace:
+          $ref: "#/components/schemas/TeamProjectJoinWorkspace"
       required:
       - disclosures
       - name
       - teamId
+      - workspace
     TeamProjectJoinRequest:
       type: object
       description: The token of a team project's join link
@@ -36074,6 +36146,19 @@ components:
           pattern: "[A-Za-z0-9_-]{43}"
       required:
       - token
+    TeamProjectJoinWorkspace:
+      type: object
+      description: The workspace of the team project that a join link leads to
+      properties:
+        name:
+          type: string
+          description: "The workspace's name, as its members see it"
+        slug:
+          type: string
+          description: "The workspace's slug, for its links"
+      required:
+      - name
+      - slug
     TeamProjectMember:
       type: object
       description: A current member of a team project
@@ -36917,6 +37002,11 @@ components:
           $ref: "#/components/schemas/WorkspaceReviewScope"
           description: Replaces repository and person coverage wholesale. Null leaves
             it unchanged.
+        workCopyEnabled:
+          type: boolean
+          description: "Whether the workspace default lets a copy appear on the work.\
+            \ Null leaves it unchanged. Turning it on with no stored default mode\
+            \ stores Automatic, the mode a default without a choice already has."
     UpdateProductFeedbackDestinations:
       type: object
       properties:

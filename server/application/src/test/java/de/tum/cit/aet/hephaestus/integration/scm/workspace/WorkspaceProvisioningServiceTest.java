@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
+import de.tum.cit.aet.hephaestus.workspace.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -524,6 +525,7 @@ class WorkspaceProvisioningServiceTest {
                 workspaceMembershipRepository,
                 workspaceRepository,
                 workspaceMembershipService,
+                mock(MembershipByLink.class),
                 Clock.systemUTC(),
                 mock(ConfigAuditPort.class));
     }

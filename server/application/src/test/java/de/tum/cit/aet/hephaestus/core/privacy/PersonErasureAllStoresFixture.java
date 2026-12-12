@@ -982,6 +982,18 @@ final class PersonErasureAllStoresFixture {
                 person.account(),
                 "decided_at",
                 now);
+        row(
+                "team_join_block",
+                "id",
+                UUID.randomUUID(),
+                "workspace_id",
+                workspace,
+                "account_id",
+                person.account(),
+                "team_id",
+                team,
+                "blocked_at",
+                now);
     }
 
     /**

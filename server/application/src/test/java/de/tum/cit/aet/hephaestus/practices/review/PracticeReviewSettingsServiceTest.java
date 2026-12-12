@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeReviewVolumeQuery;
@@ -136,7 +137,9 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         writesWorkspace();
 
         PracticeReviewSettingsDTO view = service.updatePracticeReview(
-                context, new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, null, null, null), tag(0));
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, null, null, null, null),
+                tag(0));
 
         assertThat(view.revision()).isEqualTo("0");
         assertThat(view.etag()).isEqualTo("\"1\"");
@@ -148,14 +151,15 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
 
         var set = service.updatePracticeReview(
                 context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, FeedbackMode.ON_REQUEST, null, null),
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, FeedbackMode.ON_REQUEST, null, null, null),
                 tag(0));
         assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("ON_REQUEST");
 
         service.updatePracticeReview(
                 context,
                 new UpdatePracticeReviewSettingsRequestDTO(
-                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null),
+                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null, null),
                 EntityTagPrecondition.parse(set.etag()));
         assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
     }
@@ -180,7 +184,8 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
 
         PracticeReviewSettingsDTO view = service.updatePracticeReview(
                 context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, wire(selectedEmpty), null, null, null, null),
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, wire(selectedEmpty), null, null, null, null, null),
                 tag(0));
 
         verify(coverageService).replace(any(), ArgumentMatchers.eq(selectedEmpty));
@@ -194,12 +199,12 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         service.updatePracticeReview(
                 context,
                 new UpdatePracticeReviewSettingsRequestDTO(
-                        null, null, null, PracticeDeliveryStatus.PAUSED, null, null, null),
+                        null, null, null, PracticeDeliveryStatus.PAUSED, null, null, null, null),
                 tag(0));
         service.updatePracticeReview(
                 context,
                 new UpdatePracticeReviewSettingsRequestDTO(
-                        null, null, null, PracticeDeliveryStatus.ACTIVE, null, null, null),
+                        null, null, null, PracticeDeliveryStatus.ACTIVE, null, null, null, null),
                 tag(1));
 
         assertThat(workspace.getReviewSettings().getDeliveryStatus()).isEqualTo(PracticeDeliveryStatus.ACTIVE);
@@ -216,12 +221,13 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
 
         service.updatePracticeReview(
                 context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, wire(selectedEmpty), null, null, null, null),
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, wire(selectedEmpty), null, null, null, null, null),
                 tag(0));
         service.updatePracticeReview(
                 context,
                 new UpdatePracticeReviewSettingsRequestDTO(
-                        null, null, wire(WorkspaceReviewScope.ALL), null, null, null, null),
+                        null, null, wire(WorkspaceReviewScope.ALL), null, null, null, null, null),
                 tag(1));
 
         assertThat(workspace.getReviewSettings().getRolloutRevision()).isEqualTo(2);
@@ -233,10 +239,99 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
 
         service.updatePracticeReview(
                 context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, FeedbackMode.AUTOMATIC, null, null),
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, FeedbackMode.AUTOMATIC, null, null, null),
                 tag(0));
 
         assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
+    }
+
+    @Test
+    void turnsTheWorkCopyBackOnAndStoresTheDefaultModeThatAnUnsetDefaultAlreadyResolvedTo() {
+        writesWorkspace();
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
+
+        var view = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, null, null, null, true),
+                tag(0));
+
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isTrue();
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("AUTOMATIC");
+        assertThat(view.workCopyEnabled()).isTrue();
+        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
+    }
+
+    @Test
+    void turnsTheWorkCopyOffWithoutChangingTheDefaultMode() {
+        writesWorkspace();
+        workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
+        workspace.getReviewSettings().setWorkCopyEnabled(true);
+
+        var view = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, null, null, null, false),
+                tag(0));
+
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("AUTOMATIC");
+        assertThat(view.workCopyEnabled()).isFalse();
+    }
+
+    @Test
+    void aFreshWorkspaceStoresNoDefaultModeAndTheSwitchOff() {
+        assertThat(new Workspace().getReviewSettings().getDefaultFeedbackMode()).isNull();
+        assertThat(new Workspace().getReviewSettings().isWorkCopyEnabled()).isFalse();
+    }
+
+    @Test
+    void resettingTheDefaultModeStoresAndShowsTheSwitchOff() {
+        writesWorkspace();
+        workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
+        workspace.getReviewSettings().setWorkCopyEnabled(true);
+
+        var view = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null, null),
+                tag(0));
+
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
+        assertThat(view.workCopyEnabled()).isFalse();
+    }
+
+    @Test
+    void choosingAModeAfterAResetKeepsTheSwitchOff() {
+        writesWorkspace();
+        workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
+        workspace.getReviewSettings().setWorkCopyEnabled(true);
+        var reset = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null, null),
+                tag(0));
+
+        var view = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, FeedbackMode.AUTOMATIC, null, null, null),
+                EntityTagPrecondition.parse(reset.etag()));
+
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("AUTOMATIC");
+        assertThat(workspace.getReviewSettings().isWorkCopyEnabled()).isFalse();
+        assertThat(view.workCopyEnabled()).isFalse();
+    }
+
+    @Test
+    void refusesApproveFirstAsTheDefaultMode() {
+        assertThatThrownBy(() -> service.updatePracticeReview(
+                        context,
+                        new UpdatePracticeReviewSettingsRequestDTO(
+                                null, null, null, null, FeedbackMode.APPROVE_FIRST, null, null, null),
+                        tag(0)))
+                .isInstanceOf(InvalidInputException.class);
     }
 
     private static WorkspaceReviewScopeDTO wire(WorkspaceReviewScope scope) {
@@ -259,7 +354,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     private static UpdatePracticeReviewSettingsRequestDTO patch(
             @Nullable Boolean deliverToMerged, @Nullable Integer cooldownMinutes) {
         return new UpdatePracticeReviewSettingsRequestDTO(
-                deliverToMerged, cooldownMinutes, null, null, null, null, null);
+                deliverToMerged, cooldownMinutes, null, null, null, null, null, null);
     }
 
     private static EntityTagPrecondition tag(long revision) {

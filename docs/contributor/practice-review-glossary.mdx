@@ -64,7 +64,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review stage** | The one state a status display shows for an item review: Queued, Continuing, Checking, Observations ready, Ready, Partly checked, Withheld, Failed or Stopped. It follows from the review status and how its practices stand. It estimates no share of the work and no time, and it carries no observation. | ReviewStage |
 | **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. A scan's practice is Running from the first file that a server captures for it. A practice that nothing measured ends Withheld with its review's stop reason, and never Done.           | review_practice.status                              |
 | **Team item** | Proposed (ADR 0165). One piece of a team project's work, with a kind of the `team` family. Each submitted version is immutable. A version ends as withdrawn or expired, and its content is then deleted. When its submitter is erased or leaves the team, the version stays without their note. | team_item, team_item_version, team_snapshot, team_element, team_context |
-| **Team project** | Proposed (ADR 0165). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | project_team, project_team_member, project_team_join_link |
+| **Team project** | Proposed (ADR 0165). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | project_team, project_team_member, project_team_join_link, team_join_block |
 | **Team placement** | Planned. Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | project_team_placement, ProjectTeamPlacement |
 | **Project review page** | Proposed (ADR 0167). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | team_thread, team_message |
 | **Repository mapping** | Proposed (ADR 0167). A workspace admin's link of a repository to a team project. A review of the repository can then have that team as its audience. Unmapping changes no earlier review. | project_team_repository |
@@ -85,7 +85,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Practice script**     | Code that reviews one practice for one item and returns one candidate observation.                                                                            | definition.script                                   |
 | **Candidate**           | The proposed observation that a script returns before server admission.                                                                                       | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
-| **Feedback mode**       | How the workspace permits feedback: Off, On request, Approve first or Automatic.                                                                              | feedback_mode                                       |
+| **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8) and stays only as a stored value until D1.                                                                              | feedback_mode                                       |
 | **Publication context** | What other reviews communicated on the same work to the same person, as one history read issued it.    A public piece keeps the context it was composed from. | publicationContext                                  |
 | **Evidence**            | The material that a review captured and read.                                                                                                                 | result.evidence                                     |
 | **Citation**            | A pointer into captured source text at an item version, with its quote and available coordinates.                                                             | citation                                            |
@@ -143,8 +143,13 @@ A script that fails does not fall back to it.
 Feedback mode is separate from Reviewed by.
 Off prevents feedback at every destination but does not prevent eligible observation recording.
 An Off practice records observations at milestones and outcomes, not on every push or edit ([Select a review](./practice-review-pipeline#select-a-review)).
-Approve first requires an admin decision before feedback leaves on the work.
-Automatic permits that delivery after the normal policy checks.
+Approve first ended at the cutover.
+No new draft waits for an admin decision, and an unsent draft closed with `APPROVAL_RETIRED`.
+Automatic permits delivery on the work after the normal policy checks and when the work copy is on.
+
+The work copy setting `work_copy_enabled` drops only the destination on the work. A false value stops a copy with `WORK_COPY_OFF`.
+A practice or group can only narrow it.
+
 The two active modes permit eligible practice-page and conversation feedback without public approval.
 
 **On request** keeps the feedback with the person ([ADR 0137](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0137-on-request-is-a-feedback-mode.md)).
@@ -331,6 +336,28 @@ The same name is the source capture code that causes it.
 It is not `EVIDENCE_TOO_LARGE`: there the record exists, and it is too large for a review.
 
 ## Runtime terms
+
+A **conclusion** says how an operation ended.
+A **reason** says why it ended.
+A review result still has its own outcome, such as Met or Not met.
+
+| Conclusion | Meaning |
+| --- | --- |
+| `DONE` | The operation finished. |
+| `NOTHING_TO_DO` | The check found no work to do. |
+| `WITHHELD` | A rule stopped the operation. |
+| `FAILED` | The operation failed before it could have an effect. |
+| `CANCELLED` | A person or a later event stopped the operation. |
+| `UNKNOWN` | Hephaestus cannot confirm whether the operation had an effect. |
+
+Register each new reason for ending work in `core.WorkReason`.
+Give it one conclusion and a fixed `work.reason.*` label in both `copy/mentoring.en.json` and `copy/mentoring.de.json`.
+`WorkReasonCatalogTest` checks the codes and both catalogs.
+A wait that has a retry time has no conclusion.
+
+Select the code that the reader may see before you look up its label.
+For example, staff see `NOT_SENT_AGAIN` for several reasons that could otherwise disclose a person's response.
+The catalog grants no access to the underlying decision.
 
 | Term                           | Meaning                                                                                                   | Identifier                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------ |

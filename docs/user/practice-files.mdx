@@ -24,17 +24,21 @@ The check applies the same rules as a save in the practice editor.
 
 ## Try a practice folder
 
-An MCP client with permission to change practices can try a folder on one pull request, merge request or issue:
+An MCP client with permission to change practices can try a folder on one pull request, merge request or issue, or on a team's board:
 
 1. `save_practice_draft` saves the folder.
    A new slug becomes a draft practice, which reviews nothing until you activate it.
    For a practice in use, the folder becomes a version beside the current one, and reviews keep using the current version.
 2. `try_practice` runs the saved version on the work and waits up to 50 seconds.
    A trial records no observation and sends no feedback. It counts against the workspace's AI budget.
+   On a team's board, it reads the newest available submitted version, or the version that `versionId` names.
+   Only you see what it found. While the team mentor is off, the trial ends and no model reads the board.
+   When the version is withdrawn or expires, the trial no longer shows what it found.
 3. `get_practice_trial` reads a trial that is still running.
 
 A trial always gives its status and outcome.
 It gives each problem and the cited lines only if every person whose work it read chose **Cloud**.
+For a team's board, it gives them while the team mentor is on.
 `remove_practice_draft` deletes a draft practice and its trials.
 
 ## Keep practices in a repository

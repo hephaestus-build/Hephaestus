@@ -26,9 +26,11 @@ const QUERY_CUT = 100;
 
 /**
  * A page with many controls behind closed sections takes a few seconds per step there: each step opens
- * the places in front of its control, frame by frame.
+ * the places in front of its control, frame by frame. The review settings page has the most such
+ * controls, and a CI runner on a shared host runs it a few times slower than a developer machine, so
+ * the timeout only catches a sweep that hangs.
  */
-const SWEEP_TIMEOUT = 120_000;
+const SWEEP_TIMEOUT = 300_000;
 
 /** The steps that the production `allow` decided while the sweep ran. */
 const decided: Step[] = [];
@@ -239,6 +241,11 @@ export interface SweepReport {
 export interface SweptRoute {
 	url: string;
 	heading: string;
+	/**
+	 * Sweeps the page's controls in this many tests, each over one share of them in page order, on a
+	 * page of its own. A page with many controls then fits one test's time limit on a loaded runner.
+	 */
+	parts?: number;
 }
 
 /**
@@ -246,7 +253,10 @@ export interface SweptRoute {
  * each entry through the production `allow` (ADR 0170 § Confirmation). A control that saves on a
  * change and carries no `data-agent-confirm` then sends its write, and the report names it.
  */
-export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<SweepReport> {
+export async function sweepRoute(
+	{ url: path, heading, parts = 1 }: SweptRoute,
+	share = 0,
+): Promise<SweepReport> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
 	// The bridge is one per page, so it still remembers the components of the routes that rendered
@@ -333,7 +343,12 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 
 		const namedOpenings = namedSectionOpenings(entries);
 		const revealingSections = new Map<string, SectionOpening[]>();
-		for (const entry of entries) {
+		// One share of the controls in page order, so that a section's controls stay together.
+		const swept = entries.slice(
+			Math.floor((entries.length * share) / parts),
+			Math.floor((entries.length * (share + 1)) / parts),
+		);
+		for (const entry of swept) {
 			let sections = entry.offPage === true ? (revealingSections.get(entry.ref) ?? []) : [];
 			const named =
 				entry.offPage === true
@@ -383,7 +398,7 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 		}
 		return {
 			writes,
-			entries: entries.length,
+			entries: swept.length,
 			cut,
 			places: { onPage, opened: placesOpened },
 		};
@@ -611,11 +626,19 @@ export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => Re
 	afterAll(() => {
 		globalThis.__UI_SDK_STRICT__ = strict;
 	});
-	it.each(swept)(
-		"$url saves nothing that the page tools change",
-		async (route) => {
+	const cases = swept.flatMap((route) => {
+		const parts = route.parts ?? 1;
+		return Array.from({ length: parts }, (_, share) => ({
+			route,
+			share,
+			name: parts === 1 ? route.url : `${route.url} (controls ${share + 1} of ${parts})`,
+		}));
+	});
+	it.each(cases)(
+		"$name saves nothing that the page tools change",
+		async ({ route, share }) => {
 			server.use(...handlers());
-			const report = await sweepRoute(route);
+			const report = await sweepRoute(route, share);
 			expect(
 				report.writes,
 				"A control that saves on a change takes data-agent-confirm with one sentence that says what it does, on the control itself (ADR 0170 decision 3).",

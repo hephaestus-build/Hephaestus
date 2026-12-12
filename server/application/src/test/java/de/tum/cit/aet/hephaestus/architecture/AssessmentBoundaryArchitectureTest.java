@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
+import de.tum.cit.aet.hephaestus.mentor.AssessmentReadFixture;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;

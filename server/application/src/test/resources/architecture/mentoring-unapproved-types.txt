@@ -1,0 +1,44 @@
+# debt: shrink-only
+# Direct log dependencies and counter writes outside the typed emitters.
+
+# Owner: mentor.adapter.LocalMentorAuthorization
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.hold(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, java.util.function.Supplier)> calls method <io.micrometer.core.instrument.Counter.increment()> x3
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.hold(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, java.util.function.Supplier)> calls method <org.slf4j.Logger.atWarn()> x1
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.hold(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, java.util.function.Supplier)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x3
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.hold(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, java.util.function.Supplier)> calls method <org.slf4j.spi.LoggingEventBuilder.log(java.lang.String)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, int)> calls method <org.slf4j.Logger.atDebug()> x1
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, int)> calls method <org.slf4j.Logger.atWarn()> x1
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, int)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x3
+Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization$OnBusy, int)> calls method <org.slf4j.spi.LoggingEventBuilder.log(java.lang.String)> x1
+Static Initializer <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
+de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization -> org.slf4j.Logger x1
+
+# Owner: mentor.runtime.MentorAnswerVotes
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes.busy(java.util.UUID)> calls method <org.slf4j.Logger.debug(java.lang.String, java.lang.Object)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes.refused(java.util.UUID, java.lang.String)> calls method <org.slf4j.Logger.debug(java.lang.String, java.lang.Object, java.lang.Object)> x1
+Static Initializer <de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes -> org.slf4j.Logger x1
+
+# Owner: mentor.runtime.MentorEffects
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects$1.afterCommit()> calls method <io.micrometer.core.instrument.Counter.increment()> x1
+
+# Owner: mentor.runtime.MentorReviewPass
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.accounts()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x2
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.failed(java.lang.String)> calls method <io.micrometer.core.instrument.Counter.increment()> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.teams()> calls method <org.slf4j.Logger.debug(java.lang.String)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.teams()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x1
+Static Initializer <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass -> org.slf4j.Logger x1
+
+# Owner: mentor.runtime.MentorReviewRunner
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> calls method <io.micrometer.core.instrument.Counter.increment()> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> calls method <org.slf4j.Logger.atLevel(org.slf4j.event.Level)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x7
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> calls method <org.slf4j.spi.LoggingEventBuilder.log(java.lang.String)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> gets field <org.slf4j.event.Level.INFO> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> gets field <org.slf4j.event.Level.WARN> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.settled(de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome)> calls method <io.micrometer.core.instrument.Counter.increment()> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick()> calls method <io.micrometer.core.instrument.Counter.increment()> x2
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x2
+Static Initializer <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner -> org.slf4j.Logger x1
