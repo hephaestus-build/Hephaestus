@@ -81,10 +81,13 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The captured mailbox is shared by every test class in this context, and another class may leave its own
-     * messages in it. Each test here asserts on the whole mailbox, so it starts from an empty one.
+     * messages in it. Each test here asserts on the whole mailbox, so it starts from an empty one. A report emails the
+     * administrators only while no destination is configured, and the destination is one row for the whole instance
+     * that another class may have saved, so each test starts without one.
      */
     @BeforeEach
     void startFromAnEmptyMailbox() {
+        jdbc.update("DELETE FROM product_feedback_destination");
         mail.failWith(null);
         ActionTestSupport.drain(executor, jdbc);
         mail.sent().clear();
@@ -249,6 +252,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(author.getId()),
                 null,
                 false);
+        assertThat(receipt.route()).isEqualTo(FilingDTOs.ReportRoute.ADMINS);
         return feedback.findById(receipt.id()).orElseThrow();
     }
 
