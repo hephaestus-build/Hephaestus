@@ -410,6 +410,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("readableTeams") String readableTeams,
             Pageable pageable);
 
+    /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
+    @Query(value = "SELECT q.id FROM review q WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')", nativeQuery = true)
+    Set<UUID> findActiveIds(@Param("workspaceId") long workspaceId);
+
     /** The reviews with jobs to run that a reader of {@code readableTeams} may read: the queue's line holds these. */
     @Query(value = """
         SELECT q.id FROM review q

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import java.time.Clock;
@@ -27,6 +28,18 @@ public class ReviewQueueService {
     private final ReviewRepository reviews;
     private final ReviewContentStates contentStates;
     private final TeamReaders readers;
+
+    @Transactional(readOnly = true)
+    public ReviewQueueTotals totals(long workspaceId) {
+        var asOf = clock.instant();
+        var all = runtime.queue(workspaceId, asOf, 0, reviews.findActiveIds(workspaceId));
+        var readable = runtime.queue(
+                workspaceId,
+                asOf,
+                0,
+                reviews.findReadableActiveIds(workspaceId, TeamReaders.parameter(readers.readableTeams(workspaceId))));
+        return new ReviewQueueTotals(all, readable.oldestWaitingSince());
+    }
 
     @Transactional(readOnly = true)
     public ReviewQueueDTO queue(long workspaceId) {

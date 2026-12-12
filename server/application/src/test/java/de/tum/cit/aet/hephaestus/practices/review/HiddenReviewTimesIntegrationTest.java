@@ -309,6 +309,36 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(member.get("waiting").asLong()).isEqualTo(2);
     }
 
+    /**
+     * Health decides a stall from every review. An administrator outside the team gets the count, and no wait, review,
+     * item or person of the team's review. A member of the team gets the wait too.
+     */
+    @Test
+    void shouldReportAStallOfOnlyHiddenReviewsWithCountsAndNoDetail() {
+        var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
+        rows.readBy(queued.getId(), team);
+        waitSince(queued.getId(), Instant.now().minus(3, ChronoUnit.HOURS));
+        asTheAdministrator();
+
+        var outside = call("get_review_health", Map.of());
+        var stall = stall(outside);
+        assertThat(stall.get("evidence").get("waiting").asLong()).isOne();
+        assertThat(stall.get("evidence").get("oldestWaitSeconds").isNull()).isTrue();
+        assertThat(outside.toString()).doesNotContain(queued.getId().toString(), "reviewId", "item", "person");
+
+        joinTeam();
+        var member = stall(call("get_review_health", Map.of()));
+        assertThat(member.get("evidence").get("oldestWaitSeconds").asDouble()).isGreaterThan(3 * 3600 - 60);
+    }
+
+    private static JsonNode stall(JsonNode health) {
+        return health.get("problems")
+                .valueStream()
+                .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private void waitSince(UUID review, Instant at) {
         jdbc.sql(
                         "UPDATE agent_run SET available_at = :at"

@@ -2223,6 +2223,18 @@ export type DeliveredWorkFeedbackItem = {
 	practices: Array<DeliveredFeedbackPractice>;
 };
 
+export type DeliveryEvidence = {
+	deliveryStatus: PracticeDeliveryStatus;
+};
+
+export type DispatchHoldEvidence = {
+	admitted: number;
+	congested: number;
+	full: number;
+	spacing: number;
+	starting: number;
+};
+
 export type DutyBasis = Omit<ClaimBasis, "type"> & {
 	criterionQuote?: string;
 	event?: number;
@@ -2569,6 +2581,11 @@ export type FeedbackModeAssignment = {
 	 * Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.
 	 */
 	workCopyInEffect: boolean;
+};
+
+export type FeedbackModeEvidence = {
+	practicesInUse: number;
+	practicesOff: number;
 };
 
 export type FeedbackModeRollup = {
@@ -6397,6 +6414,18 @@ export type PublicUsageWithdrawal = {
 	period: string;
 };
 
+export type QueueBudgetEvidence = {
+	heldForBudget: number;
+};
+
+export type QueueStallEvidence = {
+	dispatch: DispatchHoldEvidence | null;
+	finishedLastHour: number;
+	oldestWaitSeconds: number;
+	queueP90Seconds: number | null;
+	waiting: number;
+};
+
 /**
  * Vendor API rate-limit observation, read from in-memory trackers (not persisted across restarts). Every field except observedAt is present only if the vendor actually reported it.
  */
@@ -7287,6 +7316,36 @@ export type ReviewFileCoverage = {
 };
 
 /**
+ * Current problems with review operation or workspace configuration
+ */
+export type ReviewHealth = {
+	problems: Array<ReviewHealthProblem>;
+};
+
+export type ReviewHealthCode =
+	| "QUEUE_STALLED"
+	| "QUEUE_HELD_FOR_BUDGET"
+	| "DELIVERY_PAUSED"
+	| "FEEDBACK_OFF"
+	| "NOTHING_IN_SCOPE";
+
+export type ReviewHealthEvidence =
+	| QueueStallEvidence
+	| QueueBudgetEvidence
+	| DeliveryEvidence
+	| FeedbackModeEvidence
+	| ScopeEvidence;
+
+export type ReviewHealthProblem = {
+	code: ReviewHealthCode;
+	drillDown: string;
+	evidence: ReviewHealthEvidence;
+	severity: ReviewHealthSeverity;
+};
+
+export type ReviewHealthSeverity = "CRITICAL" | "WARNING";
+
+/**
  * The planned pairs of one practice, or of one practice level, by what became of them. Each planned pair is reviewed,
  * withheld or not reviewed. A reused pair is reviewed too, so <code>reused</code> is a part of <code>reviewed</code>.
  */
@@ -8151,6 +8210,11 @@ export type ScanSummary = {
 	startedAt?: Date;
 	status: ReviewStatus;
 	stopReason?: ReviewStopReason;
+};
+
+export type ScopeEvidence = {
+	selectedPeople: number;
+	selectedRepositories: number;
 };
 
 export type ScriptKind = "BUILTIN" | "CUSTOM";
@@ -24869,6 +24933,40 @@ export type RetryFeedbackResponses = {
 };
 
 export type RetryFeedbackResponse = RetryFeedbackResponses[keyof RetryFeedbackResponses];
+
+export type GetReviewHealthData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/health";
+};
+
+export type GetReviewHealthErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewHealthError = GetReviewHealthErrors[keyof GetReviewHealthErrors];
+
+export type GetReviewHealthResponses = {
+	/**
+	 * Practice review health problems returned
+	 */
+	200: ReviewHealth;
+};
+
+export type GetReviewHealthResponse = GetReviewHealthResponses[keyof GetReviewHealthResponses];
 
 export type GetReviewLineageData = {
 	body?: never;

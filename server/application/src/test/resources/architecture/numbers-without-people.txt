@@ -90,6 +90,11 @@ CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
+DispatchHoldEvidenceDTO.admitted  # review queue holds
+DispatchHoldEvidenceDTO.congested  # review queue holds
+DispatchHoldEvidenceDTO.full  # review queue holds
+DispatchHoldEvidenceDTO.spacing  # review queue holds
+DispatchHoldEvidenceDTO.starting  # review queue holds
 DutyBasis.event
 ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
@@ -109,6 +114,8 @@ FeedbackCopyDTO.endLine
 FeedbackCopyDTO.position
 FeedbackCopyDTO.startLine
 FeedbackItemDTO.issueNumber
+FeedbackModeEvidenceDTO.practicesInUse
+FeedbackModeEvidenceDTO.practicesOff
 FeedbackModeRollupDTO.automatic  # practices
 FeedbackModeRollupDTO.automaticWorkCopyOff  # practices
 FeedbackModeRollupDTO.off  # practices
@@ -273,6 +280,11 @@ PublicUsageFiguresDTO.feedbackDelivered
 PublicUsageFiguresDTO.practiceReviews
 PublicUsageFiguresDTO.reviewedWork
 PublicUsageFiguresDTO.workspaces  # instance totals of workspaces, after the floors and rounding of ADR 0153
+QueueBudgetEvidenceDTO.heldForBudget  # reviews
+QueueStallEvidenceDTO.finishedLastHour  # reviews
+QueueStallEvidenceDTO.oldestWaitSeconds
+QueueStallEvidenceDTO.queueP90Seconds
+QueueStallEvidenceDTO.waiting  # reviews
 RateLimitSnapshotDTO.limit
 RateLimitSnapshotDTO.remaining
 ReadReceipt.endLine
@@ -403,6 +415,7 @@ ScanProgressDTO.listedPairs
 ScanProgressDTO.queuedJobs
 ScanProgressDTO.terminalPairs
 ScanSummaryDTO.practiceCount
+ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms

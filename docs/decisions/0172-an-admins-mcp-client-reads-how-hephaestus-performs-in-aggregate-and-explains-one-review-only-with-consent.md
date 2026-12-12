@@ -1,6 +1,7 @@
 # ADR 0172: An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent
 
-**Status:** Proposed
+**Status:** Accepted
+**Accepted by:** a coordinator decision of 2026-12-09.
 **Date:** 2026-11-30
 **Authors:** Felix T.J. Dietrich
 

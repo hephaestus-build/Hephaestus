@@ -4138,6 +4138,43 @@ export const DeliveredWorkFeedbackItemSchema = {
 	required: ["copies", "deliveredAt", "id", "practices"],
 } as const;
 
+export const DeliveryEvidenceSchema = {
+	type: "object",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+		},
+	},
+	required: ["deliveryStatus"],
+} as const;
+
+export const DispatchHoldEvidenceSchema = {
+	type: "object",
+	properties: {
+		admitted: {
+			type: "integer",
+			format: "int64",
+		},
+		congested: {
+			type: "integer",
+			format: "int64",
+		},
+		full: {
+			type: "integer",
+			format: "int64",
+		},
+		spacing: {
+			type: "integer",
+			format: "int64",
+		},
+		starting: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["admitted", "congested", "full", "spacing", "starting"],
+} as const;
+
 export const DutyBasisSchema = {
 	allOf: [
 		{
@@ -5019,6 +5056,21 @@ export const FeedbackModeAssignmentSchema = {
 		},
 	},
 	required: ["effective", "override", "source", "workCopyEnabled", "workCopyInEffect"],
+} as const;
+
+export const FeedbackModeEvidenceSchema = {
+	type: "object",
+	properties: {
+		practicesInUse: {
+			type: "integer",
+			format: "int64",
+		},
+		practicesOff: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["practicesInUse", "practicesOff"],
 } as const;
 
 export const FeedbackModeRollupSchema = {
@@ -12947,6 +12999,50 @@ export const PublicUsageWithdrawalSchema = {
 	required: ["period"],
 } as const;
 
+export const QueueBudgetEvidenceSchema = {
+	type: "object",
+	properties: {
+		heldForBudget: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["heldForBudget"],
+} as const;
+
+export const QueueStallEvidenceSchema = {
+	type: "object",
+	properties: {
+		dispatch: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/DispatchHoldEvidence",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		finishedLastHour: {
+			type: "integer",
+			format: "int64",
+		},
+		oldestWaitSeconds: {
+			type: "number",
+			format: "double",
+		},
+		queueP90Seconds: {
+			type: ["number", "null"],
+			format: "double",
+		},
+		waiting: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["dispatch", "finishedLastHour", "oldestWaitSeconds", "queueP90Seconds", "waiting"],
+} as const;
+
 export const RateLimitSnapshotSchema = {
 	type: "object",
 	description:
@@ -15429,6 +15525,75 @@ export const ReviewFileCoverageSchema = {
 		"status",
 		"truncated",
 	],
+} as const;
+
+export const ReviewHealthSchema = {
+	type: "object",
+	description: "Current problems with review operation or workspace configuration",
+	properties: {
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewHealthProblem",
+			},
+		},
+	},
+	required: ["problems"],
+} as const;
+
+export const ReviewHealthCodeSchema = {
+	type: "string",
+	enum: [
+		"QUEUE_STALLED",
+		"QUEUE_HELD_FOR_BUDGET",
+		"DELIVERY_PAUSED",
+		"FEEDBACK_OFF",
+		"NOTHING_IN_SCOPE",
+	],
+} as const;
+
+export const ReviewHealthEvidenceSchema = {
+	oneOf: [
+		{
+			$ref: "#/components/schemas/QueueStallEvidence",
+		},
+		{
+			$ref: "#/components/schemas/QueueBudgetEvidence",
+		},
+		{
+			$ref: "#/components/schemas/DeliveryEvidence",
+		},
+		{
+			$ref: "#/components/schemas/FeedbackModeEvidence",
+		},
+		{
+			$ref: "#/components/schemas/ScopeEvidence",
+		},
+	],
+} as const;
+
+export const ReviewHealthProblemSchema = {
+	type: "object",
+	properties: {
+		code: {
+			$ref: "#/components/schemas/ReviewHealthCode",
+		},
+		drillDown: {
+			type: "string",
+		},
+		evidence: {
+			$ref: "#/components/schemas/ReviewHealthEvidence",
+		},
+		severity: {
+			$ref: "#/components/schemas/ReviewHealthSeverity",
+		},
+	},
+	required: ["code", "drillDown", "evidence", "severity"],
+} as const;
+
+export const ReviewHealthSeveritySchema = {
+	type: "string",
+	enum: ["CRITICAL", "WARNING"],
 } as const;
 
 export const ReviewItemCountsSchema = {
@@ -18357,6 +18522,21 @@ export const ScanSummarySchema = {
 		},
 	},
 	required: ["contentState", "createdAt", "id", "origin", "practiceCount", "repository", "status"],
+} as const;
+
+export const ScopeEvidenceSchema = {
+	type: "object",
+	properties: {
+		selectedPeople: {
+			type: "integer",
+			format: "int32",
+		},
+		selectedRepositories: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["selectedPeople", "selectedRepositories"],
 } as const;
 
 export const ScriptKindSchema = {
