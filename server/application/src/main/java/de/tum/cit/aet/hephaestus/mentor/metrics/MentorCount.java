@@ -11,12 +11,29 @@ public enum MentorCount {
     /** An answer effect whose committed answer text was missing at the proof. Any count is a defect. */
     ANSWER_TEXT_MISSING(Meter.ANSWER_TEXT_MISSING, null, null),
     /** An account's or a team's review attempt, or a listing of them, failed and is tried again. */
-    REVIEW_RUN_FAILED(Meter.REVIEW_PASS_FAILURES, "step", "run");
+    REVIEW_RUN_FAILED(Meter.REVIEW_PASS_FAILURES, "step", "run"),
+    // What became of a team post that its commit answered: the read's silences, and the call's two ends.
+    TEAM_POST_WRITTEN(Meter.TEAM_POST, "outcome", "WRITTEN"),
+    TEAM_POST_ANSWER_INVALID(Meter.TEAM_POST, "outcome", "ANSWER_INVALID"),
+    TEAM_POST_NOTHING_TO_SAY(Meter.TEAM_POST, "outcome", "NOTHING_TO_SAY"),
+    TEAM_POST_NOT_ENABLED(Meter.TEAM_POST, "outcome", "NOT_ENABLED"),
+    TEAM_POST_TOO_LARGE(Meter.TEAM_POST, "outcome", "TOO_LARGE"),
+    // A due revisit that a team post refused, by its reason.
+    REVISIT_REFUSED_MALFORMED(Meter.REVISIT_REFUSED, "reason", "MALFORMED"),
+    REVISIT_REFUSED_NO_CITATION(Meter.REVISIT_REFUSED, "reason", "NO_CITATION"),
+    REVISIT_REFUSED_UNKNOWN_CITATION(Meter.REVISIT_REFUSED, "reason", "UNKNOWN_CITATION"),
+    REVISIT_REFUSED_MEMBER_NAME(Meter.REVISIT_REFUSED, "reason", "MEMBER_NAME"),
+    REVISIT_REFUSED_GRADE_WORD(Meter.REVISIT_REFUSED, "reason", "GRADE_WORD"),
+    REVISIT_REFUSED_MISSING(Meter.REVISIT_REFUSED, "reason", "MISSING"),
+    REVISIT_REFUSED_LEFT_OUT(Meter.REVISIT_REFUSED, "reason", "LEFT_OUT"),
+    REVISIT_REFUSED_UNEARNED_CONCLUSION(Meter.REVISIT_REFUSED, "reason", "UNEARNED_CONCLUSION");
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */
     enum Meter {
         ANSWER_TEXT_MISSING,
-        REVIEW_PASS_FAILURES
+        REVIEW_PASS_FAILURES,
+        TEAM_POST,
+        REVISIT_REFUSED
     }
 
     private final Meter meter;

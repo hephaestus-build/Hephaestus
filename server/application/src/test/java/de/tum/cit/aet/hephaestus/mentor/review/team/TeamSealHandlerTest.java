@@ -145,8 +145,6 @@ class TeamSealHandlerTest {
     /** Each value of both counters reads 0 from start, so a rate over it sees the first post and the first refusal. */
     @Test
     void shouldRegisterEveryCounterAtZeroWhenItStarts() {
-        handler.registerCounters();
-
         var outcomes = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.TEAM_POST).counters()) {
             assertThat(counter.count()).isZero();

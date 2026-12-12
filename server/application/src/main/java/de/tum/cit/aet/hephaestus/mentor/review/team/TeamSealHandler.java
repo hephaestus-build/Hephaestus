@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
@@ -17,15 +18,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -37,7 +35,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnAgentRuntime
-@RequiredArgsConstructor
 public class TeamSealHandler implements TeamReviewWork {
     /** A reply that fails its check gets one more call; after the second the post stays silent (V25). */
     static final int CALLS = 2;
@@ -57,30 +54,27 @@ public class TeamSealHandler implements TeamReviewWork {
 
     static final String TOOL_PARAMETERS = resource("mentor/team-seal-post.tool.json");
 
-    /** What can become of a post that its commit settles: the read's silences, and the call's two ends. */
-    private static final List<ReviewOutcome> POSTS = List.of(
-            ReviewOutcome.WRITTEN,
-            ReviewOutcome.ANSWER_INVALID,
-            ReviewOutcome.NOTHING_TO_SAY,
-            ReviewOutcome.NOT_ENABLED,
-            ReviewOutcome.TOO_LARGE);
-
     private final MentorTeamAttempts attempts;
     private final TeamSealRead reads;
     private final ReviewModelCalls calls;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final MeterRegistry meters;
 
-    /** Each value of both counters reads 0 from start, so a rate over it sees the first post and the first refusal. */
-    @PostConstruct
-    void registerCounters() {
-        for (var outcome : POSTS) {
-            var _ = meters.counter(MentorMetrics.TEAM_POST, "outcome", outcome.name());
-        }
-        for (var reason : TeamSealReply.Reason.values()) {
-            var _ = meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", reason.name());
-        }
+    private final MentorCounts counts;
+
+    public TeamSealHandler(
+            MentorTeamAttempts attempts,
+            TeamSealRead reads,
+            ReviewModelCalls calls,
+            ObjectMapper mapper,
+            Clock clock,
+            MeterRegistry meters) {
+        this.attempts = attempts;
+        this.reads = reads;
+        this.calls = calls;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.counts = new MentorCounts(meters);
     }
 
     @Override
@@ -153,11 +147,7 @@ public class TeamSealHandler implements TeamReviewWork {
                 attempts.commit(lease, new Outcome.TeamReviewed(decision(ReviewOutcome.WRITTEN), post)));
         if (answered(committed)) {
             for (var refused : best.refusedRevisits()) {
-                meters.counter(
-                                MentorMetrics.REVISIT_REFUSED,
-                                "reason",
-                                refused.reason().name())
-                        .increment();
+                counts.increment(refusedRevisit(refused.reason()));
             }
         }
         return committed;
@@ -176,9 +166,34 @@ public class TeamSealHandler implements TeamReviewWork {
      */
     private CommitResult counted(ReviewOutcome outcome, CommitResult committed) {
         if (answered(committed)) {
-            meters.counter(MentorMetrics.TEAM_POST, "outcome", outcome.name()).increment();
+            counts.increment(post(outcome));
         }
         return committed;
+    }
+
+    /** The series of a post that its commit answered with {@code outcome}. */
+    private static MentorCount post(ReviewOutcome outcome) {
+        return switch (outcome) {
+            case WRITTEN -> MentorCount.TEAM_POST_WRITTEN;
+            case ANSWER_INVALID -> MentorCount.TEAM_POST_ANSWER_INVALID;
+            case NOTHING_TO_SAY -> MentorCount.TEAM_POST_NOTHING_TO_SAY;
+            case NOT_ENABLED -> MentorCount.TEAM_POST_NOT_ENABLED;
+            case TOO_LARGE -> MentorCount.TEAM_POST_TOO_LARGE;
+            default -> throw new IllegalArgumentException("A team post has no outcome " + outcome.name());
+        };
+    }
+
+    private static MentorCount refusedRevisit(TeamSealReply.Reason reason) {
+        return switch (reason) {
+            case MALFORMED -> MentorCount.REVISIT_REFUSED_MALFORMED;
+            case NO_CITATION -> MentorCount.REVISIT_REFUSED_NO_CITATION;
+            case UNKNOWN_CITATION -> MentorCount.REVISIT_REFUSED_UNKNOWN_CITATION;
+            case MEMBER_NAME -> MentorCount.REVISIT_REFUSED_MEMBER_NAME;
+            case GRADE_WORD -> MentorCount.REVISIT_REFUSED_GRADE_WORD;
+            case MISSING -> MentorCount.REVISIT_REFUSED_MISSING;
+            case LEFT_OUT -> MentorCount.REVISIT_REFUSED_LEFT_OUT;
+            case UNEARNED_CONCLUSION -> MentorCount.REVISIT_REFUSED_UNEARNED_CONCLUSION;
+        };
     }
 
     private static boolean answered(CommitResult committed) {
