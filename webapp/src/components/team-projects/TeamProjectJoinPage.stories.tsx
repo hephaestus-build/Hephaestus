@@ -117,6 +117,7 @@ export const JoinUnconfirmed = meta.story({
 		await expect(canvas.getByText("We could not confirm that you joined")).toBeVisible();
 		await expect(canvas.queryByText("You did not join")).toBeNull();
 		await expect(canvas.getByText(/joining again changes nothing/u)).toBeVisible();
+		await expect(canvas.queryByText("Nothing changes until you select Join.")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Join" })).toBeEnabled();
 	},
 });
@@ -173,6 +174,46 @@ export const LoadError = meta.story({
 /** A team that the server names with no facts: the page shows no empty fact list. */
 export const NoFacts = meta.story({
 	args: { state: { status: "preview", team: { ...team, disclosures: [] }, onJoin: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading", { name: "As a member of the team" })).toBeNull();
+	},
+});
+
+/** A newer server sends a fact that this client has no sentence for: the list shows the known facts and no empty line. */
+export const UnknownFact = meta.story({
+	args: {
+		state: {
+			status: "preview",
+			team: {
+				...team,
+				disclosures: [
+					"TEAM_HISTORY_IS_SHARED",
+					// @ts-expect-error A value that a newer server could send.
+					"A_FACT_FROM_A_NEWER_SERVER",
+				],
+			},
+			onJoin: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		const facts = canvas.getByRole("heading", {
+			name: "As a member of the team",
+		}).nextElementSibling;
+		await expect(facts?.querySelectorAll("li")).toHaveLength(1);
+		await expect(canvas.getByText(/whole history/u)).toBeVisible();
+	},
+});
+
+/** Only facts this client cannot name: the page shows no fact list at all. */
+export const OnlyUnknownFacts = meta.story({
+	args: {
+		state: {
+			status: "preview",
+			// @ts-expect-error A value that a newer server could send.
+			team: { ...team, disclosures: ["A_FACT_FROM_A_NEWER_SERVER"] },
+			onJoin: fn(),
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: "As a member of the team" })).toBeNull();
 	},
