@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 
-import type { TeamProjectDisclosure } from "@/api/types.gen";
+import type { TeamProjectDisclosure, TeamProjectJoinWorkspace } from "@/api/types.gen";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** The team project that a join link leads to, as the server answers its preview or the join. */
 export interface TeamProjectJoinView {
 	name: string;
+	workspace: TeamProjectJoinWorkspace;
 	disclosures: TeamProjectDisclosure[];
 }
 
@@ -31,18 +32,18 @@ export type TeamProjectJoinState =
 			joinError?: string;
 			onJoin: () => void;
 	  }
-	| { status: "joined"; team: TeamProjectJoinView; workspaceSlug: string };
+	| { status: "joined"; team: TeamProjectJoinView };
 
 export interface TeamProjectJoinPageProps {
 	state: TeamProjectJoinState;
 }
 
+// Keyed by the wire enum, so a value that the server adds or renames fails the type check here.
 const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
+	JOINING_MAKES_YOU_A_WORKSPACE_MEMBER: "Joining makes you a member of the workspace as well.",
 	TEAM_HISTORY_IS_SHARED: "You can read the team’s whole history, also from before you joined.",
-	STAFF_CAN_READ_TEAM_WORK:
-		"The workspace’s admins can read the team’s submitted work, reviews, feedback and decisions.",
 	COURSE_AI_RULE:
-		"The workspace sets the AI that reviews the team’s work. Joining asks you no question about AI.",
+		"The team AI rule sets the AI that reviews the team’s work. Joining asks you no question about AI.",
 	PERSONAL_CONVERSATIONS_STAY_PRIVATE:
 		"Your own conversations with Hephaestus stay private. Joining shares none of them.",
 };
@@ -102,11 +103,13 @@ function Body({ state }: TeamProjectJoinPageProps) {
 		case "joined": {
 			return (
 				<div className="space-y-4">
-					<p className="text-lg font-medium">{state.team.name}</p>
+					<TeamName team={state.team} />
 					<p>You are a member of this team now.</p>
 					<Facts team={state.team} />
 					<Button
-						render={<Link to="/w/$workspaceSlug" params={{ workspaceSlug: state.workspaceSlug }} />}
+						render={
+							<Link to="/w/$workspaceSlug" params={{ workspaceSlug: state.team.workspace.slug }} />
+						}
 					>
 						Open the workspace
 					</Button>
@@ -124,7 +127,7 @@ function Preview({
 }: Extract<TeamProjectJoinState, { status: "preview" }>) {
 	return (
 		<div className="space-y-4">
-			<p className="text-lg font-medium">{team.name}</p>
+			<TeamName team={team} />
 			<p>Nothing changes until you select Join.</p>
 			<Facts team={team} />
 			<div className="space-y-1">
@@ -147,6 +150,15 @@ function Preview({
 			<Button onClick={onJoin} pending={pending}>
 				{pending ? "Joining…" : "Join"}
 			</Button>
+		</div>
+	);
+}
+
+function TeamName({ team }: { team: TeamProjectJoinView }) {
+	return (
+		<div>
+			<p className="text-lg font-medium">{team.name}</p>
+			<p className="text-sm text-muted-foreground">{team.workspace.name}</p>
 		</div>
 	);
 }
