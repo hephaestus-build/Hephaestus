@@ -100,7 +100,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         // A member's pairing page: the read, the approval and the refusal of a pairing request.
         HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
         // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
-        HOST_SUBMISSION("host-submission", true, false);
+        HOST_SUBMISSION("host-submission", true, false),
+        // An editor host's reads of a review, which a plugin polls while the review runs.
+        HOST_REVIEW_READ("host-review-read", true, false);
 
         private final String namespace;
         /** Whether the limit keys by account (with IP fallback) vs. always by IP. */
@@ -271,6 +273,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
             return Endpoint.HOST_SUBMISSION;
         }
+        if ("GET".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews/[^/]+")) {
+            return Endpoint.HOST_REVIEW_READ;
+        }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
             return Endpoint.BROWSER_REPORTS;
         }
@@ -297,6 +302,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case HOST_CODE_ENTRY -> properties.hostCodeEntry();
             case HOST_SESSION -> properties.hostSession();
             case HOST_SUBMISSION -> properties.hostSubmission();
+            case HOST_REVIEW_READ -> properties.hostReviewRead();
         };
     }
 

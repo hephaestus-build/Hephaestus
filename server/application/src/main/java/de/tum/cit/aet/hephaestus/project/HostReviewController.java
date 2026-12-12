@@ -108,6 +108,10 @@ public class HostReviewController {
             description = "No such team project for this session (unknown-team), or no review of it that the member"
                     + " can read",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "429",
+            description = "This account read reviews too often. Retry-After says when to read again.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public HostReviewDTO review(
             WorkspaceContext workspaceContext,
             @AuthenticationPrincipal HostSessionPrincipal session,
