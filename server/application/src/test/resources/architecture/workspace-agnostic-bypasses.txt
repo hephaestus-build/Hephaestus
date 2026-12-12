@@ -272,6 +272,7 @@ de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.core.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.core.settings.PublicActivityPolicyService
 de.tum.cit.aet.hephaestus.core.settings.PublicUsagePolicyService
+de.tum.cit.aet.hephaestus.core.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.core.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository.scrubOlderThan(int)

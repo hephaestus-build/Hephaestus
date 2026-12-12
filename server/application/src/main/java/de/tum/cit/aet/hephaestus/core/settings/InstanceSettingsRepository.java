@@ -55,6 +55,27 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
             nativeQuery = true)
     Optional<PublicUsageSwitch> readPublicUsageSwitchForShare();
 
+    /**
+     * The notice of the last restore for this account, or empty when the instance was never restored or the account was
+     * created after the restore (ADR 0140 decision 8).
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.core.settings.RestoreNoticeRow(
+                s.restoredAt, s.restorePoint, a.restoreNoticeDismissedAt)
+            FROM InstanceSettings s, Account a
+            WHERE s.id = 1 AND a.id = :accountId AND s.restoredAt IS NOT NULL AND a.createdAt <= s.restoredAt
+            """)
+    Optional<RestoreNoticeRow> findRestoreNotice(@Param("accountId") long accountId);
+
+    /** Dismisses the notice of the restore at {@code restoredAt}; a stale value dismisses nothing. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Account a SET a.restoreNoticeDismissedAt = :restoredAt
+            WHERE a.id = :accountId
+              AND :restoredAt = (SELECT s.restoredAt FROM InstanceSettings s WHERE s.id = 1)
+            """)
+    int dismissRestoreNotice(@Param("accountId") long accountId, @Param("restoredAt") Instant restoredAt);
+
     @Query(
             value = "SELECT COALESCE((SELECT silent_mode_engaged FROM instance_settings WHERE id = 1), TRUE)",
             nativeQuery = true)

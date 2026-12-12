@@ -106,9 +106,8 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
 
     /** Row 49: an account created after the restore lost nothing to it. */
     @Test
-    void shouldShowNoNoticeToAnAccountCreatedAfterTheRestore() throws Exception {
-        restore();
-        Thread.sleep(5);
+    void shouldShowNoNoticeToAnAccountCreatedAfterTheRestore() {
+        restoreAt(Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MILLIS));
         String token = token(signup());
 
         client.get().uri(NOTICE).headers(headers -> headers.setBearerAuth(token)).exchange()
@@ -158,10 +157,14 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
 
     /** What the recovery records: now, on the clock that stamps accounts, and the time of the backup. */
     private Instant restore() {
+        return restoreAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    private Instant restoreAt(Instant restoredAt) {
         jdbc.update("""
                 INSERT INTO instance_settings(id, restored_at, restore_point) VALUES (1, ?, ?)
                 ON CONFLICT (id) DO UPDATE SET restored_at = EXCLUDED.restored_at, restore_point = EXCLUDED.restore_point
-                """, Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MILLIS)), Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
+                """, Timestamp.from(restoredAt), Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
         return restoredAtFromDatabase();
     }
 
