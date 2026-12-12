@@ -73,6 +73,7 @@ const serverInputsOfTheWebapp = [
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
 // the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
+const serverDocs = new Set([FEEDBACK_WRITING_GUIDE, "docs/admin/dsms/personal-data-map.mdx"]);
 
 // Server resources the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`).
 // Keep in step with the `tooling` filter in `cicd.yml`.
@@ -105,7 +106,7 @@ export function scopesFor(paths: string[]): Scope[] {
 			scopes.add("docs");
 		} else if (isReleaseNote(file)) {
 			scopes.add("changesets");
-		} else if (file === FEEDBACK_WRITING_GUIDE) {
+		} else if (serverDocs.has(file)) {
 			scopes.add("docs");
 			scopes.add("server");
 		} else if (file.startsWith("docs/images/readme/")) {

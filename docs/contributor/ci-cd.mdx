@@ -1700,11 +1700,13 @@ A contract test checks the code against a file that ships beside it, or bounds t
 A test opts in by its name:
 
 - `de.tum.cit.aet.hephaestus.Schema*IntegrationTest` checks the migrated schema, for example its foreign-key indexes and column types.
+- The integration tests in the `architecture` package check the [personal-data map](./database-migration.mdx#personal-data-map) and the security filters.
 - `ScrapeContractIntegrationTest` checks that the server exports every metric that the alert rules read.
 - `*CostIntegrationTest` bounds the SQL statements of one read or request.
 - `ScheduledWorkAcrossReplicasIntegrationTest` checks scheduler locks with two server contexts that share a database.
 
-Every pull request that selects the server suites runs them, as it runs the numbered shards.
+Every pull request that selects the server suites runs the `review` shard, including a draft.
+The [draft rules](#two-verification-tiers) can omit the numbered shards.
 Most of their cost is the start of the test contexts that they bring.
 
 `reviewShardTests` in `server/application/build.gradle.kts` lists the names, and the numbered shards leave them out.
@@ -1737,6 +1739,8 @@ When selected, the Architecture check verifies the partition on the pull request
 A merge group with selected server suites runs every shard with the new partition.
 
 `vp run test:server:selection` proves that `review` and the numbered shards hold each integration test exactly once.
+It also checks that `review` includes each integration test in the `architecture` package.
+If a test is missing, restore the package pattern in `reviewShardTests`.
 When server suites are selected, the merge group runs every shard, so a partition never removes a test from that run.
 Each shard's job summary lists its classes and their seconds.
 To repeat a failure locally, run its class with `--tests`, or run the shard with `HEPHAESTUS_INTEGRATION_SHARD=<n>`.

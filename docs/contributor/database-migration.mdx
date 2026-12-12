@@ -91,6 +91,17 @@ The higher module then writes both rows in one transaction through the lower mod
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key against an edge.
 Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`. A key that touches a mentoring module has no exception ([System design § Mentoring modules](./system-design#mentoring-modules)).
 
+## Personal-data map
+
+For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.
+The Architecture job runs `PersonalDataInventoryArchTest` without a database.
+If it fails, check the Java paths in the map.
+Declare each store on one `PersonDataCatalog` with `@PersonDataStores`.
+List the store once in the implementation inventory.
+Cite the Java file of its owner in both the export and erasure columns.
+
+The [review shard](./ci-cd.mdx#integration-shards) runs `PersonalDataMapArchTest` against the migrated schema and the registered stores.
+Classify each new table in the map or add it to `NOT_PERSONAL_DATA` if it holds no personal data.
 A column that references a person needs an erasure action that reaches it.
 `PersonalDataMapArchTest` reads the erasure actions from the stores in the `PersonDataRegistry`.
 A store that is not registered erases nothing for the test.

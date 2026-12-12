@@ -61,6 +61,17 @@ export function assertCoverage(
 	}
 }
 
+export function assertArchitectureInReview(integration: Set<string>, review: Set<string>): void {
+	const missing = [...integration].filter(
+		(id) => id.startsWith("de.tum.cit.aet.hephaestus.architecture.") && !review.has(id),
+	);
+	assert.deepEqual(
+		missing,
+		[],
+		`Restore the architecture package in reviewShardTests in server/application/build.gradle.kts so draft PRs run these checks (docs/contributor/ci-cd.mdx, Integration shards): ${missing.join(", ")}`,
+	);
+}
+
 async function readIdentities(directory: string): Promise<Set<string>> {
 	const identities = new Set<string>();
 	for await (const file of glob(`${directory}/TEST-*.xml`)) {
@@ -115,6 +126,9 @@ async function main(): Promise<void> {
 		),
 	);
 	assertCoverage(integration, groups, true);
+	const [review] = groups;
+	assert.ok(review);
+	assertArchitectureInReview(integration, review);
 	console.log(
 		`JUnit discovery: ${all.size} non-live discovery entries covered; ${integration.size} integration entries partitioned exactly once into review and ${shards} shards.`,
 	);
