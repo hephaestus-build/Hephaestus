@@ -641,7 +641,6 @@ const gone = () =>
 		{ status: 410, headers: { "Content-Type": "application/problem+json" } },
 	);
 
-/** Shows a populated discussion, then makes the observations answer 410 and holds the discussion's next read. */
 /** Both panels show their skeleton: the page claims nothing about the evidence or the discussion yet. */
 function expectBothPanelsLoading() {
 	for (const name of ["Observations", "Discussion"]) {
@@ -652,6 +651,7 @@ function expectBothPanelsLoading() {
 	expect(screen.queryByText("Evidence no longer available")).toBeNull();
 }
 
+/** Shows a populated discussion, then makes the observations answer 410 and holds the discussion's next read. */
 async function holdDiscussionRead() {
 	serve([memberEntry(1, "A message that was cached.", TURING)]);
 	const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
