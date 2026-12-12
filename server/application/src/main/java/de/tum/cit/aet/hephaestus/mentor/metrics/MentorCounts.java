@@ -1,0 +1,27 @@
+package de.tum.cit.aet.hephaestus.mentor.metrics;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Objects;
+
+/** The Mentor's counters. It binds every {@link MentorCount} when it is built, so each series reads 0 from start. */
+public final class MentorCounts {
+    private final Map<MentorCount, Counter> counters = new EnumMap<>(MentorCount.class);
+
+    public MentorCounts(MeterRegistry registry) {
+        for (var count : MentorCount.values()) {
+            var builder = switch (count.meter()) {
+                case ANSWER_TEXT_MISSING ->
+                    Counter.builder(MentorMetrics.ANSWER_TEXT_MISSING)
+                            .description("Answer effects whose committed answer text was missing at the proof");
+            };
+            counters.put(count, builder.register(registry));
+        }
+    }
+
+    public void increment(MentorCount count) {
+        Objects.requireNonNull(counters.get(count)).increment();
+    }
+}

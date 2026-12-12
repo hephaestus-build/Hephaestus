@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.AnswerText;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository.EffectOwner;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -70,7 +70,7 @@ public class MentorEffectProofs implements MentorEffectProof {
     private final ObjectProvider<MentorEvidenceBasis> bases;
     private final Clock clock;
     private final TransactionTemplate reads;
-    private final Counter missingAnswers;
+    private final MentorCounts counts;
 
     MentorEffectProofs(
             MentorEffectRepository effects,
@@ -93,9 +93,7 @@ public class MentorEffectProofs implements MentorEffectProof {
         this.clock = clock;
         this.reads = new TransactionTemplate(transactions);
         this.reads.setReadOnly(true);
-        this.missingAnswers = Counter.builder(MentorMetrics.ANSWER_TEXT_MISSING)
-                .description("Answer effects whose committed answer text was missing at the proof")
-                .register(meters);
+        this.counts = new MentorCounts(meters);
     }
 
     /** The claimed effect's route, kind and action lease, or empty when the effect has ended or is gone. */
@@ -198,7 +196,7 @@ public class MentorEffectProofs implements MentorEffectProof {
                             Objects.requireNonNull(effect.getAccountId()), Objects.requireNonNull(requestId))
                     .orElse(null);
             if (answer == null) {
-                missingAnswers.increment();
+                counts.increment(MentorCount.ANSWER_TEXT_MISSING);
                 log.atError()
                         .addKeyValue("event.name", "mentor.effect.answer_missing")
                         .addKeyValue("mentor.effect.id", effect.getId())

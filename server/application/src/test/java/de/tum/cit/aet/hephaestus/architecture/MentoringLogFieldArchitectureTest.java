@@ -21,6 +21,8 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
@@ -31,6 +33,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.util.Arrays;
 import java.util.Formatter;
+import java.util.List;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.Timer;
@@ -223,11 +226,14 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         }
     };
 
+    /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
+    private static final List<Class<?>> METER_OWNERS = List.of(MentoringEventMetrics.class, MentorCounts.class);
+
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
         if (owner.isEquivalentTo(MentoringLog.class)) return targetPackage.startsWith("org.slf4j");
         if (owner.isEquivalentTo(MentoringTrace.class)) return targetPackage.equals("io.micrometer.tracing");
-        return owner.isEquivalentTo(MentoringEventMetrics.class)
+        return METER_OWNERS.stream().anyMatch(owner::isEquivalentTo)
                 && targetPackage.equals("io.micrometer.core.instrument");
     }
 
@@ -291,16 +297,18 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
+        checkEmitterInputs(classes.get(MentorCounts.class), MentorCount.class);
     }
 
-    private static void checkEmitterInputs(JavaClass emitter) {
+    private static void checkEmitterInputs(JavaClass emitter, Class<?>... codes) {
         var allowed = belongToAnyOf(
-                Class.class,
-                Throwable.class,
-                MentoringLogEvent.class,
-                MentoringLogField.class,
-                MeterRegistry.class,
-                Tracer.class);
+                        Class.class,
+                        Throwable.class,
+                        MentoringLogEvent.class,
+                        MentoringLogField.class,
+                        MeterRegistry.class,
+                        Tracer.class)
+                .or(belongToAnyOf(codes));
         assertThat(emitter.getCodeUnits())
                 .filteredOn(unit -> !unit.getModifiers().contains(JavaModifier.PRIVATE))
                 .allSatisfy(unit -> assertThat(unit.getRawParameterTypes())
