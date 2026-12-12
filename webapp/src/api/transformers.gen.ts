@@ -164,6 +164,7 @@ import type {
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
+	ListTeamDecisionsResponse,
 	ListTeamReviewResultsResponse,
 	ListTeamReviewsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
@@ -176,6 +177,7 @@ import type {
 	ReadResponse,
 	ReadSupportShareResponse,
 	RecheckFeedbackDeliveryResponse,
+	RecordTeamDecisionResponse,
 	RefreshClientSessionResponse,
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
@@ -3600,6 +3602,25 @@ export const previewSupportShareResponseTransformer = async (
 	data: any,
 ): Promise<PreviewSupportShareResponse> => {
 	data = supportSharePreviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamDecisionSchemaResponseTransformer = (data: any) => {
+	data.decidedAt = new Date(data.decidedAt);
+	return data;
+};
+
+export const listTeamDecisionsResponseTransformer = async (
+	data: any,
+): Promise<ListTeamDecisionsResponse> => {
+	data = data.map((item: any) => teamDecisionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const recordTeamDecisionResponseTransformer = async (
+	data: any,
+): Promise<RecordTeamDecisionResponse> => {
+	data = teamDecisionSchemaResponseTransformer(data);
 	return data;
 };
 
