@@ -56,7 +56,7 @@ class FeedbackRestoreLookup {
             Map<String, StartedPart> startedParts) {}
 
     record StartedPart(
-            @Nullable DeliveryKeys.WorkMarker marker,
+            DeliveryKeys.@Nullable WorkMarker marker,
             @Nullable String externalRef) {
         static StartedPart of(FeedbackCopy copy) {
             return new StartedPart(FeedbackRestoreLookup.marker(copy).orElse(null), copy.getExternalRef());
