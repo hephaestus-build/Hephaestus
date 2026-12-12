@@ -56,8 +56,9 @@ export interface RestoreNotice {
 
 /**
  * The notice of the last restore, and the cache drop that goes with it. It reads whenever the tab
- * becomes visible again, and every five minutes while it stays visible. A tab that reads a restore that it did not see before drops every cached read, also
- * when the person dismissed the notice on another device: the data came from before the restore.
+ * becomes visible again, and every five minutes while it stays visible. A tab that reads a restore
+ * that it did not see before drops every cached read, also when the person dismissed the notice on
+ * another device: the data came from before the restore.
  * {@link onNewRestore} then reloads what the router's loaders hold, which no query covers.
  * A failed read shows no banner: the notice is a note, and the next read tries again.
  */
@@ -67,7 +68,7 @@ export function useRestoreNotice(onNewRestore?: () => void): RestoreNotice {
 		...getRestoreNoticeOptions(),
 		refetchInterval: FIVE_MINUTES_MS,
 		refetchOnWindowFocus: true,
-		// Every return to the tab checks: one within the client's default freshness window would skip the read.
+		// Every time the tab becomes visible again it checks: a stale time would skip a recent read.
 		staleTime: 0,
 	});
 	const dismiss = useMutation({
