@@ -64,7 +64,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                         lane,
                         FeedbackSendQueue.lane(feedbackId) + ":later:POST",
                         mapper.createObjectNode().put("feedbackId", feedbackId.toString()),
-                        new ActionRequest.Options(developerId, 8, null, null, RestoreScope.NotNeeded.INSTANCE))));
+                        new ActionRequest.Options(developerId, 8, null, null, new RestoreScope.Target(TARGET, AT)))));
         assertThat(ActionTestSupport.claimLane(jdbc, mapper, lane, context))
                 .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
     }

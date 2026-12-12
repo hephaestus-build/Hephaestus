@@ -238,8 +238,7 @@ class FeedbackRestoreCheckTest {
     @Test
     void shouldLeaveTheActionUnknownWhenNoReaderReadsWorkItems() {
         stub(List.of("summary"), new DeliveryMarkers.Complete(List.of()));
-        var withoutWorkReader =
-                new FeedbackRestoreCheck(lookup, List.of(slackOnly), Optional.of(generations), writes);
+        var withoutWorkReader = new FeedbackRestoreCheck(lookup, List.of(slackOnly), Optional.of(generations), writes);
         assertThat(withoutWorkReader.check(action)).isEqualTo(new CheckResult.Unknown());
         verify(slackOnly, never()).read(anyLong(), any());
         verifyNoInteractions(writes, generations);
