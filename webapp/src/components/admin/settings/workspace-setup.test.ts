@@ -16,7 +16,6 @@ const ready: WorkspaceSetupFacts = {
 	reviewModel: { status: "known", unserved: [], memberTiers: 2 },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 0,
 		onRequest: 0,
 		automatic: 3,
 		automaticWorkCopyOff: 0,
@@ -37,7 +36,6 @@ const automaticAllOffRow = (defaultWorkCopyEnabled: boolean) =>
 		...ready,
 		feedbackMode: {
 			status: "known",
-			approveFirst: 0,
 			onRequest: 0,
 			automatic: 0,
 			automaticWorkCopyOff: 3,
@@ -119,7 +117,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
@@ -149,7 +146,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 2,
 				automaticWorkCopyOff: 1,
@@ -167,7 +163,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 3,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
@@ -186,7 +181,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
@@ -205,7 +199,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 2,
 				automaticWorkCopyOff: 1,
@@ -225,7 +218,6 @@ describe("workspace setup summary", () => {
 			...ready,
 			feedbackMode: {
 				status: "known",
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,

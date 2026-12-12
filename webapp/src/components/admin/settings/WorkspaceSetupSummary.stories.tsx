@@ -13,7 +13,6 @@ const ready: WorkspaceSetupFacts = {
 	reviewModel: { status: "known", unserved: [], memberTiers: 3 },
 	feedbackMode: {
 		status: "known",
-		approveFirst: 0,
 		onRequest: 0,
 		automatic: 9,
 		automaticWorkCopyOff: 0,
@@ -36,7 +35,6 @@ const fresh: WorkspaceSetupFacts = {
 	},
 	feedbackMode: {
 		status: "known",
-		approveFirst: 0,
 		onRequest: 0,
 		automatic: 0,
 		automaticWorkCopyOff: 0,
@@ -198,7 +196,6 @@ export const MixedFeedbackModes = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 0,
 					onRequest: 6,
 					automatic: 2,
 					automaticWorkCopyOff: 0,
@@ -256,7 +253,6 @@ export const FeedbackOff = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 0,
 					onRequest: 0,
 					automatic: 0,
 					automaticWorkCopyOff: 0,
@@ -285,7 +281,6 @@ export const FeedbackAutomatic = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 0,
 					onRequest: 0,
 					automatic: 9,
 					automaticWorkCopyOff: 0,
@@ -318,7 +313,6 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 				...ready,
 				feedbackMode: {
 					status: "known",
-					approveFirst: 0,
 					onRequest: 0,
 					automatic: 0,
 					automaticWorkCopyOff: 9,

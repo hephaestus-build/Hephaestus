@@ -685,10 +685,9 @@ const sweptPractices = workspacePractices.filter(
 );
 
 const feedbackModes = {
-	defaultMode: "APPROVE_FIRST",
+	defaultMode: "AUTOMATIC",
 	defaultModeChosen: true,
 	defaultWorkCopyEnabled: false,
-	approveFirst: 3,
 	automatic: 2,
 	automaticWorkCopyOff: 0,
 	onRequest: 1,
