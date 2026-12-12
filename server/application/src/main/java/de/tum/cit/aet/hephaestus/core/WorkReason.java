@@ -85,6 +85,7 @@ public enum WorkReason {
     NO_SANDBOX_ROOM(Conclusion.FAILED),
     REPLACED(Conclusion.CANCELLED),
     TEAM_AI_NOT_PERMITTED(Conclusion.WITHHELD),
+    PERSON_ATTRIBUTION_UNKNOWN(Conclusion.WITHHELD),
     STALE_ROLLOUT_REVISION(Conclusion.CANCELLED),
     SOURCES_MOVED(Conclusion.CANCELLED),
     REVIEW_ENDED(Conclusion.NOTHING_TO_DO),

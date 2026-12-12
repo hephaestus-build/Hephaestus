@@ -215,6 +215,7 @@
   "work.reason.owner-refused": "This action is unavailable for this account.",
   "work.reason.owner-unavailable": "The account for this request is unavailable.",
   "work.reason.paused": "Messages are paused.",
+  "work.reason.person-attribution-unknown": "Hephaestus could not confirm whose data this work holds, so it did not review it.",
   "work.reason.person-data-erased": "The data for this review was erased.",
   "work.reason.person-suppressed": "Delivery to this account is on hold.",
   "work.reason.practice-requires-approval": "This practice requires approval before delivery.",
