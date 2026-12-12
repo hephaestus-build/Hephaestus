@@ -7890,7 +7890,7 @@ export const zWorkspaceRef = z.object({
  */
 export const zWorkInWorkspace = z.object({
 	context: zReviewContext,
-	trace: zOwnItemTrace.nullable(),
+	trace: zOwnItemTrace.optional(),
 	traceUnavailable: z.boolean(),
 	workspace: zWorkspaceRef,
 });

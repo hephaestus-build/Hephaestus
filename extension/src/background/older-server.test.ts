@@ -154,7 +154,7 @@ function sampleWork(fill: Fill, trace: boolean): unknown {
 			{
 				workspace: { slug: "acme", displayName: "Acme" },
 				context: part("ReviewContext"),
-				trace: trace ? part("OwnItemTrace") : null,
+				...(trace ? { trace: part("OwnItemTrace") } : {}),
 				traceUnavailable: false,
 			},
 		],

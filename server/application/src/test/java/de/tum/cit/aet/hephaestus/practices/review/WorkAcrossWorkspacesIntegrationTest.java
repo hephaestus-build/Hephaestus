@@ -280,8 +280,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(
                         two.first().workspace().getWorkspaceSlug(),
                         two.second().workspace().getWorkspaceSlug());
-        assertThat(slugs(resolve(ReviewIntegrationData.memberToken(third), two.url())))
-                .containsExactly(third.workspace().getWorkspaceSlug());
+        var own = resolve(ReviewIntegrationData.memberToken(third), two.url());
+        assertThat(slugs(own)).containsExactly(third.workspace().getWorkspaceSlug());
+        var match = entry(own, third.workspace());
+        assertThat(match.has("trace")).isFalse();
+        assertThat(match.get("traceUnavailable").asBoolean()).isFalse();
     }
 
     // Case: the caller's own personal space, which knows the work too.
@@ -374,7 +377,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         assertThat(failures.count() - before).isOne();
         var broken = entry(answer, two.second().workspace());
         assertThat(broken.get("traceUnavailable").asBoolean()).isTrue();
-        assertThat(broken.get("trace").isNull()).isTrue();
+        assertThat(broken.has("trace")).isFalse();
         assertThat(broken.get("context").get("item").get("id").asString()).isNotBlank();
         assertThat(entry(answer, two.first().workspace())
                         .get("traceUnavailable")

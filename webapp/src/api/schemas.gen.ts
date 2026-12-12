@@ -21085,29 +21085,18 @@ export const WorkInWorkspaceSchema = {
 			$ref: "#/components/schemas/ReviewContext",
 		},
 		trace: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/OwnItemTrace",
-					description:
-						"The trace of the caller's latest own review of the work; null when there is none, and when it could not be read",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The trace of the caller's latest own review of the work; null when there is none, and when it could not be read",
+			$ref: "#/components/schemas/OwnItemTrace",
+			description: "The trace of the caller's latest own review, if one exists and could be read",
 		},
 		traceUnavailable: {
 			type: "boolean",
-			description:
-				"The trace could not be read, so a null trace does not say that there is no review",
+			description: "The trace could not be read, so its absence does not mean there is no review",
 		},
 		workspace: {
 			$ref: "#/components/schemas/WorkspaceRef",
 		},
 	},
-	required: ["context", "trace", "traceUnavailable", "workspace"],
+	required: ["context", "traceUnavailable", "workspace"],
 } as const;
 
 export const WorkItemSchema = {

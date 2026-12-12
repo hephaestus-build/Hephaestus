@@ -9753,11 +9753,11 @@ export type WorkAcrossWorkspaces = {
 export type WorkInWorkspace = {
 	context: ReviewContext;
 	/**
-	 * The trace of the caller's latest own review of the work; null when there is none, and when it could not be read
+	 * The trace of the caller's latest own review, if one exists and could be read
 	 */
-	trace: OwnItemTrace | null;
+	trace?: OwnItemTrace;
 	/**
-	 * The trace could not be read, so a null trace does not say that there is no review
+	 * The trace could not be read, so its absence does not mean there is no review
 	 */
 	traceUnavailable: boolean;
 	workspace: WorkspaceRef;

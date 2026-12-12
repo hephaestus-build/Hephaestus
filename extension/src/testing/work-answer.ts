@@ -16,7 +16,7 @@ export function inWorkspace(
 			displayName: parts.displayName ?? `Workspace ${context.workspaceSlug}`,
 		},
 		context,
-		trace: parts.trace ?? null,
+		...(parts.trace === undefined ? {} : { trace: parts.trace }),
 		traceUnavailable: parts.traceUnavailable ?? false,
 	};
 }

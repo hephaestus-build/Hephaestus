@@ -180,7 +180,7 @@ export async function resolveContext(
 	const { context, located, entry } = resolved;
 	await located.stillThere();
 	// A trace that could not be read says nothing about whether the reader has a review.
-	const trace = entry.traceUnavailable ? undefined : entry.trace;
+	const trace = entry.traceUnavailable ? undefined : (entry.trace ?? null);
 	return { ...context, trace, fetchedAt: env.now().toISOString() };
 }
 
@@ -245,7 +245,7 @@ async function resolveLocated(
 	}
 	const { entry, item } = chosen;
 	const { workspace, context: dto } = entry;
-	if (entry.trace !== null) {
+	if (entry.trace !== undefined) {
 		requireOnlyThisItem([entry.trace.item.id, entry.trace.review.item.id], item.id);
 	}
 	return {
