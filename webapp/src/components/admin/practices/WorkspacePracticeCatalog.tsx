@@ -61,7 +61,7 @@ import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { itemKindNoun, type KnownItemKind } from "@/lib/item-kinds";
-import { feedbackModeSourceOf } from "@/lib/practice-feedback-mode";
+import { feedbackModeSourceOf, postsNothingOnTheWork } from "@/lib/practice-feedback-mode";
 import { hasText } from "@/lib/text";
 
 import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";
@@ -635,6 +635,9 @@ function PracticeRowDetails({
 							key="source"
 							source={feedbackModeSourceOf(practice.feedbackMode, "PRACTICE", inheritedFrom)}
 						/>,
+						...(postsNothingOnTheWork(practice.feedbackMode)
+							? [<span key="work-copy-off">Nothing is posted on the work</span>]
+							: []),
 						...(by === "HEPHAESTUS"
 							? []
 							: [

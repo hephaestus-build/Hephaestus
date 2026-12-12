@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.FeedbackModeChoice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeReviewVolumeQuery;
@@ -56,6 +57,7 @@ public class PracticeReviewSettingsService {
             WorkspaceContext workspaceContext,
             UpdatePracticeReviewSettingsRequestDTO req,
             @Nullable EntityTagPrecondition precondition) {
+        FeedbackModeChoice.requireOffered(req.defaultFeedbackMode());
         ReviewWorkspace workspace = requireWorkspaceForUpdate(workspaceContext);
         PracticeReviewPolicy settings = workspace.reviewSettings();
         if (precondition == null) {
@@ -86,7 +88,14 @@ public class PracticeReviewSettingsService {
                 .applyDefaultFeedbackMode(
                         req.defaultFeedbackMode() == null
                                 ? null
-                                : req.defaultFeedbackMode().name());
+                                : req.defaultFeedbackMode().name())
+                .applyWorkCopyEnabled(req.workCopyEnabled());
+        // A copy on the work follows a stored default mode. An admin who turns it on over no stored mode chooses the
+        // mode that the default already resolved to.
+        if (Boolean.TRUE.equals(req.workCopyEnabled()) && settings.defaultFeedbackMode() == null) {
+            settings = settings.applyDefaultFeedbackMode(
+                    WorkspaceReviewDefaults.UNSET.defaultFeedbackMode().name());
+        }
         workspace = workspace.withReviewSettings(settings);
         var afterScope = coverageService.scope(workspace);
         PracticeReviewSnapshot after =
@@ -137,6 +146,7 @@ public class PracticeReviewSettingsService {
                 coverageService.summary(workspace, recentVolume),
                 defaults.defaultFeedbackMode(),
                 s.defaultFeedbackMode() == null ? null : FeedbackMode.valueOf(s.defaultFeedbackMode()),
+                defaults.workCopyEnabled(),
                 coverageService.generatedPaths(workspace));
     }
 

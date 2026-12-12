@@ -226,6 +226,9 @@ function FeedbackModeSection({
 					body: { reset: ["DEFAULT_FEEDBACK_MODE"] },
 				})
 			}
+			onSetWorkspaceWorkCopy={(workCopyEnabled) =>
+				updateSettings.mutate({ path: { workspaceSlug }, body: { workCopyEnabled } })
+			}
 			onSetSending={(update) => updateSettings.mutate({ path: { workspaceSlug }, body: update })}
 			onClearDeliverToMerged={() =>
 				updateSettings.mutate({
@@ -236,25 +239,38 @@ function FeedbackModeSection({
 			onSetGroupFeedbackMode={(groupSlug, feedbackMode) =>
 				feedbackModes.setGroupFeedbackMode.mutate({
 					path: { workspaceSlug, groupSlug },
-					body: { feedbackMode },
+					body: { feedbackMode, workCopyEnabled: null },
 				})
 			}
 			onClearGroupFeedbackMode={(groupSlug) =>
 				feedbackModes.setGroupFeedbackMode.mutate({
 					path: { workspaceSlug, groupSlug },
-					body: { feedbackMode: null },
+					// Clearing the mode clears the choice with it, so a later mode starts from on.
+					body: { feedbackMode: null, workCopyEnabled: true },
+				})
+			}
+			onSetGroupWorkCopy={(group, workCopyEnabled) =>
+				feedbackModes.setGroupFeedbackMode.mutate({
+					path: { workspaceSlug, groupSlug: group.slug },
+					body: { feedbackMode: group.feedbackMode.effective, workCopyEnabled },
 				})
 			}
 			onSetPracticeFeedbackMode={(practiceSlug, feedbackMode) =>
 				feedbackModes.setPracticeFeedbackMode.mutate({
 					path: { workspaceSlug, practiceSlug },
-					body: { feedbackMode },
+					body: { feedbackMode, workCopyEnabled: null },
 				})
 			}
 			onClearPracticeFeedbackMode={(practiceSlug) =>
 				feedbackModes.setPracticeFeedbackMode.mutate({
 					path: { workspaceSlug, practiceSlug },
-					body: { feedbackMode: null },
+					body: { feedbackMode: null, workCopyEnabled: true },
+				})
+			}
+			onSetPracticeWorkCopy={(practice, workCopyEnabled) =>
+				feedbackModes.setPracticeFeedbackMode.mutate({
+					path: { workspaceSlug, practiceSlug: practice.slug },
+					body: { feedbackMode: practice.feedbackMode.effective, workCopyEnabled },
 				})
 			}
 			onBulkSetFeedbackMode={(practiceSlugs, feedbackMode) => {

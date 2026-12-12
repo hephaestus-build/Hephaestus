@@ -824,6 +824,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private ClaimedReview claimedReview(FeedbackMode mode, ReviewOrigin origin) {
         var scenario = data.scenario(DefinitionTestFixtures.definition());
         var workspace = scenario.workspace();
+        // A practice override cannot turn on a copy on the work that the workspace keeps off.
+        jdbc.update(
+                "UPDATE workspace SET practice_default_feedback_mode = 'AUTOMATIC', work_copy_enabled = true WHERE id = ?",
+                workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?",
                 mode.name(),

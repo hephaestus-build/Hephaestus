@@ -13,6 +13,8 @@ import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/
 export interface PracticeSpec {
 	name: string;
 	override?: FeedbackMode;
+	/** The override turned posting on the work off. Absent leaves it on. */
+	workCopy?: boolean;
 	reviewedBy?: PracticeDefinition["reviewedBy"]["by"];
 	whyItMatters?: string;
 	kind?: string;
@@ -22,6 +24,7 @@ export interface GroupSpec {
 	slug: string | null;
 	name: string | null;
 	override?: FeedbackMode;
+	workCopy?: boolean;
 	practices: PracticeSpec[];
 }
 
@@ -36,8 +39,10 @@ function assignment(
 	override: FeedbackMode | undefined,
 	effective: FeedbackMode,
 	source: FeedbackModeAssignment["source"],
+	workCopyEnabled = true,
+	workCopyInEffect = workCopyEnabled,
 ): FeedbackModeAssignment {
-	return { effective, override: override ?? null, source };
+	return { effective, override: override ?? null, source, workCopyEnabled, workCopyInEffect };
 }
 
 const CATALOG_ORIGIN = {
@@ -109,13 +114,16 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 
 export function buildFeedbackModeFixture({
 	workspaceDefault,
+	workCopy = true,
 	groups,
 }: {
-	/** Absent means this workspace has never chosen, so Approve first applies. */
+	/** Absent means this workspace has never chosen, so Automatic applies. */
 	workspaceDefault?: FeedbackMode;
+	/** Whether the workspace lets a copy appear on the work. */
+	workCopy?: boolean;
 	groups: GroupSpec[];
 }): FeedbackModeFixture {
-	const effectiveDefault: FeedbackMode = workspaceDefault ?? "APPROVE_FIRST";
+	const effectiveDefault: FeedbackMode = workspaceDefault ?? "AUTOMATIC";
 	const practices: Practice[] = [];
 	const practiceGroups: PracticeGroup[] = [];
 	const counts: Record<FeedbackMode, number> = {
@@ -127,6 +135,8 @@ export function buildFeedbackModeFixture({
 
 	for (const group of groups) {
 		const groupEffective = group.override ?? effectiveDefault;
+		// A level that sets no mode follows the level above, so its own switch does not count.
+		const groupCopyInEffect = workCopy && (group.override ? (group.workCopy ?? true) : true);
 		if (group.slug !== null) {
 			practiceGroups.push({
 				id: `group-${practiceGroups.length + 1}`,
@@ -142,6 +152,8 @@ export function buildFeedbackModeFixture({
 					group.override,
 					groupEffective,
 					group.override ? "GROUP" : "WORKSPACE",
+					group.workCopy ?? true,
+					groupCopyInEffect,
 				),
 				createdAt: new Date("2026-01-01T00:00:00Z"),
 				updatedAt: null,
@@ -161,22 +173,37 @@ export function buildFeedbackModeFixture({
 					group.slug,
 					practices.length,
 				),
-				feedbackMode: assignment(spec.override, effective, source),
+				feedbackMode: assignment(
+					spec.override,
+					effective,
+					source,
+					spec.workCopy ?? true,
+					groupCopyInEffect && (spec.override ? (spec.workCopy ?? true) : true),
+				),
 			});
 		}
 	}
+
+	const automaticOff = practices.filter(
+		(practice) =>
+			practice.feedbackMode.effective === "AUTOMATIC" && !practice.feedbackMode.workCopyInEffect,
+	).length;
 
 	return {
 		settings: reviewSettings({
 			defaultFeedbackMode: effectiveDefault,
 			defaultFeedbackModeOverride: workspaceDefault ?? null,
+			workCopyEnabled: workCopy,
 		}),
 		rollup: {
 			off: counts.OFF,
 			onRequest: counts.ON_REQUEST,
 			approveFirst: counts.APPROVE_FIRST,
-			automatic: counts.AUTOMATIC,
+			automatic: counts.AUTOMATIC - automaticOff,
+			automaticWorkCopyOff: automaticOff,
 			defaultMode: effectiveDefault,
+			defaultModeChosen: workspaceDefault !== undefined,
+			defaultWorkCopyEnabled: workspaceDefault !== undefined && workCopy,
 		},
 		groups: practiceGroups,
 		practices,
@@ -236,7 +263,7 @@ const SCALE_PRACTICE_OVERRIDES: Partial<Record<`${number}:${number}`, FeedbackMo
 
 export function scaleFixture(): FeedbackModeFixture {
 	return buildFeedbackModeFixture({
-		workspaceDefault: "APPROVE_FIRST",
+		workspaceDefault: "AUTOMATIC",
 		groups: SCALE_GROUP_NAMES.map((name, index) => ({
 			slug: slugify(name),
 			name,

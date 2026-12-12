@@ -61,13 +61,13 @@ public class CatalogAdoptionService {
                     "A practice with slug “" + slug + "” already exists in this workspace.");
         }
         if (plan.groupDisposition() == CatalogGroupDisposition.CREATE_CATALOG_GROUP) {
-            groupService.adoptGroupFromCatalog(
+            groupService.createGroupFromCatalog(
                     context,
                     Objects.requireNonNull(plan.groupSlug()),
                     Objects.requireNonNull(plan.groupDefinition()),
                     plan.groupPosition());
         }
-        return practiceService.adoptPracticeFromCatalog(context, slug, plan.document(), plan.initialFeedbackMode());
+        return practiceService.createPracticeFromCatalog(context, slug, plan.document());
     }
 
     @Transactional
@@ -83,12 +83,12 @@ public class CatalogAdoptionService {
         }
         EntityTagPrecondition.requireExact(EntityTagPrecondition.parse(ifMatch), plan.etag());
         if (plan.disposition() == CatalogGroupDisposition.CREATE_CATALOG_GROUP) {
-            groupService.adoptGroupFromCatalog(context, slug, plan.definition(), plan.position());
+            groupService.createGroupFromCatalog(context, slug, plan.definition(), plan.position());
         }
         List<Practice> added = plan.practices().stream()
                 .filter(practice -> practice.availability() == CatalogAdoptionAvailability.AVAILABLE)
-                .map(practice -> practiceService.adoptPracticeFromCatalog(
-                        context, practice.slug(), practice.document(), practice.initialFeedbackMode()))
+                .map(practice ->
+                        practiceService.createPracticeFromCatalog(context, practice.slug(), practice.document()))
                 .toList();
         List<Practice> moved = new ArrayList<>();
         int position = 0;

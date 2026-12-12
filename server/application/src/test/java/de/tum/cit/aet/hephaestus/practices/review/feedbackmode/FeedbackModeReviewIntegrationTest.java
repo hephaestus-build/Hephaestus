@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -128,18 +130,21 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(FeedbackModeResolver.resolvePractice(practice, FeedbackMode.AUTOMATIC)
                         .mode())
                 .isEqualTo(FeedbackMode.AUTOMATIC);
-        groups.setFeedbackMode(ctx, group.getSlug(), FeedbackMode.OFF);
+        groups.setFeedbackMode(ctx, group.getSlug(), FeedbackMode.OFF, null);
         var reloaded = service.getPractice(ctx, practice.getSlug());
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)
                         .mode())
                 .isEqualTo(FeedbackMode.OFF);
-        service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.APPROVE_FIRST);
+        // Approve first ended at the cutover: no admin can choose it again.
+        assertThatThrownBy(() -> service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.APPROVE_FIRST, null))
+                .isInstanceOf(InvalidInputException.class);
+        service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.ON_REQUEST, null);
         reloaded = service.getPractice(ctx, practice.getSlug());
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)
                         .mode())
-                .isEqualTo(FeedbackMode.APPROVE_FIRST);
-        service.setFeedbackMode(ctx, practice.getSlug(), null);
-        groups.setFeedbackMode(ctx, group.getSlug(), null);
+                .isEqualTo(FeedbackMode.ON_REQUEST);
+        service.setFeedbackMode(ctx, practice.getSlug(), null, null);
+        groups.setFeedbackMode(ctx, group.getSlug(), null, null);
         reloaded = service.getPractice(ctx, practice.getSlug());
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)
                         .mode())
@@ -163,20 +168,20 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null));
 
-        service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.ON_REQUEST);
+        service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.ON_REQUEST, null);
         assertThat(practices.findById(practice.getId()).orElseThrow().getFeedbackMode())
                 .isEqualTo(FeedbackMode.ON_REQUEST);
         assertThat(rollups.rollup(workspace.getId()).onRequest()).isEqualTo(1);
 
         // The group's On request reaches the practice once the practice stops setting its own mode.
-        groups.setFeedbackMode(ctx, group.getSlug(), FeedbackMode.ON_REQUEST);
-        service.setFeedbackMode(ctx, practice.getSlug(), null);
+        groups.setFeedbackMode(ctx, group.getSlug(), FeedbackMode.ON_REQUEST, null);
+        service.setFeedbackMode(ctx, practice.getSlug(), null, null);
         assertThat(FeedbackModeResolver.resolvePractice(
                                 service.getPractice(ctx, practice.getSlug()), FeedbackMode.AUTOMATIC)
                         .mode())
                 .isEqualTo(FeedbackMode.ON_REQUEST);
 
-        groups.setFeedbackMode(ctx, group.getSlug(), null);
+        groups.setFeedbackMode(ctx, group.getSlug(), null, null);
         assertThat(FeedbackModeResolver.resolvePractice(
                                 service.getPractice(ctx, practice.getSlug()), FeedbackMode.AUTOMATIC)
                         .mode())
@@ -188,7 +193,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldPersistAnAdmittedResultWhenFeedbackModeIsOff() {
         var scenario = data.scenario();
         var ctx = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
-        service.setFeedbackMode(ctx, scenario.practice().getSlug(), FeedbackMode.OFF);
+        service.setFeedbackMode(ctx, scenario.practice().getSlug(), FeedbackMode.OFF, null);
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
         var workspaceId = scenario.workspace().getId();

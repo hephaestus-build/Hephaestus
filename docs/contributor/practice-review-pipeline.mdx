@@ -91,7 +91,6 @@ sequenceDiagram
     accDescr: GitHub or GitLab sends a webhook. The server writes it to the inbox and answers 202. The event consumer leases the event, syncs the item, records an item event and queues a REVIEW run. With no live sandbox, the server writes a SandboxClaim to the Kubernetes API, and the controller starts the sandbox. The sandbox leases the REVIEW run. Its first request, for the run context, makes the server capture the work, fenced by the run. The sandbox downloads the captured inputs and measures. For each practice it stages a result, which the server admits. Then it asks the server to seal the results, and uploads its runtime result. In one transaction, the server ends the REVIEW run and queues REVIEW_COMPOSE. The sandbox leases REVIEW_COMPOSE and proposes feedback, which the server admits. Then the sandbox ends that run. When the workspace requires approval, a workspace admin approves the feedback first. The outbox then writes each copy and reads it back.
     autonumber
     participant P as GitHub or GitLab
-    participant A as Workspace admin
     participant S as Server
     participant DB as PostgreSQL
     participant X as Review sandbox
@@ -131,9 +130,6 @@ sequenceDiagram
     S->>DB: Admit feedback
     X->>S: End
     S->>DB: End REVIEW_COMPOSE
-    opt Approve first, the default
-        A->>S: Approve
-    end
     S->>DB: Queue deliveries
     S->>P: Write, read back
 ```

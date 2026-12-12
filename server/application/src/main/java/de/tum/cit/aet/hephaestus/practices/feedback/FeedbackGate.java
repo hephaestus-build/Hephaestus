@@ -269,9 +269,12 @@ public class FeedbackGate {
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
         else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
         // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
-        else if (!reads.modes(support).stream()
-                .allMatch(mode -> FeedbackPlaces.of(mode).allowsUnasked(feedback.getDestination())))
+        else if (!reads.places(support).stream()
+                .allMatch(places -> FeedbackPlaces.of(places.mode()).allowsUnasked(feedback.getDestination())))
             refusal = FeedbackStopReason.FEEDBACK_ON_REQUEST;
+        // A turned-off work copy is its own reason, so it is never read as missing evidence or as On request.
+        else if (!reads.places(support).stream().allMatch(places -> places.allowsUnasked(feedback.getDestination())))
+            refusal = FeedbackStopReason.WORK_COPY_OFF;
         else if (incorrect) refusal = FeedbackStopReason.RESULT_MARKED_INCORRECT;
         // Work that cannot be read cannot prove its sources either: say why, never that it changed or lacks evidence.
         else if (unreadableWork != null) refusal = unreadableWork;
@@ -436,7 +439,7 @@ public class FeedbackGate {
         private final Map<Long, Optional<PracticeVersion>> versionsById = new HashMap<>();
         private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
-        private final Map<Long, FeedbackMode> modesByPractice = new HashMap<>();
+        private final Map<Long, FeedbackPlaces> placesByPractice = new HashMap<>();
         // Filled by prefetch for a batch; a single evaluation asks the evidence check for its own support.
         private @Nullable Set<UUID> deliverable;
 
@@ -456,7 +459,7 @@ public class FeedbackGate {
             deliverable = support.isEmpty()
                     ? Set.of()
                     : evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-            modes(List.copyOf(support));
+            places(List.copyOf(support));
         }
 
         Optional<Review> review(UUID id) {
@@ -502,18 +505,22 @@ public class FeedbackGate {
         }
 
         List<FeedbackMode> modes(List<Result> support) {
+            return places(support).stream().map(FeedbackPlaces::mode).toList();
+        }
+
+        List<FeedbackPlaces> places(List<Result> support) {
             var missing = support.stream()
                     .map(Result::getPracticeId)
-                    .filter(practiceId -> !modesByPractice.containsKey(practiceId))
+                    .filter(practiceId -> !placesByPractice.containsKey(practiceId))
                     .distinct()
                     .toList();
             if (!missing.isEmpty()) {
-                var effective = feedbackModes.effectiveModes(workspaceId, missing);
-                missing.forEach(practiceId ->
-                        modesByPractice.put(practiceId, effective.getOrDefault(practiceId, FeedbackMode.OFF)));
+                var effective = feedbackModes.effectivePlaces(workspaceId, missing);
+                missing.forEach(practiceId -> placesByPractice.put(
+                        practiceId, effective.getOrDefault(practiceId, FeedbackPlaces.of(FeedbackMode.OFF))));
             }
             return support.stream()
-                    .map(result -> Objects.requireNonNull(modesByPractice.get(result.getPracticeId())))
+                    .map(result -> Objects.requireNonNull(placesByPractice.get(result.getPracticeId())))
                     .toList();
         }
     }
