@@ -30,7 +30,10 @@ public enum WorkReason {
     DEADLINE(Conclusion.FAILED),
     AUTHORITY_CHANGED(Conclusion.WITHHELD),
 
-    // Requests, attempts and events
+    // Conversation turns, requests, attempts and events
+    START_WAIT_EXPIRED(Conclusion.FAILED),
+    CONTEXT_ERASED(Conclusion.CANCELLED),
+    TURN_FAILURE_UNSPECIFIED(Conclusion.FAILED),
     STOPPED(Conclusion.CANCELLED),
     SOURCE_DELETED(Conclusion.CANCELLED),
     DEADLINE_PASSED(Conclusion.CANCELLED),

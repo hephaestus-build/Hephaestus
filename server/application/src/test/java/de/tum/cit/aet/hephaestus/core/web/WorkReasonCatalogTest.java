@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.core.WorkReason;
 import de.tum.cit.aet.hephaestus.core.WorkReason.Conclusion;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
@@ -36,6 +37,7 @@ class WorkReasonCatalogTest {
         var registered = EnumSet.noneOf(WorkReason.class);
         register(registered, ActionStopReason.values());
         register(registered, AgentRunStopReason.values());
+        for (var reason : ConversationTurn.FailureReason.values()) registered.add(reason.workReason());
         register(registered, MentorRequest.EndReason.values());
         register(registered, MentorAttempt.EndReason.values());
         register(registered, MentorEvent.Reason.values());
@@ -81,6 +83,10 @@ class WorkReasonCatalogTest {
         assertThat(WorkReason.TEAM_AI_NOT_PERMITTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.DUPLICATE.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
+        assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())
+                .isEqualTo(Conclusion.FAILED);
+        assertThat(ConversationTurn.FailureReason.CONTEXT_ERASED.workReason().conclusion())
+                .isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
