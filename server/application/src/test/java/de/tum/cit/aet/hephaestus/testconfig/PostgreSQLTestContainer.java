@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -255,6 +256,7 @@ public final class PostgreSQLTestContainer {
     private static String image() {
         return image(
                 System.getProperty("hephaestus.test.postgres-image", ""),
+                ImageNameSubstitutor.instance(),
                 PostgreSQLTestContainer::isLocalImage,
                 () -> new ImageFromDockerfile()
                         .withDockerfile(Path.of(System.getProperty("basedir", "."), "../../docker/postgres/Dockerfile"))
@@ -265,14 +267,20 @@ public final class PostgreSQLTestContainer {
      * The named image when it is local, otherwise a build of the Dockerfile. The name is a local tag that no
      * registry has, so a lost image would otherwise become a pull refusal that reads as a failed test.
      */
-    static String image(String resolved, Predicate<String> isLocal, Supplier<String> build) {
+    static String image(
+            String resolved,
+            Function<DockerImageName, DockerImageName> substitute,
+            Predicate<String> isLocal,
+            Supplier<String> build) {
         if (!resolved.isBlank()) {
-            if (isLocal.test(resolved)) {
+            // Testcontainers applies the substitutor at startup. Inspect its result but pass the original tag.
+            String started = substitute.apply(startedName(resolved)).asCanonicalNameString();
+            if (isLocal.test(started)) {
                 return resolved;
             }
             LOGGER.warn(
                     "postgres-test-image-fallback: {} is not a local image, so this JVM builds docker/postgres",
-                    resolved);
+                    started);
         }
         return build.get();
     }
@@ -281,11 +289,7 @@ public final class PostgreSQLTestContainer {
         return DockerImageName.parse(image).asCompatibleSubstituteFor("postgres");
     }
 
-    // Testcontainers starts the name its image name substitutor returns for the name createContainer passes, so the
-    // check substitutes that same name.
-    private static boolean isLocalImage(String image) {
-        String started =
-                ImageNameSubstitutor.instance().apply(startedName(image)).asCanonicalNameString();
+    private static boolean isLocalImage(String started) {
         try {
             DockerClientFactory.instance().client().inspectImageCmd(started).exec();
             return true;
