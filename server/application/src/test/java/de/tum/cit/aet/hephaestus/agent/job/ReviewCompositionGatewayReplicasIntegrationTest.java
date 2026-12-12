@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.exception.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.core.lock.ClusterLock;
@@ -346,7 +347,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
         when(continuation.stageWithoutInputs(any()))
                 .thenAnswer(call -> new ReviewCompositionContinuation.Restored(
                         new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null),
-                        Map.of()));
+                        null));
         return new ReviewComposeSandboxKind(
                 claims,
                 admission,
@@ -390,7 +391,9 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
             factory.registerSingleton(
-                    "agentRunController", new AgentRunController(runs, owner, transactions, List.of(kind)));
+                    "agentRunController",
+                    new AgentRunController(
+                            runs, owner, transactions, List.of(kind), mock(SourceCarrierSandboxes.class)));
             factory.registerSingleton("reviewSandboxRuns", kind);
             factory.registerSingleton("sandboxGatewaySessions", sessions);
             factory.registerSingleton("agentSandboxes", owner);

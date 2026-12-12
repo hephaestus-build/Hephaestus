@@ -44,7 +44,7 @@ class GetPracticeTrialTool implements McpTool {
                 jsonMapper,
                 "get_practice_trial",
                 "Read a trial",
-                "Reads a trial that try_practice started: its status and, once it ended, what the practice found."
+                "Reads a trial you started: its status and, once it ended, what the practice found."
                         + " Call it again while the status is not terminal." + McpTrial.DESCRIPTION,
                 INPUT_SCHEMA,
                 McpTrial.SCHEMA);
@@ -73,7 +73,7 @@ class GetPracticeTrialTool implements McpTool {
         long workspaceId = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var trial = trials.get(workspaceId, id);
+        var trial = trials.get(workspaceId, id, account);
         return McpTools.result(
                 jsonMapper.convertValue(McpTrial.of(trial, trials.mayReadDetail(workspaceId, id, account)), Map.class));
     }

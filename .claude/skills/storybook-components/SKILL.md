@@ -1,9 +1,10 @@
 ---
 name: storybook-components
 description: >
-  Component API and Storybook conventions for the Hephaestus webapp. Use when writing or
-  changing a component under `webapp/src/components/**` or its `*.stories.tsx`, or when
-  grading a webapp diff in review.
+  This repository's component API rules on top of Storybook's own skills, for the Hephaestus
+  webapp: props and state shape, slots, the vocabulary registries, accessibility, traps, and the
+  rubric for grading a webapp diff. Use with `/write-stories` when a change designs props or
+  writes stories under `webapp/src/components/**`, and when grading a webapp diff.
 metadata:
   source: internal
   version: "1.0.0"
@@ -12,6 +13,15 @@ metadata:
 # Storybook + component API
 
 Follow the [writing standard](../../../docs/contributor/simplified-technical-english.mdx) for all prose.
+
+Storybook's skills own the workflow: `/component-docs` to find a component to reuse, `/write-stories`,
+`/test-stories` and `/ui-review` (the root `AGENTS.md` section). Run them from `webapp/`.
+This skill adds only what this repository decides on top of them.
+
+**One conflict with `/write-stories`:** it mocks the network for a component that fetches.
+Here a component never fetches, and a story file installs no MSW handlers
+(`webapp/AGENTS.md` § Container/presentation split). `gate:components` fails such a story file.
+Pass the data as props, and test the request in a route test.
 
 Load the one file that answers your question.
 

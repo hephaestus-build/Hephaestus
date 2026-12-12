@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796251447840-1" author="hephaestus">
+        <addColumn tableName="agent_sandbox">
+            <column defaultValueBoolean="false" name="carries_source" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796251447840-2" author="hephaestus">
+        <addColumn tableName="basis_source_edge">
+            <column name="source_revision" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796251447840-3" author="hephaestus">
+        <comment>A basis can also read a mirrored repository.</comment>
+        <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT', 'REPOSITORY'))</sql>
+        <rollback>
+            <sql>DELETE FROM public.basis_source_edge WHERE source_kind = 'REPOSITORY'</sql>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+            <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT'))</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796251447840-4" author="hephaestus">
+        <comment>A source can also reach the attempt through a fetch or a load.</comment>
+        <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE', 'FETCH', 'LOAD'))</sql>
+        <rollback>
+            <sql>DELETE FROM public.basis_source_edge WHERE via IN ('FETCH', 'LOAD')</sql>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+            <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE'))</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -68,7 +68,7 @@ export const Loading = meta.story({
 
 /** A read that fails makes no promise and offers Retry. */
 export const Failed = meta.story({
-	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
@@ -80,7 +80,7 @@ export const Failed = meta.story({
 
 /** A server that does not know the route yet, during an upgrade, makes no promise either. */
 export const NotYetOnTheServer = meta.story({
-	args: { state: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "Who runs this server" })).toBeVisible();

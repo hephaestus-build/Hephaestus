@@ -278,8 +278,7 @@ public class FeedbackRepairService implements FeedbackRepair {
                             copy.startLine(),
                             copy.endLine(),
                             copy.side(),
-                            id.toString(),
-                            FeedbackIds.writeMarker(id));
+                            id.toString());
                 })
                 .toList();
         return new FeedbackDraft(

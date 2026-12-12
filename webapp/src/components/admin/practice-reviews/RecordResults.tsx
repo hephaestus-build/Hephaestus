@@ -1,5 +1,6 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
+import type { LoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import {
 	type RecordTableColumn,
@@ -22,11 +23,9 @@ import { REVIEW_PAGE_SIZE } from "./review-search";
  * itself. Each list adds its rows to the `ready` state under its own name.
  */
 export type RecordResultsStatus =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| LoadState
 	| { status: "empty"; filtered: false }
-	| { status: "empty"; filtered: true; onClearFilters: () => void }
-	| { status: "ready" };
+	| { status: "empty"; filtered: true; onClearFilters: () => void };
 
 /** What a list says when it has nothing to show, filtered or not. */
 export interface RecordResultsWords {
@@ -55,7 +54,14 @@ export function RecordResults({
 	children,
 }: RecordResultsProps): ReactElement {
 	if (state.status === "error") {
-		return <QueryErrorAlert error={state.error} title={words.errorTitle} onRetry={state.onRetry} />;
+		return (
+			<QueryErrorAlert
+				error={state.error}
+				title={words.errorTitle}
+				onRetry={state.onRetry}
+				pending={state.pending}
+			/>
+		);
 	}
 	if (state.status === "loading") {
 		return <RecordTableSkeleton aria-label={label} columns={columns} rows={REVIEW_PAGE_SIZE} />;

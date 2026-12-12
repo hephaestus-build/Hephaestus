@@ -141,8 +141,6 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
                 "key:a",
                 "choice",
                 TWO_OPTIONS,
-                "draft_note",
-                "note",
                 "revisits",
                 "[]");
         for (var column : mentorColumns.entrySet()) {
@@ -287,15 +285,12 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     }
 
     @Test
-    void shouldKeepChoicesNotesAndRevisitsOnTheReviewFeedback() {
+    void shouldKeepChoicesAndRevisitsOnTheReviewFeedback() {
         assertInsertRefused(withChoice(composed("ANSWER", 1)));
         assertInsertRefused(with(composed("ANSWER", 1), "revisits", "[]"));
-        assertInsertRefused(with(composed("ANSWER", 1), "draft_note", "note"));
-        assertInsertRefused(with(composed("REVIEW_FEEDBACK", 1), "draft_note", "note"));
         assertInsertRefused(with(composed("REVIEW_FEEDBACK", 1), "revisits", "{}"));
 
-        var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "draft_note", "note");
-        insert(with(feedback, "revisits", "[]"));
+        insert(with(withChoice(composed("REVIEW_FEEDBACK", 1)), "revisits", "[]"));
     }
 
     @Test
@@ -519,9 +514,9 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
 
     @Test
     void shouldRedactAMarkedMentorMessageAndKeepItsProblemIds() {
-        var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "draft_note", "note");
+        var feedback = withChoice(composed("REVIEW_FEEDBACK", 1));
         UUID message = insert(with(feedback, "revisits", "[]"));
-        String redaction = "body = NULL, body_digest = NULL, draft_note = NULL, revisits = NULL, redacted_at = now()";
+        String redaction = "body = NULL, body_digest = NULL, revisits = NULL, redacted_at = now()";
         // A redacted row keeps no choice.
         assertRefused(() -> marked(() -> set(message, redaction)));
 

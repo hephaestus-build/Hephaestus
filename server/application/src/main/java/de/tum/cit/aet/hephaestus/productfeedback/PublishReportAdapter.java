@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.UUID;
@@ -36,17 +37,20 @@ class PublishReportAdapter implements ActionAdapter {
     }
 
     /** One command, keyed by when it was given: a later {@code /publish} is a new command. */
-    static ActionRequest request(ObjectMapper mapper, UUID feedbackId, Instant requestedAt, @Nullable Long accountId) {
-        return new ActionRequest(
+    static ActionRequest request(
+            ObjectMapper mapper,
+            UUID feedbackId,
+            Instant requestedAt,
+            @Nullable Long accountId,
+            Instant reportCreatedAt) {
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.PUBLISH_REPORT,
                 null,
                 FileIssueAdapter.lane(feedbackId),
                 KEY_PREFIX + feedbackId + ":" + requestedAt.toEpochMilli(),
                 mapper.valueToTree(new Payload(feedbackId)),
-                accountId,
-                MAX_ATTEMPTS,
-                null,
-                null);
+                new ActionRequest.Options(
+                        accountId, MAX_ATTEMPTS, null, null, new RestoreScope.SourceTime(reportCreatedAt)));
     }
 
     @Override

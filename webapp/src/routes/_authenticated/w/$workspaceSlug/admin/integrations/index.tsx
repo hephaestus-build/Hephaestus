@@ -12,6 +12,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { returnedJobMessage, syncPollInterval } from "@/components/admin/integrations/sync-format";
 import { WorkspaceIntegrationOverviewCard } from "@/components/admin/integrations/WorkspaceIntegrationOverviewCard";
+import { readRetry, queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -20,7 +21,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useLivePushUnavailable } from "@/hooks/use-sync-liveness";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { useReadRetry } from "@/runtime/tanstack-query/use-read-retry";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/")({
 	head: workspaceAdminHead("Integrations"),
@@ -34,22 +34,22 @@ function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
 
 	const catalogQuery = useQuery(getIntegrationCatalogOptions({ path: { workspaceSlug: slug } }));
-	const readError = useReadRetry(catalogQuery, slug);
+	const state = queryLoadState(catalogQuery);
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 
 	let catalog: ReactNode;
-	if (readError !== undefined) {
+	if (state.status === "error") {
 		catalog = (
 			<QueryErrorAlert
-				error={readError.error}
+				error={state.error}
 				title="We could not load the integration catalog"
-				onRetry={readError.onRetry}
-				pending={readError.pending}
+				onRetry={state.onRetry}
+				pending={state.pending}
 				retryRef={retryRef}
 			/>
 		);
-	} else if (catalogQuery.isLoading) {
+	} else if (state.status === "loading") {
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
 				<Skeleton className="h-40 w-full" />
@@ -106,7 +106,7 @@ function IntegrationOverviewCardContainer({
 			if (connectionId == null) {
 				return;
 			}
-			toast.message(`${entry.displayName}: ${returnedJobMessage(job)}`);
+			toast.info(`${entry.displayName}: ${returnedJobMessage(job)}`);
 			await queryClient.invalidateQueries({
 				queryKey: getConnectionSyncStatusQueryKey({ path: { workspaceSlug, connectionId } }),
 			});
@@ -126,9 +126,8 @@ function IntegrationOverviewCardContainer({
 			isStatusLoading={statusQuery.isLoading}
 			isStatusError={statusQuery.isError}
 			statusError={statusQuery.error}
-			onRetryStatus={() => {
-				void statusQuery.refetch();
-			}}
+			onRetryStatus={readRetry(statusQuery).onRetry}
+			statusRetryPending={readRetry(statusQuery).pending}
 			isTriggering={triggerSync.isPending}
 			onSync={() => {
 				if (connectionId == null) {

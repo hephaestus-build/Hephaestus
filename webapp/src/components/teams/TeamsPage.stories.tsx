@@ -1,8 +1,9 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
+import { recordScrollIntoView } from "@/stories/motion-preference";
 import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -169,7 +170,7 @@ export const Empty = meta.story({
 export const Failed = meta.story({
 	args: {
 		teams: [],
-		state: { status: "error", error: new Error("Network down"), onRetry: fn() },
+		state: { status: "error", error: new Error("Network down"), onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load teams")).toBeVisible();
@@ -182,7 +183,10 @@ export const Failed = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		teams: mockTeams,
-		state: { status: "ready", refresh: { error: new Error("Network down"), onRetry: fn() } },
+		state: {
+			status: "ready",
+			refresh: { pending: false, error: new Error("Network down"), onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not refresh teams")).toBeVisible();
@@ -227,3 +231,56 @@ export const MobileHierarchy = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 });
+
+const teamScroll = recordScrollIntoView();
+
+export const TeamLinkGlides = meta.story({
+	...WithTeams.input,
+	beforeEach: teamScroll.beforeEach(false),
+	decorators: [
+		(Story) => (
+			<div role="group" aria-label="Teams viewport" className="h-60 overflow-y-auto">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		await followTeamLink(canvas.getByRole("heading", { name: "Platform" }), "smooth");
+	},
+});
+
+export const TeamLinkUnderReducedMotion = meta.story({
+	...TeamLinkGlides.input,
+	beforeEach: teamScroll.beforeEach(true),
+	play: async ({ canvas }) => {
+		// The root scroll-behavior e2e test proves that auto jumps under reduced motion.
+		await followTeamLink(canvas.getByRole("heading", { name: "Platform" }), "auto");
+	},
+});
+
+async function followTeamLink(heading: HTMLElement, behavior: ScrollBehavior) {
+	const target = heading.closest<HTMLElement>("#team-5");
+	const viewport = heading.closest<HTMLElement>('[aria-label="Teams viewport"]');
+	if (target === null || viewport === null) {
+		throw new Error("The link target and its scroll viewport must be present");
+	}
+
+	await expect(heading.getBoundingClientRect().top).toBeGreaterThan(
+		viewport.getBoundingClientRect().bottom,
+	);
+	const originalUrl = window.location.href;
+	try {
+		// Deliver the URL change an anchor creates, without the browser's own anchor scroll.
+		window.history.replaceState(window.history.state, "", "#team-5");
+		window.dispatchEvent(new HashChangeEvent("hashchange"));
+		await expect(teamScroll.behaviorsFor(target)).toEqual([behavior]);
+		await waitFor(async () => {
+			const view = viewport.getBoundingClientRect();
+			const box = heading.getBoundingClientRect();
+			await expect(box.top).toBeGreaterThanOrEqual(view.top);
+			await expect(box.bottom).toBeLessThanOrEqual(view.bottom);
+		});
+	} finally {
+		window.history.replaceState(window.history.state, "", originalUrl);
+	}
+}

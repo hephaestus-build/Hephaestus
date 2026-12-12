@@ -400,7 +400,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
     }
 
     @Test
-    void shouldRefuseASubmittedVersionUntilTheRequestCanReviewOne() throws Exception {
+    void shouldRefuseASubmittedVersionOfASetupThatIsNotATeamsSetup() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         UUID setup = setup(upstream.workspace(), "team.board", "OPERATIONAL", null, filePractice(upstream));
 
@@ -412,7 +412,7 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
                         ReviewOrigin.REQUEST,
                         UUID.randomUUID(),
                         accountId(upstream.admin()))),
-                ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+                ReviewRequestRejected.Reason.SETUP_UNSUPPORTED);
         assertThat(reviews(upstream.workspace(), setup)).isEmpty();
     }
 

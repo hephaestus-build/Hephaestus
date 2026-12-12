@@ -96,6 +96,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the counts for this practice"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

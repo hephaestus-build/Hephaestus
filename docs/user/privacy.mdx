@@ -33,7 +33,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
   They cannot filter them by person.
   Each result still shows the work it is about, and GitHub or GitLab shows who wrote that work.
   Feedback on the work names you, as the work itself does.
-  In **Approve first** mode, a workspace admin approves it before Hephaestus posts it.
+  Hephaestus posts it only when a workspace admin has turned on work copies.
 - **When you disagree with feedback**, workspace admins see your reason on the result for 30 days.
   They use it to correct the result.
   After that, they see only that someone disagreed and when.
@@ -82,7 +82,7 @@ From these sources, Hephaestus records:
 - **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work.
 - **Activity:** your pull requests, reviews, issues, and comments in workspace repositories, and your open work, such as review requests.
 - **Your account:** sign-in details, connected accounts, memberships, preferences, your conversation, and your reactions to feedback.
-- **Product feedback reports**, with the page route and the Hephaestus release. [Product feedback](./product-feedback.mdx) explains who receives a report and when it becomes public.
+- **Product feedback reports**, with the Hephaestus release and, when available, the page route. [Product feedback](./product-feedback.mdx) explains who receives a report and when it becomes public.
 - **Security and cost records:** sign-in events with IP address and browser, changes to settings, review diagnostics, and AI usage.
 
 The app uses only essential cookies and browser storage, for sign-in, security, preferences, and the last pages that you opened from **Search**.
@@ -147,6 +147,11 @@ A self-hosted instance can send these requests to an outside provider.
 A provider may process, keep, or review the data under its agreement with your organization.
 Your AI choice does not set a retention period or a training policy.
 Ask your workspace admin which provider your workspace uses and on what terms.
+
+Earlier feedback about another developer can quote you.
+If you choose **No AI** later, Hephaestus does not set that feedback aside only because it quotes you.
+When Hephaestus uses that feedback again, for example in a later review of that developer's work, an AI model can receive your quoted words.
+To stop this, ask your instance's privacy contact to erase your data.
 
 ## Your choices and right to object
 
@@ -241,6 +246,7 @@ After deletion or erasure, Hephaestus keeps:
 - An account record with the contact details cleared.
 - The minimal identity keys that stop it from processing those identities again.
 - Your login, if it names a workspace on your own GitHub or GitLab account. Nobody else can then take that name.
+- The Outline documents that you wrote or edited with your team. They are your team's work. Hephaestus removes you as their author, editor and collaborator. The text stays as your team wrote it.
 
 Erasure in Hephaestus does not delete your original work on GitHub, GitLab, Slack, or Outline.
 

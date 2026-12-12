@@ -550,7 +550,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private UUID send(Account reporter, boolean share) {
         return feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, null, share),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, share),
                         Objects.requireNonNull(reporter.getId()),
                         null,
                         false)
@@ -733,6 +733,39 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), body.capture(), any());
         assertThat(body.getValue()).doesNotContain("synthetic-reporter", "Reported by");
         assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isNull();
+    }
+
+    @Test
+    void shouldFileAHandedOverReportPrivatelyWhenPublicIssuesAreTurnedOffBeforeItsWrite() {
+        Account reporter = newReporter();
+        UUID id = send(reporter, true);
+        heldForPublic(id);
+        when(issues.isPrivate(any())).thenReturn(Optional.of(true));
+        when(issues.issueTypes(any())).thenReturn(List.of());
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        95, "I_95", "https://github.com/acme/feedback-private/issues/95"));
+        jdbc.update(
+                "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
+                Timestamp.from(Instant.EPOCH),
+                Timestamp.from(Instant.EPOCH),
+                id);
+        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
+        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        target.fileDue();
+        assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.FILING);
+
+        reports.updateSharing(
+                Objects.requireNonNull(reporter.getId()), new FilingDTOs.UpdateProductFeedbackSharingDTO(false, false));
+        ActionTestSupport.drain(executor, jdbc);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        // One pass routes the report private; the next one hands it over.
+        fileWhatIsDue(id);
+        fileWhatIsDue(id);
+
+        verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        verify(issues, times(1)).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);
     }
 
     @Test
@@ -1345,7 +1378,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private UUID send(Account reporter, @Nullable Boolean share, @Nullable String page) {
         return feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", page, null, share),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", page, share),
                         Objects.requireNonNull(reporter.getId()),
                         null,
                         false)
@@ -1766,7 +1799,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private UUID report() {
         return feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, null, true),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, true),
                         // A new account for each report: an account can send one report per minute.
                         Objects.requireNonNull(newReporter().getId()),
                         null,

@@ -44,10 +44,10 @@ async function renderSettings(
 				enabled: true,
 				startsFromActivity: true,
 				startsOnRequest: true,
-				isSaving: false,
+				pending: false,
 				onUpdate: vi.fn(),
 			}}
-			policy={{ settings, isSaving: false, onUpdate: vi.fn(), onReset: vi.fn() }}
+			policy={{ settings, pending: false, onUpdate: vi.fn(), onReset: vi.fn() }}
 			scope={{
 				preview: vi.fn(async () => ({
 					current: settings.scopeSummary,
@@ -85,12 +85,12 @@ function RollbackHarness() {
 				enabled: true,
 				startsFromActivity: true,
 				startsOnRequest: true,
-				isSaving: false,
+				pending: false,
 				onUpdate: vi.fn(),
 			}}
 			policy={{
 				settings: current,
-				isSaving: false,
+				pending: false,
 				onReset: vi.fn(),
 				onUpdate: async (request) => {
 					assert(request.reviewScope);
@@ -135,12 +135,12 @@ function RebaseHarness() {
 					enabled: true,
 					startsFromActivity: true,
 					startsOnRequest: true,
-					isSaving: false,
+					pending: false,
 					onUpdate: vi.fn(),
 				}}
 				policy={{
 					settings: current,
-					isSaving: false,
+					pending: false,
 					onReset: vi.fn(),
 					onUpdate: async (request) => {
 						assert(request.reviewScope);
@@ -171,7 +171,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 		const onUpdate = vi.fn();
 		const persisted = selectedSettings();
 		await renderSettings({
-			policy: { settings: persisted, isSaving: false, onUpdate, onReset: vi.fn() },
+			policy: { settings: persisted, pending: false, onUpdate, onReset: vi.fn() },
 			scope: { preview, repositories, people },
 		});
 
@@ -207,7 +207,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 		}));
 		const onUpdate = vi.fn();
 		await renderSettings({
-			policy: { settings, isSaving: false, onUpdate, onReset: vi.fn() },
+			policy: { settings, pending: false, onUpdate, onReset: vi.fn() },
 			scope: { preview, repositories, people },
 		});
 
@@ -229,7 +229,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 		const persisted = selectedSettings();
 		const policy = {
 			settings: persisted,
-			isSaving: false,
+			pending: false,
 			onUpdate: vi.fn(),
 			onReset: vi.fn(),
 		};
@@ -250,7 +250,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 							enabled: true,
 							startsFromActivity: true,
 							startsOnRequest: true,
-							isSaving: false,
+							pending: false,
 							onUpdate: vi.fn(),
 						}}
 						policy={{ ...policy, settings: current }}
@@ -287,10 +287,10 @@ describe("WorkspacePracticeReviewSettings", () => {
 							enabled: true,
 							startsFromActivity: true,
 							startsOnRequest: true,
-							isSaving: false,
+							pending: false,
 							onUpdate: vi.fn(),
 						}}
-						policy={{ settings: current, isSaving: false, onUpdate, onReset: vi.fn() }}
+						policy={{ settings: current, pending: false, onUpdate, onReset: vi.fn() }}
 						scope={{ preview: vi.fn(), repositories, people }}
 					/>
 				</>
@@ -349,7 +349,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 						accountIds: ["99"],
 					},
 				}),
-				isSaving: false,
+				pending: false,
 				onUpdate: vi.fn(),
 				onReset: vi.fn(),
 			},
@@ -376,7 +376,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 						accountIds: ["99"],
 					},
 				}),
-				isSaving: false,
+				pending: false,
 				onUpdate: vi.fn(),
 				onReset: vi.fn(),
 			},
@@ -388,7 +388,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 
 	it("keeps the review scope draft available while an unrelated policy field saves", async () => {
 		await renderSettings({
-			policy: { settings, isSaving: true, onUpdate: vi.fn(), onReset: vi.fn() },
+			policy: { settings, pending: true, onUpdate: vi.fn(), onReset: vi.fn() },
 		});
 
 		expect(

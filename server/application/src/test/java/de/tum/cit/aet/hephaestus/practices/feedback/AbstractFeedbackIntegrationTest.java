@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultFixtures;
+import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -27,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -50,6 +54,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @MockitoSpyBean
     protected ProductItemQuery productItems;
+
+    @MockitoSpyBean
+    protected WorkDeliveryTarget deliveryTargets;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
     protected static final Map<SourceKind, String> CURRENT_SOURCES = Map.of(CORE, "a".repeat(64));
@@ -90,9 +97,15 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     @Autowired
     protected PlatformTransactionManager transactionManager;
 
+    @Autowired
+    protected PeopleRegistryService people;
+
     protected Workspace workspace;
     protected long developerId, itemId;
     protected UUID reviewId;
+    /** The kind of the reviewed item; a test that reviews another kind sets it before {@link #createReviewOn}. */
+    protected String itemKind = "scm.pull_request";
+
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
     @BeforeEach
@@ -100,12 +113,20 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         var owner = persistUser("feedback-owner");
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        itemId = Objects.requireNonNull(jdbc.queryForObject(
+        long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
                         + " (?,'scm.pull_request',42,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT)));
+        // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
+        reviewId = UUID.randomUUID();
+        createReviewOn(fixtureItemId);
+        doReturn(Optional.of("github:123#31")).when(deliveryTargets).find(workspace.getId(), fixtureItemId);
+    }
+
+    protected void createReviewOn(long reviewedItemId) {
+        itemId = reviewedItemId;
         reviewId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
@@ -116,6 +137,21 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 itemId,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
+    }
+
+    /** A second claimed developer, a member of the workspace. */
+    protected long anotherMember(String name) {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitHubProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        people.ensureHuman(identity, name);
+        long account = people.claim(identity);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                workspace.getId(),
+                account);
+        return account;
     }
 
     protected Feedback piece(FeedbackDestination destination, FeedbackState state, @Nullable Instant deliveredAt) {
@@ -138,6 +174,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason) {
+        return summary(parent, state, reason, "copy-" + FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0));
+    }
+
+    /** A summary whose shown states carry {@code externalRef} as their provider receipt. */
+    protected FeedbackCopy summary(
+            Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason, String externalRef) {
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
         boolean fenced = state == FeedbackCopyState.WRITE_STARTED
                 || state == FeedbackCopyState.POSTED
@@ -152,9 +194,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .state(state)
                 .stopReason(reason)
                 .writeKey(id.toString())
-                .writeMarker(FeedbackIds.writeMarker(id))
+                .writeMarker(FeedbackTestMarkers.copyMarker(id))
                 .writeStartedAt(fenced ? AT : null)
-                .externalRef(shown ? "copy-" + id : null)
+                .externalRef(shown ? externalRef : null)
                 .postedAt(shown ? AT : null)
                 .createdAt(AT)
                 .build());
@@ -176,7 +218,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(
-                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null)),
+                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null, null)),
                         any(),
                         any());
         var slots = List.of(new BoundModelSlot(

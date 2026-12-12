@@ -23,7 +23,7 @@ export const Zero = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 });
 
 export const Unavailable = meta.story({

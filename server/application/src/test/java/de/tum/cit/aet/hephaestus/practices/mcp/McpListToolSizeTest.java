@@ -11,10 +11,16 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimeSharesDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimingDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
@@ -52,6 +58,60 @@ class McpListToolSizeTest {
 
         assertThat(McpResultSize.bytes(new ListReviewsTool.Result(reviews, 0, true)))
                 .isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitAFullQueueHeadInTheBudgetWithLongItemReferences() {
+        // A 255-character repository path exercises labels with nested GitLab subgroups.
+        String repository = "group/" + "subgroup/".repeat(17) + "r".repeat(96);
+        String number = "!" + Integer.MAX_VALUE;
+        var item = new ItemRefDTO(
+                Long.toString(Long.MAX_VALUE),
+                "scm.pull_request",
+                null,
+                IntegrationKind.GITLAB,
+                number,
+                "A title that the tool does not send",
+                null,
+                repository,
+                null,
+                null);
+        var rows = IntStream.range(0, 5)
+                .mapToObj(index -> new ReviewQueueItemDTO(
+                        UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
+                .toList();
+        var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
+                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17));
+
+        assertThat(queue.head())
+                .hasSize(5)
+                .allSatisfy(row -> assertThat(row.item().label()).isEqualTo(repository + number));
+        assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
+    }
+
+    @Test
+    void shouldFitTimingInTheBudgetWithEveryStageAndSharePresent() {
+        var stage = new ReviewTimingStageDTO(Long.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE);
+        var shares = new ReviewTimeSharesDTO(1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6, 1.0 / 6);
+        var timing = GetReviewTimingTool.Result.of(new ReviewTimingDTO(
+                AT.minusSeconds(90 * 86400L),
+                AT,
+                stage,
+                stage,
+                stage,
+                stage,
+                stage,
+                stage,
+                shares,
+                stage,
+                shares,
+                stage,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE));
+
+        assertThat(McpResultSize.bytes(timing)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 
     @Test
@@ -123,7 +183,7 @@ class McpListToolSizeTest {
                         12,
                         "1234567",
                         "HEPHAESTUS",
-                        new ListPracticesTool.FeedbackMode("SHOW", "SHOW", "WORKSPACE_DEFAULT")))
+                        new ListPracticesTool.FeedbackMode("SHOW", "SHOW", "WORKSPACE_DEFAULT", true)))
                 .toList();
     }
 

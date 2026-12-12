@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.events.BotCommandReceivedEvent;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Propagation;
 @RequiredArgsConstructor
 public class ReviewCommandListener {
     private static final Logger log = LoggerFactory.getLogger(ReviewCommandListener.class);
+    private static final String COULD_NOT_START = "it could not be started.";
 
     private final ReviewRequestService requests;
     private final List<ScmCommentReplySink> replies;
@@ -74,6 +76,9 @@ public class ReviewCommandListener {
         } catch (EntityNotFoundException | ItemCaptureException unreadable) {
             refused(command, unreadable);
             refusal = "it could not read this " + work(command.kind()) + ".";
+        } catch (InvalidInputException invalid) {
+            refused(command, invalid);
+            refusal = COULD_NOT_START;
         } catch (ReviewRequestRejected rejected) {
             refused(command, rejected);
             refusal = refused(rejected, command.kind());
@@ -138,7 +143,7 @@ public class ReviewCommandListener {
     }
 
     private static String refused(@Nullable ReviewRequestReason reason, IntegrationKind kind) {
-        if (reason == null) return "it could not be started.";
+        if (reason == null) return COULD_NOT_START;
         return switch (reason) {
             case REQUEST_COOLDOWN_ACTIVE ->
                 "a review of this " + work(kind) + " was requested a short time ago. Ask again later.";
@@ -152,7 +157,7 @@ public class ReviewCommandListener {
                 "this " + work(kind) + " or its author is outside the workspace’s review scope.";
             case PRACTICES_DISABLED -> "practice review is turned off for this workspace.";
             case GATE_WITHHELD -> "requested reviews are turned off for this workspace.";
-            default -> "it could not be started.";
+            default -> COULD_NOT_START;
         };
     }
 
@@ -160,7 +165,11 @@ public class ReviewCommandListener {
         return switch (rejected.reason()) {
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
-            case MODEL_UNAVAILABLE -> "no AI model is available for practice review.";
+            // The reply is public on the work. A person's AI choice is private (ADR 0123 answers such refusals in
+            // private), so both reasons get one reply that a reader cannot tell apart. Admins see the reason in the
+            // item events and job views.
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED ->
+                "an AI review is not available for this " + work(kind) + " now.";
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null
                         ? "no practice reviews this " + work(kind) + "."
@@ -168,7 +177,7 @@ public class ReviewCommandListener {
             case REQUEST_CONFLICT -> "a review of this " + work(kind) + " is already running.";
             case PRACTICES_CHANGED -> "the practices changed while it was being requested. Ask again.";
             case VERSION_CHANGED -> "the " + work(kind) + " changed while it was being requested. Ask again.";
-            default -> "it could not be started.";
+            default -> COULD_NOT_START;
         };
     }
 }

@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipPageQuery;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class KnownIdentities {
-    /** Members read per workspace; a larger workspace still has its names removed by the model's instructions. */
-    private static final int MEMBERS_PER_WORKSPACE = 1000;
+    /** Accounts per summary read, so that one {@code IN} list stays far below PostgreSQL's 65,535 bind parameters. */
+    private static final int ACCOUNTS_PER_READ = 1000;
 
     private final AccountSummaryQuery accounts;
     private final AccountMembershipQuery memberships;
@@ -33,14 +33,17 @@ class KnownIdentities {
         for (var membership : memberships.membershipsForAccount(accountId)) {
             workspaces.add(membership.workspaceName());
             workspaces.add(membership.workspaceSlug());
-            people.addAll(members.viewableAccountIds(membership.workspaceId(), PageRequest.of(0, MEMBERS_PER_WORKSPACE))
-                    .getContent());
+            people.addAll(members.accountIdsToRedact(membership.workspaceId()));
         }
+        List<Long> ids = List.copyOf(people);
         Set<String> names = new LinkedHashSet<>();
-        for (var summary : accounts.findAllByIds(people).values()) {
-            names.add(summary.displayName());
-            String email = summary.email();
-            if (email != null && email.indexOf('@') > 0) names.add(email.substring(0, email.indexOf('@')));
+        for (int from = 0; from < ids.size(); from += ACCOUNTS_PER_READ) {
+            var chunk = ids.subList(from, Math.min(from + ACCOUNTS_PER_READ, ids.size()));
+            for (var summary : accounts.findAllToRedact(chunk).values()) {
+                names.add(summary.displayName());
+                String email = summary.email();
+                if (email != null && email.indexOf('@') > 0) names.add(email.substring(0, email.indexOf('@')));
+            }
         }
         return new Redaction.Identities(names, workspaces);
     }

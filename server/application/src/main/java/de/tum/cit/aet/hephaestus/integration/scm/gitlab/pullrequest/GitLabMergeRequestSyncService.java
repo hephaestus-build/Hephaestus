@@ -373,7 +373,9 @@ public class GitLabMergeRequestSyncService {
 
     /**
      * Backfills historical merge requests using {@code CREATED_DESC} ordering.
-     * Fetches pages until maxItems is reached or no more pages remain.
+     * Fetches pages until {@code maxItems} or {@link GitLabSyncConstants#BACKFILL_MAX_PAGES_PER_BATCH} is
+     * reached or no page remains. A merge request that cannot be stored is counted as skipped, with the
+     * cursor of its page.
      *
      * @param scopeId    workspace scope ID
      * @param repository the repository to backfill
@@ -401,14 +403,18 @@ public class GitLabMergeRequestSyncService {
         int totalProcessed = 0;
         int minIid = Integer.MAX_VALUE;
         int maxIid = -1;
-        boolean hasMore = false;
+        int skipped = 0;
+        String retryCursor = null;
         String currentCursor = cursor;
-        String previousBackfillCursor = null;
 
         try {
             int remaining = maxItems;
+            GitLabPageInfo lastPage = null;
 
-            while (remaining > 0) {
+            int pagesRead = 0;
+
+            while (remaining > 0 && pagesRead < GitLabSyncConstants.BACKFILL_MAX_PAGES_PER_BATCH) {
+                pagesRead++;
                 graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
@@ -436,18 +442,21 @@ public class GitLabMergeRequestSyncService {
                 }
                 graphQlClientProvider.recordSuccess();
 
+                var page = Objects.requireNonNull(response);
+                if (!responseHandler.isWholePage(page, "project.mergeRequests")) {
+                    log.warn("Incomplete historical merge request page: project={}", safeProjectPath);
+                    return BackfillBatchResult.abortedWithError();
+                }
+
                 // The nodes as GitLab sent them: decoding them into maps again would drop an explicit
                 // "headPipeline": null. A listing that is not a list of objects applies none of its nodes.
-                var nodesField = Objects.requireNonNull(response).field("project.mergeRequests.nodes");
+                var nodesField = page.field("project.mergeRequests.nodes");
                 Object listed = nodesField.getValue();
-                if (listed == null && nodesField.getErrors().isEmpty()) break;
                 if (!(listed instanceof List<?> mergeRequests)
                         || !mergeRequests.stream().allMatch(node -> node instanceof Map<?, ?>)) {
                     throw new GitLabSyncException("Unreadable historical merge request nodes");
                 }
                 List<Map<String, Object>> nodes = Objects.requireNonNull(nodesField.getValue());
-
-                if (nodes.isEmpty()) break;
 
                 for (int index = 0; index < nodes.size(); index++) {
                     Map<String, Object> mrNode = nodes.get(index);
@@ -461,7 +470,7 @@ public class GitLabMergeRequestSyncService {
                             maxIid = Math.max(maxIid, iid);
                         }
                         processMrNode(
-                                Objects.requireNonNull(response),
+                                page,
                                 "project.mergeRequests.nodes[" + index + "]",
                                 mrNode,
                                 repository,
@@ -472,6 +481,7 @@ public class GitLabMergeRequestSyncService {
                     } catch (ConcurrencyFailureException conflict) {
                         throw conflict;
                     } catch (Exception e) {
+                        if (skipped++ == 0) retryCursor = currentCursor;
                         log.warn(
                                 "Error in historical MR backfill: project={}, iid={}",
                                 safeProjectPath,
@@ -482,25 +492,26 @@ public class GitLabMergeRequestSyncService {
 
                 remaining -= nodes.size();
 
-                GitLabPageInfo pageInfo = Objects.requireNonNull(response)
-                        .field("project.mergeRequests.pageInfo")
-                        .toEntity(GitLabPageInfo.class);
+                lastPage = Objects.requireNonNull(
+                        page.field("project.mergeRequests.pageInfo").toEntity(GitLabPageInfo.class));
+                if (!lastPage.hasNextPage()) break;
 
-                if (pageInfo == null || !pageInfo.hasNextPage()) break;
-
-                currentCursor = pageInfo.endCursor();
-                if (responseHandler.isPaginationLoop(
-                        currentCursor, previousBackfillCursor, "historical MRs for " + safeProjectPath, log)) {
+                String nextCursor = lastPage.endCursor();
+                if (nextCursor == null || nextCursor.isBlank()) {
+                    log.warn("Historical merge request page has no continuation cursor: project={}", safeProjectPath);
                     return BackfillBatchResult.abortedWithError();
                 }
-                previousBackfillCursor = currentCursor;
-                hasMore = true;
+                if (responseHandler.isPaginationLoop(
+                        nextCursor, currentCursor, "historical MRs for " + safeProjectPath, log)) {
+                    return BackfillBatchResult.abortedWithError();
+                }
+                currentCursor = nextCursor;
 
                 Thread.sleep(gitLabProperties.paginationThrottle().toMillis());
             }
 
-            boolean complete = !hasMore;
-            String resumeCursor = complete ? null : currentCursor;
+            boolean complete = lastPage != null && !lastPage.hasNextPage();
+            String resumeCursor = lastPage == null || complete ? null : currentCursor;
 
             if (totalProcessed > 0) {
                 log.info(
@@ -514,7 +525,14 @@ public class GitLabMergeRequestSyncService {
             if (!admission.current(read)) return new BackfillBatchResult(0, -1, -1, null, false, false);
 
             return new BackfillBatchResult(
-                    totalProcessed, minIid == Integer.MAX_VALUE ? -1 : minIid, maxIid, resumeCursor, complete, false);
+                    totalProcessed,
+                    minIid == Integer.MAX_VALUE ? -1 : minIid,
+                    maxIid,
+                    resumeCursor,
+                    complete,
+                    false,
+                    skipped,
+                    retryCursor);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.info("Historical MR backfill interrupted: project={}", safeProjectPath);
@@ -709,7 +727,9 @@ public class GitLabMergeRequestSyncService {
                 ? null
                 : (Boolean) node.get("discussionLocked");
         String sourceBranch = (String) node.get("sourceBranch");
-        String targetBranch = (String) node.get("targetBranch");
+        String targetBranch = GitLabMergeRequestFields.failed(response, nodePath + ".targetBranch")
+                ? null
+                : (String) node.get("targetBranch");
         String diffHeadSha = GitLabMergeRequestFields.failed(response, nodePath + ".diffHeadSha")
                 ? null
                 : (String) node.get("diffHeadSha");

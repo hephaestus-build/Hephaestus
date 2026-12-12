@@ -8,21 +8,16 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFormatter.Footer;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,19 +34,16 @@ public class GitLabSummaryWriter implements SummaryWriter {
     private static final Logger log = LoggerFactory.getLogger(GitLabSummaryWriter.class);
 
     private final GitLabGraphQlClientProvider gitLabProvider;
-    private final GitLabMrResolver mrResolver;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackTargetResolver targets;
     private final ScmFeedbackFormatter formatter;
 
     public GitLabSummaryWriter(
             GitLabGraphQlClientProvider gitLabProvider,
-            GitLabMrResolver mrResolver,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
         this.gitLabProvider = gitLabProvider;
-        this.mrResolver = mrResolver;
         this.egressGuard = egressGuard;
         this.targets = targets;
         this.formatter = formatter;
@@ -60,77 +52,6 @@ public class GitLabSummaryWriter implements SummaryWriter {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
-    }
-
-    @Override
-    public SummaryHandle postSummary(FeedbackTarget target, SummaryContent content) {
-        long scopeId = target.integration().workspaceId();
-        String noteableGid;
-        Footer footer;
-        try {
-            footer = formatter.footer(target.item());
-            noteableGid = resolveNoteable(scopeId, targets.subject(target, IntegrationKind.GITLAB));
-        } catch (RuntimeException e) {
-            throw new FeedbackNotSentException("GitLab note not sent: " + e.getMessage(), e);
-        }
-        String body = footer.summary(content);
-
-        ClientGraphQlResponse response;
-        try {
-            egressGuard.requireDeliveryAllowed("gitlab.post-summary");
-            response = gitLabProvider
-                    .forScope(scopeId)
-                    .documentName("CreateMergeRequestNote")
-                    .variable("noteableId", noteableGid)
-                    .variable("body", body)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
-        } catch (OutboundEgressSuppressedException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            // Transport failures use the typed exception that ScmSummaryPoster handles.
-            throw new FeedbackDeliveryException("createNote transport error: " + e.getMessage(), e);
-        }
-
-        if (response == null) {
-            throw new FeedbackDeliveryException("The createNote mutation returned no response");
-        }
-
-        // Surface TOP-LEVEL GraphQL errors with their real reason — createNote returns no payload
-        // at all when the instance is read-only, the gid is unresolvable, or permission is denied.
-        List<String> topLevelErrors = Objects.requireNonNull(response).getErrors().stream()
-                .map(e -> e.getMessage())
-                .filter(Objects::nonNull)
-                .toList();
-        if (!topLevelErrors.isEmpty()) {
-            throw new FeedbackDeliveryException("GitLab createNote failed: " + topLevelErrors);
-        }
-
-        List<String> mutationErrors =
-                Objects.requireNonNull(response).field("createNote.errors").getValue();
-        if (mutationErrors != null && !mutationErrors.isEmpty()) {
-            throw new FeedbackDeliveryException("GitLab createNote failed: " + mutationErrors);
-        }
-
-        String noteId =
-                Objects.requireNonNull(response).field("createNote.note.id").getValue();
-        if (noteId == null) {
-            throw new FeedbackDeliveryException("No note ID in createNote response");
-        }
-        log.info("Posted GitLab note: workspaceId={}, noteableGid={}, noteId={}", scopeId, noteableGid, noteId);
-        return new SummaryHandle(noteId, response.field("createNote.note.url").getValue());
-    }
-
-    private String resolveNoteable(long scopeId, String subject) {
-        if (gitLabProvider.isRateLimitCritical(scopeId)) {
-            throw new FeedbackDeliveryException("The GitLab rate limit is critical for scope " + scopeId);
-        }
-        if (isIssueSubject(subject)) {
-            MrCoordinates issue = GitLabMrResolver.parseIssueSubjectExternalId(subject);
-            return mrResolver.resolveIssueGid(scopeId, issue.projectPath(), issue.iid());
-        }
-        MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
-        return mrResolver.resolve(scopeId, mr.projectPath(), mr.iid()).globalId();
     }
 
     /**
@@ -211,116 +132,6 @@ public class GitLabSummaryWriter implements SummaryWriter {
         return CopyUpdateReceipt.edited(
                 content.copyId(),
                 new SummaryHandle(noteId, response.field("updateNote.note.url").getValue()));
-    }
-
-    private static final int EXISTING_SUMMARY_SEARCH_PAGE_SIZE = 100;
-
-    // An unscanned tail is UNKNOWN; recovery must read again rather than repost.
-    private static final int EXISTING_SUMMARY_SEARCH_PAGE_BUDGET = 3;
-
-    /**
-     * Scans this MR/issue's notes for the note the authenticated identity wrote with the exact body
-     * {@link #postSummary} sends, walking the connection backwards from its newest end — the
-     * summary a crashed delivery already posted is the newest note. A marker-bearing note that is
-     * not that copy, a human's included, leaves the answer {@code UNKNOWN} unless the copy itself
-     * is found.
-     *
-     * <p>Reads the noteable's <em>flat</em> {@code notes} connection rather than {@code discussions
-     * { notes }}: the nested form pages notes at a fixed size inside each discussion with no cursor
-     * of its own, so an over-long thread would hide notes no cursor can reach.
-     */
-    @Override
-    public SummaryLookup findExistingSummary(FeedbackTarget target, SummaryContent expected) {
-        String marker = expected.writeMarker();
-        if (marker == null || marker.isBlank()) {
-            return SummaryLookup.unknown();
-        }
-        long scopeId = target.integration().workspaceId();
-        if (gitLabProvider.isRateLimitCritical(scopeId)) {
-            return SummaryLookup.unknown();
-        }
-        String subject = targets.subject(target, IntegrationKind.GITLAB);
-        String documentName;
-        String notesPath;
-        MrCoordinates coordinates;
-        if (isIssueSubject(subject)) {
-            documentName = "GetIssueNotesNewest";
-            notesPath = "project.issue.notes";
-            coordinates = GitLabMrResolver.parseIssueSubjectExternalId(subject);
-        } else {
-            documentName = "GetMergeRequestNotesNewest";
-            notesPath = "project.mergeRequest.notes";
-            coordinates = GitLabMrResolver.parseSubjectExternalId(subject);
-        }
-
-        String cursor = null;
-        boolean conflict = false;
-        for (int page = 0; page < EXISTING_SUMMARY_SEARCH_PAGE_BUDGET; page++) {
-            try {
-                ClientGraphQlResponse response = gitLabProvider
-                        .forScope(scopeId)
-                        .documentName(documentName)
-                        .variable("fullPath", coordinates.projectPath())
-                        .variable("iid", String.valueOf(coordinates.iid()))
-                        .variable("last", EXISTING_SUMMARY_SEARCH_PAGE_SIZE)
-                        .variable("before", cursor)
-                        .execute()
-                        .block(GRAPHQL_TIMEOUT);
-                if (response == null
-                        || !Objects.requireNonNull(response).getErrors().isEmpty()) {
-                    return SummaryLookup.unknown();
-                }
-
-                String currentUserId = response.field("currentUser.id").getValue();
-                Map<String, Object> connection = response.field(notesPath).getValue();
-                if (currentUserId == null
-                        || currentUserId.isBlank()
-                        || connection == null
-                        || !(connection.get("nodes") instanceof List<?> notes)
-                        || !(connection.get("pageInfo") instanceof Map<?, ?> pageInfo)) {
-                    return SummaryLookup.unknown();
-                }
-                for (Object node : notes) {
-                    if (!(node instanceof Map<?, ?> note) || !(note.get("body") instanceof String body)) {
-                        conflict = true;
-                        continue;
-                    }
-                    if (!body.contains(marker)) continue;
-                    if (note.get("author") instanceof Map<?, ?> author
-                            && currentUserId.equals(author.get("id"))
-                            && ScmFeedbackFormatter.carries(body, marker)
-                            && note.get("id") instanceof String noteId
-                            && !noteId.isBlank()) {
-                        return SummaryLookup.found(
-                                new SummaryHandle(noteId, note.get("url") instanceof String url ? url : null));
-                    }
-                    conflict = true;
-                }
-
-                Object hasPreviousPage = pageInfo.get("hasPreviousPage");
-                if (Boolean.FALSE.equals(hasPreviousPage)) {
-                    return conflict ? SummaryLookup.unknown() : SummaryLookup.absent();
-                }
-                if (!Boolean.TRUE.equals(hasPreviousPage)
-                        || !(pageInfo.get("startCursor") instanceof String next)
-                        || next.isBlank()
-                        || next.equals(cursor)) {
-                    return SummaryLookup.unknown();
-                }
-                cursor = next;
-            } catch (RuntimeException e) {
-                log.debug(
-                        "Existing-summary dedup lookup failed (treated as unknown, not absent): scopeId={}, error={}",
-                        scopeId,
-                        e.getClass().getSimpleName());
-                return SummaryLookup.unknown();
-            }
-        }
-        return SummaryLookup.unknown();
-    }
-
-    static boolean isIssueSubject(String subjectExternalId) {
-        return subjectExternalId != null && subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
     }
 
     // GitLab reports deleted notes through free-text mutation errors.

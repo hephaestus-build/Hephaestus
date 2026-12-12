@@ -1,4 +1,4 @@
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
@@ -17,11 +17,19 @@ const meta = preview.meta({
 /** Closed until the reader asks, so a list of reports stays short. */
 export const Default = meta.story({
 	play: async ({ canvas, args }) => {
-		await expect(canvas.queryByText("Expected result")).not.toBeInTheDocument();
-		await userEvent.click(
-			canvas.getByRole("button", { name: `The issue as filed: ${args.title}` }),
-		);
-		await expectSettledVisible(await canvas.findByText("Expected result"));
+		const issue = canvas.getByRole("button", { name: `The issue as filed: ${args.title}` });
+		await expect(issue).toHaveAttribute("aria-expanded", "false");
+		await userEvent.tab();
+		await expect(issue).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expectSettledVisible(await canvas.findByRole("heading", { name: "Expected result" }));
+		await expect(issue).toHaveFocus();
+		await userEvent.keyboard(" ");
+		await waitFor(async () => {
+			await expect(canvas.queryByRole("heading", { name: "Expected result" })).toBeNull();
+		});
+		await expect(issue).toHaveAttribute("aria-expanded", "false");
+		await expect(issue).toHaveFocus();
 	},
 });
 

@@ -1703,6 +1703,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			{
 				id: "d8000000-0000-4000-8000-000000000001",
 				kind: "PROBLEM",
+				available: true,
 				text: "The description leaves out why the cache beats invalidating on write.",
 				practiceSlug: "explain-decisions",
 				itemId: 421,
@@ -1710,12 +1711,14 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			{
 				id: "f8000000-0000-4000-8000-000000000002",
 				kind: "FEEDBACK",
+				available: true,
 				text: "Add one line on the trade-off before you merge.",
 				itemId: 433,
 			},
 			{
 				id: "d8000000-0000-4000-8000-000000000003",
 				kind: "RESULT",
+				available: true,
 				text: "An earlier pull request explained its decision well.",
 			},
 		],
@@ -1733,6 +1736,48 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			.getAllByRole("link", { name: "Your feedback on this work" })
 			.map((link) => link.getAttribute("href")),
 	).toStrictEqual(["/w/acme/feedback/421", "/w/acme/feedback/433"]);
+});
+
+it("shows a source the developer can no longer read as gone, with none of its former words or its link", async () => {
+	const fake = new ConversationFake();
+	const answer = fake.add({
+		kind: "ANSWER",
+		text: "One thing stands out.",
+		links: [
+			{
+				id: "d8000000-0000-4000-8000-000000000005",
+				kind: "PROBLEM",
+				available: true,
+				text: "The description leaves out why the cache beats invalidating on write.",
+				practiceSlug: "explain-decisions",
+				itemId: 421,
+			},
+		],
+	});
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText(
+		"The description leaves out why the cache beats invalidating on write.",
+		{},
+		ROUTE_RENDER_WAIT,
+	);
+	const stream = await liveStream();
+	// The developer lost access to the work: the server now sends only the link's kind and id.
+	answer.links = [
+		{ id: "d8000000-0000-4000-8000-000000000005", kind: "PROBLEM", available: false },
+	];
+	act(() => {
+		stream.open();
+		stream.emit("entry", { kind: "TOOL_RESULT" });
+	});
+
+	await screen.findByText("This source is no longer available.");
+	expect(
+		screen.queryByText("The description leaves out why the cache beats invalidating on write."),
+	).toBeNull();
+	expect(screen.queryByRole("link", { name: "Your feedback on this work" })).toBeNull();
+	screen.getByText("One thing stands out.");
 });
 
 it("nests Hephaestus's headings and a digest's sections under the page's headings without skipping a level", async () => {

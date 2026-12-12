@@ -88,12 +88,6 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
 
 [Verify the release chart](./kubernetes#verify-the-release-chart).
 
-Before a rolling upgrade from 1.0.0-rc.16, check that the server nodes and PostgreSQL have synchronized clocks.
-Do the same before a rollback to 1.0.0-rc.16.
-Keep the clocks synchronized until the old Pods finish draining or the rollback completes.
-If the server clock is ahead, rc.16 can end a turn from the newer release too early.
-If the PostgreSQL clock is ahead, the newer release can end a turn from rc.16 too early.
-
 Set `release` to the Helm release name.
 Set `namespace` to the release namespace.
 Then apply the new chart, its profile, and your own values:
@@ -108,9 +102,8 @@ The migration Job of the new revision and the new Pods start together.
 The new Pods wait up to 10 minutes for the migrated schema, and the previous release serves until they are ready.
 `--wait-for-jobs` fails the upgrade when the migration fails, and `--rollback-on-failure` then returns the Deployments to the previous revision.
 
-While the migration runs, a previous release later than 1.0.0-rc.14 starts no new work. Its running work finishes.
+While the migration runs, the previous release starts no new work. Its running work finishes.
 [Work during a migration](./runtime-roles#work-during-a-migration) gives the details.
-A previous release of 1.0.0-rc.14 or earlier still claims work during the migration.
 
 The server uses a rolling update: its replacement is ready before the old Pod stops serving.
 An old server drains for up to `server.drainTimeoutSeconds`: 30 minutes by default, and 10 minutes in the `small` profile.
@@ -183,24 +176,8 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
 9. Resume deployment automation only after its release and replica counts match the verified installation.
    On one host, keep it paused through the final installer run of [Upgrade the host](./k3s#upgrade-the-host).
 
-A current release from 1.0.0-rc.8 or earlier has no `server.stopped`.
-In phase 1, set `server.replicas=0` instead. With the bundled PostgreSQL, also pin `postgresql.parameters.max_connections` for all three phases:
-
-1. Read the current value with `SHOW max_connections` in PostgreSQL.
-2. Read the value that the new chart derives for your site file:
-
-   ```bash
-   helm template "$release" <new chart> --namespace "$namespace" -f <profile> -f <site file> --set server.stopped=true \
-     | grep -o 'max_connections=[0-9]*'
-   ```
-
-3. Set `postgresql.parameters.max_connections` to the larger of the two values in each phase.
-   The new chart refuses a smaller value, and a reviewing server needs more connections in the new release.
-   On a host with pull-based reconciliation, put it in `/etc/hephaestus/chart.yaml`, because the reconciler applies only that file.
-
-If the new value is larger, PostgreSQL restarts once, in phase 1, while the servers stop.
-The connection count does not restart it in a later phase.
-Remove the setting at a later upgrade. The removal restarts PostgreSQL once.
+If your site values pin `postgresql.parameters.max_connections` from an earlier stopped upgrade, remove the pin at a later upgrade.
+The removal restarts PostgreSQL once.
 
 A refused migration can follow changesets that it already committed.
 An image or Helm rollback does not undo them.
@@ -221,8 +198,6 @@ Do these steps before phase 1.
    Check that the app can read `agent_run` and `agent_action` with the lease columns below.
    Check that the app can read `person_data_request` with its completion time.
    Check that the app can read `event_publication` and `workspace`.
-
-   For an older source, prepare a verified backup or follow a verified restore procedure for that source version.
 2. Install the PostgreSQL client of the source server's major version on the host.
    On Ubuntu 26.04 with PostgreSQL 18, run `sudo apt-get install -y --no-install-recommends postgresql-client-18`.
    Hephaestus tested `postgresql-client-18` and `libpq5` 18.6-0ubuntu0.26.04.1 with `postgresql-client-common` 290ubuntu1.
@@ -377,7 +352,6 @@ Require `quiet.tsv` to contain three zeros for run leases, action leases and oth
 
 If a lease remains, check its `leased_until` value.
 Set a timer to repeat the quiet check just after the last lease expires.
-During the rc.17 production upgrade, the quiet check resumed about 26 minutes after the last lease expired.
 If an app connection remains, find and stop its writer.
 Repeat the quiet check after that writer stops.
 
@@ -401,8 +375,6 @@ Repeat the quiet check after that writer stops.
    If no server Deployment exists, still check for server Pods.
    [Verify that all writers have stopped](#verify-that-all-writers-have-stopped).
    Continue only after the quiet check passes.
-   A source from 1.0.0-rc.5 or earlier can lack the `hephaestus_app` role.
-   For it, do [its two checks](#check-a-source-from-100-rc5-or-earlier) in place of the quiet check and step 3.
 3. Set `restore_point` to the verified restore point in UTC.
    For a logical archive, use its receipt's `start` time.
    Use the read-only app connection from [Check for erasure requests](#check-for-erasure-requests).
@@ -462,51 +434,6 @@ Repeat the quiet check after that writer stops.
 
    If you already restored a database and completed its migration with access closed, account for every erasure after its restore point.
    Then follow [Reapply erasures after a restore](./erasure-recovery) before you open access.
-
-#### Check a source from 1.0.0-rc.5 or earlier
-
-Such a source has no `hephaestus_app` role until [its logins move](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md#-give-each-database-purpose-its-own-login).
-Its server uses the `DATABASE_USERNAME` login, and its schema has no `agent_run` or `agent_action` table.
-A failed upgrade can leave the database in that state.
-Do not create the role by hand for these checks.
-
-Use these two checks in place of the quiet check and the erasure check above.
-Use them also wherever a recovery step runs one of those checks against such a database.
-Keep access closed until both pass.
-If you cannot run both, keep access closed.
-
-1. Require that every server, worker and webhook Pod is gone, and that no sandbox Pod or Job remains:
-
-   ```bash
-   kubectl -n "$namespace" get pods \
-     -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component in (server,worker,webhook)"
-   ```
-
-2. For bundled PostgreSQL, set up the [database tunnel](#open-the-database-tunnel).
-   The administrator keys of the Secret hold the login that was `DATABASE_USERNAME`.
-   Read the database in a read-only session:
-
-   ```bash
-   restore_point='<UTC restore point>'
-   (
-     export PGOPTIONS='-c default_transaction_read_only=on'
-     with_tunnel admin_pg psql -X -w -v ON_ERROR_STOP=1 "$pg_host dbname=$database" \
-       -v "restore_point=$restore_point" -f - <<'SQL'
-   SHOW default_transaction_read_only;
-   SELECT pid, application_name, client_addr, state FROM pg_stat_activity
-   WHERE datname = current_database() AND usename = current_user
-     AND backend_type = 'client backend' AND pid <> pg_backend_pid();
-   SELECT id, state, created_at, completed_at FROM public.person_data_request
-   WHERE state IN ('ERASING', 'FAILED')
-      OR (state = 'COMPLETE' AND completed_at >= :'restore_point'::timestamptz);
-   SQL
-   )
-   ```
-
-   For external PostgreSQL, set the same `PGOPTIONS`, and run these statements with `psql` as the login that the source release used.
-3. Require `on` from `SHOW`.
-   Require no other connection of that login. If one remains, find and stop its writer, and run the check again.
-   Require no erasure row, and judge a row as steps 4 to 6 of [Check for erasures before recovery](#check-for-erasures-before-recovery) describe.
 
 #### Take and verify the final archive
 

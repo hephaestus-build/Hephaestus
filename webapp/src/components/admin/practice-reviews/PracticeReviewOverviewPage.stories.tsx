@@ -235,8 +235,26 @@ export const Today = meta.story({
 });
 
 /**
- * All time in place of 12 months: every review since the workspace's first. There is no period
- * before it, so no total is set against anything, and the lists its counts open have no days.
+ * 12 months, for a workspace that runs for years: the year's reviews, set against the 12 months
+ * before them.
+ */
+export const LastTwelveMonths = meta.story({
+	args: { range: "1y" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("radio", { name: "12 months" })).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		await expect(canvas.getAllByText(/the previous 12 months/u).length).toBeGreaterThan(0);
+		canvas.getByText(
+			"How the reviews judged each practice in the last 12 months, the ones that need a look first.",
+		);
+	},
+});
+
+/**
+ * All time: every review since the workspace's first. There is no period before it, so no total is
+ * set against anything, and the lists its counts open have no days.
  */
 export const AllTime = meta.story({
 	args: {
@@ -249,7 +267,6 @@ export const AllTime = meta.story({
 			"aria-checked",
 			"true",
 		);
-		await expect(canvas.queryByRole("button", { name: "12 months" })).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/previous/u)).not.toBeInTheDocument();
 		canvas.getByText(
 			"How the reviews judged each practice over all time, the ones that need a look first.",
@@ -360,6 +377,7 @@ export const OverviewFailed = meta.story({
 	args: {
 		overview: {
 			status: "error",
+			pending: false,
 			error: { status: 500 },
 			onRetry: fn(),
 		},
@@ -417,6 +435,7 @@ export const FoldsItsLongSections = meta.story({
 
 const FAILED_OVERVIEW = {
 	status: "error",
+	pending: false,
 	error: { status: 500 },
 	onRetry: fn(),
 } satisfies ReviewOverviewState;

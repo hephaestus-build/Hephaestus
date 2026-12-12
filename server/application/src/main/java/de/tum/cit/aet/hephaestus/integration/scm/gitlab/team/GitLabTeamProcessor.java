@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>{@code name} = display name (e.g., "alpha")</li>
  *   <li>{@code slug} = relative path from root group (e.g., "group1/alpha")</li>
- *   <li>{@code organization} = root group full path (e.g., "ase/introcourse")</li>
+ *   <li>{@code organization} = root group full path (e.g., "training.fixture.invalid/workshop")</li>
  * </ul>
  */
 @Service
@@ -220,7 +220,8 @@ public class GitLabTeamProcessor {
     /**
      * Computes the relative path from the root group.
      * <p>
-     * Example: fullPath = "ase/introcourse/group1/alpha", rootFullPath = "ase/introcourse"
+     * Example: fullPath = "training.fixture.invalid/workshop/group1/alpha",
+     * rootFullPath = "training.fixture.invalid/workshop"
      * → returns "group1/alpha"
      */
     static String computeRelativePath(String fullPath, String rootFullPath) {

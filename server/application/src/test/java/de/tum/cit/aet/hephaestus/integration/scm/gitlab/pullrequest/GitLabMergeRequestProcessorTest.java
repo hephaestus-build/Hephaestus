@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepos
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestDiffBase;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
@@ -101,6 +102,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private PullRequestDiffBase diffBases;
+
     private GitLabMergeRequestReadiness readiness;
     private GitLabMergeRequestProcessor processor;
     private Repository testRepo;
@@ -116,7 +120,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 Duration.ofMinutes(5));
 
         readiness = new GitLabMergeRequestReadiness(
-                pullRequestRepository, reviewRepository, gitLabUserService, eventPublisher);
+                pullRequestRepository, reviewRepository, gitLabUserService, eventPublisher, diffBases);
         processor = new GitLabMergeRequestProcessor(
                 gitLabUserService,
                 pullRequestRepository,

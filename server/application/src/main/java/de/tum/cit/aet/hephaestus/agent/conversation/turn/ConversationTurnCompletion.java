@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
@@ -85,7 +84,6 @@ public class ConversationTurnCompletion {
     }
 
     private final ConversationTurnService turns;
-    private final DigestAdmission digests;
     private final ConversationClaims conversationClaims;
     private final ConversationReceiptAnswers answers;
     private final LlmUsageEventRepository usage;
@@ -136,9 +134,6 @@ public class ConversationTurnCompletion {
      */
     @Transactional
     public ConversationTurn end(long workspaceId, UUID turnId, int epoch, UUID runId, Ending ending) {
-        Ending admitted = digests.refuses(workspaceId, turnId)
-                ? new Ending(ConversationTurn.Status.FAILED, List.of(), null, DigestAdmission.REFUSED, null, null)
-                : ending;
         return finished(
                 turns.end(
                         workspaceId,
@@ -146,9 +141,9 @@ public class ConversationTurnCompletion {
                         epoch,
                         runId,
                         new ConversationTurnService.Ending(
-                                admitted.outcome(), admitted.entries(), admitted.lastPartial(), admitted.error())),
+                                ending.outcome(), ending.entries(), ending.lastPartial(), ending.error())),
                 epoch,
-                admitted);
+                ending);
     }
 
     /**
@@ -194,7 +189,7 @@ public class ConversationTurnCompletion {
                     cause,
                     lastFailedCall == null ? "none" : lastFailedCall.describe()));
         }
-        bill(turn, attempt);
+        bill(workspaceId, turnId, attempt);
         if (turn.getSurface() != ConversationTurn.Surface.SLACK || turn.getStatus() != ConversationTurn.Status.DONE) {
             // The app shows what a DONE answer showed; a stopped or failed answer may have shown what it called.
             receiptsDue(
@@ -295,7 +290,7 @@ public class ConversationTurnCompletion {
                 ConversationCopyOutcome.UNCONFIRMED,
                 LEASE_LOST,
                 NOT_SHOWN));
-        bill(turn, lost.attempt());
+        bill(workspaceId, turnId, lost.attempt());
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM
                 && turn.getStatus() == ConversationTurn.Status.QUEUED) {
             meters.counter(AgentMetrics.CONVERSATION_TURN_RETRIED).increment();
@@ -303,15 +298,19 @@ public class ConversationTurnCompletion {
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM) completed("lease_expired");
     }
 
-    /** Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). */
+    /**
+     * Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). A turn that is gone
+     * by now has no claim to settle: the deletion unlinks every copy from it. If usage rows still name the turn, their
+     * cost is recorded, but not the turn's surface or status. A person's erasure detaches those rows from the turn
+     * ({@code AgentPersonDataCatalog}), so after it nothing is recorded.
+     */
     @ApplicationModuleListener
     public void billTakenBack(ConversationLedgerEvents.AttemptTakenBack taken) {
-        billLost(new ConversationTurnService.LostAttempt(
-                turns.require(taken.workspaceId(), taken.turnId()),
-                taken.attempt(),
-                taken.admission(),
-                taken.startedAt(),
-                taken.lostAt()));
+        turns.find(taken.workspaceId(), taken.turnId())
+                .ifPresentOrElse(
+                        turn -> billLost(new ConversationTurnService.LostAttempt(
+                                turn, taken.attempt(), taken.admission(), taken.startedAt(), taken.lostAt())),
+                        () -> bill(taken.workspaceId(), taken.turnId(), taken.attempt()));
     }
 
     private void completed(String outcome) {
@@ -448,9 +447,8 @@ public class ConversationTurnCompletion {
      * Records what the attempt's calls cost, from their ledger rows: the calls that ended by now. An attempt that made no
      * call, or a call without a price, records nothing.
      */
-    private void bill(ConversationTurn turn, int attempt) {
-        BigDecimal cost = usage.sumAttemptCost(
-                turn.getWorkspaceId(), UsageSourceType.CONVERSATION_TURN.name(), turn.getId(), attempt);
+    private void bill(long workspaceId, UUID turnId, int attempt) {
+        BigDecimal cost = usage.sumAttemptCost(workspaceId, UsageSourceType.CONVERSATION_TURN.name(), turnId, attempt);
         if (cost == null) return;
         DistributionSummary.builder(AgentMetrics.CONVERSATION_TURN_COST)
                 .baseUnit("usd")

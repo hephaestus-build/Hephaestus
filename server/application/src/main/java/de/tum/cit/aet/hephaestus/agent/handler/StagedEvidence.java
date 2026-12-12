@@ -67,9 +67,9 @@ final class StagedEvidence {
 
     static void merge(ObjectMapper mapper, ReviewCompositionBasis basis, List<StagedPractice> staged) {
         var files = new TreeMap<String, byte[]>();
-        basis.getPayload()
-                .path("files")
-                .properties()
+        basis.getPayload().path("files").properties().stream()
+                // The manifest keeps checkout provenance. The staged copies supply the cited bytes.
+                .filter(entry -> !entry.getKey().startsWith("repos/"))
                 .forEach(entry -> files.put(
                         entry.getKey(),
                         Base64.getDecoder().decode(entry.getValue().asString())));
@@ -128,11 +128,12 @@ final class StagedEvidence {
         files.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(sealed));
         files.put(SandboxLayout.PRACTICES_PREFIX + "index.json", mapper.writeValueAsBytes(practices.values()));
         var payload = mapper.createObjectNode();
-        var copies = payload.putArray("copies");
+        var copies = mapper.createArrayNode();
         staged.stream()
                 .map(entry -> Map.of("copyId", entry.evidence().path("copyId").asString(), "attempt", entry.attempt()))
                 .distinct()
                 .forEach(copy -> copies.add(mapper.valueToTree(copy)));
+        basis.setCopies(copies);
         var encoded = payload.putObject("files");
         files.forEach((path, bytes) -> encoded.put(path, Base64.getEncoder().encodeToString(bytes)));
         basis.setPayload(payload);

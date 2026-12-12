@@ -30,7 +30,7 @@ function renderDialog(overrides: Partial<AdminLlmConnectionFormDialogProps> = {}
 		open: true,
 		onOpenChange: vi.fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: vi.fn(),
 		onUpdate: vi.fn(),
 		onProbe: vi.fn(),
@@ -82,17 +82,15 @@ describe("AdminLlmConnectionFormDialog", () => {
 			"openai-responses",
 			401,
 			"We could not fetch the model list. The provider answered with HTTP 401.",
-			1,
 		],
 		[
 			"openai-completions",
 			404,
 			"We could not fetch the model list. The provider answered with HTTP 404.",
-			1,
 		],
 	] as const)(
 		"reports a failed probe of a %s connection with HTTP %i as: %s",
-		(apiProtocol, statusCode, text, alerts) => {
+		(apiProtocol, statusCode, text) => {
 			const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
 			renderDialog({ editing: { ...connection, apiProtocol }, onProbeSaved });
 			fireEvent.click(screen.getByRole("button", { name: "Test saved connection" }));
@@ -104,8 +102,9 @@ describe("AdminLlmConnectionFormDialog", () => {
 					message: `The provider answered with HTTP ${statusCode}.`,
 				});
 			});
-			screen.getByText((content) => content.startsWith(text));
-			expect(screen.queryAllByRole("alert")).toHaveLength(alerts);
+			// The answer to the press arrives in the region that was there before it, and interrupts nothing.
+			expect(screen.getByRole("status").textContent).toContain(text);
+			expect(screen.queryByRole("alert")).toBeNull();
 		},
 	);
 

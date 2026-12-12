@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.sandbox.claim;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
@@ -104,11 +105,20 @@ public class AgentSandboxes {
         UNISOLATED,
         /** A report draft returned its lease and waits for its next attempt. */
         DRAFT_REQUEUED,
+        /** The sandbox token arrived from a different address than the first call. */
+        FOREIGN_ADDRESS,
+        /** A server of the previous release made the sandbox ready without binding its address. */
+        UNBOUND,
         /**
          * Its claim put the run back on a hold, such as a full model pool. The run is not due, so the sandbox would only
          * keep a slot that the dispatch needs, until the reaper's next pass.
          */
-        RUN_HELD;
+        RUN_HELD,
+        /**
+         * A conversation turn received a repository's content in it. A later attempt could read that content from a
+         * file or a process that the tool user left, with no record of the source, so the next run gets a new sandbox.
+         */
+        CARRIES_SOURCE;
 
         /** The reason as the event and the counter name it. */
         public String value() {
@@ -241,17 +251,41 @@ public class AgentSandboxes {
                 .collect(Collectors.toSet());
     }
 
+    /** The result of checking a verified token against the live sandbox and its address. */
+    public record Authentication(Optional<LiveSandbox> sandbox, boolean foreignAddress) {}
+
     /**
      * The sandbox that a valid token names, while it is live and before its shutdown. The gateway asks for every
-     * request, so a token stops working as soon as its sandbox is taken back. The first call makes the sandbox {@code
-     * READY}; a later call that leases nothing is no use of it, so a sandbox that only polls still goes idle.
+     * request, so a token stops working as soon as its sandbox is taken back. The first call sets its address and
+     * makes it {@code READY}. A later call from a different address takes the sandbox back.
      */
-    public Optional<LiveSandbox> authenticate(SandboxJwt token) {
-        return Optional.ofNullable(transactions.execute(status -> sandboxes
-                        .markReady(token.sandboxId(), token.workspaceId(), token.subjectKey())
-                        .or(() -> sandboxes.findReady(token.sandboxId(), token.workspaceId(), token.subjectKey()))
-                        .orElse(null)))
-                .map(AgentSandboxes::live);
+    public Authentication authenticate(SandboxJwt token, String address) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var live = sandboxes
+                    .markReady(token.sandboxId(), token.workspaceId(), token.subjectKey(), address)
+                    .or(() -> sandboxes.findReady(token.sandboxId(), token.workspaceId(), token.subjectKey(), address))
+                    .map(AgentSandboxes::live);
+            if (live.isPresent()) return new Authentication(live, false);
+
+            var other = sandboxes.lockReadyFromAnotherAddress(
+                    token.sandboxId(), token.workspaceId(), token.subjectKey(), address);
+            other.ifPresent(row -> {
+                String bound = row.getAddress();
+                if (bound == null) {
+                    revoke(live(row), Revocation.UNBOUND);
+                    return;
+                }
+                revoke(live(row), Revocation.FOREIGN_ADDRESS);
+                TransactionCallbacks.afterCommit(
+                        () -> SandboxEvents.event(log.atWarn(), "agent.sandbox.address_mismatch", row)
+                                .addKeyValue("sandbox.bound_address", bound)
+                                .addKeyValue("sandbox.caller_address", address)
+                                .log("Sandbox token used from a different address"));
+            });
+            // An unbound sandbox is an upgrade's leftover, not a token from another address: a plain refusal.
+            return new Authentication(
+                    Optional.empty(), other.map(row -> row.getAddress() != null).orElse(false));
+        }));
     }
 
     /** The run's first start, and whether its current physical sandbox served a claim before this one. */
@@ -264,13 +298,24 @@ public class AgentSandboxes {
                 .map(start -> new RunStart(start.getStartedAt(), start.getCold()));
     }
 
-    /** Holds a live sandbox until the current transaction commits. */
-    public boolean hold(LiveSandbox sandbox) {
+    /**
+     * Holds a live sandbox until the current transaction commits. With {@code carriesSource}, the transaction also
+     * marks that the sandbox receives a repository's content, so it serves no later run ({@link
+     * Revocation#CARRIES_SOURCE}). The caller sends the content only after the commit, so a sandbox that got it is
+     * always marked. Such a hold takes the row exclusively: two that shared it and then marked it would deadlock.
+     */
+    public boolean hold(LiveSandbox sandbox, boolean carriesSource) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Holding a sandbox requires a transaction");
-        return sandboxes
-                .lockLive(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
-                .isPresent();
+        if (!carriesSource)
+            return sandboxes
+                    .lockLive(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
+                    .isPresent();
+        if (sandboxes
+                .lockLiveToMark(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
+                .isEmpty()) return false;
+        sandboxes.markCarriesSource(sandbox.id(), sandbox.workspaceId());
+        return true;
     }
 
     /**
@@ -337,6 +382,13 @@ public class AgentSandboxes {
         if (sandboxes
                 .tryLockForClaim(sandbox.id(), sandbox.workspaceId(), sandbox.subjectKey())
                 .isEmpty()) return Claim.EMPTY;
+        // Checked before any run is claimed: if the revocation fails, the claim rolls back and no run starts here. The
+        // run's end retires such a sandbox already (SourceCarrierSandboxes); this is the guard for any run that did not
+        // end, such as one whose lease was lost.
+        if (sandboxes.carriesSource(sandbox.id(), sandbox.workspaceId())) {
+            revoke(sandbox, Revocation.CARRIES_SOURCE);
+            return new Claim(null, true);
+        }
         var lease = runs.claimSubject(sandbox.workspaceId(), sandbox.subjectKey(), kinds);
         if (lease.isEmpty()) return Claim.EMPTY;
         var leased = lease.get();
@@ -360,6 +412,26 @@ public class AgentSandboxes {
                 return Claim.EMPTY;
             }
             sandboxes.used(sandbox.id(), sandbox.workspaceId());
+            // A composition's first claim binds the deadline after the claim read the lease, and the driver times the
+            // run from the deadline that it receives. A turn's or a digest's deadline is on the conversation clock,
+            // which the driver does not read, so their lease stays as it was read.
+            Instant written = leased.kind() == AgentRunKind.TURN || leased.kind() == AgentRunKind.DIGEST
+                    ? null
+                    : runs.find(new AgentRunRef(leased.runId(), sandbox.workspaceId()))
+                            .map(AgentRun::getDeadline)
+                            .orElse(null);
+            var answered = written == null || written.equals(leased.deadline())
+                    ? leased
+                    : new AgentRunLease(
+                            leased.runId(),
+                            leased.workspaceId(),
+                            leased.kind(),
+                            leased.concurrencyKey(),
+                            leased.attempt(),
+                            leased.epoch(),
+                            leased.leasedAt(),
+                            leased.leasedUntil(),
+                            written);
             TransactionCallbacks.afterCommit(() -> log.atInfo()
                     .addKeyValue("event.name", "agent.sandbox.leased")
                     .addKeyValue(StructuredLogKeys.SANDBOX_NAME, sandbox.claimName())
@@ -368,7 +440,7 @@ public class AgentSandboxes {
                     .addKeyValue(StructuredLogKeys.RUN_ID, leased.runId())
                     .addKeyValue(StructuredLogKeys.RUN_EPOCH, leased.epoch())
                     .log("Sandbox leased its subject's next run"));
-            return new Claim(leased, false);
+            return new Claim(answered, false);
         } finally {
             if (previous == null) MDC.clear();
             else MDC.setContextMap(previous);

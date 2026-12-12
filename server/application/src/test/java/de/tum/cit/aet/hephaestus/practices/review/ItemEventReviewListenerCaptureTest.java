@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventView;
@@ -107,6 +108,18 @@ class ItemEventReviewListenerCaptureTest {
 
         assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
                 .isInstanceOf(ItemCaptureException.class);
+
+        verify(events, never()).decide(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldPassOnTheSameFailureWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
+        offer(ItemCaptureCode.CAPTURE_FAILED);
+        var missing = new EntityNotFoundException("Review dependency");
+        doThrow(missing).when(reviews).request(any());
+
+        assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .isSameAs(missing);
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
     }
@@ -269,7 +282,7 @@ class ItemEventReviewListenerCaptureTest {
                         new ItemEventService.Open(
                                 older, PUSHED, "head", ItemEventState.RECORDED, null, NOW.minusSeconds(60), NOW),
                         new ItemEventService.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW)));
-        when(events.windowCloses(any())).thenReturn(NOW.minusSeconds(1));
+        when(events.windowCloses(eq(KIND), any())).thenReturn(NOW.minusSeconds(1));
         return older;
     }
 

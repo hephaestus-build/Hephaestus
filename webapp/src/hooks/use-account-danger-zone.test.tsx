@@ -20,7 +20,7 @@ import {
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 
 import { DangerZoneSection } from "@/components/settings/DangerZoneSection";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 
 import { useAccountDangerZone } from "./use-account-danger-zone";
 
@@ -69,7 +69,7 @@ describe("useAccountDangerZone — data export", () => {
 		renderWithClient(
 			<>
 				<DangerZone onAccountDeleted={vi.fn()} />
-				<Toaster />
+				<ToastHost />
 			</>,
 		);
 		fireEvent.click(screen.getByRole("button", { name: /Request export/u }));
@@ -92,7 +92,7 @@ describe("useAccountDangerZone — data export", () => {
 		renderWithClient(
 			<>
 				<DangerZone onAccountDeleted={vi.fn()} />
-				<Toaster />
+				<ToastHost />
 			</>,
 		);
 		fireEvent.click(screen.getByRole("button", { name: /Request export/u }));
@@ -186,7 +186,7 @@ describe("useAccountDangerZone — records delivered for an access request", () 
 		renderWithClient(
 			<>
 				<DangerZone onAccountDeleted={vi.fn()} />
-				<Toaster />
+				<ToastHost />
 			</>,
 		);
 
@@ -225,7 +225,7 @@ async function submitDeleteWithResponse(status: number, type: string) {
 	renderWithClient(
 		<>
 			<DangerZone onAccountDeleted={onAccountDeleted} />
-			<Toaster />
+			<ToastHost />
 		</>,
 	);
 	openDeleteDialog();

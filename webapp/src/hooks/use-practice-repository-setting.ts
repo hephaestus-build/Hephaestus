@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	getPracticeRepositoryQueryKey,
@@ -116,9 +117,7 @@ export function usePracticeRepositorySetting(workspaceSlug: string) {
 		state = {
 			status: "error",
 			error: repositoryQuery.error,
-			onRetry: () => {
-				void repositoryQuery.refetch();
-			},
+			...readRetry(repositoryQuery),
 		};
 	} else {
 		state = { status: "loading" };
@@ -129,9 +128,7 @@ export function usePracticeRepositorySetting(workspaceSlug: string) {
 		repositories = {
 			status: "error",
 			error: repositoriesQuery.error,
-			onRetry: () => {
-				void repositoriesQuery.refetch();
-			},
+			...readRetry(repositoriesQuery),
 		};
 	} else if (repositoriesQuery.isPending || repositoriesQuery.hasNextPage) {
 		repositories = { status: "loading" };

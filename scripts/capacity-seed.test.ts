@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import { test } from "node:test";
 
-import { releaseSilentMode } from "./lib/capacity-seed.ts";
+import { bindLiveModel, releaseSilentMode } from "./lib/capacity-seed.ts";
 import { asRecord, parseJson } from "./lib/json.ts";
 
 interface Seen {
@@ -107,5 +107,49 @@ await test("the drill reports Silent Mode that stays engaged, and fails on a ref
 			await assert.rejects(releaseSilentMode(base, "token-1"), /PATCH: HTTP 403/u);
 		},
 		{ refuse: true },
+	);
+});
+
+await test("the live pass binds the gateway's model behind the forwarder to conversations and reviews", async () => {
+	const calls: { method: string; path: string; body: unknown }[] = [];
+	await bindLiveModel(
+		async (method, path, body) => {
+			calls.push({ method, path, body });
+			if (method === "GET") {
+				return [];
+			}
+			if (path.endsWith("/probe")) {
+				return { reachable: true };
+			}
+			return method === "POST" ? { id: 7 } : null;
+		},
+		"lf-proof",
+		"http://live.capacity-bench-turn-roll.svc.cluster.local:8080/v1",
+		"gateway-model",
+		"test-key",
+	);
+	const connection = calls.find(
+		({ method, path }) => method === "POST" && path === "/workspaces/lf-proof/llm/connections",
+	);
+	assert.deepEqual(connection?.body, {
+		displayName: "Team proof live gateway",
+		slug: "team-proof-live",
+		baseUrl: "http://live.capacity-bench-turn-roll.svc.cluster.local:8080/v1",
+		apiProtocol: "openai-completions",
+		authMode: "BEARER",
+		apiKey: "test-key",
+		enabled: false,
+	});
+	const model = calls.find(({ method, path }) => method === "POST" && path.endsWith("/models"));
+	assert.equal(asRecord(model?.body, "model").upstreamModelId, "gateway-model");
+	assert.deepEqual(
+		calls
+			.filter(({ method }) => method === "PUT")
+			.map(({ path, body }) => [path, asRecord(body ?? {}, "body").workspaceModelId]),
+		[
+			["/admin/llm/settings", undefined],
+			["/workspaces/lf-proof/model-assignments/CONVERSATION?dataHandlingTier=IN_HOUSE", 7],
+			["/workspaces/lf-proof/model-assignments/PRACTICE_REVIEW?dataHandlingTier=IN_HOUSE", 7],
+		],
 	);
 });

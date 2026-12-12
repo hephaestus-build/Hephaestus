@@ -38,7 +38,7 @@ import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -86,9 +86,14 @@ function AdminUsersPage() {
 		...offsetPageParams,
 	});
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
-	const list = infiniteListState(listQuery, (pages) => ({
-		users: pages.flatMap((page) => page.content),
-	}));
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, listQuery.fetchStatus);
+	const list = infiniteListState(
+		listQuery,
+		(pages) => ({
+			users: pages.flatMap((page) => page.content),
+		}),
+		pausedNextPage,
+	);
 	const loaded = list.status === "ready" ? list : undefined;
 	const allUsers = loaded?.users ?? [];
 
@@ -270,12 +275,8 @@ function AdminUsersPage() {
 
 			<AdminUsersTable
 				users={filteredUsers}
-				isLoading={list.status === "loading"}
-				loadFailure={
-					list.status === "error"
-						? { error: list.error, onRetry: list.onRetry, pending: listQuery.isFetching }
-						: undefined
-				}
+				loading={list.status === "loading"}
+				loadFailure={list.status === "error" ? list : undefined}
 				hasSearch={term !== ""}
 				totalLoaded={allUsers.length}
 				currentUserId={currentUserId}
@@ -298,7 +299,7 @@ function AdminUsersPage() {
 			<ChangeRoleDialog
 				icon={roleTarget?.user.appRole === "APP_ADMIN" ? ShieldOff : ShieldCheck}
 				user={roleTarget?.user ?? null}
-				isPending={updateRole.isPending}
+				pending={updateRole.isPending}
 				errorMessage={
 					updateRole.isError
 						? problemDetailOf(updateRole.error, "We could not update the role. Try again.")
@@ -325,6 +326,7 @@ function AdminUsersPage() {
 				loading={confirmAccess.loading}
 				error={confirmAccess.error}
 				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
 				onSignIn={confirmAccess.signIn}
 			/>
 

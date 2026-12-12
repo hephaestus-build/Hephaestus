@@ -380,9 +380,9 @@ config:
   # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice
   # results. docs/admin/data-retention.mdx.
   feedbackRetention: P400D
-  # How long after a course ends its project teams' submitted work is kept: one number of years, months or days from the course end,
-  # at most 10 years, such as P6M or P0D. docs/admin/data-retention.mdx.
-  teamWorkKeepAfterCourseEnd: P6M
+  # How long after the default project end its project teams' submitted work is kept: one number of years, months or
+  # days from the default project end, at most 10 years, such as P6M or P0D. docs/admin/data-retention.mdx.
+  teamWorkKeepAfterProjectEnd: P6M
   # A second currency beside USD for AI spend: empty, or EUR. docs/admin/ai-providers.mdx.
   llmDisplayCurrency: ""
   # Model endpoints on a private network: host names, IP addresses or CIDR ranges that provider base
@@ -400,6 +400,9 @@ config:
   scmPrivateHosts: []
   # The organization that runs research on this instance, as the privacy notice names it.
   researchOrganization: ""
+  # The smallest research dataset that an export may hold. At least 20: the server does not start
+  # with a lower value. docs/admin/research-program.mdx.
+  researchMinPeople: 20
   # Who creates workspaces. ADMIN_ONLY: instance admins create them, and a GitHub App installation
   # waits until an instance admin adopts it. SELF_SERVICE: every signed-in user can create one, and
   # each GitHub App installation creates its own. docs/admin/github-integration.mdx.
@@ -491,7 +494,7 @@ config:
     from: ""
     fromName: Hephaestus
     replyTo: ""
-    # The instance's daily send budget. Optional emails, such as digests, count toward both.
+    # The instance's daily send budget. Optional emails, such as product feedback notifications, count toward both.
     rateLimit:
       dailyCapacity: 250
       optionalDailyCapacity: 200

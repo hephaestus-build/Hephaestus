@@ -29,6 +29,8 @@ export interface ConfirmAccessDialogProps {
 	maxAgeSeconds?: number;
 	onSignIn: (registrationId: string) => void;
 	onRetry: () => void;
+	/** The read of the sign-in options runs again: Retry keeps focus and ignores a press. */
+	retrying: boolean;
 }
 
 function signInWindow(maxAgeSeconds: number): string {
@@ -44,6 +46,7 @@ export function ConfirmAccessDialog({
 	maxAgeSeconds,
 	onSignIn,
 	onRetry,
+	retrying,
 }: ConfirmAccessDialogProps) {
 	let body: ReactNode;
 	if (loading) {
@@ -57,8 +60,8 @@ export function ConfirmAccessDialog({
 		body = (
 			<>
 				<p role="alert">We could not load the sign-in options.</p>
-				<Button variant="outline" onClick={onRetry}>
-					Retry
+				<Button variant="outline" pending={retrying} onClick={onRetry}>
+					{retrying ? "Retrying…" : "Retry"}
 				</Button>
 			</>
 		);

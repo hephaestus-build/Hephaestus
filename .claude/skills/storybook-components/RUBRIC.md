@@ -16,7 +16,7 @@ ratio is evidence about a band, not a defect count.
 ## Dimension 1 — Can the props type express a state the product cannot?
 
 - **D** — Two or more booleans encode one mode (`n` booleans, `2^n` representable, `<2^n` real).
-  Or the component that owns the swapping region takes parallel `isLoading` + `data` + `error`.
+  Or the component that owns the swapping region takes parallel `loading` + `data` + `error`.
 - **C** — No impossible pair exists.
   But a prop is derivable from another existing prop.
   Or an `on`-prefixed value prop reads as a handler.
@@ -30,13 +30,11 @@ ratio is evidence about a band, not a defect count.
   The screen has exactly one `switch`.
 
 ```
-grep -rn "isLoading: boolean;\|isLoading?: boolean" webapp/src/components --include="*.tsx" | grep -v stories
+git grep -nE '^[[:space:]]+loading[?]?: boolean' -- 'webapp/src/components/**/*.tsx' ':!*.stories.tsx'
 grep -rnE "^\s+\w+\??: boolean;" webapp/src/components --include="*.tsx" | grep -v stories
 ```
 Then ask of each hit: *how many of the 2^n combinations does the render actually distinguish?*
 
-The tree carries dozens of `isLoading` props.
-**That is not dozens of defects.**
 A list shell whose toolbar renders through every branch legitimately takes the triple. Exemplar:
 `webapp/src/components/admin/practice-reviews/review-states.ts`, whose `ReviewSectionState` is a
 discriminated union over the states a section can be in rather than parallel flags.

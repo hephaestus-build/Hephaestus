@@ -60,7 +60,7 @@ export const Mobile = meta.story({
 	},
 	globals: {
 		viewport: {
-			value: "mobile1",
+			value: "mobile",
 			isRotated: false,
 		},
 	},

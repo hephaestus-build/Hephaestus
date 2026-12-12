@@ -13,14 +13,18 @@ public record ConversationTurnAnchorDTO(
         @NotNull ConversationAnchors.@NonNull Kind kind,
 
         @NotNull
-        @Size(max = 64)
-        @Schema(description = "WORK_ITEM: the team item's id. OBSERVATION: the observation's id.")
+        @Size(max = ConversationAnchors.MAX_ID_LENGTH)
+        @Schema(
+                description = "WORK_ITEM: the team item's id. ELEMENT: the element's id in the version's snapshot."
+                        + " OBSERVATION: the observation's id.")
         @NonNull
         String id,
 
         @NotNull
         @Size(max = 64)
-        @Schema(description = "WORK_ITEM: the submitted version's id. OBSERVATION: the observation's id again.")
+        @Schema(
+                description = "WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION: the observation's id"
+                        + " again.")
         @NonNull
         String revision,
 

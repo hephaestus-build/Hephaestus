@@ -1,7 +1,8 @@
+import { focusManager } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http, type PathParams } from "msw";
+import { HttpResponse, http, type HttpResponseResolver, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it, vi } from "vitest";
 
 import {
@@ -24,6 +25,7 @@ import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -141,6 +143,14 @@ function publicWork(title = "Public work", cursor?: string): Wire<CursorPageDtoP
 		],
 		nextCursor: cursor,
 	};
+}
+
+function earlierWork(answer: () => Response) {
+	const read: HttpResponseResolver = ({ request }) =>
+		new URL(request.url).searchParams.has("cursor")
+			? answer()
+			: HttpResponse.json(publicWork("Latest public work", "earlier"));
+	return http.get("*/public/workspaces/:slug/activity/people/:login/work", read);
 }
 
 function publishPerson(reads: URL[] = [], workReads: URL[] = []) {
@@ -267,7 +277,7 @@ describe("the address of a workspace", () => {
 		expect(names()).toHaveLength(2);
 	});
 
-	it("offers a retry inside a direct public person drawer when its parent page fails", async () => {
+	it("keeps the public person drawer Retry focused while its parent page loads again", async () => {
 		const user = userEvent.setup();
 		const parentRetry = deferred<Response>();
 		const detailReads: URL[] = [];
@@ -303,12 +313,7 @@ describe("the address of a workspace", () => {
 			expect(within(panel).queryByText("Loading activity…")).toBeNull();
 			const [retry] = within(panel).getAllByRole("button", { name: "Retry" });
 			assert(retry);
-			await user.click(retry);
-			await waitFor(() => expect(parentReads).toBe(2));
-			// While the retry is out, the level shows its loading shape, not the earlier failure.
-			const retrying = screen.getByRole("dialog", { name: "ada" });
-			await within(retrying).findByText("Loading this person’s activity…");
-			expect(within(retrying).queryByText("We could not load this person’s activity")).toBeNull();
+			await expectPendingRetry(retry, () => parentReads, user);
 			expect(detailReads).toHaveLength(0);
 			expect(workReads).toHaveLength(0);
 			parentRetry.resolve(HttpResponse.json(publicActivity()));
@@ -547,6 +552,49 @@ describe("the address of a workspace", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(router.state.location.search.repo).toBe("acme/api");
 		expect(router.state.location.search.range).toBe("30d");
+	});
+
+	it("keeps earlier public activity pending while its first retry waits for the tab", async () => {
+		vi.stubGlobal("IntersectionObserver", ObserverStub);
+		const nextAnswer = vi
+			.fn<() => Response>()
+			.mockReturnValueOnce(HttpResponse.json({ status: 503 }, { status: 503 }))
+			.mockReturnValueOnce(HttpResponse.json({ content: [] }));
+		server.use(unauthenticatedUser);
+		publish();
+		publishPerson();
+		server.use(earlierWork(nextAnswer));
+		const queryClient = testQueryClient({ retry: 1 });
+		renderRouteAtWithRouter("/w/acme?detail=person:ada", queryClient);
+		const more = await screen.findByRole(
+			"button",
+			{ name: "Show earlier activity" },
+			ROUTE_RENDER_WAIT,
+		);
+		const workKey = getPublicActivityPersonWorkInfiniteQueryKey({
+			path: { slug: "acme", login: "ada" },
+			query: { range: "90d", size: 30 },
+		});
+		const user = userEvent.setup();
+		more.focus();
+		act(() => focusManager.setFocused(false));
+		try {
+			await user.keyboard("{Enter}");
+			await waitFor(() => {
+				expect(queryClient.getQueryState(workKey)?.fetchStatus).toBe("paused");
+				expect(queryClient.getQueryState(workKey)?.fetchFailureCount).toBe(1);
+			});
+			expect(screen.getByRole("button", { name: "Loading…" })).toBe(more);
+			expect(document.activeElement).toBe(more);
+			expect(more.getAttribute("aria-disabled")).toBe("true");
+			expect(nextAnswer).toHaveBeenCalledExactlyOnceWith();
+		} finally {
+			act(() => focusManager.setFocused(true));
+			await waitFor(() => expect(more.isConnected).toBe(false));
+			act(() => focusManager.setFocused(undefined));
+		}
+		expect(nextAnswer).toHaveBeenCalledTimes(2);
+		screen.getByRole("link", { name: /Latest public work/u });
 	});
 
 	it("does not restore denied person data or old work after a later network failure", async () => {
@@ -800,6 +848,35 @@ function visit() {
 const NOTICE = { name: "Acme has a public activity page" };
 
 describe("a signed-in person who is not a member", () => {
+	it("keeps Retry focused while public activity reloads and updates the page metadata", async () => {
+		visit();
+		const user = userEvent.setup();
+		const read = holdReadRetry("*/public/workspaces/acme/activity", () =>
+			HttpResponse.json(publicActivity({ allowSearchEngines: true })),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme");
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		const routeLoads = vi.fn();
+		const unsubscribe = router.subscribe("onBeforeLoad", routeLoads);
+		try {
+			expect(document.title).toBe("Public activity · Hephaestus");
+			expect(document.querySelector('meta[name="robots"][content="noindex"]')).not.toBeNull();
+			await expectPendingRetry(retry, read.readCount, user, () => {
+				act(() => {
+					retry.click();
+					retry.click();
+				});
+			});
+			expect(routeLoads).toHaveBeenCalledOnce();
+		} finally {
+			unsubscribe();
+			read.finish();
+		}
+		await screen.findByRole("heading", { name: "Acme activity" });
+		expect(document.title).toBe("Acme activity · Hephaestus");
+		expect(document.querySelector('meta[name="robots"][content="noindex"]')).toBeNull();
+	});
+
 	it("sees the page without the notice, which only a member can answer", async () => {
 		const { asked } = visit();
 		const { router } = renderRouteAtWithRouter("/w/acme");

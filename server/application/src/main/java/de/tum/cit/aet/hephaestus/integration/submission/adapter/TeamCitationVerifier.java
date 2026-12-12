@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -64,7 +65,7 @@ public class TeamCitationVerifier implements CitationVerifier {
                 refusals.add(new CitationRefusal(
                         citation.index(),
                         CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
-                        "The cited lines are not within exactly one element"));
+                        unresolved(citation, elements)));
                 continue;
             }
             anchors.put(
@@ -90,6 +91,32 @@ public class TeamCitationVerifier implements CitationVerifier {
                     && citation.endLine() <= element.getLastLine()) return element;
         }
         return null;
+    }
+
+    /**
+     * Why a citation names no one element, with the elements its range crosses, so a correction can cite one of them. It
+     * names at most three, by id and lines, and never their text.
+     */
+    private static String unresolved(CitationToCheck citation, List<ElementLines> elements) {
+        String range = citation.path() + ":" + citation.startLine() + "-" + citation.endLine();
+        String unresolved = "The cited lines " + range + " are not within exactly one element";
+        var named = snapshot(citation);
+        if (named == null) return unresolved;
+        CitedSnapshot cited = named;
+        var crossed = elements.stream()
+                .filter(element -> element.getRole().equals(cited.role().name())
+                        && element.getSnapshotKey().equals(cited.key())
+                        && element.getFirstLine() <= citation.endLine()
+                        && citation.startLine() <= element.getLastLine())
+                .toList();
+        if (crossed.isEmpty()) return unresolved;
+        var listed = crossed.stream()
+                .limit(3)
+                .map(element -> "[" + element.getElementId() + "] lines " + element.getFirstLine() + "-"
+                        + element.getLastLine())
+                .collect(Collectors.joining(", "));
+        String more = crossed.size() > 3 ? " and " + (crossed.size() - 3) + " more" : "";
+        return unresolved + ": they cross " + listed + more;
     }
 
     private record CitedSnapshot(TeamSnapshotRole role, String key) {}

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStartCheck;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
@@ -42,11 +43,17 @@ public class ReviewJobAssignments {
     public List<ReviewAssignmentSnapshot> load(long workspaceId, UUID reviewId, ReviewJobInput input) {
         ReviewSnapshot review = reviews.find(workspaceId, reviewId)
                 .orElseThrow(() -> invalid("The review is unavailable in this workspace"));
+        if (input.assignments().stream().anyMatch(id -> !id.reviewId().equals(reviewId)))
+            throw invalid("The frozen assignment does not match the job input");
+        var byPractice = assignments.findForItem(
+                workspaceId,
+                reviewId,
+                input.itemId(),
+                input.assignments().stream().map(ReviewAssignmentId::practiceId).toList());
         return input.assignments().stream()
                 .map(id -> {
-                    var assignment = assignments
-                            .find(workspaceId, id)
-                            .orElseThrow(() -> invalid("A frozen review assignment is unavailable"));
+                    var assignment = byPractice.get(id.practiceId());
+                    if (assignment == null) throw invalid("A frozen review assignment is unavailable");
                     if (!assignment.id().equals(id)
                             || !id.reviewId().equals(review.id())
                             || id.itemId() != input.itemId()
@@ -144,14 +151,18 @@ public class ReviewJobAssignments {
                 job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
     }
 
-    public boolean readyToSeal(ReviewJob job) {
-        return hasStaged(job) && open(job).isEmpty();
+    public boolean readyToSeal(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return hasStaged(job) && open(job, assigned).isEmpty();
     }
 
     public List<ReviewAssignmentSnapshot> open(ReviewJob job) {
+        return open(job, load(job));
+    }
+
+    private List<ReviewAssignmentSnapshot> open(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
         var ended = membership.endedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId());
         var captured = job.getCapture();
-        return load(job).stream()
+        return assigned.stream()
                 .filter(assignment -> !ended.contains(assignment.practice().practiceId()))
                 .filter(assignment -> captured == null
                         || !captured.path("readiness")

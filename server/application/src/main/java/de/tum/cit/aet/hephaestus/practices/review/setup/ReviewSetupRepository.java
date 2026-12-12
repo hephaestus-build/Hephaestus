@@ -98,6 +98,45 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
         """, nativeQuery = true)
     Optional<Offered> findByRequestKey(@Param("workspaceId") long workspaceId, @Param("requestKey") UUID requestKey);
 
+    @Query("""
+        SELECT t.teamId FROM ReviewSetupTeam t
+         WHERE t.setupId = :setupId AND t.workspaceId = :workspaceId
+        """)
+    List<UUID> findTeamIds(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
+
+    /** The setup's practices with their current versions, as {@code practiceId:versionId} in practice order. */
+    @Query(value = """
+        SELECT p.id || ':' || p.current_version_id
+          FROM review_setup_practice sp
+          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state = 'ACTIVE'
+         WHERE sp.setup_id = :setupId AND sp.workspace_id = :workspaceId
+         ORDER BY p.id
+        """, nativeQuery = true)
+    List<String> findPracticeVersions(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
+
+    /**
+     * How many reviews of the version under the setup, made with exactly these practice versions, failed or stopped
+     * partway: each one lets a member ask again. A review made with older practice versions does not count: a late end
+     * of it must not move the key of the review that already runs.
+     *
+     * @param practiceVersions the setup's practices with their current versions, as {@link #findPracticeVersions} lists
+     *     them, joined with commas
+     */
+    @Query(value = """
+        SELECT count(*) FROM review r
+         WHERE r.workspace_id = :workspaceId AND r.setup_id = :setupId AND r.item_version = :version
+           AND r.version_kind = 'SUBMITTED_VERSION' AND r.status IN ('FAILED', 'PARTIAL')
+           AND CAST(:practiceVersions AS text) = (
+               SELECT string_agg(rp.practice_id || ':' || rp.practice_version_id, ',' ORDER BY rp.practice_id)
+                 FROM review_practice rp
+                WHERE rp.review_id = r.id AND rp.workspace_id = r.workspace_id)
+        """, nativeQuery = true)
+    long countRetriable(
+            @Param("workspaceId") long workspaceId,
+            @Param("setupId") UUID setupId,
+            @Param("version") String version,
+            @Param("practiceVersions") String practiceVersions);
+
     /** The team's standing setups. An offer leaves at most one; each names this one team. */
     @Query(value = """
         SELECT s.id AS "id", false AS "removed",

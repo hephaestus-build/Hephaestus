@@ -605,6 +605,7 @@ it("closes the panel when a link in an answer opens another page, which is then 
 			{
 				id: "f8000000-0000-4000-8000-000000000002",
 				kind: "FEEDBACK",
+				available: true,
 				text: "Add one line on the trade-off before you merge.",
 				itemId: 433,
 			},
@@ -692,6 +693,7 @@ it.each([
 				{
 					id: "f8000000-0000-4000-8000-000000000002",
 					kind: "FEEDBACK",
+					available: true,
 					text: "Add one line on the trade-off before you merge.",
 					itemId: 433,
 				},

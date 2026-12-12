@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -31,6 +32,7 @@ export interface GroupVisualPickerProps {
 	color?: string | null;
 	onChange: (patch: { icon?: string; color?: string }) => void;
 	disabled?: boolean;
+	savesOnChange?: boolean;
 }
 
 export function GroupVisualPicker({
@@ -41,6 +43,7 @@ export function GroupVisualPicker({
 	color,
 	onChange,
 	disabled,
+	savesOnChange = false,
 }: GroupVisualPickerProps) {
 	const activeIcon = icon ?? DEFAULT_GROUP_ICON;
 	const activeColor = color ?? DEFAULT_GROUP_COLOR;
@@ -93,7 +96,12 @@ export function GroupVisualPicker({
 							disabled={disabled}
 							value={[activeColor]}
 							deselectable={false}
-							onValueChange={([nextColor]) => onChange({ color: nextColor })}
+							onValueChange={([nextColor], details) => {
+								if (savesOnChange) {
+									details.cancel();
+								}
+								onChange({ color: nextColor });
+							}}
 							spacing={1}
 							role="toolbar"
 							aria-labelledby={colorLabelId}
@@ -117,29 +125,31 @@ export function GroupVisualPicker({
 						<p id={iconLabelId} className="text-xs text-muted-foreground">
 							Icon
 						</p>
-						<InputGroup>
-							<InputGroupAddon>
-								<Search aria-hidden />
-							</InputGroupAddon>
-							<InputGroupInput
-								value={query}
-								onChange={(e) => setQuery(e.target.value)}
-								onKeyDown={(event) => {
-									// The popup renders inside the editor's form, so Enter would submit it.
-									if (event.key === "Enter") {
-										event.preventDefault();
-										const [firstMatch] = filteredIcons;
-										if (firstMatch !== undefined) {
-											onChange({ icon: firstMatch });
+						<Field>
+							<InputGroup>
+								<InputGroupAddon>
+									<Search aria-hidden />
+								</InputGroupAddon>
+								<InputGroupInput
+									value={query}
+									onChange={(e) => setQuery(e.target.value)}
+									onKeyDown={(event) => {
+										// The popup renders inside the editor's form, so Enter would submit it.
+										if (event.key === "Enter") {
+											event.preventDefault();
+											const [firstMatch] = filteredIcons;
+											if (firstMatch !== undefined) {
+												onChange({ icon: firstMatch });
+											}
 										}
-									}
-								}}
-								placeholder="Search icons…"
-								aria-label="Search icons"
-								autoComplete="off"
-								disabled={disabled}
-							/>
-						</InputGroup>
+									}}
+									placeholder="Search icons…"
+									aria-label="Search icons"
+									autoComplete="off"
+									disabled={disabled}
+								/>
+							</InputGroup>
+						</Field>
 						{filteredIcons.length === 0 ? (
 							<p className="py-6 text-center text-xs text-muted-foreground">
 								No icons match “{query}”.
@@ -150,7 +160,12 @@ export function GroupVisualPicker({
 								disabled={disabled}
 								value={[activeIcon]}
 								deselectable={false}
-								onValueChange={([nextIcon]) => onChange({ icon: nextIcon })}
+								onValueChange={([nextIcon], details) => {
+									if (savesOnChange) {
+										details.cancel();
+									}
+									onChange({ icon: nextIcon });
+								}}
 								spacing={1}
 								role="toolbar"
 								aria-labelledby={iconLabelId}

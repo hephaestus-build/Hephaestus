@@ -4,8 +4,13 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,12 +22,67 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @WorkspaceAgnostic("Identity links are user-scoped (account → Identity)")
-public class AccountIdentityQueryService implements AccountIdentityQuery {
+public class AccountIdentityQueryService implements AccountIdentityQuery, IdentityAttributes {
 
     private final IdentityRepository identityRepository;
+    private final LoginProviderRepository loginProviders;
+    private final GitProviderRegistry providerRegistry;
 
-    public AccountIdentityQueryService(IdentityRepository identityRepository) {
+    public AccountIdentityQueryService(
+            IdentityRepository identityRepository,
+            LoginProviderRepository loginProviders,
+            GitProviderRegistry providerRegistry) {
         this.identityRepository = identityRepository;
+        this.loginProviders = loginProviders;
+        this.providerRegistry = providerRegistry;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> identifierOf(long accountId, String providerRegistrationId) {
+        return oidcRegistration(providerRegistrationId)
+                .flatMap(registration -> identityRepository.findIdentifier(
+                        accountId, registration.providerId(), registration.loginProviderId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> holdersOf(String providerRegistrationId, String normalizedValue, int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return oidcRegistration(providerRegistrationId)
+                .map(registration -> identityRepository.findIdentifierHolders(
+                        registration.providerId(), registration.loginProviderId(), normalizedValue, limit))
+                .orElseGet(List::of);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StoredIdentifier> storedIdentifiers(long accountId) {
+        var issuers = new LinkedHashMap<Long, String>();
+        var oidc = LoginProvider.ProviderType.OIDC;
+        for (long providerId : identityRepository.findProviderIds(accountId)) {
+            if (!oidc.name().equals(providerRegistry.providerTypeName(providerId))) continue;
+            String issuer = providerRegistry.providerServerUrl(providerId);
+            if (issuer != null) issuers.put(providerId, issuer);
+        }
+        if (issuers.isEmpty()) return List.of();
+        return List.copyOf(identityRepository.findStoredIdentifiers(
+                accountId,
+                issuers.keySet().toArray(Long[]::new),
+                issuers.values().toArray(String[]::new)));
+    }
+
+    private record OidcRegistration(long loginProviderId, long providerId) {}
+
+    private Optional<OidcRegistration> oidcRegistration(String registrationId) {
+        return loginProviders
+                .findByRegistrationId(registrationId)
+                .filter(provider -> provider.getType() == LoginProvider.ProviderType.OIDC)
+                .flatMap(provider -> providerRegistry
+                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
+                        .map(providerId -> new OidcRegistration(Objects.requireNonNull(provider.getId()), providerId)));
     }
 
     @Override

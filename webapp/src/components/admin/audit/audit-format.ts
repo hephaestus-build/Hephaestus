@@ -1,6 +1,5 @@
 import type { AdminListAuthEventsData } from "@/api/types.gen";
 import { humanizeToken } from "@/lib/humanize";
-import { isRecord } from "@/lib/is-record";
 import { hasText } from "@/lib/text";
 
 export type AuditSeverity = "error" | "warning" | "info";
@@ -88,6 +87,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	PERSON_DATA_PREVIEWED: "Person data previewed",
 	PERSON_DATA_EXPORTED: "Person data exported",
 	PERSON_DATA_ERASURE_REQUESTED: "Person data erasure requested",
+	PERSON_DATA_NAMESPACE_REMEDIED: "Login removed from a purged personal workspace",
 };
 
 export function eventLabel(eventType: string): string {
@@ -100,43 +100,6 @@ export function eventLabel(eventType: string): string {
 
 export function resultLabel(result: string): string {
 	return result === "FAILURE" ? "Failure" : "Success";
-}
-
-export function humanizeDetails(details: string | undefined): string | null {
-	if (!hasText(details)) {
-		return null;
-	}
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(details);
-	} catch {
-		return details;
-	}
-	if (!isRecord(parsed)) {
-		return String(parsed);
-	}
-	if ("from" in parsed || "to" in parsed) {
-		return `${stringify(parsed.from)} → ${stringify(parsed.to)}`;
-	}
-	const entries = Object.entries(parsed);
-	if (entries.length === 0) {
-		return null;
-	}
-	return entries.map(([k, v]) => `${k}: ${stringify(v)}`).join(", ");
-}
-
-function stringify(value: unknown): string {
-	if (value === null || value === undefined) {
-		return "—";
-	}
-	if (typeof value === "string") {
-		return value;
-	}
-	if (typeof value === "number" || typeof value === "boolean") {
-		return String(value);
-	}
-	// Objects and arrays: `String` would give "[object Object]" or a bare comma-joined run.
-	return JSON.stringify(value);
 }
 
 const SEVERITY_DOT: Record<AuditSeverity, string> = {

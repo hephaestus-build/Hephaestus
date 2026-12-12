@@ -91,6 +91,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Unified integration framework
             "Connection", // has direct Workspace field
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
+            "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
             // Product feedback and copies each carry the tenant independently.
             "Feedback", // direct workspace_id scalar
@@ -145,6 +146,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Account ↔ Workspace association lives on Membership, not on these rows.
             "PersonDataRequest",
             "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
+            "PersonDataExternalRemoval", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
             "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary
@@ -159,7 +161,9 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "IssuedJwt", // JWT revocation list; account-scoped
             "ClientSession", // Installed-client session (refresh family); account-scoped like IssuedJwt
             "ClientSignInHandoff", // Single-use installed-client sign-in code; precedes any workspace choice
-            "HostPairing", // An editor host's pairing request; precedes any workspace choice (ADR 0166)
+            "HostPairing", // An editor host's pairing request (ADR 0166); WorkspaceTableColumnIntegrationTest says why
+            // it
+            // has a workspace_id
             "JwtSigningKey", // System-wide signing keys
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "SlackRequestClaim", // Slack request signatures, held 15 minutes, past the signature window
@@ -175,9 +179,11 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorAttemptBasisEdge",
             "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
             "MentorCheckInOccurrence",
+            "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
             "MentorEffect",
             "MentorPlace", // A person's place and its messages: account-owned under row-level security
             "MentorMessage",
+            "MentorAnswerVote",
             "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it

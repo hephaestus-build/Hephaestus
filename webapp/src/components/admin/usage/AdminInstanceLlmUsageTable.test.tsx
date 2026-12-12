@@ -81,13 +81,15 @@ function renderTable(
 			month="2026-07"
 			now={new Date("2026-07-10T12:00:00.000Z")}
 			isCurrentMonth
-			isLoading={false}
+			loading={false}
 			error={null}
+			pending={false}
 			view={DEFAULT_VIEW}
 			onViewChange={vi.fn()}
 			expandedWorkspaceSlug={null}
 			isDetailLoading={false}
 			detailError={null}
+			detailPending={false}
 			onToggleDetails={vi.fn()}
 			onEditSharedModelBudget={vi.fn()}
 			{...overrides}

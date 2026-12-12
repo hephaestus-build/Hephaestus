@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
@@ -119,7 +120,8 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         String resource = row.path("resource").asString();
         assertThat(resource).isEqualTo(DeliveredFeedbackContentSource.resourceOf(feedbackId));
 
-        var detail = source.read(1L, 2L, resource).orElseThrow();
+        var detail = source.read(1L, 2L, resource, ConversationContextRequest.Sources.NONE)
+                .orElseThrow();
         assertThat(detail.path("body").asString()).hasSize(DeliveredFeedbackContentSource.MAX_BODY_CHARS);
         assertThat(detail.path("bodyTruncated").asBoolean()).isTrue();
         assertThat(detail.path("bodyChars").asInt()).isEqualTo(body.length());
@@ -129,7 +131,10 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         assertThat(detail.path("practiceSlugs").get(0).asString()).isEqualTo("describe-why");
         // The account guard is in FeedbackHistoryQuery.find: a piece it does not return is NOT_FOUND here.
         when(feedback.find(1L, feedbackId, 3L)).thenReturn(Optional.empty());
-        assertThat(source.read(1L, 3L, resource).orElseThrow().path("status").asString())
+        assertThat(source.read(1L, 3L, resource, ConversationContextRequest.Sources.NONE)
+                        .orElseThrow()
+                        .path("status")
+                        .asString())
                 .isEqualTo("NOT_FOUND");
     }
 
@@ -143,12 +148,20 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         var source = new DeliveredFeedbackContentSource(
                 feedback, mock(HistoryCopies.class), mock(ConversationConsentGate.class), new JsonMapper());
 
-        assertThat(source.read(1L, 2L, DeliveredFeedbackContentSource.resourceOf(feedbackId))
+        assertThat(source.read(
+                                1L,
+                                2L,
+                                DeliveredFeedbackContentSource.resourceOf(feedbackId),
+                                ConversationContextRequest.Sources.NONE)
                         .orElseThrow()
                         .path("status")
                         .asString())
                 .isEqualTo("NOT_FOUND");
-        assertThat(source.read(1L, 2L, "inputs/context/results_history/" + UUID.randomUUID() + ".json"))
+        assertThat(source.read(
+                        1L,
+                        2L,
+                        "inputs/context/results_history/" + UUID.randomUUID() + ".json",
+                        ConversationContextRequest.Sources.NONE))
                 .isEmpty();
     }
 

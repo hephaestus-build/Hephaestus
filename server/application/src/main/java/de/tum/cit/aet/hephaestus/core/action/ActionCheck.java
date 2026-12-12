@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -14,6 +15,8 @@ public record ActionCheck(
         @Nullable Long workspaceId,
         ActionKind kind,
         String idempotencyKey,
+        String deliveryKey,
         JsonNode payload,
         @Nullable String readbackRef,
-        @Nullable PersonIdentity nativeRecipient) {}
+        @Nullable PersonIdentity nativeRecipient,
+        Instant barrierHeldSince) {}

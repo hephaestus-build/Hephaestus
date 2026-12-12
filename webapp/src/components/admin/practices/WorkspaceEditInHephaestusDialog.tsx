@@ -72,7 +72,7 @@ export function WorkspaceEditInHephaestusDialog({
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{error !== undefined && (
-					<Alert variant="destructive" role="alert">
+					<Alert variant="destructive">
 						<CircleAlert />
 						<AlertTitle>We could not make it editable</AlertTitle>
 						<AlertDescription>{error}</AlertDescription>

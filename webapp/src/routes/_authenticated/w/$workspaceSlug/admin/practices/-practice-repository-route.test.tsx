@@ -260,13 +260,14 @@ describe("the practice repository card", () => {
 			async () => expect(directory.getAttribute("aria-invalid")).toBe("true"),
 			ROUTE_RENDER_WAIT,
 		);
-		const message = within(dialog).getByText(
-			"The directory is a path relative to the repository root, without ., .. or .git segments.",
-		);
-		expect(directory.getAttribute("aria-describedby")?.split(" ")).toContain(message.id);
+		expect(
+			within(dialog).getByRole("textbox", {
+				name: "Directory",
+				description: /The directory is a path relative to the repository root/u,
+			}),
+		).toBe(directory);
 		// The field says what to change, so the general words of the 400 stay out of the way.
 		expect(within(dialog).queryByText(/Some fields need changes/u)).toBeNull();
-		expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
 	});
 
 	it("refuses a directory the server would refuse before it sends anything", async () => {
@@ -291,7 +292,9 @@ describe("the practice repository card", () => {
 			async () => expect(directory.getAttribute("aria-invalid")).toBe("true"),
 			ROUTE_RENDER_WAIT,
 		);
-		expect(within(dialog).getByRole("alert").textContent).toContain("no slash at either end");
+		expect(within(dialog).getByRole("textbox", { description: /no slash at either end/u })).toBe(
+			directory,
+		);
 		expect(requests).toBe(0);
 	});
 

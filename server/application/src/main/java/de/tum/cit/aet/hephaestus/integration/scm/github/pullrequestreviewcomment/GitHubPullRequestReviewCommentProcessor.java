@@ -246,32 +246,13 @@ public class GitHubPullRequestReviewCommentProcessor {
 
     @Transactional
     public void processDeleted(Long commentId, Long prId, @NonNull ProcessingContext context) {
-        commentRepository
-                .findByNativeIdAndProviderId(commentId, Objects.requireNonNull(context.providerId()))
-                .ifPresent(comment -> {
-                    // CRITICAL: For bidirectional @OneToMany with orphanRemoval=true,
-                    // we MUST remove the comment from the thread's collection BEFORE
-                    // deleting.
-                    // Otherwise, the thread's in-memory collection still references the
-                    // deleted
-                    // entity, causing TransientObjectException on flush.
-                    PullRequestReviewThread thread = comment.getThread();
-                    if (thread != null) {
-                        thread.getComments().remove(comment);
-                    }
-
-                    // Also clean up the inReplyTo relationship to avoid dangling references
-                    comment.getReplies().forEach(reply -> reply.setInReplyTo(null));
-
-                    commentRepository.delete(comment);
-                    // Only a delete that removed the comment announces it: a redelivery finds nothing.
-                    eventPublisher.publishEvent(
-                            new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, EventContext.from(context)));
-                    log.debug(
-                            "Deleted review comment: commentId={}, threadId={}",
-                            commentId,
-                            thread != null ? thread.getId() : "null");
-                });
+        int deleted = commentRepository.deleteByNativeIdAndProviderId(
+                commentId, Objects.requireNonNull(context.providerId()));
+        if (deleted > 0) {
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, EventContext.from(context)));
+            log.debug("Deleted review comment: commentId={}", commentId);
+        }
     }
 
     private PullRequestReviewComment createComment(

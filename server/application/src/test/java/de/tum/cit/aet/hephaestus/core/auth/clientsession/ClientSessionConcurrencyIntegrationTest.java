@@ -114,14 +114,14 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldEndTheRotatedFamilyWhenAStaleEntryRevokeWaitsBehindARefresh() throws Exception {
+    void shouldEndTheRotatedFamilyWhenASignOutByItsSessionIdWaitsBehindARefresh() throws Exception {
         ClientSignInFlow.Tokens r0 = flow.signIn("race-single-a");
-        UUID j0 = jtiOf(r0.accessToken());
+        UUID sid = ClientSignInFlow.sid(r0.accessToken());
         Long accountId = accountOf(r0);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
                 inOrder(() -> clientSessions.refresh(r0.refreshToken(), null), () -> {
-                    authSessions.revokeSession(accountId, j0);
+                    authSessions.revokeSession(accountId, sid);
                     return true;
                 });
 
@@ -132,12 +132,12 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindASingleSessionRevoke() throws Exception {
         ClientSignInFlow.Tokens r0 = flow.signIn("race-single-b");
-        UUID j0 = jtiOf(r0.accessToken());
+        UUID sid = ClientSignInFlow.sid(r0.accessToken());
         Long accountId = accountOf(r0);
 
         Outcome<Boolean, Optional<ClientSessionService.ClientTokens>> outcome = inOrder(
                 () -> {
-                    authSessions.revokeSession(accountId, j0);
+                    authSessions.revokeSession(accountId, sid);
                     return true;
                 },
                 () -> clientSessions.refresh(r0.refreshToken(), null));

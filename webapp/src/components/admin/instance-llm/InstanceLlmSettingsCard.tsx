@@ -12,8 +12,8 @@ const DESCRIPTION = "Instance-wide rules that apply to every workspace.";
 
 export interface InstanceLlmSettingsCardProps {
 	settings?: InstanceLlmSettings;
-	isLoading: boolean;
-	isSubmitting: boolean;
+	loading: boolean;
+	pending: boolean;
 	onSave: (body: UpdateInstanceLlmSettingsRequest) => void;
 }
 
@@ -23,11 +23,11 @@ export interface InstanceLlmSettingsCardProps {
  */
 export function InstanceLlmSettingsCard({
 	settings,
-	isLoading,
-	isSubmitting,
+	loading,
+	pending,
 	onSave,
 }: InstanceLlmSettingsCardProps) {
-	if (isLoading || !settings) {
+	if (loading || !settings) {
 		// The form's own shape, so the card does not grow when the settings arrive.
 		return (
 			<Card aria-busy="true">
@@ -56,18 +56,16 @@ export function InstanceLlmSettingsCard({
 		);
 	}
 
-	return (
-		<InstanceLlmSettingsForm settings={settings} isSubmitting={isSubmitting} onSave={onSave} />
-	);
+	return <InstanceLlmSettingsForm settings={settings} pending={pending} onSave={onSave} />;
 }
 
 interface InstanceLlmSettingsFormProps {
 	settings: InstanceLlmSettings;
-	isSubmitting: boolean;
+	pending: boolean;
 	onSave: (body: UpdateInstanceLlmSettingsRequest) => void;
 }
 
-function InstanceLlmSettingsForm({ settings, isSubmitting, onSave }: InstanceLlmSettingsFormProps) {
+function InstanceLlmSettingsForm({ settings, pending, onSave }: InstanceLlmSettingsFormProps) {
 	const [allowedHosts, setAllowedHosts] = useState(settings.allowedEgressHosts ?? "");
 	const [allowWorkspaceConnections, setAllowWorkspaceConnections] = useState(
 		settings.allowWorkspaceConnections,
@@ -87,9 +85,8 @@ function InstanceLlmSettingsForm({ settings, isSubmitting, onSave }: InstanceLlm
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<Field>
-					<FieldLabel htmlFor="llm-settings-allowed-hosts">Allowed provider hosts</FieldLabel>
+					<FieldLabel>Allowed provider hosts</FieldLabel>
 					<Textarea
-						id="llm-settings-allowed-hosts"
 						value={allowedHosts}
 						onChange={(e) => setAllowedHosts(e.target.value)}
 						placeholder="api.openai.com&#10;llm.example.com"
@@ -103,16 +100,13 @@ function InstanceLlmSettingsForm({ settings, isSubmitting, onSave }: InstanceLlm
 
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor="llm-settings-allow-own-provider">
-							Let workspaces add providers and models
-						</FieldLabel>
+						<FieldLabel>Let workspaces add providers and models</FieldLabel>
 						<FieldDescription>
 							Applies to new provider connections and new models. Existing providers and models
 							remain manageable and are billed to the account that owns their credential.
 						</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="llm-settings-allow-own-provider"
 						checked={allowWorkspaceConnections}
 						onCheckedChange={setAllowWorkspaceConnections}
 					/>
@@ -121,7 +115,7 @@ function InstanceLlmSettingsForm({ settings, isSubmitting, onSave }: InstanceLlm
 				<div className="flex justify-end">
 					<Button
 						size="sm"
-						disabled={!dirty || isSubmitting}
+						disabled={!dirty || pending}
 						onClick={() =>
 							onSave({
 								allowedEgressHosts: allowedHosts.trim(),

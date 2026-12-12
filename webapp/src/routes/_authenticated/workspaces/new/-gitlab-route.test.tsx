@@ -189,8 +189,10 @@ describe("GitLab workspace wizard", () => {
 		expect(screen.queryByRole("combobox")).toBeNull();
 
 		await user.type(screen.getByLabelText("Access token"), "glpat-secret");
+		const regions = screen.getAllByRole("status");
 		await user.click(screen.getByRole("button", { name: "Validate token" }));
-		await screen.findByText("Token valid");
+		const valid = await screen.findByText("Token valid");
+		expect(regions).toContain(valid.closest('[role="status"]'));
 		await user.click(screen.getByRole("button", { name: "Next" }));
 		await user.click(await screen.findByRole("radio", { name: /Hephaestus/u }));
 		await user.click(screen.getByRole("button", { name: "Next" }));
@@ -205,6 +207,26 @@ describe("GitLab workspace wizard", () => {
 		expect(
 			[...requests.preflight, ...requests.groups, ...requests.create].map((r) => r.serverUrl),
 		).toStrictEqual([lrz, lrz, lrz]);
+	});
+
+	it("announces a token that reads no groups in a live region mounted before the step", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		server.use(http.post("*/workspaces/gitlab/groups", () => HttpResponse.json([])));
+		renderRouteAtWithRouter("/workspaces/new/gitlab");
+
+		await screen.findByDisplayValue(lrz, {}, ROUTE_RENDER_WAIT);
+		await user.type(screen.getByLabelText("Access token"), "glpat-secret");
+		await user.click(screen.getByRole("button", { name: "Validate token" }));
+		await screen.findByText("Token valid");
+		// A region that mounts with its text inside is not announced (ARIA22), so it is here first.
+		const regionsBefore = screen.getAllByRole("status");
+		await user.click(screen.getByRole("button", { name: "Next" }));
+
+		const message = await screen.findByText(/No groups found/u);
+		const region = message.closest("[role='status']");
+		expect(region).not.toBeNull();
+		expect(regionsBefore).toContain(region);
 	});
 
 	it("shows the server's reason when it turns a token check away", async () => {
@@ -386,7 +408,7 @@ describe("GitLab workspace wizard: workspace address", () => {
 			const slugField = screen.getByRole<HTMLInputElement>("textbox", { name: "Short name" });
 			expect(slugField.value).toBe(slug);
 			// Nothing interrupts the reader while they type.
-			expect(screen.queryByRole("alert")).toBeNull();
+			expect(slugField.getAttribute("aria-invalid")).toBeNull();
 
 			await user.click(createButton());
 			expect(
@@ -400,7 +422,7 @@ describe("GitLab workspace wizard: workspace address", () => {
 
 			await user.clear(slugField);
 			await user.type(slugField, "qa-team");
-			expect(slugField.getAttribute("aria-invalid")).toBe("false");
+			expect(slugField.getAttribute("aria-invalid")).toBeNull();
 			await user.click(createButton());
 			await screen.findByText(`Workspace “${name}” created`);
 			expect(requests.create.map((body) => body.workspaceSlug)).toStrictEqual(["qa-team"]);

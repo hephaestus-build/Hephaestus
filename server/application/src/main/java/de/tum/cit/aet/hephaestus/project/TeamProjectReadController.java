@@ -1,0 +1,66 @@
+package de.tum.cit.aet.hephaestus.project;
+
+import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.project.dto.TeamProjectRefDTO;
+import de.tum.cit.aet.hephaestus.project.dto.TeamProjectViewDTO;
+import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+/**
+ * A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
+ * on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
+ * Every route answers 404 while team mentoring is off in the workspace.
+ */
+@ConditionalOnServerRole
+@WorkspaceScopedController
+@TeamOnly
+@RequestMapping("/team-projects")
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+@RequiredArgsConstructor
+public class TeamProjectReadController {
+
+    private final TeamProjectReadService teamProjects;
+
+    @GetMapping("/mine")
+    @Operation(
+            operationId = "listMyTeamProjects",
+            summary = "List your team projects",
+            description = "The team projects that you are a current member of, by name. A workspace admin also gets"
+                    + " only their own.")
+    @ApiResponse(responseCode = "200", description = "Your team projects")
+    public List<TeamProjectRefDTO> listMyTeamProjects(WorkspaceContext workspace) {
+        return teamProjects.mine(workspace.id(), CurrentAccount.requireId());
+    }
+
+    @GetMapping("/{teamId}")
+    @Operation(
+            operationId = "getTeamProject",
+            summary = "Get a team project",
+            description = "Its name and the names of its current members. Reading it changes nothing.")
+    @ApiResponse(responseCode = "200", description = "The team project")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No team project that the reader may read",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public TeamProjectViewDTO getTeamProject(WorkspaceContext workspace, @PathVariable UUID teamId) {
+        return teamProjects.view(workspace.id(), teamId, CurrentAccount.requireId());
+    }
+}

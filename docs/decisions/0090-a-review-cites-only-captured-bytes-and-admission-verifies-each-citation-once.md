@@ -1,6 +1,7 @@
 # ADR 0090: A practice review cites only bytes that the server captured, admission verifies each citation once, and Hephaestus keeps the verdict, not the bytes
 
 **Status:** Accepted
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-an-answers-citation-must-support-its-claim) (accepted, Felix 12-05 call) extends citation checks to precision in answers.
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
@@ -45,7 +46,7 @@ A rule that main does not satisfy yet says "1.0 target" and names its pull reque
 2. **Every source is an integration's.** Each source of evidence is a source kind in the versioned source catalog. The adapter of its integration captures it. Core review code, Hephaestus and the evidence module never import a provider integration. A Hephaestus conversation is not a source kind, so it is never evidence.
    Enforced by: `PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts`, `SourceCatalogCoverageTest`.
 3. **Only a permitted source can be cited.** A citation must name a catalogued source kind whose source-use decision permits automated practice review now. Otherwise admission refuses the candidate.
-   Enforced by: `ClasspathSourceCatalogRegistryTest#shouldStopPermittingAtExpiryAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse`, `CandidateEvidenceVerifierTest#shouldRefuseAnUnknownSourceForItsCandidateInsteadOfFailingTheEnvelope`.
+   Enforced by: `ClasspathSourceCatalogRegistryTest#shouldKeepPermittingFromItsDecisionAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse`, `CandidateEvidenceVerifierTest#shouldRefuseAnUnknownSourceForItsCandidateInsteadOfFailingTheEnvelope`.
 4. **Admission verifies each citation once, byte for byte.** Admission reads the cited text only when its bytes have the captured digest. The quote must stand at its lines, or once in the text. Otherwise admission withholds the candidate as `quote_unverified`. A domain verifier checks sides and versions, but never supplies the text.
    Enforced by: `CandidateEvidenceVerifierTest#shouldStillRefuseAWrongQuoteDigestSideCommitPathOrAmbiguousText`, `#shouldRefuseAnAmbiguousQuoteWhenCapturedTextRepeatsIt`, `JobEvidenceFilesTest#shouldVerifyDigestAfterMatchingAcrossBuffersAndRejectChangedBytes`.
 5. **Coverage and absence** follow ADR 0064 and [ADR 0079 § Evidence authority](0079-one-agent-system.md#subject-and-sandbox) (`JobEvidenceReadReceiptsTest#shouldReadOnlyBytesWithTheCapturedDigest`).
@@ -122,3 +123,25 @@ Two test references in decisions 9 and 12 named tests that were renamed or that 
 Decisions 11 and 12 named [#4094](https://github.com/hephaestus-build/Hephaestus/pull/4094) as a 1.0 target. It merged, so they now say what is enforced.
 Decision 12 also said that each server removes erased folders within 2 minutes. A held lease or a failed removal keeps a folder until a later pass, so it now says that.
 No other decision changes.
+
+## Amendment of 2026-12-06: an answer's citation must support its claim
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): link the exact evidence, and cite the sources actually used.
+
+- Each claim in an answer cites the exact evidence: the item, its version and the locus (lines, node or message).
+- The answer keeps three things visibly apart: what the evidence shows, what Hephaestus infers, and what it suggests.
+- **Precision, not presence.** A citation must support the specific claim it sits on. A link that only points to the right item does not count.
+- No citation list appears that the claim does not use.
+
+**Planned check:** the implementing issue adds a sampled precision test on synthetic answers. None has run.
+
+## Update — 2026-12-09: a source-use decision does not expire
+
+The server no longer reads an expiry date on a source-use decision.
+Thus, the consequence "an expired source-use decision stops reviews of that source on its date" no longer applies.
+
+With a date in shipped code, a release that an operator does not upgrade stops reading its sources.
+The registry is an engineering gate and cannot establish a legal basis.
+The periodic review is the task of the controller ([source governance](../admin/dsms/item-source-governance.mdx#governance-review)).
+A release still changes or removes a decision.
+No decision of this ADR changes.

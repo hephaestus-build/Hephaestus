@@ -89,7 +89,7 @@ const answered = (resolution: NonNullable<FeedbackResponse["resolution"]>) => ({
 });
 
 describe("toFeedbackCard", () => {
-	it("reads an unread card as new, with each piece of work named and linked as the wire says", () => {
+	it("reads an unread card as new, with each piece of work named, linked and observed as the wire says", () => {
 		const card = toFeedbackCard(feedback, [group]);
 		expect(card).toMatchObject({
 			feedbackId: "f1",
@@ -99,7 +99,14 @@ describe("toFeedbackCard", () => {
 			body: "#16 and #17 list the files touched.",
 			nextStep: "Write one paragraph on the problem.",
 			group: { slug: "review-ready-work", name: "Packaging work for review", color: "sky" },
-			cleanWork: [{ ref: pullRequest(8), date: new Date("2026-08-25") }],
+			// Each piece keeps the observation that counted it, which the card opens.
+			cleanWork: [
+				{
+					ref: pullRequest(8),
+					date: new Date("2026-08-25"),
+					observationId: recorded(8).resultId,
+				},
+			],
 			cleanNeeded: 3,
 			timestamp: new Date("2026-08-20T10:05:00Z"),
 		});
@@ -111,8 +118,18 @@ describe("toFeedbackCard", () => {
 		]);
 		// Each piece keeps what the review made of it, so the timeline can draw it.
 		expect(card.reviewedWork).toStrictEqual([
-			{ ref: pullRequest(6), date: new Date("2026-08-19"), outcome: "NOT_MET" },
-			{ ref: pullRequest(7), date: new Date("2026-08-13"), outcome: "NOT_MET" },
+			{
+				ref: pullRequest(6),
+				date: new Date("2026-08-19"),
+				outcome: "NOT_MET",
+				observationId: recorded(6).resultId,
+			},
+			{
+				ref: pullRequest(7),
+				date: new Date("2026-08-13"),
+				outcome: "NOT_MET",
+				observationId: recorded(7).resultId,
+			},
 		]);
 	});
 

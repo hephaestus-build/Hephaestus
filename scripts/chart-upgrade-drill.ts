@@ -16,8 +16,6 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
-import { parse } from "yaml";
-
 import {
 	NAMESPACE,
 	portForward,
@@ -29,7 +27,7 @@ import {
 } from "./kubernetes-cluster.ts";
 import { syntheticApi, syntheticSession } from "./lib/capacity-seed.ts";
 import { changedPostgresql } from "./lib/chart-postgresql.ts";
-import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
+import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { latestReleaseOf } from "./lib/previous-release.ts";
 import { output, run } from "./lib/process.ts";
@@ -135,51 +133,13 @@ try {
 		"--gateway",
 	);
 
-	// A chart with server.stopped stops the servers and keeps the count that sizes PostgreSQL. An older chart stops them
-	// with a count of 0, so every phase pins max_connections to the larger of the running value and the new chart's
-	// own value, as docs/admin/upgrade.mdx says. A larger new value restarts PostgreSQL once, in phase 1.
-	const previousValues: unknown = parse(
-		await readFile(path.join(checkout, "deploy", "chart", "hephaestus", "values.yaml"), "utf8"),
-	);
-	const canStop =
-		isRecord(previousValues) &&
-		isRecord(previousValues.server) &&
-		"stopped" in previousValues.server;
-	const pin: string[] = [];
-	let restartsInPhase1 = false;
-	if (stops.length > 0 && !canStop) {
-		const running = await output("kubectl", [
-			"--namespace",
-			NAMESPACE,
-			"exec",
-			`${RELEASE}-postgresql-0`,
-			"-c",
-			"postgresql",
-			"--",
-			"psql",
-			"-U",
-			"postgres",
-			"-At",
-			"-c",
-			"SHOW max_connections",
-		]);
-		const source = Number(running.trim());
-		const target = await derivedConnections(ROOT, candidateWork, profile, "server.stopped=true");
-		await checkClusterProfile(checkout, candidateWork);
-		restartsInPhase1 = target > source;
-		pin.push(`postgresql.parameters.max_connections=${Math.max(source, target)}`);
-	}
-
-	const phase1 = [
-		canStop ? "server.stopped=true" : "server.replicas=0",
-		"migration.enabled=false",
-		...pin,
-	];
+	// server.stopped stops the servers and keeps the count that sizes PostgreSQL.
+	const phase1 = ["server.stopped=true", "migration.enabled=false"];
 	// The new chart first applies in phase 2, or in the rolling upgrade. Each release builds the PostgreSQL image again
 	// with the distribution's current security fixes, so its image may change there and restart PostgreSQL once. Its
 	// arguments, the memory the chart derives from them, and its probe timeouts may change with the release in the same
 	// restart. Any other change to its Pod template fails the drill, and phase 3 must keep PostgreSQL.
-	const firstApply = stops.length > 0 ? ["server.stopped=true", ...pin] : pin;
+	const firstApply = stops.length > 0 ? ["server.stopped=true"] : [];
 	const postgresqlChanges = changedPostgresql(
 		await render(checkout, work, profile, ...(stops.length > 0 ? phase1 : [])),
 		await render(ROOT, candidateWork, profile, ...firstApply),
@@ -192,14 +152,11 @@ try {
 	}
 
 	if (stops.length > 0) {
-		console.log(
-			`Phase 1: the current chart stops every role${canStop ? "" : `, with ${pin.join(", ")}`}.`,
-		);
-		// Phase 1: the current chart stops every role, and no old Pod remains. A larger pin restarts PostgreSQL here, so the
-		// check that PostgreSQL survives starts with phase 2.
+		console.log("Phase 1: the current chart stops every role.");
+		// Phase 1: the current chart stops every role, and no old Pod remains.
 		await cluster(
 			checkout,
-			restartsInPhase1 ? "install" : "upgrade",
+			"upgrade",
 			"--work",
 			work,
 			"--profile",
@@ -251,7 +208,6 @@ try {
 		candidateWork,
 		"--profile",
 		profile,
-		...settings(...pin),
 	);
 	await cluster(ROOT, "verify");
 	console.log(`The chart of ${previous} upgraded to ${commit}.`);
@@ -545,46 +501,4 @@ async function render(tree: string, workValues: string, chartProfile: string, ..
 		path.join(workValues, "values.yaml"),
 		...settings(...pairs),
 	]);
-}
-
-/** The max_connections that a chart derives for these values, from its rendered PostgreSQL arguments. */
-async function derivedConnections(
-	tree: string,
-	workValues: string,
-	chartProfile: string,
-	...pairs: string[]
-) {
-	const rendered = await render(tree, workValues, chartProfile, ...pairs);
-	const derived = /max_connections=(?<count>\d+)/u.exec(rendered)?.groups?.count;
-	if (derived === undefined) {
-		throw new Error(`The chart in ${tree} rendered no max_connections`);
-	}
-	return Number(derived);
-}
-
-/**
- * On the cluster profile the new chart needs more connections than the previous one derives, which the dev profile's
- * floor hides. For one to three servers, the pin of docs/admin/upgrade.mdx must pass all three phases.
- */
-async function checkClusterProfile(previousTree: string, candidateValues: string) {
-	for (const servers of [1, 2, 3]) {
-		const count = `server.replicas=${servers}`;
-		const pinned = Math.max(
-			await derivedConnections(previousTree, work, "cluster", count),
-			await derivedConnections(ROOT, candidateValues, "cluster", count),
-		);
-		const pin = `postgresql.parameters.max_connections=${pinned}`;
-		// Each phase renders, so the chart accepts the pin: the new chart refuses one below its own need.
-		await render(
-			previousTree,
-			work,
-			"cluster",
-			"server.replicas=0",
-			"migration.enabled=false",
-			pin,
-		);
-		await render(ROOT, candidateValues, "cluster", count, "server.stopped=true", pin);
-		await render(ROOT, candidateValues, "cluster", count, pin);
-		console.log(`Cluster profile, ${servers} servers: the pin ${pinned} passes all three phases.`);
-	}
 }

@@ -295,10 +295,27 @@ jobs:
           retries: 2
           script: |
             const marker = '<!-- hephaestus:platform-rescan-unavailable -->';
-            const body = `${marker}\n@hephaestus-build/maintainer: a scheduled security scan is unavailable, or a platform image no longer satisfies the vulnerability policy. Inspect [this run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).`;
+            const body = `${marker}\n@hephaestus-build/maintainer: a scheduled security scan is unavailable, or a platform image no longer satisfies the vulnerability policy. Inspect [this run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}). The next passing run closes this issue.`;
             const issues = await github.paginate(github.rest.issues.listForRepo, {
               ...context.repo, creator: 'github-actions[bot]', state: 'open', per_page: 100,
             });
             const existing = issues.find(issue => !issue.pull_request && issue.body?.startsWith(marker));
             if (existing) await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body });
             else await github.rest.issues.create({ ...context.repo, title: 'Scheduled security scan unavailable', body });
+      # A passing run means the scan ran and every finding is fixed or dispositioned, so the issue has nothing left to say.
+      - name: Close the unavailable-rescan issue when the rescan passes
+        if: success()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 2
+          script: |
+            const marker = '<!-- hephaestus:platform-rescan-unavailable -->';
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo, creator: 'github-actions[bot]', state: 'open', per_page: 100,
+            });
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            for (const issue of issues.filter(issue => !issue.pull_request && issue.body?.startsWith(marker))) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number,
+                body: `The scan runs again and every platform image satisfies the vulnerability policy. Closed by [this run](${run}).` });
+              await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+            }

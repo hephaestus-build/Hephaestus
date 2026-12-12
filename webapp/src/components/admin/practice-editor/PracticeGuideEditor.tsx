@@ -60,8 +60,8 @@ export function PracticeGuideEditor({
 	onViewChange,
 	error,
 }: PracticeGuideEditorProps) {
-	// Where the author last left the cursor in the text. Unset until they place it, so a figure added
-	// to text nobody has clicked into goes to the end rather than the top.
+	// Where the author last left the cursor in the text: kept on each change and when the text loses focus.
+	// Unset until then, so a figure added to text nobody has clicked into goes to the end rather than the top.
 	const cursor = useRef<number>(undefined);
 	const fileInput = useRef<HTMLInputElement>(null);
 	const [figureError, setFigureError] = useState<string>();
@@ -101,13 +101,13 @@ export function PracticeGuideEditor({
 				<DocLink doc="practiceGuideWriting">Write a guide and its figures</DocLink>.
 			</FieldDescription>
 
-			<Field data-invalid={hasText(error) ? "true" : undefined}>
+			<Field invalid={hasText(error)}>
 				<Tabs
 					value={view}
 					onValueChange={(next) => onViewChange(next === "preview" ? "preview" : "write")}
 				>
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<FieldLabel htmlFor="practice-guide-markdown">Guide text</FieldLabel>
+						<FieldLabel>Guide text</FieldLabel>
 						<TabsList aria-label="Guide view">
 							<TabsTrigger value="write">Write</TabsTrigger>
 							<TabsTrigger value="preview">Preview</TabsTrigger>
@@ -121,16 +121,12 @@ export function PracticeGuideEditor({
 								cursor.current = event.target.selectionStart;
 								onChange({ ...value, markdown: event.target.value });
 							}}
-							onSelect={(event) => {
+							onBlur={(event) => {
 								cursor.current = event.currentTarget.selectionStart;
 							}}
 							placeholder="## How to do it…"
 							className="min-h-56"
 							maxLength={MAX_GUIDE_LENGTH}
-							aria-invalid={hasText(error)}
-							aria-describedby={`practice-guide-markdown-description${
-								hasText(error) ? " practice-guide-markdown-error" : ""
-							}`}
 						/>
 					</TabsContent>
 					<TabsContent value="preview">
@@ -143,11 +139,11 @@ export function PracticeGuideEditor({
 						</div>
 					</TabsContent>
 				</Tabs>
-				<FieldDescription id="practice-guide-markdown-description">
+				<FieldDescription>
 					The Hephaestus guides use four headings: How to do it, When it does not apply, Common
 					mistakes, and Sources. You can use your own.
 				</FieldDescription>
-				{hasText(error) && <FieldError id="practice-guide-markdown-error">{error}</FieldError>}
+				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
 
 			<div className="space-y-3">
@@ -187,7 +183,13 @@ export function PracticeGuideEditor({
 						: `Adds an SVG figure and a line that shows it at the cursor. Replace “${FIGURE_PLACEHOLDER}” with what the figure shows.`}
 				</FieldDescription>
 				{hasText(figureError) && (
-					<FieldError id="practice-guide-figures-error">{figureError}</FieldError>
+					<div
+						role="alert"
+						className="text-sm font-normal text-destructive"
+						id="practice-guide-figures-error"
+					>
+						{figureError}
+					</div>
 				)}
 				{names.length > 0 && (
 					<ul aria-label="Figures" className="grid gap-3 sm:grid-cols-2">

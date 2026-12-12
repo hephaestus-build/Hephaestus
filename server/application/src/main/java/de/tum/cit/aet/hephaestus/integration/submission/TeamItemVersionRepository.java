@@ -53,6 +53,19 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("versionId") UUID versionId);
 
     /**
+     * The newest version of the workspace's standing item that is available now, as {@link #findAvailableSequence}
+     * reads it.
+     */
+    @Query(
+            value = "SELECT v.id FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND i.removed_at IS NULL"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+                    + " ORDER BY v.sequence_number DESC LIMIT 1",
+            nativeQuery = true)
+    Optional<UUID> findNewestAvailable(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /**
      * Every element of every snapshot of the version, with its snapshot, in line order, while the version is available
      * as {@link #findAvailableSequence} reads it. A snapshot without elements comes as one row with no element. One
      * statement, so an end that commits beside it is either read or not.
@@ -115,6 +128,38 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             @Param("itemId") long itemId,
             @Param("kind") String kind,
             @Param("versionId") UUID versionId);
+
+    /**
+     * The elements of the version's main snapshot among {@code elementIds}, with their text, while the version is
+     * available as {@link #findAvailableElements} reads it. An id that the snapshot does not hold has no row.
+     */
+    @Query(
+            value = "SELECT e.element_id AS \"elementId\", e.kind AS \"kind\", e.label AS \"label\","
+                    + " e.text AS \"text\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " JOIN team_snapshot s ON s.version_id = v.id AND s.workspace_id = v.workspace_id"
+                    + " AND s.role = 'MAIN'"
+                    + " JOIN team_element e ON e.snapshot_id = s.id AND e.workspace_id = s.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND v.id = :versionId AND v.item_id = :itemId"
+                    + " AND i.removed_at IS NULL AND e.element_id IN (:elementIds)"
+                    + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()",
+            nativeQuery = true)
+    List<ElementText> findAvailableMainElements(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("versionId") UUID versionId,
+            @Param("elementIds") Collection<String> elementIds);
+
+    interface ElementText {
+        String getElementId();
+
+        String getKind();
+
+        String getLabel();
+
+        String getText();
+    }
 
     interface ElementLines {
         String getSnapshotKey();
@@ -210,6 +255,43 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         int getNumber();
     }
 
+    /** The matching snapshot ids in the workspace, without loading the snapshots' content. */
+    @NativeQuery("SELECT s.id AS \"snapshotId\", s.version_id AS \"versionId\", s.snapshot_key AS \"snapshotKey\""
+            + " FROM team_snapshot s WHERE s.workspace_id = :workspaceId"
+            + " AND s.version_id IN (:versionIds) AND s.snapshot_key IN (:snapshotKeys)")
+    List<SnapshotId> findSnapshotIds(
+            @Param("workspaceId") long workspaceId,
+            @Param("versionIds") Collection<UUID> versionIds,
+            @Param("snapshotKeys") Collection<String> snapshotKeys);
+
+    interface SnapshotId {
+        UUID getSnapshotId();
+
+        UUID getVersionId();
+
+        String getSnapshotKey();
+    }
+
+    /**
+     * The label of each element of the workspace in {@code snapshotIds} whose id is among {@code elementIds}, while its
+     * version is available now, by the database clock, on a team item that is not removed. The expiry date is read as
+     * well as the state, because it passes without a write and the element rows stay until the job ends the version.
+     * One statement, so an end that commits beside it is either read or not.
+     */
+    @NativeQuery("SELECT e.snapshot_id, e.element_id, e.label FROM team_element e"
+            + " JOIN team_snapshot s ON s.id = e.snapshot_id AND s.workspace_id = e.workspace_id"
+            + " JOIN team_item_version v ON v.id = s.version_id AND v.workspace_id = s.workspace_id"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " WHERE e.workspace_id = :workspaceId AND e.snapshot_id IN (:snapshotIds)"
+            + " AND e.element_id IN (:elementIds)"
+            + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND i.removed_at IS NULL")
+    List<ElementLabel> findAvailableLabels(
+            @Param("workspaceId") long workspaceId,
+            @Param("snapshotIds") Collection<UUID> snapshotIds,
+            @Param("elementIds") Collection<String> elementIds);
+
+    record ElementLabel(UUID snapshotId, String elementId, String label) {}
+
     interface VersionEnd {
         UUID getVersionId();
 
@@ -243,10 +325,15 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     boolean existsDue();
 
-    /** Locks the team's version for update until the transaction ends; empty where the team has none with this id. */
-    @NativeQuery("SELECT v.id FROM team_item_version v"
-            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
-            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId FOR UPDATE OF v")
+    /**
+     * Locks the team's version until the transaction ends; empty where the team has none with this id. The lock is
+     * {@code FOR NO KEY UPDATE}: a withdrawal changes no key of the row, so a write that only refers to the version
+     * need not wait for it.
+     */
+    @NativeQuery(
+            "SELECT v.id FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId FOR NO KEY UPDATE OF v")
     Optional<UUID> lockOfTeam(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("versionId") UUID versionId);
 

@@ -21,8 +21,10 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
  * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
- * request's selection also keeps its rows suppressed. A store whose frozen selection grew loses its receipt and runs
- * again; stores are idempotent. A merged selection describes no preview, so it carries no delivery revision.
+ * request's selection also keeps its rows suppressed. A store whose step erased its rows and whose selection grew loses
+ * its receipt, so a server of the previous release runs the step again over the whole selection. The selection names
+ * the added rows as unerased and keeps the step's count, so this release erases only those rows and adds their count. A
+ * merged selection describes no preview, so it carries no delivery revision.
  */
 final class PersonDataSelectionRebuild {
     private PersonDataSelectionRebuild() {}
@@ -57,12 +59,29 @@ final class PersonDataSelectionRebuild {
             var now = fresh.get(store.store());
             if (now == null) continue;
             var before = frozen.get(store.store());
-            var after = before == null ? now : new PersonDataSelection(union(before.rows(), now.rows()));
-            merged.put(store.store(), after);
-            // A live store erases its current matches on every pass, so it keeps its receipt and its count.
+            if (before == null) {
+                merged.put(store.store(), now);
+                continue;
+            }
+            var rows = union(before.rows(), now.rows());
+            // A live store erases its current matches on every pass and has no unerased rows. A store whose step has
+            // not run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of
+            // the selection. Without one, an earlier Resume left unerased rows, and the other rows are erased. Only the
+            // rest stays unerased, so a second Resume never adds a row twice.
+            var receipt = receipts.get(store.store());
+            List<PersonDataSelection.RowKey> unerased = List.of();
+            long erasedBefore = 0;
             if (store.selectionMustStayUnchanged()
-                    && (before == null || !new HashSet<>(before.rows()).containsAll(after.rows())))
-                receipts.remove(store.store());
+                    && (receipt != null || !before.unerased().isEmpty())) {
+                var erased = new HashSet<>(before.rows());
+                if (receipt == null) erased.removeAll(before.unerased());
+                unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
+                erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
+                if (!unerased.isEmpty()) receipts.remove(store.store());
+            }
+            merged.put(
+                    store.store(),
+                    new PersonDataSelection(rows, null, unerased, unerased.isEmpty() ? 0 : erasedBefore));
         }
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(merged));

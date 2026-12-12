@@ -318,7 +318,7 @@ export function getStartedState({
 }: GetStartedInputs): GetStartedState {
 	const state = combinePanelStates([onboarding.state, review?.state ?? { status: "ready" }]);
 	if (state.status === "error") {
-		return { status: "error", onRetry: state.onRetry };
+		return { status: "error", pending: state.pending, onRetry: state.onRetry };
 	}
 	if (state.status !== "ready" || onboarding.data === undefined) {
 		return { status: "loading" };

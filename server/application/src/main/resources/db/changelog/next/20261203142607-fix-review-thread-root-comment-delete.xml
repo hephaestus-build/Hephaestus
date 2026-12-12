@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796283278000-1" author="hephaestus">
+        <comment>Replace only the delete action. The prior key already checks the same references. Skip the table scan while the swap holds the exclusive lock.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.pull_request_review_thread
+    DROP CONSTRAINT fk_pr_review_thread_root_comment,
+    ADD CONSTRAINT fk_pr_review_thread_root_comment FOREIGN KEY (root_comment_id)
+        REFERENCES public.pull_request_review_comment (id) ON DELETE SET NULL NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.pull_request_review_thread
+    DROP CONSTRAINT fk_pr_review_thread_root_comment,
+    ADD CONSTRAINT fk_pr_review_thread_root_comment FOREIGN KEY (root_comment_id)
+        REFERENCES public.pull_request_review_comment (id);
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796283278000-2" author="hephaestus">
+        <comment>Validate the existing rows after the swap releases its exclusive lock.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.pull_request_review_thread VALIDATE CONSTRAINT fk_pr_review_thread_root_comment;
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.pull_request_review_thread
+    DROP CONSTRAINT fk_pr_review_thread_root_comment,
+    ADD CONSTRAINT fk_pr_review_thread_root_comment FOREIGN KEY (root_comment_id)
+        REFERENCES public.pull_request_review_comment (id) ON DELETE SET NULL NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

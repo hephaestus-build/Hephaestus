@@ -8,7 +8,6 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What a weekly digest entry stores in {@code conversation_entry.payload}: the week and which feedback and changes it held.
@@ -19,10 +18,6 @@ import tools.jackson.databind.node.ObjectNode;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record WeeklyDigestPayload(
         WeeklyDigestWindow window, List<UUID> feedbackIds, List<WeeklyDigestChangeKey> changeKeys) {
-
-    public ObjectNode toJson(ObjectMapper mapper) {
-        return mapper.valueToTree(this);
-    }
 
     /** The payload of a stored digest entry; empty when it is malformed or was erased. */
     public static Optional<WeeklyDigestPayload> fromJson(@Nullable JsonNode node, ObjectMapper mapper) {

@@ -18,18 +18,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export interface SilentModeStatusCardProps {
 	settings?: InstanceSettings;
-	isLoading?: boolean;
+	loading?: boolean;
 	isError?: boolean;
 }
 
 export function SilentModeStatusCard({
 	settings,
-	isLoading = false,
+	loading = false,
 	isError = false,
 }: SilentModeStatusCardProps) {
 	const engaged = settings?.silentModeEngaged === true;
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body = <Skeleton className="h-6 w-40" />;
 	} else if (isError) {
 		body = (

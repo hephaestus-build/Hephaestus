@@ -14,228 +14,38 @@ Plan one outage, from the first stopped server to the last passed check.
 A host that already runs that candidate changes only its release metadata.
 It still stops the server, and it still needs the verified recovery point and the checks below.
 
+<a id="hosts-with-reconciler-tooling-from-before-100-rc4"></a>
+<a id="drain-legacy-reviews-before-removing-gateway-affinity"></a>
+
 ## Before you start
 
 1. Find the installed release in **Instance administration → Overview**.
 2. Is the installed release older than the upgrade floor?
    Then upgrade to the floor release first ([Upgrade path](./compatibility-policy#upgrade-path)).
 3. Read every entry of the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) between the installed release and the target.
-   Each release candidate has its own `### v1.0.0-rc.N` section.
-   This page orders the entries of § v1.0.0-rc.6 and of the target release.
-   A host on 1.0.0-rc.5 or earlier also crosses the sections up to § v1.0.0-rc.6.
+   [Migration entries](#migration-entries) lists them.
+   Do the actions that it lists for before the window.
 4. Preserve the current signed release lock, chart package, site values, and required keys.
 5. Verify a restorable database backup with its matching keys, as [Back up the database](./backup-restore#back-up-the-database) describes.
    If you have no verified recovery point, stop.
 
-## Prepare before the maintenance window
+## Migration entries
 
-Complete these items before the maintenance window.
-The window then holds only the cutover.
+These tables list the entries of the migration guide after the upgrade floor, and the entries of the target release.
+The first table lists the site values, Secret keys, settings and images that change their names.
+The second table lists each entry.
+**When** says where the action goes: before the window, in a step of [the cutover](#cut-over-to-100), or after the upgrade.
+If no entry applies, no table shows.
 
-### The sandbox platform
-
-The chart installs a sandbox template and a warm pool for each kind of sandbox.
-They need the agent-sandbox controller and its resource definitions.
-Thus, the controller must exist before the chart.
-
-1. **Controller.**
-   The platform bundle of the release pins the agent-sandbox controller in `k3s-agent-sandbox.yaml`.
-   The one-host installer applies it.
-   On another cluster, apply it for each release with cluster-admin rights.
-   The migration entry *Install the agent-sandbox controller before the chart* gives the commands.
-   Without it, `helm upgrade` stops because it cannot find the kind `SandboxTemplate`.
-2. **Sandbox runtime.**
-   Review and conversation Pods use `sandbox.templates.runtimeClassName`, or the default runtime of the cluster.
-   [Sandbox prerequisites](./sandboxes#sandbox-prerequisites) states the requirements for each runtime.
-   The one-host platform installs [gVisor](./k3s#the-platform-files) for the sandbox templates of the chart.
-   The installer downloads the pinned gVisor release from `storage.googleapis.com`, so the host must reach that address.
-   The first run with gVisor restarts k3s once, which stops the running Pods for a short time.
-   Do this during the window, as the cutover steps below describe.
-3. **NetworkPolicy enforcement.**
-   The network plugin must enforce NetworkPolicy for egress and ingress.
-   The [sandbox isolation gate](./sandboxes#sandbox-templates) qualifies that boundary before work starts. It is a script of the repository.
-   Run it from a checkout of the release tag.
-   It starts two sandboxes from a template, and it fails when a sandbox reaches more than the gateway.
-
-A one-host installation that another tool deploys, such as [pull-based deployment](./pull-based-deployment), updates its platform with the installer's `--platform-only` mode.
-[Install only the platform](./k3s#install-only-the-platform) gives what it installs, its checks and the procedure.
-
-### Hosts with reconciler tooling of 1.0.0-rc.4
-
-Do this procedure once, on a host with [pull-based deployment](./pull-based-deployment) whose tooling is that of 1.0.0-rc.4.
-The `tooling` link names the release whose tooling runs.
-
-1.0.0-rc.8 removes the `nats` image with the sync broker.
-The verifier of 1.0.0-rc.4 compares a fixed list of chart images, so it refuses 1.0.0-rc.8 and every later release.
-The verifiers from 1.0.0-rc.5 on read the images from the signed release lock and accept it.
-
-1. Promote the channel to `v1.0.0-rc.5`, and complete its migration instructions.
-2. Wait until the reconciler logs `Applied v1.0.0-rc.5`.
-   Then `/var/lib/hephaestus/tooling` names `/var/lib/hephaestus/releases/v1.0.0-rc.5`.
-3. Promote the target release.
-
-A host whose tooling is 1.0.0-rc.5 or later needs no step.
-
-### Hosts with reconciler tooling from before 1.0.0-rc.4
-
-Do this procedure once, on a host with [pull-based deployment](./pull-based-deployment) that runs 1.0.0-rc.3 or earlier.
-
-The reconciler verifies a release with the installed tooling before it adopts newer tooling.
-Tooling from before 1.0.0-rc.4 expects five chart images, and 1.0.0-rc.4 has nine.
-Thus, the old verifier stops each run with `does not pin the v1.0.0-rc.4 images`.
-The running release is not affected.
-
-Do not move the `tooling` link by hand. Each run sets it again from `applied.json`.
-
-1. Make the channel name `v1.0.0-rc.4`, without `freeze`. A frozen channel adopts the tooling, but it never verifies the release.
-2. If the host runs an earlier release, complete the migration instructions of each release first. The second run below applies 1.0.0-rc.4.
-3. Stop the timer: `sudo systemctl stop hephaestus-reconcile.timer`. Confirm that `hephaestus-reconcile.service` does not run.
-4. Authenticate the release lock and record the release that it names. The script stops at the first failure and keeps `applied.json` unchanged:
-
-   ```bash
-   sudo bash -s <<'SCRIPT'
-   set -euo pipefail
-   VERSION=1.0.0-rc.4
-   STATE=/var/lib/hephaestus
-   LOCK="release-v$VERSION.chart.json"
-   BASE="https://github.com/hephaestus-build/Hephaestus/releases/download/v$VERSION"
-   WORK=$(mktemp -d)
-   if systemctl is-active --quiet hephaestus-reconcile.timer; then
-     echo "Stop the timer first" >&2
-     exit 1
-   fi
-   if [ "$(jq -er .release "$STATE/applied.json")" = "v$VERSION" ]; then
-     echo "applied.json already names v$VERSION" >&2
-     exit 1
-   fi
-   curl -fsSL "$BASE/$LOCK" -o "$WORK/$LOCK"
-   curl -fsSL "$BASE/$LOCK.sigstore.json" -o "$WORK/$LOCK.sigstore.json"
-   cosign verify-blob --bundle "$WORK/$LOCK.sigstore.json" \
-     --certificate-identity 'https://github.com/hephaestus-build/Hephaestus/.github/workflows/release.yml@refs/heads/main' \
-     --certificate-oidc-issuer https://token.actions.githubusercontent.com "$WORK/$LOCK"
-   commit=$(jq -er --arg release "v$VERSION" \
-     'select(.schemaVersion == 2 and .release == $release) | .commit | select(test("^[a-f0-9]{40}$"))' "$WORK/$LOCK")
-   git -C "$STATE/checkout" fetch --quiet origin "$commit"
-   cp -p "$STATE/applied.json" "$STATE/applied-before-tooling.json"
-   cp -p "$STATE/applied.json" "$STATE/applied.json.new"
-   jq --tab --arg release "v$VERSION" --arg commit "$commit" \
-     '.previous = .release | .release = $release | .commit = $commit
-      | .appliedAt = (now | strftime("%Y-%m-%dT%H:%M:%S.000Z"))' \
-     "$STATE/applied-before-tooling.json" > "$STATE/applied.json.new"
-   mv "$STATE/applied.json.new" "$STATE/applied.json"
-   SCRIPT
-   ```
-
-5. Read `/var/lib/hephaestus/applied.json`. To undo, restore `applied-before-tooling.json` to `applied.json` now, while the timer is stopped.
-6. Start the timer: `sudo systemctl start hephaestus-reconcile.timer`.
-
-The next run logs `Adopted the tooling of v1.0.0-rc.4`.
-The run after it logs `Applied v1.0.0-rc.4`: the new verifier checks the release, and a host that already runs it restarts no Pod.
-After the timer starts, do not restore the record: the older tooling would then apply the older chart. Use [Rollback](./upgrade#rollback).
-
-### Drain legacy reviews before removing gateway affinity
-
-Before this first upgrade, stop the old servers and let their [graceful drain](./runtime-roles#graceful-drain) finish.
-Follow the server stop procedure in [Planned node maintenance](./maintenance#planned-node-maintenance). Keep PostgreSQL running.
-Do not start the target servers beside old servers with an active review during this first upgrade.
-An old server held each composition's claim decision in its own memory, and an older review attempt has no published preparation checkpoint.
-A target server cannot continue either of them.
-
-Before you start the migration, [check for live leases](./upgrade-notes/person-row-level-security#check-for-live-leases).
-If the drain deadline expired, keep the target stopped until the remaining leases expire.
-Queued work can stay queued. The target claims it and records its own decision and preparation checkpoint in PostgreSQL.
-After this first upgrade, the sandbox gateway Service has no client-IP affinity.
-Each ready server reads the same run, lease, decision and checkpoint, so later rolling upgrades keep all active work.
-
-### Values and keys to move
-
-The chart refuses an old name.
 Phase 1 of the window still runs the current release with your current site file and Secret, so change neither before the window.
 Before the window, prepare a copy of your site file for the target release, as step 1 of [Upgrade the host](./k3s#upgrade-the-host) describes.
-Change the Secret in step 8 of the cutover, after phase 1.
-A host on 1.0.0-rc.6 made these changes when it installed that release.
+Change the Secret in step 7 of the cutover, after phase 1.
 
-| Where | Before | After | Migration entry |
-| --- | --- | --- | --- |
-| Site file | `config.monitoring` | `config.sync`, with the same four child settings | *Rename scheduled sync settings* |
-| Site file | `config.auth.bootstrapAdmins`, `config.auth.browserExtensionIds`, `config.auth.passkeys.allowedOrigins`, `config.outline.allowedOrigins` as strings | The same keys as YAML arrays | *Convert chart list values to arrays* |
-| Site file | `config.conversationRetention` | `config.feedbackRetention` | *Choose the feedback retention before you upgrade* |
-| Site file | `conversationLoop.turns` | `sandbox.conversationTurns`, a count for the whole installation | *Stop every role before moving conversation turns to sandboxes* |
-| Site file | `worker.enabled`, `worker.sandbox.*`, `worker.runtime`, `worker.sandboxGateway.maxConnections`, `networkPolicy.workerGatewayPorts`, and the worker's drain, pool, git cache and resources | `sandbox.enabled`, `sandbox.*`, `sandbox.runtime`, `sandbox.gateway.maxConnections`, `networkPolicy.modelGatewayPorts`, and the same settings under `server` | *Move the worker values to the server and the sandboxes* |
-| Site file | `worker.replicas`, `worker.rolloutStrategy` | No key. `server.replicas` counts the servers. | *Move the worker values to the server and the sandboxes* |
-| Site file | `server.rolloutStrategy` | No key. The server always uses a rolling update. | *Reserve room for rolling server updates* |
-| Site file | The whole `webhook` block | No key. The server receives provider webhooks. | *Route provider webhooks to the server* and *Drain the webhook streams before the upgrade* |
-| Site file | `nats`, and `images.nats` in image values | No key. Regenerate the image values from the target release lock. | *Remove the retired sync broker values before upgrading* |
-| Site file | `config.durableConsumerName`, `config.consumerInactiveThreshold` | No key | *Remove broker consumer settings* |
-| Site file | `config.gitCheckoutEnabled` | No key. Git checkout is always on. | *Remove the Git checkout switch* |
-| Site file | `config.slack.redirectUri` | No key. The server derives the callback. | *Use the canonical Slack workspace callback* |
-| Profile | `small-16gib` in `HEPHAESTUS_CHART_PROFILE` and `profiles/small-16gib.yaml` | `small` and `profiles/small.yaml` | *Use the small profile on every single-node install* |
-| Server settings | `hephaestus.agent.max-retries`, `AGENT_MAX_RETRIES` | `hephaestus.agent.capacity.review-retries` | *Stop every role before moving review leases to agent runs* |
-| Secret | `DATABASE_USERNAME`, `DATABASE_PASSWORD` | `DATABASE_ADMIN_USERNAME` and `DATABASE_ADMIN_PASSWORD` for the bundled PostgreSQL, and `DATABASE_OWNER_PASSWORD` and `DATABASE_APP_PASSWORD` | *Give each database purpose its own login* |
-| Secret | `HEPHAESTUS_CONVERSATION_LOOP_SECRET`, and the broker keys of `--external-nats` | No key. Each sandbox receives its own credential. | *Stop every role before moving conversation turns to sandboxes* and *Remove the retired sync broker values before upgrading* |
-| Image outside the chart | `HEPHAESTUS_WORKER_CAPACITY_MENTOR_MAX` | `HEPHAESTUS_CONVERSATION_TURN_CAPACITY` on the server | *Stop every role before moving conversation turns to sandboxes* |
-| Image outside the chart | `HEPHAESTUS_RUNTIME_WORKER_ENABLED`, the `worker` Spring profile and `HEPHAESTUS_WORKER_DRAIN_TIMEOUT` | `AGENT_ENABLED=true`, `HEPHAESTUS_AGENT_DRAIN_TIMEOUT` and the sandbox settings on the server | *Move the worker values to the server and the sandboxes* |
-| Image outside the chart | `NATS_*`, `hephaestus.sync.nats.*`, `HEPHAESTUS_WEBHOOK_STREAM_*`, `HEPHAESTUS_INTEGRATION_CONSUMER_INACTIVE_THRESHOLD` | No setting | *Remove the retired sync broker values before upgrading* and *Drain the webhook streams before the upgrade* |
-| Image outside the chart | `HEPHAESTUS_MENTOR_TURN_*`, `HEPHAESTUS_RATE_LIMIT_MENTOR_TURNS_*` | `HEPHAESTUS_CONVERSATION_TURN_*`, `HEPHAESTUS_RATE_LIMIT_CONVERSATION_TURNS_*` | *Stop every role before Ask Hephaestus takes its names* |
-| Server settings | `hephaestus.mentor.*` | `hephaestus.conversation.*` | *Stop every role before Ask Hephaestus takes its names* |
-| Monitoring | `mentor_turn_*`, `mentor_live_streams`, `surface="mentor"`, log events `mentor.turn.ended` and `heph.turn.*` | `conversation_turn_*`, `conversation_live_streams`, `surface="conversation"`, `conversation.turn.*` | *Stop every role before Ask Hephaestus takes its names* |
-| API clients | `/api/workspaces/{slug}/mentor/…` | Use the public conversation operations in the [API contract](./compatibility-policy.mdx#the-public-contract). | *Stop every role before Ask Hephaestus takes its names* |
-| Custom agent image | An image from an earlier release | An image that you rebuilt from this release | *Rebuild custom agent images* and *Rebuild a custom agent image* |
+<MigrationEntries after="1.0.0-rc.24" group="values" />
 
-<MigrationEntries after="1.0.0-rc.7" group="values" />
-
-After the upgraded server delivers sync status hints through PostgreSQL, stop an external NATS broker that only this release used.
-Helm removes the bundled NATS workload but keeps its PersistentVolumeClaim.
-Delete only the confirmed claim of this release, and only when you no longer need its data.
-
-### The other migration entries
-
-Each entry of § v1.0.0-rc.6 and of the target release that the values table does not name is in these tables.
-The second table lists every entry after § v1.0.0-rc.7.
-**When** says where the action goes: before the window, in a step of [the cutover](#cut-over-to-100), or after the upgrade.
-Entries of § v1.0.0-rc.6 apply only to a host on 1.0.0-rc.5 or earlier.
-
-| Migration entry | Section | When | Action |
-| --- | --- | --- | --- |
-| *Stop every role before the provider resource repair upgrade* | rc.7 | Before the window, and after the upgrade | Finish connection authorizations before the window, or start them again after. After the upgrade, open **Instance administration → Provider removals**, and confirm at the provider each removal before you release its block. Replace `integration_provider_teardown_total` with `integration_provider_repair_attempts_total` and `integration_provider_repair_open`. Route `HephaestusProviderRemovalNeedsConfirmation` to an instance admin. |
-| *Drain the webhook streams before the upgrade* | rc.6 | Before the window, and step 4 | Before the window, replay the dead letters that you keep with the current release ([Replay a failed webhook event](./webhook-replay)). Plan PostgreSQL space for 3 days of webhook traffic. In your alert routing, remove `HephaestusStreamPollStale`, `HephaestusStreamPollMissing`, `HephaestusStreamBacklog`, `HephaestusStreamConsumerStopped`, `HephaestusWebhookStreamPastAgeBound` and `HephaestusWebhookRetentionBelowAgeBound`, and add `HephaestusProviderEventsWaiting` and `HephaestusProviderEventBacklogUnsampled`. Replace `integration_consumer_nak_total` with `integration_consumer_retry_total`. Step 4 drains the streams. |
-| *Route provider webhooks to the server* | rc.6 | Before the window | In your alert routing, replace `HephaestusWebhookReceiverDown` and `HephaestusWebhookReceiverUnready` with `HephaestusServerDown` and `HephaestusServerUnready`. Remove filters on `runtime.role` from your log queries. Outside the chart, route `/webhooks` to the server. |
-| *Use the canonical webhook receiver base* | rc.6 | Before the window | Remove `WEBHOOK_EXTERNAL_URL` and `hephaestus.webhook.external-url`. |
-| *Use the canonical Slack workspace callback* | rc.6 | Before the window | Register `https://<host>/api/oauth/callback/slack` as a Redirect URL on the Slack app. |
-| *Use a root HTTPS API issuer in production* | rc.6 | Before the window | Outside the chart, set `HEPHAESTUS_AUTH_ISSUER` to the public API root origin. The chart sets it. |
-| *Update team API callers* | rc.6 | Before the window | Move API callers of the team routes to the new contract. |
-| *Read problem responses from the top level* | rc.6 | Before the window | Make custom API clients read error responses in the problem format. |
-| *Update custom practice script imports* | rc.6 | Before the window | Remove the imports that the release deletes from your custom scripts. |
-| *Check practice identifiers before upgrading* | rc.6 | Before the window | Run the preflight query. Both counts must be zero. |
-| *Stop every role before enforcing unique repository monitor names* | rc.6 | Before the window | Run the duplicate query. Reconcile the duplicate monitors before the window. |
-| *Stop every role before moving model usage to one row for each call* | rc.6 | Before the window, and after the upgrade | Each chat model needs an output limit. After the upgrade, check that no model in **AI providers** shows **Limits missing** ([Model limits](./ai-providers#model-limits)). |
-| *Stop every role before the models for practice scripts are deleted* | rc.6 | Before the window | Note the settings of the Decisions, Embeddings and Rerank connections that you want to keep. The upgrade deletes them. |
-| *Choose the feedback retention before you upgrade* | rc.6 | Before the window | Choose the retention. The first daily run after the upgrade erases older feedback and results. |
-| *Decide whether GitHub App installations need an instance admin's approval* | rc.6 | Before the window | By default, an instance admin adopts each new installation. To keep self-service, set `config.workspaceCreationPolicy: SELF_SERVICE`. |
-| *Product feedback drafts use server egress* | rc.6 | Before the window | Allow the provider of the instance model for product feedback through the server firewall. |
-| *Let the one-host installer reach the gVisor download* | rc.6 | Before the window | Allow `storage.googleapis.com` in the egress rules of the host. |
-| *GitHub synchronization is incremental* | rc.6 | Before the window | Remove `HEPHAESTUS_SYNC_INCREMENTAL_ENABLED` from your configuration. |
-| *Remove the review poll settings and the review Job metrics* | rc.6 | Before the window | Remove `AGENT_POLL_INTERVAL` and `AGENT_CLAIM_BATCH_SIZE`, and your own alerts on the removed metrics. |
-| *Change the model call queries that read `class` or `queue`* | rc.6 | Before the window | Make your own queries and alerts read the `band` label. |
-| *Log records name their trace in `trace.id` and `span.id`* | rc.6 | Before the window | Update the log queries, saved searches and collector rules that read `context.traceId` or `context.spanId`. |
-| *Log context uses consistent field names* | rc.6 | Before the window | Update the log queries that read `context.installation_id` or `context.proxy.apiProtocol`. |
-| *NATS broker certificate names*, *External NATS broker: NATS Server 2.11 or later*, *Move the GitHub webhook byte bound into the stream map* | rc.6 | Before the window | No broker action. Remove the broker values, as the table above lists. |
-| *Install the agent-sandbox controller before the chart* | rc.6 | Step 7 | Install the controller, as [The sandbox platform](#the-sandbox-platform) describes. |
-| *Stop every role before moving conversation turns to sandboxes*, *Remove existing sandbox claims before starting the new workers* | rc.6 | Step 5 | Remove the old sandbox claims and Jobs after the servers stop. Run the sandbox isolation gate in step 12. |
-| *Stop conversation work before enabling digest runs* | rc.6 | Step 5 and step 12 | Deploy the server and agent images of one release together. Remove the old conversation claims before the servers start again. `sandbox.conversationTurns: 0` stops both turns and digests. |
-| *Stop every role for the conversation loop* | rc.6 | None | The conversation sandboxes replace the conversation loop. Do the entry above. |
-| *Refresh the internal PostgreSQL certificate* | rc.6 | Step 7 | On one host, restart PostgreSQL after cert-manager issues the new certificate. |
-| *Use the stopped procedure for one-host release changes* | rc.6 | All steps | The one-host installer refuses a release change that does not follow the stopped procedure. |
-| *Stop every role before replacing live Slack replies*, *Stop every role before moving conversation turn leases to agent runs* | rc.6 | Step 5 | Stop every server, and keep a verified backup. Replies with an unknown Slack outcome stay unconfirmed. |
-| *Stop every role before correcting unknown issue comment counts* | rc.6 | After the upgrade | Ask the administrators of each affected workspace to run its backfill. Until it finishes, those issues show an unknown comment count. |
-| *Public activity pages count contributors without an account instead of naming them* | rc.6 | After the upgrade | To keep their names, turn on **Show contributors without an account**. |
-| *Remove the retired sync broker values before upgrading* | rc.6 | After the upgrade | Remove the claim of the bundled NATS only after you confirm that nothing uses its data. |
-
-<MigrationEntries after="1.0.0-rc.7" group="entries" />
+<MigrationEntries after="1.0.0-rc.24" group="entries" />
 
 ## Cut over to 1.0.0
-
-The migration entry *Stop every role to cut over to 1.0.0* points to this section.
 
 :::caution[CAUTION: Changed schema]
 Do not use automatic Helm rollback for a stopped schema upgrade.
@@ -251,15 +61,9 @@ Use [If migration fails](./upgrade#if-migration-fails).
    Record the current chart, profile, site values and replica counts.
    Open **Instance administration → Instance settings** and record the state of **Silent mode**.
    [Turn on silent mode](./silent-deployment#undo) if it is off.
-4. On a host on 1.0.0-rc.5 or earlier, drain the webhook streams just before you stop the roles.
-   Wait until `webhook_stream_consumer_pending` and `webhook_stream_consumer_ack_pending` are 0 for each stream.
-   The upgrade does not read the streams.
-   Hephaestus does not handle an event that is still in a stream when the roles stop.
-5. Stop every role.
+4. Stop every role.
    Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release.
    Phase 1 sets `server.stopped=true` and keeps `server.replicas`, so PostgreSQL does not restart while the server drains.
-   A source release from 1.0.0-rc.8 or earlier has no `server.stopped`. For that release, follow the steps that the same section gives.
-   On a host on 1.0.0-rc.5 or earlier, also set `worker.replicas` and `webhook.replicas` to 0.
    Wait until every role Pod is gone.
    Then delete the sandbox claims and Jobs in the sandbox namespace, `sandbox.namespace` of your values.
    The chart's example is `hephaestus-sandboxes`:
@@ -272,12 +76,11 @@ Use [If migration fails](./upgrade#if-migration-fails).
 
    Wait until every sandbox Pod is gone.
    The first reaper pass of the target servers takes back each ready sandbox whose claim you deleted.
-   [Check for live leases](./upgrade-notes/person-row-level-security#check-for-live-leases).
-6. Back up the database.
+5. Back up the database.
    Verify that the backup restores, as [Backup and restore](./backup-restore#back-up-the-database) describes.
    Export the keys and keep them with the backup and the current signed release lock.
    You need this recovery point to roll back.
-7. Install the sandbox platform of the target release.
+6. Install the sandbox platform of the target release.
    On a one-host installation, run `--check-platform` and then `--platform-only` from the target bundle, as [Install only the platform](./k3s#install-only-the-platform) describes.
    On another cluster, apply `k3s-agent-sandbox.yaml` and wait for the controller:
 
@@ -287,41 +90,33 @@ Use [If migration fails](./upgrade#if-migration-fails).
    ```
 
    If this step restarts k3s, wait until PostgreSQL is ready before the next step.
-   On a one-host installation, the platform files also renew the internal PostgreSQL certificate: do *Refresh the internal PostgreSQL certificate* before you continue.
-8. Change the Secret.
-   First move the database logins, as step 3 of *Give each database purpose its own login* describes.
-   `hephaestus-keys.sh` stops while the Secret still holds `DATABASE_USERNAME` or `DATABASE_PASSWORD`.
-   Then run the target release's `hephaestus-keys.sh` so that the Secret holds every new key.
+7. Change the Secret.
+   Run the target release's `hephaestus-keys.sh` so that the Secret holds every new key.
    Export the keys again and keep that copy with the restore point.
-9. Migrate.
+8. Migrate.
    Do phase 2 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the target chart and your changed site values.
-   While the migration runs, a server of a release later than 1.0.0-rc.14 starts no new work.
-   [Work during a migration](./runtime-roles#work-during-a-migration) gives the details.
-   It still queues work, and a server of 1.0.0-rc.14 or earlier still tries to claim work. Thus, step 5 is still necessary.
    Save the log of the migration Job.
    Require its `Complete` condition and no `ERROR` line in the log.
-   If the only error reports a live lease, follow the [person row-level security upgrade note](./upgrade-notes/person-row-level-security#when-the-migration-reports-a-live-lease).
-   For other errors, keep the server stopped and go to [Roll back](#roll-back).
-10. Check the sandbox prerequisites on the migrated release:
-    - The controller is ready, and the chart's `SandboxTemplate` and `SandboxWarmPool` objects exist in the sandbox namespace.
-    - The pre-pull DaemonSet is ready on every sandbox node: `kubectl --namespace hephaestus rollout status daemonset/hephaestus-agent-image`.
-      It keeps the agent image on each node, because a cold pull takes longer than the start of a sandbox.
-11. Start the server.
+   If it fails, keep the server stopped and go to [Roll back](#roll-back).
+9. Check the sandbox prerequisites on the migrated release:
+   - The controller is ready, and the chart's `SandboxTemplate` and `SandboxWarmPool` objects exist in the sandbox namespace.
+   - The pre-pull DaemonSet is ready on every sandbox node: `kubectl --namespace hephaestus rollout status daemonset/hephaestus-agent-image`.
+     It keeps the agent image on each node, because a cold pull takes longer than the start of a sandbox.
+10. Start the server.
     Do phase 3 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the recorded server count.
-12. Run the sandbox isolation gate for each template, as [Sandbox templates](./sandboxes#sandbox-templates) describes.
+11. Run the sandbox isolation gate for each template, as [Sandbox templates](./sandboxes#sandbox-templates) describes.
     The gate needs a running server, because a sandbox must reach the gateway.
     If a check fails, scale the servers to 0 before work resumes.
     Then fix the policy enforcement of the network plugin before you continue.
-13. On a one-host installation, run the target release's installer with `--version`, as [Upgrade the host](./k3s#upgrade-the-host) describes.
+12. On a one-host installation, run the target release's installer with `--version`, as [Upgrade the host](./k3s#upgrade-the-host) describes.
     Keep deployment automation paused until it finishes.
-14. If pull-based deployment is enabled, make its channel name the installed release, then resume reconciliation.
+13. If pull-based deployment is enabled, make its channel name the installed release, then resume reconciliation.
     [Stopped major upgrades](./pull-based-deployment#stopped-major-upgrades) gives the reconciler's rules for a cutover.
-15. Load the alert rules of the target release into your Prometheus or vmalert.
+14. Load the alert rules of the target release into your Prometheus or vmalert.
     A chart upgrade brings them, but your own Prometheus does not read them until you load them ([Alert rules](./alert-rules)).
-16. Do [Check that it worked](#check-that-it-worked).
+15. Do [Check that it worked](#check-that-it-worked).
 
 A review that a stopped server held goes back to the queue.
-The entry *Stop every role before moving review leases to agent runs* gives the details.
 
 No server receives provider deliveries during the window.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
@@ -333,19 +128,19 @@ On a one-host installation that [pull-based deployment](./pull-based-deployment)
 [Stopped major upgrades](./pull-based-deployment#stopped-major-upgrades) gives its rules.
 Do the steps above in this order:
 
-1. Do steps 1 to 8.
+1. Do steps 1 to 7.
    In step 2, also save `/var/lib/hephaestus/applied.json` as `/var/lib/hephaestus/applied-before-cutover.json`, and record the Helm revision of phase 1.
-   In step 5, stop the source release with `server.stopped=true`, or with `server.replicas=0` on a source chart without `server.stopped`.
+   In step 4, stop the source release with `server.stopped=true`.
    Keep the real server count in `/etc/hephaestus/chart.yaml`.
-   In step 7, use `--platform-only` from the target bundle.
-2. Do not do steps 9, 11, 13 and 14.
+   In step 6, use `--platform-only` from the target bundle.
+2. Do not do steps 8, 10, 12 and 13.
    Instead, make the channel name the target release, and only then start the timer again.
    The reconciler checks that the source is stopped, applies the target chart, runs the migration and starts the servers.
    It also advances its own tooling.
 3. Wait for the reconciler's log line `Applied <target> to Helm release <release>`.
    Save the log of the migration Job, and require its `Complete` condition and no `ERROR` line.
    If the reconciler stops on a failed migration, go to [Roll back](#roll-back).
-4. Do steps 10, 12, 15 and 16.
+4. Do steps 9, 11, 14 and 15.
 
 ## Roll back
 
@@ -353,7 +148,7 @@ Do the steps above in this order:
 An older image or `helm rollback` does not undo the migration.
 
 1. Keep the server stopped.
-2. Restore the verified backup from step 6 into the database.
+2. Restore the verified backup from step 5 into the database.
    Restore its keys into the Secret.
    [If migration fails](./upgrade#if-migration-fails) gives the procedure.
    Use the previous release's signed lock.
@@ -376,14 +171,14 @@ The migration entry of a stopped change can give its own rollback notes.
    `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
    A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
 6. Run the sandbox isolation gate against each template and require every check to pass.
-7. Run one practice review in **Approve first** mode, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
+7. Run one practice review in **Automatic** mode with the work copy on, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
    Watch it end with a result.
 8. Ask one question in Hephaestus and verify that the answer completes.
 9. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
    Reviews leave the queue, and no server is missing from the scrape.
 10. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
     [Alert response](./production-operations-runbook#alert-response) gives the action for each.
-11. Do the actions that [The other migration entries](#the-other-migration-entries) lists for after the upgrade.
+11. Do the actions that [Migration entries](#migration-entries) lists for after the upgrade.
 12. [Prove silence](./silent-deployment#prove-silence).
 13. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
 

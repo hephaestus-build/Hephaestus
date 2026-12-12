@@ -1,5 +1,5 @@
 import { type ComponentProps, useState } from "react";
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
@@ -182,6 +182,20 @@ export const APracticeWhoseGroupIsGone = meta.story({
 	play: async ({ args, canvas }) => {
 		await canvas.findByText("Outlived the group it was filed under");
 		await canvas.findByText("Group no longer exists");
+		const grip = canvas.getByRole("button", {
+			name: "Reorder Outlived the group it was filed under",
+		});
+		// The reason is only worth writing if a keyboard reader can reach the grip that holds it.
+		grip.focus();
+		await expect(grip).toHaveFocus();
+		await expect(grip).toHaveAttribute("aria-disabled", "true");
+		await expect(grip).toHaveAccessibleDescription(
+			"The group no longer exists. Use the actions menu to move this practice.",
+		);
+		await fireEvent.keyDown(grip, { key: " " });
+		await fireEvent.keyDown(grip, { key: "ArrowDown" });
+		await expect(grip.closest("[data-moving]")).toBeNull();
+		await expect(args.onPlacePractice).not.toHaveBeenCalled();
 		await expect(
 			canvas.getByRole("switch", {
 				name: "Outlived the group it was filed under cannot be included until it is moved out of the missing group",

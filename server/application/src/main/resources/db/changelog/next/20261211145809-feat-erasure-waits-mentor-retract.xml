@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796530831441-1" author="hephaestus">
+        <createTable tableName="person_data_external_removal">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="person_data_external_removalPK"/>
+            </column>
+            <column name="action_id" type="UUID"/>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enqueued_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_code" type="VARCHAR(48)"/>
+            <column name="locator" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="outcome" type="VARCHAR(32)"/>
+            <column name="removal_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="request_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="store" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796530831441-2" author="hephaestus">
+        <addUniqueConstraint columnNames="request_id, removal_id" constraintName="uq_person_data_external_removal_request_removal" tableName="person_data_external_removal"/>
+    </changeSet>
+    <changeSet id="1796530831441-3" author="hephaestus">
+    <comment>A removal record goes with its erasure request.</comment>
+    <addForeignKeyConstraint baseTableName="person_data_external_removal" baseColumnNames="request_id"
+        constraintName="sfk_person_data_external_removal_request" referencedTableName="person_data_request"
+        referencedColumnNames="id" onDelete="CASCADE"/>
+  </changeSet>
+    <changeSet id="1796530831441-4" author="hephaestus">
+    <comment>The outcomes that the server reads, the same as a reply delete's, and why the erasure ended a removal.</comment>
+    <sql>
+      ALTER TABLE person_data_external_removal ADD CONSTRAINT ck_person_data_external_removal_outcome CHECK (outcome IN
+        ('DELETED','ALREADY_GONE','NOT_CONFIRMED_GONE','NOT_DELETABLE','DELETE_RETRY_EXHAUSTED','NOT_CONFIGURED'));
+      ALTER TABLE person_data_external_removal ADD CONSTRAINT ck_person_data_external_removal_last_code
+        CHECK (last_code IN ('WAIT_BOUND','ROW_GONE'));
+    </sql>
+    <rollback>
+      ALTER TABLE person_data_external_removal DROP CONSTRAINT ck_person_data_external_removal_last_code;
+      ALTER TABLE person_data_external_removal DROP CONSTRAINT ck_person_data_external_removal_outcome;
+    </rollback>
+  </changeSet>
+    <changeSet id="1796530831441-5" author="hephaestus">
+    <comment>An erasure request can also wait for the mentor to remove a person's own Slack posts.</comment>
+    <sql>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for,
+        ADD CONSTRAINT ck_person_data_request_waiting_for
+        CHECK (waiting_for IN ('SLACK_REPLY_DELETION','MENTOR_RETRACT')) NOT VALID;
+    </sql>
+    <rollback>
+      SET LOCAL lock_timeout = '5s';
+      UPDATE person_data_request SET waiting_for=NULL,waiting_since=NULL,next_check_at=NULL
+        WHERE waiting_for='MENTOR_RETRACT';
+      ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for,
+        ADD CONSTRAINT ck_person_data_request_waiting_for CHECK (waiting_for IN ('SLACK_REPLY_DELETION')) NOT VALID;
+    </rollback>
+  </changeSet>
+    <changeSet id="1796530831441-6" author="hephaestus">
+    <comment>Validate the erasure request constraint after releasing the expand lock.</comment>
+    <sql>ALTER TABLE person_data_request VALIDATE CONSTRAINT ck_person_data_request_waiting_for;</sql>
+    <rollback>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for,
+        ADD CONSTRAINT ck_person_data_request_waiting_for
+        CHECK (waiting_for IN ('SLACK_REPLY_DELETION','MENTOR_RETRACT')) NOT VALID;
+    </rollback>
+  </changeSet>
+</databaseChangeLog>

@@ -1,9 +1,13 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 
+import {
+	getPracticeDefinitionOptionsQueryKey,
+	getPracticeQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type { PracticeReleaseProposal } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -12,6 +16,7 @@ import { problemType } from "@/lib/problem-detail";
 import { stringifySearch } from "@/lib/router-search";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 import {
@@ -28,6 +33,82 @@ const at = (kind: "practice" | "practice-edit", id: string) =>
 
 beforeEach(() => {
 	server.use(...practiceSetupHandlers());
+});
+
+it("keeps the editor Retry focused through a refusal until the options read ends", async () => {
+	const slug = "explain-the-change";
+	server.use(
+		...practicesHandlers([
+			wirePractice({
+				slug,
+				definition: definitionOf({ name: "Explain the change" }),
+			}),
+		]),
+	);
+	const client = renderRouteAt(at("practice-edit", slug));
+	const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	await within(dialog).findByRole("textbox", { name: /^Name/u });
+	const practiceRead = holdReadRetry(`*/workspaces/acme/practices/${slug}`, () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const optionsRead = holdReadRetry("*/workspaces/acme/practices/definition-options", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const practiceKey = getPracticeQueryKey({ path: { workspaceSlug: "acme", practiceSlug: slug } });
+	const optionsKey = getPracticeDefinitionOptionsQueryKey({ path: { workspaceSlug: "acme" } });
+	await act(async () => {
+		await Promise.all([
+			client.refetchQueries({ queryKey: practiceKey, exact: true }),
+			client.refetchQueries({ queryKey: optionsKey, exact: true }),
+		]);
+	});
+	const retry = await within(dialog).findByRole("button", { name: "Retry" });
+	try {
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(optionsRead.readCount()).toBe(2));
+		practiceRead.finish();
+		await waitFor(() => expect(client.getQueryState(practiceKey)?.fetchStatus).toBe("idle"));
+		await within(dialog).findByText(/Ask a workspace admin or instance admin for access/u);
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+	} finally {
+		practiceRead.finish();
+		optionsRead.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+	expect(within(dialog).queryByRole("textbox", { name: /^Name/u })).toBeNull();
+});
+
+it("keeps the practice Retry focused when one read is refused", async () => {
+	const practice = holdReadRetry("*/workspaces/acme/practices/explain-the-change", () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const options = holdReadRetry("*/workspaces/acme/practices/definition-options", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const client = renderRouteAt(at("practice", "explain-the-change"));
+	const key = getPracticeDefinitionOptionsQueryKey({ path: { workspaceSlug: "acme" } });
+	const drawer = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(drawer).findByRole("button", { name: "Retry" });
+	try {
+		await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"));
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(practice.readCount()).toBe(2));
+		await waitFor(() => expect(options.readCount()).toBe(2));
+		practice.finish();
+		await within(drawer).findByText("You do not have access to this practice");
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+		expect(within(drawer).getByRole("button", { name: "Retrying…" })).toBe(retry);
+	} finally {
+		practice.finish();
+		options.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
 });
 
 describe("resetting a practice to the catalog after declining its update", () => {
@@ -277,7 +358,11 @@ describe("editing a workspace practice", () => {
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-		const conflict = await screen.findByRole("alert", {}, ROUTE_RENDER_WAIT);
+		const conflict = await within(screen.getByRole("dialog")).findByRole(
+			"alert",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
 		expect(conflict.textContent).toContain("Someone saved a newer version");
 		screen.getByDisplayValue("My name");
 		expect(moved).not.toHaveBeenCalled();
@@ -286,7 +371,7 @@ describe("editing a workspace practice", () => {
 			await within(conflict).findByRole("button", { name: "Load version 2" }, ROUTE_RENDER_WAIT),
 		);
 		await screen.findByDisplayValue("Their name");
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
 	});
 });
 
@@ -364,7 +449,9 @@ describe("a practice edited in the practice repository", () => {
 
 		// The refusal says why, and the draft stays on screen to copy from, with saving off.
 		await screen.findByText("This practice is now edited in acme/practices", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("alert").textContent).toContain("Nothing was saved");
+		expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain(
+			"Nothing was saved",
+		);
 		screen.getByDisplayValue("My name");
 		expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
 
@@ -391,7 +478,9 @@ describe("a practice edited in the practice repository", () => {
 		fireEvent.click(await screen.findByRole("link", { name: "My name" }, ROUTE_RENDER_WAIT));
 		fireEvent.click(await screen.findByRole("link", { name: "Edit practice" }, ROUTE_RENDER_WAIT));
 		await screen.findByDisplayValue("My name", {}, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("alert")).toBeNull();
+		expect(
+			within(screen.getByRole("dialog", { name: "Edit practice" })).queryByRole("alert"),
+		).toBeNull();
 	});
 
 	it("keeps an open draft to copy when a refresh shows the practice moved there, before any save", async () => {
@@ -405,7 +494,9 @@ describe("a practice edited in the practice repository", () => {
 		await queryClient.invalidateQueries();
 
 		await screen.findByText("This practice is now edited in acme/practices", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("alert").textContent).not.toContain("Nothing was saved");
+		expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).not.toContain(
+			"Nothing was saved",
+		);
 		screen.getByDisplayValue("My name");
 		expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
 	});

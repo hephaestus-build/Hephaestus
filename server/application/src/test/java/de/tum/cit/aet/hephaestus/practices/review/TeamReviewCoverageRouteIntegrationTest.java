@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +22,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The member route of a team review's coverage by file (REVIEWS-CONTRACT § Coverage by file). A current member and the
- * workspace's staff read it; every other reader, a review of another team project and an unknown review get the same
- * 404. Each case of the route table has its test.
+ * The member route for coverage by file. Current team members read coverage. Other readers, a review of another team
+ * project, and an unknown review get the same 404.
  */
 class TeamReviewCoverageRouteIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -66,9 +66,14 @@ class TeamReviewCoverageRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowTheCoverageToTheWorkspacesOwnerAndAdminsOutsideTheTeam() {
-        assertShown(account(course, WorkspaceRole.OWNER));
-        assertShown(account(course, WorkspaceRole.ADMIN));
+    void shouldShowCoverageToWorkspaceAdministratorsOnlyAsTeamMembers() {
+        for (var role : List.of(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)) {
+            long reader = account(course, role);
+            assertThat(notFound(coverage(reader, team, review))).isEqualTo(unknown());
+
+            teams.join(course, team, reader, Instant.now());
+            assertShown(reader);
+        }
     }
 
     @Test

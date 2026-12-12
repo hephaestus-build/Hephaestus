@@ -1,7 +1,8 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
+import { openConfirmByKeyboard } from "@/stories/confirm-by-keyboard";
+import { expectDismissed } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { GoalEditor } from "./GoalEditor";
@@ -40,7 +41,9 @@ export const Loading = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
+	args: {
+		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
+	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load your goal")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
@@ -74,19 +77,18 @@ export const Saving = meta.story({
 export const ConfirmForget = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS } } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Forget goal" }));
-		const dialog = await screen.findByRole("alertdialog", { name: "Forget your goal?" });
-		await expectSettledVisible(dialog);
+		const opener = canvas.getByRole("button", { name: "Forget goal" });
+		const dialog = await openConfirmByKeyboard(opener, "Forget your goal?");
 		await expect(dialog).toHaveTextContent("You cannot undo this.");
 		await expect(dialog).toHaveTextContent("To set a goal again, write a new one.");
-		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-		await expectDismissed("alertdialog");
 		await expect(args.onForget).not.toHaveBeenCalled();
 
-		await userEvent.click(canvas.getByRole("button", { name: "Forget goal" }));
-		const again = await screen.findByRole("alertdialog", { name: "Forget your goal?" });
-		await userEvent.click(within(again).getByRole("button", { name: "Forget goal" }));
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Forget goal" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expectDismissed("alertdialog");
 		await expect(args.onForget).toHaveBeenCalledWith(3);
+		await expect(opener).toHaveFocus();
 	},
 });
 

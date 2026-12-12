@@ -129,3 +129,7 @@ Each line links the section of ADR 0044 that priced the option.
 - [ADR 0044](0044-email-is-a-notification-transport.md#decision): Boot's `MailSenderAutoConfiguration` without a condition, which registers a sender for an empty host.
 - [ADR 0044](0044-email-is-a-notification-transport.md#consequences): SMTP as a startup or readiness gate.
 - [ADR 0044](0044-email-is-a-notification-transport.md#consequences): a gateway that exempts its own operator alerts from Silent Mode.
+
+## Update — 2026-12-09: the weekly digest is retired
+
+The `WEEKLY_DIGEST` email kind, its template and its subscription are gone. The rule that each email is one outbox action, sent at most once, stands for every kind that remains.

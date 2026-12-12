@@ -48,6 +48,7 @@ public class PracticeFeedbackModeController {
             WorkspaceContext ctx,
             @PathVariable String practiceSlug,
             @RequestBody @Valid SetFeedbackModeRequestDTO input) {
-        return presenter.present(ctx.id(), practices.setFeedbackMode(ctx, practiceSlug, input.feedbackMode()));
+        return presenter.present(
+                ctx.id(), practices.setFeedbackMode(ctx, practiceSlug, input.feedbackMode(), input.workCopyEnabled()));
     }
 }

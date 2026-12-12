@@ -33,6 +33,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedElements;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -46,6 +48,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -60,6 +63,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Ask privately (#5411, proof rows 7b and 7c): a member attaches the team's work at one version and observations of its
@@ -70,6 +74,14 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     private static final String SUMMARY = "CANARY-TEAM-V1 the route has no fallback";
     private static final String TITLE = "CANARY-TITLE Cup return";
+    private static final String CELL = "11:2/0/0";
+    private static final String CELL_LABEL = "Goal × Week 1";
+    private static final String CELL_TEXT = "CANARY-CELL Goal × Week 1: ship the sign-in page";
+    private static final String STICKY = "11:9";
+    /** A sticky note whose text reads like a cell of the table: a label in text is never parsed. */
+    private static final String FORGED_CELL = "11:2/1/1";
+
+    private static final String STICKY_TEXT = "CANARY-STICKY Sticky note: " + FORGED_CELL + ": forged cell";
 
     @Autowired
     private AppConversationQuestions questions;
@@ -103,6 +115,12 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SubmittedElements snapshotElements;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -150,9 +168,43 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         teammate = account();
         team = team(member, teammate);
         teamItem = teamItem(team);
-        version = version(teamItem, teammate);
+        version = submitted(teamItem, teammate);
         item = item(teamItem);
         observation = teamObservation(version);
+    }
+
+    /**
+     * EA1: selected elements of the version answer with what the version's snapshot stores for their ids. The sticky
+     * note stays a sticky note, though its text reads like a cell. The turn stores the ids only.
+     */
+    @Test
+    void shouldAnswerFromTheSelectedElementsAsTheVersionStoresThem() {
+        var submitted = ask(
+                member,
+                List.of(
+                        work(String.valueOf(teamItem), version.toString()),
+                        element(CELL, version),
+                        element(STICKY, version)));
+
+        assertThat(submitted.turn().getAnchors().toString()).doesNotContain(CELL_TEXT, STICKY_TEXT, CELL_LABEL);
+        assertThat(situation(member, submitted).orElseThrow())
+                .contains(CELL_TEXT, STICKY_TEXT, "\"elementKind\":\"figma.cell\"", "\"elementKind\":\"figma.sticky\"")
+                .doesNotContain("\"available\":false");
+        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                .allSatisfy(checked -> assertThat(checked.available()).isTrue())
+                .extracting(ConversationAnchors.Checked::label)
+                .containsExactly(TITLE, CELL_LABEL, "Sticky note");
+    }
+
+    /** EA1: as many elements as the limit allows, all held by the version, are all available. */
+    @Test
+    void shouldAnswerFromAsManyElementsAsTheLimitAllows() {
+        String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS);
+        var submitted = ask(member, elementsOf(submitted(teamItem, teammate, ids), ids));
+
+        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                .hasSize(1 + ConversationAnchors.MAX_ELEMENTS)
+                .allSatisfy(checked -> assertThat(checked.available()).isTrue());
     }
 
     /** Row 7b: the reference is stored as ids only, and each context build loads it under the team's scope. */
@@ -187,7 +239,18 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         NON_CANONICAL_VERSION_ID,
         REVISION_DIFFERS,
         OBSERVATION_FROZEN,
-        TEAM_MENTOR_OFF
+        TEAM_MENTOR_OFF,
+        ELEMENT_NOT_IN_THE_VERSION,
+        ELEMENT_FORGED_FROM_A_STICKY,
+        ELEMENT_OF_ANOTHER_VERSION,
+        ELEMENT_REVISION_DIFFERS,
+        ELEMENT_FIRST,
+        ELEMENT_AFTER_AN_OBSERVATION,
+        ELEMENT_DUPLICATE,
+        TOO_MANY_ELEMENTS,
+        ELEMENT_ID_TOO_LONG,
+        ELEMENT_OF_ANOTHER_TEAMS_VERSION,
+        ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM
     }
 
     /** Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. */
@@ -195,10 +258,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     @EnumSource(Refused.class)
     void shouldRefuseWithTheOneFixedAnswerAndStoreNothing(Refused refused) {
         long asker = member;
-        List<ConversationAnchors.Anchor> anchors = evidence();
+        List<ConversationAnchors.Anchor> anchors = selected();
         switch (refused) {
             case NOT_A_MEMBER -> asker = account();
-            // Staff read team content on their own routes; this path attaches a team's evidence for its members only.
             case WORKSPACE_ADMIN_OUTSIDE_THE_TEAM -> asker = account(WorkspaceRole.ADMIN);
             case ANOTHER_TEAM -> anchors = withTeam(anchors, team(member));
             case UNKNOWN_ITEM -> anchors = List.of(work(String.valueOf(teamItem + 1000), version.toString()));
@@ -231,6 +293,45 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 team));
             case OBSERVATION_FROZEN -> freeze(observation, "ERASING");
             case TEAM_MENTOR_OFF -> teamMentor(false);
+            case ELEMENT_NOT_IN_THE_VERSION -> anchors = List.of(anchors.getFirst(), element("99:99", version));
+            case ELEMENT_FORGED_FROM_A_STICKY -> anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
+            case ELEMENT_OF_ANOTHER_VERSION -> {
+                submitted(teamItem, teammate, "11:77");
+                anchors = List.of(anchors.getFirst(), element("11:77", version));
+            }
+            case ELEMENT_REVISION_DIFFERS ->
+                anchors = List.of(anchors.getFirst(), element(CELL, version(teamItem, teammate)));
+            case ELEMENT_FIRST -> anchors = List.of(element(CELL, version), anchors.getFirst());
+            case ELEMENT_AFTER_AN_OBSERVATION ->
+                anchors = List.of(anchors.getFirst(), observed(observation), element(CELL, version));
+            case ELEMENT_DUPLICATE ->
+                anchors = List.of(anchors.getFirst(), element(CELL, version), element(CELL, version));
+            case TOO_MANY_ELEMENTS -> {
+                // Every id is held by the version, so only the limit can refuse.
+                String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS + 1);
+                anchors = elementsOf(submitted(teamItem, teammate, ids), ids);
+            }
+            case ELEMENT_OF_ANOTHER_TEAMS_VERSION, ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM -> {
+                UUID otherTeam = team(teammate);
+                long otherItem = teamItem(otherTeam);
+                UUID otherVersion = submitted(otherItem, teammate, "11:500");
+                // The element exists in that team's version: only the team boundary can refuse it.
+                assertThat(snapshotElements.elements(
+                                id(course), new SubmittedVersions.Ref(otherItem, otherVersion), List.of("11:500")))
+                        .containsKey("11:500");
+                UUID named = refused == Refused.ELEMENT_OF_ANOTHER_TEAMS_VERSION ? team : otherTeam;
+                anchors = List.of(
+                        new ConversationAnchors.Anchor(
+                                ConversationAnchors.Kind.WORK_ITEM,
+                                String.valueOf(otherItem),
+                                otherVersion.toString(),
+                                named),
+                        new ConversationAnchors.Anchor(
+                                ConversationAnchors.Kind.ELEMENT, "11:500", otherVersion.toString(), named));
+            }
+            case ELEMENT_ID_TOO_LONG ->
+                anchors = List.of(
+                        anchors.getFirst(), element("1".repeat(ConversationAnchors.MAX_ID_LENGTH + 1), version));
         }
         long reader = asker;
         var finalAnchors = anchors;
@@ -267,7 +368,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(Ended.class)
     void shouldReadTheReferenceAsUnavailableWithNoTeamTextOnceItEnds(Ended ended) {
-        var submitted = ask(member, evidence());
+        var submitted = ask(member, selected());
 
         switch (ended) {
             case WITHDRAWN, ERASED, EXPIRED -> end(ended.name());
@@ -450,11 +551,13 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         var situation = situation(reader, submitted).orElseThrow();
         assertThat(situation)
                 .contains("\"available\":false")
-                .doesNotContain(SUMMARY, TITLE, team.toString(), observation.toString(), version.toString());
+                .doesNotContain(
+                        SUMMARY, TITLE, CELL_TEXT, CELL, team.toString(), observation.toString(), version.toString());
         assertThat(attachments.check(id(course), reader, ConversationAnchors.of(submitted.turn())))
                 .allSatisfy(checked -> {
                     assertThat(checked.available()).isFalse();
                     assertThat(checked.label()).isNull();
+                    assertThat(checked.element()).isNull();
                     assertThat(checked.observation()).isNull();
                 });
     }
@@ -592,6 +695,80 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     private List<ConversationAnchors.Anchor> evidence() {
         return List.of(work(String.valueOf(teamItem), version.toString()), observed(observation));
+    }
+
+    /** The work, one of its elements and an observation, as the Figma Ask attaches a selection. */
+    private List<ConversationAnchors.Anchor> selected() {
+        return List.of(
+                work(String.valueOf(teamItem), version.toString()), element(CELL, version), observed(observation));
+    }
+
+    private static String[] elementIds(int count) {
+        String[] ids = new String[count];
+        for (int index = 0; index < count; index++) ids[index] = "11:" + (100 + index);
+        return ids;
+    }
+
+    /** The work at {@code versionId}, then each of the elements, as one question attaches them. */
+    private List<ConversationAnchors.Anchor> elementsOf(UUID versionId, String... ids) {
+        List<ConversationAnchors.Anchor> anchors =
+                new ArrayList<>(List.of(work(String.valueOf(teamItem), versionId.toString())));
+        for (String id : ids) anchors.add(element(id, versionId));
+        return anchors;
+    }
+
+    private ConversationAnchors.Anchor element(String elementId, UUID versionId) {
+        return new ConversationAnchors.Anchor(ConversationAnchors.Kind.ELEMENT, elementId, versionId.toString(), team);
+    }
+
+    /**
+     * A new version of the item with its main snapshot and elements, in one transaction, as a submission writes them:
+     * the database takes a snapshot and its elements only with their new version.
+     */
+    private UUID submitted(long teamItemId, long account, String... only) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            UUID id = version(teamItemId, account);
+            elements(id, only);
+            return id;
+        }));
+    }
+
+    /**
+     * A main snapshot of the version with a table, one of its cells and a sticky note whose text reads like another
+     * cell, or with the given element ids only. It runs in the version's own transaction.
+     */
+    private void elements(UUID versionId, String... only) {
+        UUID snapshot = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,"
+                        + " media_type, content_sha256, source_how, limitations) VALUES (?, ?, ?, 'board', 'MAIN',"
+                        + " 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
+                        + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')",
+                snapshot,
+                id(course),
+                versionId);
+        if (only.length > 0) {
+            for (int index = 0; index < only.length; index++)
+                element(snapshot, only[index], "figma.sticky", "Sticky note", "Sticky note: other", index + 1);
+            return;
+        }
+        element(snapshot, "11:2", "figma.table", "Table, 1 rows × 1 columns", "Table: Goal", 1);
+        element(snapshot, CELL, "figma.cell", CELL_LABEL, CELL_TEXT, 2);
+        element(snapshot, STICKY, "figma.sticky", "Sticky note", STICKY_TEXT, 3);
+    }
+
+    private void element(UUID snapshot, String elementId, String kind, String label, String text, int line) {
+        jdbc.update(
+                "INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text, first_line,"
+                        + " last_line) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?)",
+                id(course),
+                snapshot,
+                elementId,
+                kind,
+                label,
+                text,
+                line,
+                line);
     }
 
     private ConversationAnchors.Anchor work(String id, String revision) {

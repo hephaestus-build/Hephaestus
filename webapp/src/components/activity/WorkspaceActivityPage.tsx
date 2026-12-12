@@ -4,7 +4,7 @@ import { cn } from "cn";
 import type { ActivityPeople } from "@/api/types.gen";
 import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
 import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { QueryErrorAlert, type QueryErrorAlertProps } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
@@ -50,7 +50,7 @@ export interface WorkspaceActivityPageProps {
 	people: ActivityPeopleState;
 	/** The picker options, from cached people or the separate timeline read. */
 	facets: ActivityFacets | undefined;
-	facetsError?: Pick<QueryErrorAlertProps, "error" | "onRetry" | "pending">;
+	facetsError?: ReadRetry & { error: unknown };
 	timeline: ActivityWorkLogState;
 }
 

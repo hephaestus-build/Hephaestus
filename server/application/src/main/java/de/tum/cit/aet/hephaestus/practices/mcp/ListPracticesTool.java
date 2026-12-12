@@ -62,12 +62,13 @@ class ListPracticesTool implements McpTool {
                       "reviewedBy": {"type": ["string", "null"], "enum": ["HEPHAESTUS", "PEOPLE", "NOBODY", null]},
                       "feedbackMode": {
                         "type": "object",
-                        "required": ["override", "effective", "source"],
+                        "required": ["override", "effective", "source", "workCopyInEffect"],
                         "additionalProperties": false,
                         "properties": {
                           "override": {"type": ["string", "null"]},
                           "effective": {"type": "string"},
-                          "source": {"type": "string"}
+                          "source": {"type": "string"},
+                          "workCopyInEffect": {"type": "boolean"}
                         }
                       }
                     }
@@ -136,7 +137,8 @@ class ListPracticesTool implements McpTool {
                 new FeedbackMode(
                         mode.override() == null ? null : mode.override().name(),
                         mode.effective().name(),
-                        mode.source().name()));
+                        mode.source().name(),
+                        mode.workCopyInEffect()));
     }
 
     record Result(List<Practice> practices, int page, boolean hasMore) {}
@@ -152,5 +154,9 @@ class ListPracticesTool implements McpTool {
             @Nullable String reviewedBy,
             FeedbackMode feedbackMode) {}
 
-    record FeedbackMode(@Nullable String override, String effective, String source) {}
+    /**
+     * A page holds whether a copy posts on the work, not the practice's own switch: 40 practices must fit the result
+     * budget. get_practice holds the practice's own switch.
+     */
+    record FeedbackMode(@Nullable String override, String effective, String source, boolean workCopyInEffect) {}
 }

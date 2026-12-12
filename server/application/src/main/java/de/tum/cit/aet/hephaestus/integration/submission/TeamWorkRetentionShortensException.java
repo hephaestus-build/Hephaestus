@@ -7,7 +7,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
 
-/** A course end that would end submitted work earlier than planned, sent without confirmation. Nothing changed. */
+/**
+ * A default project end that would end submitted work earlier than planned, sent without confirmation. Nothing changed.
+ */
 class TeamWorkRetentionShortensException extends ErrorResponseException {
     @Serial
     private static final long serialVersionUID = 1L;
@@ -20,7 +22,7 @@ class TeamWorkRetentionShortensException extends ErrorResponseException {
         var problem = ProblemType.RETENTION_SHORTENS.problem(
                 HttpStatus.CONFLICT,
                 "Work would end earlier",
-                "This course end ends " + versionsShortened + " submitted versions earlier than planned, "
+                "This default project end ends " + versionsShortened + " submitted versions earlier than planned, "
                         + versionsEndedNow + " of them at once. This cannot be undone. Send it again with confirm to"
                         + " apply it.");
         problem.setProperty("versionsShortened", versionsShortened);

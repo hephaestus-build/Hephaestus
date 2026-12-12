@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams, useNavigate } from "@tanstack/react-router";
 import { LibraryBig, Plus } from "lucide-react";
 import type { ReactNode } from "react";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -236,9 +237,7 @@ function AdminCatalogPage() {
 			<QueryErrorAlert
 				error={catalogQuery.error}
 				title="We could not load the practice catalog"
-				onRetry={() => {
-					void catalogQuery.refetch();
-				}}
+				{...readRetry(catalogQuery)}
 			/>
 		);
 	} else {

@@ -57,8 +57,7 @@ public record ConversationUsedSourceDTO(
         PRACTICE_PROFILE,
         PRACTICE_CATALOG,
         SLACK_CONVERSATIONS,
-        OUTLINE_DOCS,
-        WEEKLY_DIGEST;
+        OUTLINE_DOCS;
 
         /** The document of a file name such as {@code results_history.json}, if it is one. */
         public static Optional<ContextDocument> ofFile(String file) {

@@ -6,6 +6,8 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial.
+
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
 ## Context
@@ -230,6 +232,76 @@ The tools follow [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practi
 
 The report holds workspace configuration and operational facts only: slugs, file names, problem codes and messages, and the commit id.
 Anyone who can merge into the default branch wrote the folder names, so the tool descriptions mark them as configuration text to treat as data.
+
+## Amendment of 2026-12-07: a new practice version and standing
+
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice).
+
+- **The exact version.** Each observation keeps the practice version that it was made under, and each feedback keeps it through its results. A result records it today (`result.practice_version_id`). A new version never rewrites an earlier observation, feedback or standing.
+- **A clarification of wording keeps continuity.** Standing reads observations of the earlier version and of the clarified version together.
+- **A change to the standard starts a new line.** Standing shows observations under the changed standard apart from earlier ones. It does not rewrite or recount the earlier standing.
+- **How a version records its kind is open.** The person who makes the version knows whether it changes the standard. Until a version records this, every new version counts as a change to the standard. Standing then never mixes two standards, and continuity waits for that record. This default ends when a version records its kind.
+- **This changes these clauses:**
+  - Decision 5, "A changed practice keeps its mode, so a live practice changes on merge": the mode stays, and standing follows the rules above.
+  - [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md): standing reads the newest decision within one standard, not across a change to the standard.
+
+**Confirmation of this amendment:** tests before release.
+
+- A new version leaves every earlier observation, feedback and its standing unchanged.
+- After a change to the standard, standing shows the new observations apart from the earlier ones.
+- Once a version records its kind: a version that records a clarification of wording keeps one standing across both versions.
+
+## Amendment of 2026-12-09: a trial runs on one item or on one case
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-09).
+
+An admin can try a draft practice on a saved case through the same review path.
+This changes decision 8, and the trial output rule of [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) for a case trial.
+Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and no case names real work.
+
+- **A trial has one practice version, and one item or one case.**
+  A case trial is a review with origin `TRIAL` and kind `CASE`.
+  It references a `practice_case` row and has no item.
+- **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
+  A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-11).
+- **A case trial runs only on a synthetic case.**
+  A synthetic case is invented work that names no person.
+  A labeled case about real work (decision 12) cannot run as a case trial.
+- **The database enforces the shape.**
+  `item_id` is null if and only if the kind is `CASE`.
+  A `CASE` review has origin `TRIAL` only.
+- **A `CASE` review never writes a result or an observation, and never seals.**
+  The database refuses a result for a trial, so it also refuses an observation.
+  "A trial never seals" is a rule in code (decision 8), and the implementing pull request adds its check.
+- **A case is staged as the server captures work.**
+  The staging writes the same files that a capture writes: a checkout with its witnesses, the record and the folder index.
+  So the runner and admission cannot tell a case from captured work, and they do not change.
+- **A case trial returns its full trial output.**
+  The fields are those of ADR 0110, update of 2026-11-16.
+  That update keeps the output of work attributed to nobody out, because no one chose **Cloud** for it.
+  A synthetic case is about no one, so no AI choice applies to it, and the admin and the admin's MCP client see the full output.
+
+Rejected: a synthetic item row for each case.
+It would leak into item queries, profiles and erasure inventories.
+
+A team item is a team's board, as the team submitted it, so a trial of it reads what a team review reads.
+It pins the newest submitted version that can still be read, or the version that the admin names.
+A version of another item is refused as an unknown item, so a refusal shows nothing about another team's work.
+The audience is the team that owns the item, as in a team review.
+Origin `TRIAL` seals nothing for a team item too: no observation, no feedback, no standing and no team decision reference.
+The team AI rule decides whether a model reads the board, as in a team review.
+With the rule off, the trial ends with `TEAM_AI_NOT_PERMITTED` before a model call.
+The same rule decides whether the admin's MCP client gets the problems and citations.
+Each member's AI choice does not apply, because the board is the team's shared work.
+ADR 0110 asks each person's **Cloud** choice because it is that person's own work.
+A board is the team's shared submitted work, and the team AI rule that the workspace set governs it, so that rule decides the detail too.
+The team's own review pages do not list the trial or open it, because a trial is the admin's experiment and no review of the team.
+When the version ends, the trial shows nothing that it found, as with the results of a team review ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+The cleanup of ended versions then clears the trial report, because the report can quote the version.
+
+Not enforced yet. The pull request that runs a case as a trial adds these checks:
+the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
+It also adds a refusal test for each write on a `CASE` review, and a test that a case trial never seals.
 
 ## Revisit trigger
 

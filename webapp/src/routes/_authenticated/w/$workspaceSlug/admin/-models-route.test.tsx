@@ -7,6 +7,8 @@ import {
 	workspaceListAvailableLlmModelsQueryKey,
 	getMemberOnboardingQueryKey,
 	listModelAssignmentsQueryKey,
+	workspaceListLlmConnectionsQueryKey,
+	workspaceListLlmModelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { deferred } from "@/test/async";
 
@@ -24,6 +26,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { ConversationFake } from "@/test/conversation-server";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -427,7 +430,7 @@ describe("workspace AI models route", () => {
 		await within(inHouse).findByText("This model is declared as Cloud. Assign it under Cloud.");
 		expect(pickerOf(inHouse).getAttribute("aria-invalid")).toBe("true");
 		expect(within(row("Practice reviews")).queryByRole("alert")).toBeNull();
-		expect(screen.queryByRole("status")).toBeNull();
+		expect(within(screen.getByRole("main")).queryByRole("status")).toBeNull();
 	});
 
 	it("keeps an unsaved assignment through a failed refresh and its retry, and saves it", async () => {
@@ -562,21 +565,55 @@ describe("workspace AI models route", () => {
 		expect(screen.queryByText("We could not refresh AI models")).toBeNull();
 	});
 
-	it("offers Retry when a first read fails, and shows the assignments once it succeeds", async () => {
+	it("keeps Retry focused while the first AI models read runs again", async () => {
 		mockModelsRoute(() => [binding("PRACTICE_REVIEW", 20)]);
-		server.use(
-			http.get(
-				"*/workspaces/acme/llm/available-models",
-				() => HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
-				{ once: true },
-			),
+		const read = holdReadRetry("*/workspaces/acme/llm/available-models", () =>
+			HttpResponse.json(MODELS),
 		);
 		renderRouteAt("/w/acme/admin/models");
 
 		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
-		fireEvent.click(retry);
+		try {
+			await expectPendingRetry(retry, read.readCount);
+		} finally {
+			read.finish();
+		}
 		await screen.findByRole("button", { name: /Practice reviews/u });
+	});
+
+	it("keeps the AI models refresh Retry focused when another read is refused", async () => {
+		const client = await renderModelsRoute(() => [binding("PRACTICE_REVIEW", 20)]);
+		const assignments = holdReadRetry("*/workspaces/acme/model-assignments", () =>
+			HttpResponse.json({ status: 403 }, { status: 403 }),
+		);
+		const onboarding = holdReadRetry("*/workspaces/acme/onboarding/settings", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		);
+		const key = getMemberOnboardingSettingsQueryKey({ path: { workspaceSlug: "acme" } });
+		await act(async () => {
+			await Promise.all([
+				client.refetchQueries({ queryKey: MODEL_ASSIGNMENTS_QUERY_KEY, exact: true }),
+				client.refetchQueries({ queryKey: key, exact: true }),
+			]);
+		});
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		try {
+			retry.focus();
+			await userEvent.keyboard("{Enter}");
+			await waitFor(() => expect(assignments.readCount()).toBe(2));
+			await waitFor(() => expect(onboarding.readCount()).toBe(2));
+			assignments.finish();
+			await screen.findByText("You do not have access to AI models");
+			expect(retry.isConnected).toBe(true);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+		} finally {
+			assignments.finish();
+			onboarding.finish();
+		}
+		await waitFor(() => expect(retry.isConnected).toBe(false));
 	});
 });
 
@@ -872,7 +909,9 @@ it("ignores a purpose the page does not have", async () => {
 	const { router } = renderRouteAtWithRouter("/w/acme/admin/models?purpose=SOMETHING_ELSE");
 	await screen.findByRole("button", { name: /^Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.purpose).toBeUndefined();
-	expect(screen.queryAllByRole("button", { expanded: true })).toStrictEqual([]);
+	expect(
+		within(screen.getByRole("main")).queryAllByRole("button", { expanded: true }),
+	).toStrictEqual([]);
 });
 
 it("keeps a refusal of the chosen model's kind on the row that sent it", async () => {
@@ -941,6 +980,45 @@ function mockOwnProviders(models: () => Wire<WorkspaceLlmModel>[]) {
 		http.get("*/workspaces/:workspaceSlug/llm/models", () => HttpResponse.json(models())),
 	);
 }
+
+it("keeps the provider dialog Retry focused while the models read finishes", async () => {
+	mockOwnProviders(() => [ownModel(40, "Own chat")]);
+	const client = renderRouteAt("/w/acme/admin/models");
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Edit Own OpenAI" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("dialog", { name: "Edit provider" });
+	const connections = holdReadRetry("*/workspaces/acme/llm/connections", () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const models = holdReadRetry("*/workspaces/acme/llm/models", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const scope = { path: { workspaceSlug: "acme" } };
+	const key = workspaceListLlmConnectionsQueryKey(scope);
+	await act(async () => {
+		await Promise.all([
+			client.refetchQueries({ queryKey: key, exact: true }),
+			client.refetchQueries({ queryKey: workspaceListLlmModelsQueryKey(scope), exact: true }),
+		]);
+	});
+	const retry = await within(dialog).findByRole("button", { name: "Retry" });
+	try {
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(models.readCount()).toBe(2));
+		connections.finish();
+		await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe("idle"));
+		await screen.findByText(/Ask a workspace admin or instance admin for access/u);
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+	} finally {
+		connections.finish();
+		models.finish();
+	}
+	await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit provider" })).toBeNull());
+});
 
 const inHousePicker = () =>
 	within(

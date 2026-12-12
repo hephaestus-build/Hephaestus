@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, type Mock, vi } from "vitest";
 
+import { pageBridge } from "@/lib/page-tools/bridge";
 import { deferred } from "@/test/async";
 import { renderWithRouter } from "@/test/router-harness";
 
@@ -24,7 +25,7 @@ async function renderCreateForm(onSubmit: Submit) {
 			mode="create"
 			groups={[]}
 			definitionOptions={mockDefinitionOptions}
-			isPending={false}
+			pending={false}
 			cancelAction={<Link to="/">Cancel</Link>}
 			onSubmit={onSubmit}
 		/>,
@@ -39,7 +40,7 @@ async function renderEditForm(onSubmit: Submit, initialData = practiceValueOf())
 			groups={[{ slug: "review-ready-work", name: "Review-ready work" }]}
 			definitionOptions={mockDefinitionOptions}
 			initialData={initialData}
-			isPending={false}
+			pending={false}
 			cancelAction={<Link to="/">Cancel</Link>}
 			onSubmit={onSubmit}
 		/>,
@@ -231,12 +232,12 @@ describe("the kind a practice is created for", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
 		const user = userEvent.setup();
 		await user.click(screen.getByRole("combobox", { name: "Source 1" }));
-		await user.click(await screen.findByRole("option", { name: "Review threads and decisions" }));
+		await user.click(await screen.findByRole("option", { name: "Review decision bodies" }));
 		fireEvent.click(screen.getByRole("radio", { name: /^Pull request\b(?! review)/u }));
 		expect(screen.queryByRole("combobox", { name: "Source 1" })).toBeNull();
 		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
 		expect(screen.getByRole("combobox", { name: "Source 1" }).textContent).toContain(
-			"Review threads and decisions",
+			"Review decision bodies",
 		);
 	});
 });
@@ -274,7 +275,7 @@ describe("the identifier a practice is created under", () => {
 });
 
 /**
- * `isPending` drops the instant the mutation resolves and the caller navigates on the next line, so
+ * `pending` drops the instant the mutation resolves and the caller navigates on the next line, so
  * a guard released on it races that navigation and asks to discard a save that just succeeded.
  */
 describe("the unsaved-changes guard around a save", () => {
@@ -349,5 +350,21 @@ describe("the practice script section", () => {
 		await renderEditForm(vi.fn());
 		fireEvent.click(screen.getByRole("radio", { name: /^People/u }));
 		expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
+	});
+});
+
+describe("the long text fields of the practice", () => {
+	it("are found by the page tools as textareas, each with its label", async () => {
+		await renderCreateForm(vi.fn());
+		const { agent } = await pageBridge();
+
+		await expect(agent.query({ kind: "textarea" })).resolves.toMatchObject([
+			{ label: "What to look for *" },
+			{ label: "Why it matters" },
+			{ label: "What good looks like" },
+			{ label: "Going well" },
+			{ label: "SVG markup" },
+			{ label: "Guide text" },
+		]);
 	});
 });

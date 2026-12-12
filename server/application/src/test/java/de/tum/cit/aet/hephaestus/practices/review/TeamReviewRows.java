@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,6 +28,11 @@ public final class TeamReviewRows {
                 .param("ws", workspaceId)
                 .param("name", team.toString())
                 .update();
+        join(workspaceId, team, member);
+        return team;
+    }
+
+    public void join(long workspaceId, UUID team, long member) {
         jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (:id, :ws, :team, :account, now())")
                 .param("id", UUID.randomUUID())
@@ -35,7 +40,6 @@ public final class TeamReviewRows {
                 .param("team", team)
                 .param("account", member)
                 .update();
-        return team;
     }
 
     /** Gives {@code review} the audience of {@code team}. */
@@ -161,7 +165,7 @@ public final class TeamReviewRows {
                 .param("feedback", feedback)
                 .param("at", at)
                 .param("key", id.toString())
-                .param("marker", FeedbackIds.writeMarker(id))
+                .param("marker", FeedbackTestMarkers.copyMarker(id))
                 .param("ref", "comment-" + id)
                 .param("url", "https://example.test/comment/" + id)
                 .update();

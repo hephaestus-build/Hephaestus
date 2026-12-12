@@ -1,9 +1,9 @@
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ASK_HEPHAESTUS_LABEL } from "@/components/brand/HephaestusMark";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
-import { settledPopup } from "@/stories/overlay";
+import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import {
 	groups,
@@ -91,13 +91,13 @@ export const Default = meta.story({
 		if (!card) {
 			throw new Error("The Open tab shows a card");
 		}
-		await userEvent.click(
-			within(card).getByRole("button", { name: "Scope the change to one concern" }),
-		);
+		const practice = within(card).getByRole("button", { name: "Scope the change to one concern" });
+		practice.focus();
+		await userEvent.keyboard("{Enter}");
 		await expect(args.onOpenPractice).toHaveBeenLastCalledWith("scope-one-reviewable-change");
-		await userEvent.click(
-			within(card).getByRole("button", { name: "Learn more about this practice" }),
-		);
+		const learnMore = within(card).getByRole("button", { name: "Learn more about this practice" });
+		learnMore.focus();
+		await userEvent.keyboard("{Enter}");
 		await expect(args.onOpenPractice).toHaveBeenCalledTimes(2);
 		await expect(args.onOpenPractice).toHaveBeenLastCalledWith(
 			"scope-one-reviewable-change",
@@ -109,18 +109,26 @@ export const Default = meta.story({
 	},
 });
 
-/** Each tab filters the cards in place: open ones, resolved ones in their resolved state, or all. */
 /** When a card appears and goes, and what the group colors mean, beside the cards they explain. */
 export const ExplainsTheCards = meta.story({
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "About feedback cards" }));
-		const panel = within(await settledPopup());
+		const trigger = canvas.getByRole("button", { name: "About feedback cards" });
+		canvas.getByRole("tab", { name: "Open 6" }).focus();
+		await userEvent.tab({ shift: true });
+		await expect(trigger).toHaveFocus();
+		const explanation = await screen.findByRole("dialog", { name: "About feedback cards" });
+		await expectSettledVisible(explanation);
+		const panel = within(explanation);
 		await expect(panel.getByText(/at least two pieces of your work/u)).toBeVisible();
 		await expect(panel.getByText(/come back clean/u)).toBeVisible();
 		await expect(panel.getByText(GROUP_COLORS_NOTE)).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed();
+		await expect(trigger).toHaveFocus();
 	},
 });
 
+/** Each tab filters the cards in place. */
 export const FeedbackTabs = meta.story({
 	render: (args) => (
 		<Stateful initial={args.feedbackTab}>
@@ -145,17 +153,27 @@ export const FeedbackTabs = meta.story({
 			}
 			return card;
 		};
-		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved/u }));
+		const open = canvas.getByRole("tab", { name: "Open 6" });
+		const resolved = canvas.getByRole("tab", { name: "Resolved and closed 3" });
+		const all = canvas.getByRole("tab", { name: "All 9" });
+		open.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		await waitFor(async () => expect(resolved).toHaveFocus());
+		await canvas.findByRole("tabpanel", { name: "Resolved and closed 3" });
 		await expect(args.onFeedbackTabChange).toHaveBeenLastCalledWith("resolved");
 		await expect(articles()).toHaveLength(3);
 		await expect(within(first()).getByText("Resolved")).toBeVisible();
 		await expect(articles()[0]).toHaveTextContent("Descriptions named the what, rarely the why");
 
-		await userEvent.click(canvas.getByRole("tab", { name: /^All/u }));
+		await userEvent.keyboard("{ArrowRight}");
+		await waitFor(async () => expect(all).toHaveFocus());
+		await canvas.findByRole("tabpanel", { name: "All 9" });
 		await expect(articles()).toHaveLength(9);
 		await expect(articles()[0]).toHaveTextContent("Created 9 September, 2:10 pm");
 
-		await userEvent.click(canvas.getByRole("tab", { name: /^Open/u }));
+		await userEvent.keyboard("{Home}");
+		await waitFor(async () => expect(open).toHaveFocus());
+		await canvas.findByRole("tabpanel", { name: "Open 6" });
 		await expect(articles()).toHaveLength(6);
 		await expect(articles()[0]).toHaveTextContent("Pull requests bundle a fix with a refactor");
 		await expect(within(first()).getByText("New")).toBeVisible();
@@ -246,6 +264,7 @@ export const LoadFailed = meta.story({
 		feedbackCards: [],
 		state: {
 			status: "error",
+			pending: false,
 			error: new Error("Practice standings are unavailable right now"),
 			onRetry: fn(),
 		},
@@ -268,4 +287,14 @@ export const MobileReflow = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const RetryPending = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
 });

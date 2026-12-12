@@ -11,11 +11,9 @@ import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackBas
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
-import de.tum.cit.aet.hephaestus.practices.profile.OverviewWindow;
 import de.tum.cit.aet.hephaestus.practices.profile.ProfileChangeQuery;
 import de.tum.cit.aet.hephaestus.practices.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationThreadLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
@@ -29,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -39,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reads the facts of one developer's weekly digest when it is written ({@link #compose}) and every time it is read
+ * Reads the facts of a weekly digest that was written before the digest was retired, every time it is read
  * ({@link #render}), so a digest never shows what can no longer be shown. Deterministic, with no model, and it
  * changes no delivery state. The developer is an account.
  *
@@ -73,7 +70,6 @@ public class WeeklyDigestFacts {
             .thenComparing(Row::deliveredAt);
 
     private final WeeklyDigestRepository repository;
-    private final AssessmentPort assessments;
     private final FeedbackBasisRepository basisRepository;
     private final PracticePageFeedbackBasis basis;
     private final PracticePageFeedbackService practicePage;
@@ -91,43 +87,6 @@ public class WeeklyDigestFacts {
      */
     public record Rendered(
             @JsonUnwrapped WeeklyDigestDTO digest, Map<UUID, List<UUID>> resultIds, Map<UUID, List<UUID>> problemIds) {}
-
-    /**
-     * Whether anything happened for the developer in the week: feedback reached them, Practice page feedback was
-     * prepared for them, or a review recorded a result about them. A cheap check before {@link #compose}; only
-     * {@link #compose} decides.
-     */
-    @Transactional(readOnly = true)
-    public boolean anythingIn(long workspaceId, long accountId, WeeklyDigestWindow window) {
-        return repository.feedbackBetween(workspaceId, accountId, window.start(), window.end())
-                || assessments.hasRecordedObservations(workspaceId, accountId, window.start(), window.end());
-    }
-
-    /**
-     * What a digest for the week holds, or nothing when the week was quiet. A week is quiet unless feedback that
-     * still stands reached the developer in it, something changed on their Practice profile in it, or Practice page
-     * feedback prepared in it waits unread: old unread feedback alone does not send a digest every week.
-     */
-    @Transactional(readOnly = true)
-    public Optional<WeeklyDigestPayload> compose(long workspaceId, long accountId, WeeklyDigestWindow window) {
-        List<Row> rows =
-                rows(workspaceId, repository.findReachedBetween(workspaceId, accountId, window.start(), window.end()));
-        List<ProfileChangeDTO> changes = changes(workspaceId, accountId, window);
-        OverviewWindow week = window.overview();
-        boolean unreadFromTheWeek =
-                practicePage.unreadCreatedAt(workspaceId, accountId).stream().anyMatch(week::contains);
-        boolean feedbackStands = rows.stream().anyMatch(row -> row.withdrawnAt() == null);
-        if (!feedbackStands && changes.isEmpty() && !unreadFromTheWeek) {
-            return Optional.empty();
-        }
-        return Optional.of(new WeeklyDigestPayload(
-                window,
-                rows.stream()
-                        .filter(row -> row.withdrawnAt() == null)
-                        .map(row -> row.feedback().getId())
-                        .toList(),
-                changes.stream().map(WeeklyDigestChangeKey::of).distinct().toList()));
-    }
 
     /** Several digests of one developer as they read now, from what each held, in order. */
     @Transactional(readOnly = true)

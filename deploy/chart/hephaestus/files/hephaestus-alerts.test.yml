@@ -140,7 +140,25 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: A person erasure has waited for Slack longer than the delete retry allows
+              summary: A person erasure has waited for Slack longer than its removal bound allows
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a copy fence wait that does not end fires, a wait of seconds does not
+    interval: 1m
+    input_series:
+      - series: 'person_data_copy_fence_waiting_oldest_seconds{job="hephaestus"}'
+        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HephaestusCopyFenceStuck
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: HephaestusCopyFenceStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A request for the person data copy fence has waited more than ten minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a reply delete blocked by a missing credential key for an hour fires
@@ -716,6 +734,107 @@ tests:
               summary: LLM budget admission kept refusing work for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: personal grants refused as unbounded for 15 minutes fire, other refusals do not
+    interval: 1m
+    input_series:
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="unbounded"}'
+        values: "0 0 0+1x30"
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="capacity"}'
+        values: "0+5x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusPersonalGrantsUnbounded
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusPersonalGrantsUnbounded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Personal AI calls kept being refused because the server sent no valid cost bound
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: one refusal for an unknown personal cost fires at once, a long run of unbounded refusals does not
+    interval: 1m
+    input_series:
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="unknown_spend"}'
+        values: "0 0 0 1 1 1"
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server-b:9090",result="unbounded"}'
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a personal call of unknown cost fires the alert while it counts, with no refusal and on any server
+    interval: 1m
+    input_series:
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="personal_conversation"}'
+        values: "0 0 1x30 0x10"
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server-b:9090",source="personal_conversation"}'
+        values: "0x42"
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="probe"}'
+        values: "0x42"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 40m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+
+  - name: a probe of unknown cost does not fire the personal unknown cost alert
+    interval: 1m
+    input_series:
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="probe"}'
+        values: "3x30"
+      - series: 'llm_usage_unknown_cost_calls{job="hephaestus",instance="server:9090",source="personal_conversation"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+
+  - name: personal grants refused only for unbounded calls never fire the unknown cost alert
+    interval: 1m
+    input_series:
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="unknown_spend"}'
+        values: "0x40"
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="unbounded"}'
+        values: "0+3x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusPersonalSpendUnknown
+        exp_alerts: []
+
+  - name: personal grants refused only for capacity do not fire, however long
+    interval: 1m
+    input_series:
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="unbounded"}'
+        values: "0x40"
+      - series: 'llm_personal_grants_total{job="hephaestus",instance="server:9090",result="capacity"}'
+        values: "0+5x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusPersonalGrantsUnbounded
+        exp_alerts: []
+
   - name: a consumer that stays behind fires, a short catch-up and short waits do not
     interval: 1m
     input_series:
@@ -1209,17 +1328,17 @@ tests:
         values: "0+100x40"
       - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="review",reason="model_pool"}'
         values: "0+50x40"
-      # Digests: 3 lost in 300 claims is exactly 1 %, which stays quiet. Queued runs that never started or waited past
+      # Draft reports: 3 lost in 300 claims is exactly 1 %, which stays quiet. Queued runs that never started or waited past
       # their deadline had no holder, so they are no lost attempts; counting them would fire.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="digest",outcome="requeued"}'
+      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="requeued"}'
         values: "0 1 2 3x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="digest",outcome="not_started"}'
+      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="not_started"}'
         values: "0+5x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="digest",outcome="deadline"}'
+      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="deadline"}'
         values: "0+5x40"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="digest",band="background"}'
+      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="draft_report",band="background"}'
         values: "0+75x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="digest",reason="locked"}'
+      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="draft_report",reason="locked"}'
         values: "0x40"
       # Compositions: 3 lost after their claims left the window. With no attempt to divide by, nothing fires.
       - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review_compose",outcome="requeued"}'
@@ -1346,6 +1465,26 @@ tests:
               severity: critical
             exp_annotations:
               summary: A sandbox could still reach the Kubernetes API 10 seconds after it started, so its network policy does not hold
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: one sandbox token from a foreign address fires, an unbound sandbox after an upgrade does not
+    interval: 1m
+    input_series:
+      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="foreign_address"}'
+        values: "0x5 1x20"
+      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="unbound"}'
+        values: "0 7x20"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HephaestusSandboxTokenForeignAddress
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: HephaestusSandboxTokenForeignAddress
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: A sandbox token arrived from another address than its sandbox's, and the server took the sandbox back
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   # Server A reconciles every minute; server B stops at minute 10.
@@ -3004,6 +3143,24 @@ tests:
         alertname: HephaestusFeedbackReadbackUnknown
         exp_alerts: []
 
+  - name: a due post or edit alerts behind a write uncertain for more than six hours
+    interval: 1m
+    input_series:
+      - series: 'action_work_copy_oldest_blocked_seconds{job="hephaestus",instance="server:9090"}'
+        values: "0+60x361"
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: HephaestusWorkCopyLaneBlocked
+        exp_alerts: []
+      - eval_time: 6h1m
+        alertname: HephaestusWorkCopyLaneBlocked
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A due copy on the work waits for proof of a write that ended more than six hours ago
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a thread change that no attempt confirmed fires, confirmed and handed-over changes do not
     interval: 1m
     input_series:
@@ -3216,6 +3373,62 @@ tests:
               summary: A writer held one mentor authority guard through every read at least ten times in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: ten failures of one mentor review pass step in 15 minutes fire, fewer and spread steps do not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_pass_failures_total{job="hephaestus",instance="server:9090",step="run"}'
+        values: "0 0 0 0 0 0+1x30"
+      - series: 'mentor_review_pass_failures_total{job="hephaestus",instance="server:9090",step="intake"}'
+        values: "0+0.5x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusMentorReviewPassFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewPassFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              step: run
+            exp_annotations:
+              summary: One step of the mentor's review pass failed at least ten times in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: five refused mentor review calls of one reason in 15 minutes fire, a changed consent or authorization and passing ones do not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_unavailable"}'
+        values: "0 0 0 0 0 0+1x30"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="limits_changed"}'
+        values: "0+0.2x30"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="review_unavailable"}'
+        values: "0 0 0 0 0 0+1x30"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="consent_changed"}'
+        values: "0+2x30"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="authorization_changed"}'
+        values: "0+2x30"
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="passing"}'
+        values: "0+5x30"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HephaestusMentorReviewCallsRefused
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewCallsRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              refusal: provider_unavailable
+            exp_annotations:
+              summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              refusal: review_unavailable
+            exp_annotations:
+              summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: reviews whose first feedback mostly came after 30 minutes fire
     interval: 1m
     input_series:
@@ -3314,6 +3527,50 @@ tests:
             exp_annotations:
               summary: A copy on the work was withheld because its first write did not start within two hours of its review
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: guardrails that refuse most copies for an hour fire
+    interval: 1m
+    input_series:
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
+        values: "0x60"
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="required_problem"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The guardrails refused most copies on the work of the last hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: guardrails that refuse each of fewer than ten checks stay silent
+    interval: 1m
+    input_series:
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
+        values: "0x60"
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="markdown"}'
+        values: "0 1 2 3 4 5 6 7 8 9 9x50"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts: []
+
+  - name: guardrails that refuse a third of the copies stay silent
+    interval: 1m
+    input_series:
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
+        values: "0+2x60"
+      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="reference"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HephaestusCopyGuardrailRefusing
+        exp_alerts: []
 
   - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
@@ -4729,6 +4986,29 @@ tests:
     alert_rule_test:
       - eval_time: 12m
         alertname: HephaestusOutboxStalled
+        exp_alerts: []
+
+  - name: a restore check that has been pending for more than six hours fires
+    interval: 1m
+    input_series:
+      - series: 'restore_check_oldest_pending_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "21540 21600 21660 0"
+      - series: 'restore_check_oldest_pending_seconds{job="hephaestus",instance="server-b:9090"}'
+        values: "0x3"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusRestoreBarrierHeld
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: HephaestusRestoreBarrierHeld
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A restore check has been pending for more than six hours
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 3m
+        alertname: HephaestusRestoreBarrierHeld
         exp_alerts: []
 
   - name: an action that ends uncertain fires for its kind, other ends do not

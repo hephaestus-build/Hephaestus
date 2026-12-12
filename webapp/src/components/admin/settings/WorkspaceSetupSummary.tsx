@@ -81,6 +81,7 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load the setup summary"
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			) : (

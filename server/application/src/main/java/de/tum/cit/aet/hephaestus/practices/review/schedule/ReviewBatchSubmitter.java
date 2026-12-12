@@ -60,11 +60,14 @@ public class ReviewBatchSubmitter {
                 case MODEL_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND);
                 // The work or the practices changed while the request read the work: the next tick tries again.
                 case SCAN_ACTIVE, VERSION_CHANGED, PRACTICES_CHANGED -> new SubmissionOutcome.Deferred();
-                case SOURCE_UNAVAILABLE, ITEM_INELIGIBLE, REQUEST_CONFLICT, REF_UNSUPPORTED ->
+                // One person's AI choice leaves out that person's work. The batch goes on with the next item.
+                case SOURCE_UNAVAILABLE, ITEM_INELIGIBLE, REQUEST_CONFLICT, REF_UNSUPPORTED, MEMBER_AI_DECLINED ->
                     new SubmissionOutcome.Skipped();
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
                 case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                     throw new IllegalStateException("A batch review has no review setup", refusal);
+                case REQUESTER_QUOTA_EXHAUSTED ->
+                    throw new IllegalStateException("A batch review has no requester", refusal);
             };
         }
         return new SubmissionOutcome.Submitted();

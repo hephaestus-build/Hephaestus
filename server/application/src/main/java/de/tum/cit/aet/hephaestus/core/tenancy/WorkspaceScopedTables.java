@@ -61,7 +61,9 @@ public class WorkspaceScopedTables {
             // account-scoped like issued_jwt
             "client_session",
             "client_sign_in_handoff",
-            // An editor host's pairing request precedes any workspace (ADR 0166); only its team grant is scoped
+            // An editor host's pairing request precedes any workspace (ADR 0166). Once approved it names the chosen
+            // team
+            // and its workspace, which the database ties to the team; its team grant is the scoped row
             "host_pairing",
             // Passkey credentials, challenges, and recovery hashes belong to an account across workspaces.
             "passkey_credential",
@@ -75,9 +77,13 @@ public class WorkspaceScopedTables {
             // A person's agreed check-ins and their occurrences: account-owned, with no workspace.
             "mentor_check_in",
             "mentor_check_in_occurrence",
-            // A person's places and their messages: account-owned under row-level security; the purge erases them.
+            // A person's places, messages and answer votes: account-owned under row-level security; the purge erases
+            // the places, and their messages and votes go with them.
+            "mentor_answer_vote",
             "mentor_message",
             "mentor_place",
+            // A person's contact settings: account-owned, with no workspace.
+            "mentor_contact_settings",
             // The personal mentor's intake rows: account-owned under row-level security.
             "mentor_attempt",
             "mentor_attempt_basis",
@@ -93,6 +99,7 @@ public class WorkspaceScopedTables {
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
+            "person_data_external_removal",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",

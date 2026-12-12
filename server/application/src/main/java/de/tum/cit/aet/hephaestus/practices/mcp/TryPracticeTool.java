@@ -47,7 +47,10 @@ class TryPracticeTool implements McpTool {
                                      "description": "The version to try, as save_practice_draft returned it; without it the current version"},
                "itemUrl": {"type": "string", "maxLength": 2048,
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
-               "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+               "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",
+                          "description": "The item to try it on: a pull request, merge request or issue, or a team's board. Give it or itemUrl"},
+               "versionId": {"type": "string", "format": "uuid",
+                             "description": "For a team's board, the submitted version to try; without it the newest version that can still be read"},
                "waitSeconds": {"type": "integer", "minimum": 0, "maximum": %d,
                                "description": "How long to wait for the trial to end before the tool returns it still running. Default 30"}}}
             """.formatted(MAX_WAIT_SECONDS);
@@ -66,8 +69,8 @@ class TryPracticeTool implements McpTool {
                 new McpTools.Text(
                         "try_practice",
                         "Try a practice on one item",
-                        "Runs one version of a practice on one pull request, merge request or issue, as a review"
-                                + " does, and returns the trial. Save the version first with save_practice_draft."
+                        "Runs one version of a practice on one pull request, merge request or issue, or on one"
+                                + " submitted version of a team's board, as a review does, and returns the trial. Save the version first with save_practice_draft."
                                 + " The trial counts against the workspace's AI budget, and a workspace runs only a"
                                 + " few trials at once. It needs no undo: it changes no configuration, and its trial output"
                                 + " expire. If the trial is still running after waitSeconds, read it later with"
@@ -99,13 +102,13 @@ class TryPracticeTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         UUID id = trials.start(workspaceId, start, account);
-        TrialDTO trial = awaitEnd(workspaceId, id, Instant.now().plusSeconds(waitSeconds));
+        TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
         return McpTools.result(
                 jsonMapper.convertValue(McpTrial.of(trial, trials.mayReadDetail(workspaceId, id, account)), Map.class));
     }
 
-    private TrialDTO awaitEnd(long workspaceId, UUID id, Instant deadline) {
-        var trial = trials.get(workspaceId, id);
+    private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {
+        var trial = trials.get(workspaceId, id, account);
         while (!trial.status().isTerminal() && Instant.now().isBefore(deadline)) {
             try {
                 Thread.sleep(POLL);
@@ -113,7 +116,7 @@ class TryPracticeTool implements McpTool {
                 Thread.currentThread().interrupt();
                 break;
             }
-            trial = trials.get(workspaceId, id);
+            trial = trials.get(workspaceId, id, account);
         }
         return trial;
     }

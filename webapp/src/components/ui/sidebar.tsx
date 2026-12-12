@@ -173,6 +173,7 @@ function Sidebar({
 			<nav
 				aria-label="Primary"
 				data-slot="sidebar"
+				dir={dir}
 				className={cn(
 					"flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground",
 					className,
@@ -234,6 +235,7 @@ function Sidebar({
 			<div
 				data-slot="sidebar-container"
 				data-side={side}
+				dir={dir}
 				className={cn(
 					"fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
 					// Adjust the padding for floating and inset variants.
@@ -258,11 +260,12 @@ function Sidebar({
 }
 
 function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
-	const { toggleSidebar } = useSidebar();
+	const { isMobile, open, openMobile, toggleSidebar } = useSidebar();
 
 	return (
 		<Button
 			data-sidebar="trigger"
+			aria-expanded={isMobile ? openMobile : open}
 			variant="ghost"
 			size="icon-sm"
 			className={cn(className)}
@@ -438,14 +441,14 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 		<li
 			data-slot="sidebar-menu-item"
 			data-sidebar="menu-item"
-			className={cn("group/menu-item relative", className)}
+			className={cn("relative", className)}
 			{...props}
 		/>
 	);
 }
 
 const sidebarMenuButtonVariants = cva(
-	"peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+	"peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-start text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
 	{
 		variants: {
 			variant: {
@@ -503,12 +506,23 @@ function SidebarMenuButton({
 
 	// The same elements whether the sidebar is folded or not, so folding it with focus on the button
 	// keeps the focus. The content mounts only while folded: mounted, it would describe the button by
-	// the label it already shows.
+	// the label it already shows. UI SDK still points a disabled tooltip's trigger at that content,
+	// so the references go while the sidebar is expanded.
 	const folded = state === "collapsed" && !isMobile;
 	const tooltipProps = typeof tooltip === "string" ? { children: tooltip } : tooltip;
 	return (
 		<Tooltip disabled={!folded}>
-			<TooltipTrigger render={button} />
+			<TooltipTrigger
+				render={(triggerProps) =>
+					renderElement(
+						"button",
+						folded
+							? triggerProps
+							: { ...triggerProps, "aria-describedby": undefined, "aria-labelledby": undefined },
+						button,
+					)
+				}
+			/>
 			{folded && <TooltipContent side="right" align="center" {...tooltipProps} />}
 		</Tooltip>
 	);

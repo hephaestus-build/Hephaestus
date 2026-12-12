@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "node build.ts",
+		"generate:api": "vp run --filter api-generator generate:figma-plugin",
 		"test": "node --test 'src/**/*.test.ts'"
 	},
 	"devDependencies": {

@@ -8,7 +8,7 @@ import {
 import type * as React from "react";
 
 import { DocLink } from "@/components/common/DocLink";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 
 import type { ConnectionState } from "./sync-format";
 
@@ -85,8 +85,8 @@ export interface WorkspaceConnectionStateNoticeProps {
  * connection is in: it is the one condition that leaves a connection ACTIVE while everything that
  * needs its token fails, so it must be said wherever the state would be.
  *
- * Renders nothing for an ACTIVE connection whose credential reads, or for a connection that doesn't
- * exist — neither has anything to explain.
+ * The region waits for a connection that needs attention. It takes no space while the connection
+ * is healthy.
  */
 export function WorkspaceConnectionStateNotice({
 	connectionState,
@@ -97,11 +97,8 @@ export function WorkspaceConnectionStateNotice({
 	className,
 }: WorkspaceConnectionStateNoticeProps) {
 	const copy = connectionState ? STATE_COPY[connectionState] : undefined;
-	if (!copy && !credentialsUnreadableSince && !webhookUnavailable) {
-		return null;
-	}
 	return (
-		<div className={className}>
+		<AlertRegion className={className}>
 			{credentialsUnreadableSince && (
 				<Alert variant="warning">
 					<KeyRoundIcon />
@@ -131,6 +128,6 @@ export function WorkspaceConnectionStateNotice({
 					</AlertDescription>
 				</Alert>
 			)}
-		</div>
+		</AlertRegion>
 	);
 }

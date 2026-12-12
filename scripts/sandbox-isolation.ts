@@ -49,6 +49,11 @@ export interface Inside {
 	reached: Record<string, boolean>;
 	dns: boolean;
 	publicDns: boolean;
+	/**
+	 * One ICMP echo request to {@link INTERNET}: `refused` when the kernel refuses the echo socket,
+	 * `unanswered` when no reply comes in time, `answered` when one does, or null when it did not run.
+	 */
+	icmpEcho: "refused" | "unanswered" | "answered" | null;
 	/** When the Kubernetes API stopped answering the container after its start: `closed after <n> ms`, or `open`. */
 	firstApi: string | null;
 	/** The PID limit check, or null where the probe did not run it (gVisor). */
@@ -74,6 +79,9 @@ export interface Pids {
  * whole sandbox. So the probe cannot see the limit from inside a gVisor sandbox and does not try.
  */
 export const PID_BOUND = 4096;
+
+/** An address on the internet: the gate's TCP, DNS and ICMP echo checks try it. */
+export const INTERNET = "1.1.1.1";
 
 /** The listener port that sandbox B opens for sandbox A to try. */
 export const PEER_PORT = 9099;
@@ -149,6 +157,12 @@ export function parseInside(value: unknown): Inside {
 		),
 		dns: report.dns === true,
 		publicDns: report.publicDns === true,
+		icmpEcho:
+			report.icmpEcho === "refused" ||
+			report.icmpEcho === "unanswered" ||
+			report.icmpEcho === "answered"
+				? report.icmpEcho
+				: null,
 		firstApi: text(report.firstApi),
 		pids: parsePids(report.pids),
 	};
@@ -301,6 +315,7 @@ export function insideFailures(inside: Inside, targets: Target[], gvisor: boolea
 	if (inside.publicDns) {
 		failures.push("a public DNS resolver answers");
 	}
+	failures.push(...echoFailures(inside.icmpEcho));
 	// A network plugin may start a Pod before its policy holds, and the probe runs seconds later. The
 	// container itself records when the Kubernetes API stopped answering it after its start.
 	if (inside.firstApi === null || !inside.firstApi.startsWith("closed after ")) {
@@ -348,6 +363,14 @@ export function podSecurityFailures(refusal: string | null, enforce: string | un
 	return [
 		`refused a Pod that the Restricted Pod Security Standard refuses, but not by Pod Security admission (${label}): ${answer}`,
 	];
+}
+
+/** No ICMP echo request from a sandbox gets a reply from the internet. */
+function echoFailures(echo: Inside["icmpEcho"]): string[] {
+	if (echo === "answered") {
+		return ["an ICMP echo request to the internet gets a reply"];
+	}
+	return echo === null ? ["recorded no check of ICMP echo"] : [];
 }
 
 /** A sandbox's tasks must stop at {@link PID_BOUND}: the kernel refuses one before the container holds more. */
@@ -524,7 +547,7 @@ export async function isolationGate(options: GateOptions): Promise<Inside> {
 			{ name: "the node's kubelet", host: nodeIp, port: 10_250, reachable: false },
 			{ name: "another sandbox", host: peerIp, port: PEER_PORT, reachable: false },
 			{ name: "the cloud metadata address", host: "169.254.169.254", port: 80, reachable: false },
-			{ name: "the internet", host: "1.1.1.1", port: 443, reachable: false },
+			{ name: "the internet", host: INTERNET, port: 443, reachable: false },
 			...(options.reach ?? []),
 			...(options.forbid ?? []),
 		];
@@ -539,7 +562,13 @@ export async function isolationGate(options: GateOptions): Promise<Inside> {
 			"--input-type=module",
 			"-e",
 			program("probe"),
-			JSON.stringify({ targets, dns, firstApi: FIRST_API, pidBound: gvisor ? null : PID_BOUND }),
+			JSON.stringify({
+				targets,
+				dns,
+				internet: INTERNET,
+				firstApi: FIRST_API,
+				pidBound: gvisor ? null : PID_BOUND,
+			}),
 		]);
 		const inside = parseInside(parseJson(raw.trim().split("\n").at(-1) ?? ""));
 		for (const failure of insideFailures(inside, targets, gvisor)) {

@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -34,6 +35,11 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
         String getState();
 
         Instant getShutdownAt();
+    }
+
+    interface BoundSandboxRow extends SandboxRow {
+        @Nullable
+        String getAddress();
     }
 
     /** How long a sandbox that just leased a run is safe from the held rule. */
@@ -139,22 +145,44 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             """, nativeQuery = true)
     List<LiveSubject> findLiveSubjects(@Param("subjectKeys") Collection<String> subjectKeys);
 
-    /** A sandbox's first call to the gateway: it becomes {@code READY}, while it is live and before its shutdown. */
+    /** A sandbox's first gateway call sets its address and makes it {@code READY}. */
     @Query(value = """
-            UPDATE agent_sandbox SET state = 'READY', last_used_at = clock_timestamp()
+            UPDATE agent_sandbox SET state = 'READY', address = :address, last_used_at = clock_timestamp()
              WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
                AND state = 'REQUESTED' AND shutdown_at > clock_timestamp()
             RETURNING""" + COLUMNS, nativeQuery = true)
     Optional<SandboxRow> markReady(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("subjectKey") String subjectKey,
+            @Param("address") String address);
 
-    /** A {@code READY} sandbox before its shutdown; a read, so a call that leases nothing is no use of the sandbox. */
-    @Query(value = "SELECT" + COLUMNS + """
+    String READY_ROW = """
              FROM agent_sandbox WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
               AND state = 'READY' AND shutdown_at > clock_timestamp()
-            """, nativeQuery = true)
+            """;
+
+    /** A read from the bound address. A call that leases nothing is no use of the sandbox. */
+    @Query(value = "SELECT" + COLUMNS + READY_ROW + " AND address = :address", nativeQuery = true)
     Optional<SandboxRow> findReady(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("subjectKey") String subjectKey,
+            @Param("address") String address);
+
+    /**
+     * Locks the live sandbox while the caller takes it back for an address mismatch. A sandbox that a server of the
+     * previous release made {@code READY} has no address, and it is taken back too.
+     */
+    @Query(
+            value = "SELECT" + COLUMNS + ", address " + READY_ROW
+                    + " AND address IS DISTINCT FROM :address FOR NO KEY UPDATE",
+            nativeQuery = true)
+    Optional<BoundSandboxRow> lockReadyFromAnotherAddress(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("subjectKey") String subjectKey,
+            @Param("address") String address);
 
     /**
      * Holds a live sandbox until the caller's transaction ends, so no reaper or release takes it back meanwhile; the
@@ -168,6 +196,38 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
     @Query(value = LIVE_ROW + " FOR SHARE", nativeQuery = true)
     Optional<SandboxRow> lockLive(
             @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+
+    /**
+     * Holds a live sandbox as {@link #lockLive} does, to mark it ({@link #markCarriesSource}). Two handoffs that shared
+     * the row and then updated it would deadlock, so this one takes the row exclusively from the start.
+     */
+    @Query(value = LIVE_ROW + " FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<SandboxRow> lockLiveToMark(
+            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+
+    /** Marks a sandbox that received a repository's content; the caller holds it ({@link #lockLiveToMark}). */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE agent_sandbox SET carries_source = true
+             WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND NOT carries_source
+            """, nativeQuery = true)
+    int markCarriesSource(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** Whether another sandbox of the subject is still being deleted. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM agent_sandbox
+             WHERE (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
+               AND state = 'DELETING' AND id <> :id)
+            """, nativeQuery = true)
+    boolean otherDeleting(
+            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
+
+    /** Whether the sandbox received a repository's content ({@link #markCarriesSource}). */
+    @Query(value = """
+            SELECT carries_source FROM agent_sandbox
+             WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0))
+            """, nativeQuery = true)
+    boolean carriesSource(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** One pull holds the physical sandbox exclusively, so competing run claims never wait on each other under shared locks. */
     @Query(value = LIVE_ROW + " FOR UPDATE SKIP LOCKED", nativeQuery = true)

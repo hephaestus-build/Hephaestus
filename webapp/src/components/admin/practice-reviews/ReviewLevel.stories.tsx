@@ -10,8 +10,12 @@ import type {
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import {
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import { formatCalendarDate } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -23,6 +27,7 @@ import {
 } from "@/stories/section-lines";
 import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
+import { deferred } from "@/test/async";
 import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
@@ -42,6 +47,7 @@ import {
 	reviewUsageTwoAttempts,
 	reviewUsageUnpriced,
 	resultCounts,
+	utcDayOf,
 	withheldReview,
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
@@ -149,8 +155,9 @@ export const Default = meta.story({
 
 /**
  * A team review that the reader may not read, for example once its team is removed: its status,
- * times, cost and coverage, and none of its observations (ADR 0167 decision 3). Its title is the
- * kind of work, and no list of observations opens from it.
+ * cost and coverage, and none of its observations (ADR 0167 decision 3). Its title is the kind of
+ * work, and no list of observations opens from it. Each of its times is a UTC day, so it says the
+ * date only and no wait or run time (ADR 0125 decision 14).
  */
 export const TeamReview = meta.story({
 	args: { review: ready(withheldReview(reviewDetailCompleted, "HIDDEN")) },
@@ -159,8 +166,16 @@ export const TeamReview = meta.story({
 		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
 		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
 		await expect(panel.queryByRole("link", { name: /met/iu })).toBeNull();
-		panel.getByRole("list", { name: "History" });
+		const history = panel.getByRole("list", { name: "History" });
 		panel.getByText("Review ID");
+		const finished = formatCalendarDate(utcDayOf(reviewDetailCompleted.completedAt ?? new Date(0)));
+		await expect(panel.getAllByTitle(UTC_DAY_TITLE).length).toBeGreaterThan(1);
+		await expect(panel.getAllByText(finished).length).toBeGreaterThan(0);
+		await expect(panel.queryByText(/from request/u)).toBeNull();
+		await expect(history).not.toHaveTextContent(/in the queue|after it was asked for/u);
+		await expect(panel.getByRole("list", { name: "Timing" })).not.toHaveTextContent(
+			/Wait to start|Running:/u,
+		);
 	},
 });
 
@@ -415,6 +430,12 @@ export const Running = meta.story({
 });
 
 /**
+ * The route's answer to a cancel. The play settles it only after it has checked the cancel in
+ * flight, so that check never races a timer.
+ */
+let cancelAnswer = deferred();
+
+/**
  * Cancel review from the keyboard. The dialog opens on its safe choice, and Escape closes only the
  * dialog, not the level under it. A confirmed cancel holds focus on the action while it runs. When the
  * review stops, the action and its dialog go, and focus goes to the action that takes its place.
@@ -425,6 +446,9 @@ function cancelByKeyboard(width: number) {
 	return meta.story({
 		args: { review: ready(reviewDetailRunning) },
 		parameters: { chromatic: { disableSnapshot: true } },
+		beforeEach: () => {
+			cancelAnswer = deferred();
+		},
 		render: (args) => (
 			<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
 				{({ review, cancelling }, set) => (
@@ -438,10 +462,10 @@ function cancelByKeyboard(width: number) {
 								onCancel={() => {
 									args.onCancel();
 									set({ review, cancelling: true });
-									// The route's answer: the review stopped, read again a moment later.
-									setTimeout(() => {
+									// The route's answer: the review stopped, and the read shows it.
+									void cancelAnswer.promise.then(() => {
 										set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
-									}, 50);
+									});
 								}}
 							/>
 						)}
@@ -485,6 +509,7 @@ function cancelByKeyboard(width: number) {
 			await userEvent.keyboard("{Enter}");
 			await expect(args.onCancel).toHaveBeenCalledOnce();
 			await expect(confirmCancel).toHaveFocus();
+			cancelAnswer.resolve();
 
 			await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 			await waitFor(async () =>
@@ -612,6 +637,11 @@ export const ContinuedPastItsFirstAttempt = meta.story({
 		const execution = panel.getByRole("list", { name: "Timing" });
 		await expect(execution).toHaveTextContent("Attempt 2");
 		await expect(execution).toHaveTextContent("Wait to start: 4 seconds · Running: 3 minutes");
+		// Traces and logs find an attempt by its job id; the random submission reference finds nothing.
+		await expect(execution).toHaveTextContent(
+			"Job ID 0a0a0a0a-1111-4111-8111-000000000101, as hephaestus.job.id in traces and job.id in logs",
+		);
+		await expect(execution).not.toHaveTextContent(/Trace ID|4bf92f3577b34da6a3ce929d0e0e4799/u);
 	},
 });
 
@@ -943,7 +973,9 @@ export const FeedbackChecksLoading = meta.story({
 });
 
 export const FeedbackChecksFailed = meta.story({
-	args: { feedbackChecks: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: {
+		feedbackChecks: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() },
+	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("We could not load the feedback checks");
@@ -969,7 +1001,12 @@ export const FoldedFeedbackChecksFail = meta.story({
 					<ReviewLevel
 						{...args}
 						{...level}
-						feedbackChecks={{ status: "error", error: { status: 500 }, onRetry: retry }}
+						feedbackChecks={{
+							status: "error",
+							pending: false,
+							error: { status: 500 },
+							onRetry: retry,
+						}}
 					/>
 				)}
 			</InLevelStack>,
@@ -1044,7 +1081,7 @@ export const WithFiles = meta.story({
 });
 
 export const FilesFailed = meta.story({
-	args: { coverage: { status: "error", error: { status: 404 }, onRetry: fn() } },
+	args: { coverage: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		// Not foldable while it fails, so a saved fold cannot hide the failure.
@@ -1183,7 +1220,7 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { review: { status: "error", error: { status: 500 }, onRetry: fn() } },
+	args: { review: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("We could not load this review");

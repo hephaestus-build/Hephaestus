@@ -135,14 +135,9 @@ const viteConfig = defineConfig({
 				optimizeDeps: {
 					noDiscovery: true,
 					include: [
-						// `@shadcn/react` has no root export; only the subpath the app imports can be pre-bundled.
 						...runtimeDeps.filter(
-							(dependency) =>
-								dependency !== "monaco-editor" &&
-								dependency !== "@shadcn/react" &&
-								dependency !== "@ui-sdk/react",
+							(dependency) => dependency !== "monaco-editor" && dependency !== "@ui-sdk/react",
 						),
-						"@shadcn/react/message-scroller",
 						...uiSdkParts,
 						// Recharts imports React's shim; it is not an app dependency.
 						"recharts > use-sync-external-store/shim/with-selector",

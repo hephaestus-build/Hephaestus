@@ -15,13 +15,13 @@ import org.junit.jupiter.api.Test;
 class TeamWorkRetentionTest {
 
     @Test
-    void shouldKeepWorkUntilTheStartOfTheDayAfterTheCourseEndPlusTheKeepPeriodInUtc() {
+    void shouldKeepWorkUntilTheStartOfTheDayAfterTheDefaultProjectEndPlusTheKeepPeriodInUtc() {
         assertThat(TeamWorkRetentionService.keepUntil(LocalDate.of(2027, 2, 12), Period.ofMonths(6)))
                 .isEqualTo(Instant.parse("2027-08-13T00:00:00Z"));
     }
 
     @Test
-    void shouldKeepWorkUntilTheEndOfTheCourseEndDayWhenTheKeepPeriodIsZero() {
+    void shouldKeepWorkUntilTheEndOfTheDefaultProjectEndDayWhenTheKeepPeriodIsZero() {
         assertThat(TeamWorkRetentionService.keepUntil(LocalDate.of(2026, 12, 14), Period.ZERO))
                 .isEqualTo(Instant.parse("2026-12-15T00:00:00Z"));
     }
@@ -29,7 +29,7 @@ class TeamWorkRetentionTest {
     @Test
     void shouldAcceptOneUnitUpToTenYearsAndRefuseTheRest() {
         for (String ok : List.of("P0D", "P6M", "P10Y", "P120M", "P3660D", "P2W")) {
-            assertThat(new TeamWorkRetentionProperties(Period.parse(ok)).keepAfterCourseEnd())
+            assertThat(new TeamWorkRetentionProperties(Period.parse(ok)).keepAfterProjectEnd())
                     .isEqualTo(Period.parse(ok));
         }
         for (String refused : List.of("P10Y1D", "P1Y6M", "P11Y", "P121M", "P3661D", "P999999999Y")) {
@@ -42,7 +42,7 @@ class TeamWorkRetentionTest {
 
     @Test
     void shouldKeepSixMonthsByDefaultAndRefuseANegativePeriod() {
-        assertThat(new TeamWorkRetentionProperties(Period.parse("P6M")).keepAfterCourseEnd())
+        assertThat(new TeamWorkRetentionProperties(Period.parse("P6M")).keepAfterProjectEnd())
                 .isEqualTo(Period.ofMonths(6));
         assertThatThrownBy(() -> new TeamWorkRetentionProperties(Period.ofDays(-1)))
                 .isInstanceOf(IllegalArgumentException.class)

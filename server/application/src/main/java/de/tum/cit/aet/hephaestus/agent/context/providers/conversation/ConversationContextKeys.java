@@ -25,7 +25,6 @@ public final class ConversationContextKeys {
             ReviewAttemptsContentSource.OUTPUT_KEY,
             ContentSource.OUTPUT_PREFIX + "slack_conversations.json",
             PreparedConversationFeedbackContentSource.OUTPUT_KEY,
-            WeeklyDigestContentSource.OUTPUT_KEY,
             ContentSource.OUTPUT_PREFIX + "outline_docs.json");
 
     private ConversationContextKeys() {}

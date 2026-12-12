@@ -16,6 +16,8 @@ export interface RepositoryCardProps {
 	repository: RepositoryInfo;
 	team: TeamInfo;
 	catalogLabels: LabelInfo[];
+	visibilityPending?: boolean;
+	isLabelPending?: (labelId: number) => boolean;
 	onAddLabel?: (teamId: number, labelId: number) => Promise<void>;
 	onRemoveLabel?: (teamId: number, labelId: number) => Promise<void>;
 	onToggleVisibility?: (hidden: boolean) => void | Promise<void>;
@@ -25,6 +27,8 @@ export function RepositoryCard({
 	repository,
 	team,
 	catalogLabels,
+	visibilityPending,
+	isLabelPending,
 	onAddLabel,
 	onRemoveLabel,
 	onToggleVisibility,
@@ -88,6 +92,9 @@ export function RepositoryCard({
 							<Button
 								variant="ghost"
 								size="icon-sm"
+								pending={visibilityPending}
+								aria-busy={visibilityPending}
+								data-agent-confirm={`Hides or shows ${repository.nameWithOwner} in the activity of its team.`}
 								onClick={() => {
 									void onToggleVisibility(!repository.hiddenFromContributions);
 								}}
@@ -124,6 +131,7 @@ export function RepositoryCard({
 									team={team}
 									repository={repository}
 									catalogLabels={catalogLabels}
+									isLabelPending={isLabelPending}
 									onAddLabel={onAddLabel}
 									onRemoveLabel={onRemoveLabel}
 								/>

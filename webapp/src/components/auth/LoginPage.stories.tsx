@@ -60,7 +60,7 @@ export const UnknownError = meta.story({ args: { error: "unknown" } });
 export const Loading = meta.story({ args: { options: { status: "loading" } } });
 export const Empty = meta.story({ args: { options: { status: "ready", providers: [] } } });
 export const DiscoveryFailed = meta.story({
-	args: { options: { status: "error", onRetry: fn() } },
+	args: { options: { pending: false, status: "error", onRetry: fn() } },
 });
 export const DevelopmentSignIn = meta.story({
 	args: {

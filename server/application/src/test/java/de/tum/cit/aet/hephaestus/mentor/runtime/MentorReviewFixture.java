@@ -5,15 +5,18 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A person whose sealed reviews the mentor may answer, and the rows that a seal writes for one: an active, consenting
@@ -73,6 +76,32 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 RuntimeJobTestData.insertRun(owner, workspace, review, "COMPLETED", 0),
                 digest);
         return job;
+    }
+
+    /**
+     * The sealed job's READY receipt for its admitted attempt, naming {@code identities}: what the work-place read
+     * indexes its copies on, and what the send fence rechecks.
+     */
+    UUID receipt(UUID job, List<PersonCopyIdentity> identities) {
+        UUID copy = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO person_evidence_copy(id, workspace_id, job_id, state, payload)
+                VALUES (?, ?, ?, 'READY', jsonb_build_object('attempt', '0', 'dependencies', 'COMPLETE',
+                    'repositories', '[]'::jsonb, 'copiedJobs', '[]'::jsonb, 'identities', CAST(? AS jsonb)))
+                """, copy, workspace, job, new JsonMapper().writeValueAsString(identities));
+        return copy;
+    }
+
+    /** The live work-place handoff that the sealed job wrote for the mentor's composer. */
+    void handoff(UUID job) {
+        owner.update(
+                "INSERT INTO work_place_handoff(id, workspace_id, review_id, job_id, item_id, producer, payload,"
+                        + " payload_digest, expires_at, created_at)"
+                        + " SELECT gen_random_uuid(), j.workspace_id, j.review_id, j.id, r.item_id, 'COMPOSER',"
+                        + " '{}'::jsonb, ?, now() + interval '2 hours', now()"
+                        + " FROM review_job j JOIN review r ON r.id = j.review_id WHERE j.id = ?",
+                "c".repeat(64),
+                job);
     }
 
     /** The event that the seal writes, as {@code MentorReviewSealedIntake} writes it. */

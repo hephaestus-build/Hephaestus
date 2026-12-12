@@ -11,8 +11,8 @@ const GITLAB_ITEM = {
 	label: "!1",
 	provider: "GITLAB",
 	title: "Add the login screen",
-	container: "hephaestustest/introcourse/demo",
-	url: "https://gitlab.example.test/hephaestustest/introcourse/demo/-/merge_requests/1",
+	container: "course.fixture.invalid/workshop/demo",
+	url: "https://gitlab.fixture.invalid/course.fixture.invalid/workshop/demo/-/merge_requests/1",
 } satisfies ItemRef;
 
 export const OWN_TRACE: OwnItemTrace = {
@@ -47,7 +47,7 @@ export const READY: ReadyContext = {
 	canInspectReviewDetails: false,
 	trace: OWN_TRACE,
 	links: { trace: `${WEB_APP}/w/intro-course/feedback/4009` },
-	pageUrl: "https://gitlab.example.test/hephaestustest/introcourse/demo/-/merge_requests/1",
+	pageUrl: "https://gitlab.fixture.invalid/course.fixture.invalid/workshop/demo/-/merge_requests/1",
 	view: "overview",
 	fetchedAt: minutesBefore(1),
 };

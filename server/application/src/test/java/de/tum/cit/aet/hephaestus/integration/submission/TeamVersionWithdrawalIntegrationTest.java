@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.CaptureRoute;
@@ -11,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.project.TeamProjectService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -66,6 +69,9 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private TeamProjectService teamProjects;
 
     private Workspace course;
     private Workspace otherCourse;
@@ -195,11 +201,7 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     /** A former member reads as a member outside the team. The leaver did not submit, so the leave ends nothing. */
     @Test
     void shouldAnswerAFormerMemberOfTheTeamAsForAnUnknownVersionAndChangeNothing() {
-        jdbc.update(
-                "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
-                id(course),
-                team,
-                classmate);
+        teamProjects.leave(id(course), team, classmate);
 
         assertThat(notFound(withdraw(classmate, team, version.versionId())))
                 .isEqualTo(notFound(withdraw(student, team, UUID.randomUUID())));
@@ -238,6 +240,84 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
 
         assertThat(state(version.versionId())).isEqualTo("EXPIRED");
         assertThat(recorded(version.versionId())).isZero();
+    }
+
+    /** The workspace filter answers first, with the 404 of a workspace that is not there. */
+    @Test
+    void shouldAnswerNotFoundAndChangeNothingWhenTheWorkspaceIsNotActive() {
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
+
+        notFound(withdraw(student, team, version.versionId()));
+
+        assertUnchanged();
+    }
+
+    /** A suspension that commits after the filter has admitted the request must still stop the withdrawal. */
+    @Test
+    void shouldAnswerAsForAnUnknownVersionAndChangeNothingWhenTheWorkspaceIsSuspendedBeforeTheWithdrawalLocksIt() {
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
+
+        assertThatThrownBy(() -> withdrawals.withdraw(id(course), team, version.versionId(), student))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        assertUnchanged();
+    }
+
+    /** An unclaimed account is a member on record, but no one has proven that it is theirs: it writes nothing. */
+    @Test
+    void shouldAnswerAsForAnUnknownVersionAndChangeNothingWhenTheCallerIsAnUnclaimedAccount() {
+        long unclaimed =
+                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Guest", Account.Status.UNCLAIMED))
+                        .getId());
+        memberships.createMembership(course, unclaimed, WorkspaceRole.MEMBER);
+        addToTeam(course, team, unclaimed);
+
+        assertThatThrownBy(() -> withdrawals.withdraw(id(course), team, version.versionId(), unclaimed))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        assertUnchanged();
+    }
+
+    /** Two members withdraw one version at once: both are answered, and the journal records one withdrawal. */
+    @Test
+    void shouldRecordOneWithdrawalWhenTwoMembersWithdrawTheSameVersionAtOnce() throws Exception {
+        var holding = HeldTransaction.holdIn(
+                transactions, jdbc, () -> withdrawals.withdraw(id(course), team, version.versionId(), student));
+
+        var second = CompletableFuture.runAsync(() -> withdraw(classmate, team, version.versionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class));
+        holding.commitAfter(second);
+        second.get(20, TimeUnit.SECONDS);
+
+        assertThat(state(version.versionId())).isEqualTo("WITHDRAWN");
+        assertThat(recorded(version.versionId())).isOne();
+        assertThat(state(kept.versionId())).isEqualTo("AVAILABLE");
+    }
+
+    /**
+     * An insert that refers to a version takes {@code FOR KEY SHARE} on it through its foreign key. The content tables
+     * refuse an insert for an existing version before that check, so the test takes the same lock directly.
+     */
+    @Test
+    void shouldNotMakeAWriteThatReferencesTheVersionWaitWhileAWithdrawalHoldsIt() throws Exception {
+        var holding = HeldTransaction.holdIn(
+                transactions, jdbc, () -> withdrawals.withdraw(id(course), team, version.versionId(), student));
+
+        try {
+            var referenced = transactions.execute(status -> {
+                jdbc.execute("SET LOCAL lock_timeout = '2s'");
+                return jdbc.queryForList(
+                        "SELECT id FROM team_item_version WHERE workspace_id = ? AND id = ? FOR KEY SHARE",
+                        UUID.class,
+                        id(course),
+                        version.versionId());
+            });
+            assertThat(referenced).containsExactly(version.versionId());
+        } finally {
+            holding.commitAfter(CompletableFuture.completedFuture(null));
+        }
     }
 
     @Test
@@ -345,15 +425,17 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
                 id,
                 id(workspace));
-        for (long account : accountIds) {
-            jdbc.update(
-                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                    id(workspace),
-                    id,
-                    account);
-        }
+        for (long account : accountIds) addToTeam(workspace, id, account);
         return id;
+    }
+
+    private void addToTeam(Workspace workspace, UUID teamId, long account) {
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                id(workspace),
+                teamId,
+                account);
     }
 
     private static long id(Workspace workspace) {

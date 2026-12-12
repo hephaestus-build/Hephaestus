@@ -3,9 +3,14 @@ package de.tum.cit.aet.hephaestus.practices.review.teamwork;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.io.IOException;
 import java.io.Serial;
@@ -22,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The first integrated proof of a team review: submit a pinned synthetic version, run the existing practice review, read
@@ -73,6 +79,21 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient http;
 
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private WorkspaceModelAssignmentRepository bindings;
+
+    @Autowired
+    private LlmModelResolver resolver;
+
+    @Autowired
+    private ObjectMapper mapper;
+
     /** The tool that the work came from. Its link has expired, and nothing may ask it for anything. */
     private final MockWebServer liveSource = new MockWebServer();
 
@@ -92,6 +113,8 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         // Only a practice for team work can be offered to a team.
         course = data.scenario(new ItemKind("team.board"), DefinitionTestFixtures.teamBoard());
         long workspaceId = Objects.requireNonNull(course.workspace().getId());
+        // A review plans only with a model bound to practice reviews; no run calls it.
+        AdmittedReviewJobFixtures.snapshot(course.workspace(), connections, models, bindings, resolver, mapper);
         long first = Objects.requireNonNull(data.member(workspaceId).getId());
         long second = Objects.requireNonNull(data.member(workspaceId).getId());
         product = new HttpTeamReviewDriver(

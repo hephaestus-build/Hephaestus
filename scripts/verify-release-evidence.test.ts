@@ -205,6 +205,18 @@ void describe("release evidence bindings", () => {
 			validateLicenseReport({ ArtifactName: reference, Results: [] }, reference),
 		);
 		assert.throws(() => validateLicenseReport({ ArtifactName: "wrong", Results: [] }, reference));
+		// A static image such as busybox or pause: Trivy omits Results when it finds no OS and no package.
+		assert.doesNotThrow(() =>
+			validateLicenseReport({ SchemaVersion: 2, ArtifactName: reference, Metadata: {} }, reference),
+		);
+		assert.throws(
+			() =>
+				validateLicenseReport(
+					{ SchemaVersion: 2, ArtifactName: reference, Metadata: { OS: { Family: "alpine" } } },
+					reference,
+				),
+			/malformed Trivy report/u,
+		);
 		assert.equal(
 			indexContainsSubject(
 				{ manifests: [{ digest, platform: { os: "linux", architecture: "amd64" } }] },

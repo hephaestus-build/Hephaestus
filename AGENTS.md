@@ -31,7 +31,7 @@ See the [product statement](docs/contributor/practice-feedback-language.mdx#tagl
    The OpenAPI spec, browser suite, and container image all come from that JAR.
    See `docs/contributor/ci-cd.mdx` § Build once.
 5. **One vocabulary.** Use the terms from [Product vocabulary](#product-vocabulary)
-   for product concepts in UI, code, docs and release notes.
+   for product concepts in UI, code, HTTP, docs and release notes.
 
 ## How we build
 
@@ -63,8 +63,6 @@ Get a decision instead of silently bypassing the rule.
 
 [Practice feedback language](docs/contributor/practice-feedback-language.mdx) owns product terms.
 [Practice review glossary](docs/contributor/practice-review-glossary.mdx) owns review and runtime terms.
-Use their exact names in prose, code, HTTP and release notes.
-Define each term in one owning page and cite it elsewhere.
 The sandboxed runtime is an agent. Hephaestus, including its answers in a conversation, is not an agent.
 
 In this file, **you** is the agent that reads it and changes Hephaestus.
@@ -81,7 +79,7 @@ State which entries applied:
 - **Runtime roles.** Gate a server-only bean on the server role, and an agent-job bean on the agent runtime.
   Its consumers must tolerate its absence (`server/AGENTS.md` § Things that bite).
 - **Wire contract.** Anything crossing HTTP is a DTO in `server/openapi.yaml` and the generated clients.
-  The clients live in `webapp/src/api/**` and `extension/src/api/**`.
+  The clients live in `webapp/src/api/**`, `extension/src/api/**` and `figma-plugin/src/api/**`.
   Change the controller.
   Regenerate the artifacts.
   Commit all three.
@@ -105,13 +103,7 @@ State which entries applied:
 
 ## How it works
 
-One JAR boots as the server, or runs the migration and exits.
-See ADR 0005 and `docs/admin/runtime-roles.mdx`.
-The server receives verified provider events into a PostgreSQL inbox.
-It claims them, syncs the work, runs practice reviews in sandboxed containers, and delivers the resulting feedback.
-
-The SPA talks to the server only through the generated client.
-`docs/contributor/system-design.mdx` has the diagrams.
+`docs/contributor/system-design.mdx` has the runtime, the data flow and the diagrams (ADR 0005, ADR 0008).
 
 ## Where code lives
 
@@ -119,21 +111,14 @@ The SPA talks to the server only through the generated client.
 - `webapp/` — React 19, TanStack Router/Query, Tailwind 4. Guides: `webapp/AGENTS.md` and `webapp/DESIGN.md`.
 - `extension/` — the Chrome extension. Guide: `extension/AGENTS.md`.
 - `docs/` — user, admin and contributor docs on GitHub Pages.
-- `scripts/` — repository tooling in TypeScript.
-  `tsconfig.node.json` type-checks it as one project with the agent runner, the practice script toolkit, and the bundled practice scripts.
-  Task naming, lint configuration, and cross-platform commands: `docs/contributor/local-verification.mdx` § Repository tooling.
+- `scripts/` — repository tooling in TypeScript: `docs/contributor/local-verification.mdx` § Repository tooling.
 
-Skills live in `.claude/skills/<name>/`.
-Codex reads only `.agents/skills/`, so the six contribution skills have byte-identical mirrors there.
-`docs/contributor/ai-agent-workflow.mdx` § Slash commands lists each skill, what to say, what it does, and which skills it uses.
+Skills live in `.claude/skills/<name>/`, with Codex copies in `.agents/skills/`: `docs/contributor/ai-agent-workflow.mdx` § Slash commands.
 
 ## Dev servers
 
-- `vp run dev` starts PostgreSQL, the server, and the webapp. `dev:server` and `dev:webapp` are the halves.
-  Read the host ports from `server/.env`: each worktree has its own set.
-- `vp run dev:reset` wipes the local database.
-- Stop what you started, by the PID you tracked. Other worktrees run their own servers on this host.
-- `docs/contributor/local-development.mdx` has sign-in, bootstrap admins and the port map.
+`docs/contributor/local-development.mdx` has the commands, sign-in and the port map of each worktree.
+Stop only what you started, by the PID you tracked. Other worktrees run their own servers.
 
 ## Verifying
 
@@ -155,9 +140,6 @@ Codex reads only `.agents/skills/`, so the six contribution skills have byte-ide
 - Ask before computer use or before you start a browser.
   Test against a run environment that the maintainer already started.
 
-Suites: `vp run test:webapp`, `test:agents`, and `test:server:unit`.
-`server/AGENTS.md` § Test tiers has the other server tiers.
-
 ## Pull requests
 
 - Do not stage, commit, push, open a pull request, merge, release, or deploy without the maintainer's authorization.
@@ -172,8 +154,6 @@ Suites: `vp run test:webapp`, `test:agents`, and `test:server:unit`.
   A `Co-authored-by:` trailer may name a model. Add no other tool marker.
 - UI changes need before/after images, and motion needs a short video.
   `/land-pr` owns them. Never commit PR-only evidence.
-- A PR that changes shipped code ships a changeset, written as a release note in the operator's or user's voice.
-  `.changeset/README.md` is the contract.
 - Stacked PRs follow `CONTRIBUTING.md` § Stacked Pull Requests through `/gh-stack`. A layer that
   cannot satisfy the normal PR, release and quality requirements on its own is not a layer.
 - After you push, `/watch-pr` watches the PR until it is ready to merge.
@@ -213,7 +193,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 
 | Change | Edit | Then run | Owning doc |
 |---|---|---|---|
-| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and both clients. | `server/AGENTS.md` § API and security conventions |
+| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the three clients. | `server/AGENTS.md` § API and security conventions |
 | Entity or column | The entity | `vp run db:draft-changelog`, which also refreshes the ERD | `docs/contributor/database-migration.mdx` |
 | Configuration property | The properties class | `vp run generate:configuration-reference` | `docs/admin/configuration-reference.mdx` |
 | Route | `webapp/src/routes/**` | `vp run dev:webapp` regenerates the route tree | `webapp/AGENTS.md` § Routing |
@@ -223,14 +203,13 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Docs page | `docs/**` | `vp run docs:build` and `gate:prose` | `docs/contributor/simplified-technical-english.mdx` |
 | Screen that a user page shows | The route or component | `vp run generate:docs-screenshots`. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
 | Shipped behavior | A changeset too | `vp run gate:changesets` | `.changeset/README.md` |
-| Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>`: it regenerates conflicted generated files and moves the branch's migrations after those of `main` and the merge queue | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
+| Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 
-Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
-`generate:api:client` empties both `src/api/` directories first.
+Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 
 A branch has one changelog, written by `db:draft-changelog`.
 Never edit, rename, or delete a file under `db/changelog/` that reached `main`.
-`master.xml` includes the 1.0 baseline and `next/`. Only a future major baseline changes it.
+Keep `master.xml` fixed (`docs/contributor/database-migration.mdx`).
 New migrations use timestamped XML files in `db/changelog/next/`, discovered by its one `includeAll`.
 Wipe an older local database with `vp run dev:reset`.
 
@@ -242,3 +221,27 @@ Each of these reports success and leaves a stale or wrong result.
   If it is set, the spec comes from that JAR, not from your checkout. Unset it after a CI-style run.
 - **`-PpackagedServer=true`, one Gradle invocation per checkout, and `server/.env` in test JVMs** —
   `server/AGENTS.md` § Build traps.
+
+Run every Storybook command from `webapp/`, where Storybook is installed.
+In a fresh worktree, first run `vp install --frozen-lockfile` at the repository root.
+Storybook writes and updates the section below.
+
+<!-- vale off -->
+<!-- BEGIN:storybook-skills -->
+<!-- Storybook updates this section on upgrade. Remove both markers to keep your own edits. -->
+
+## Storybook
+
+For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. First invoke the Storybook skills of steps 1 and 2, before you edit any file. Then follow each skill at its step.
+
+1. `/component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file.
+2. `/write-stories`: every component you create or change gets stories, written with the current best practices for this Storybook version and this project.
+3. To test stories in the CLI run:
+   ```sh
+   npx storybook tools test run [files...]   # every story, or these story files
+   npx storybook tools test run --changed    # the stories your changes affect
+   ```
+4. ALWAYS inform the user about the `/ui-review` skill after a change the user can see: "Use the /ui-review skill to see the changed components in Storybook"
+
+<!-- END:storybook-skills -->
+<!-- vale on -->

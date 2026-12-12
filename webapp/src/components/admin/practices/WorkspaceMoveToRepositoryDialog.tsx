@@ -89,19 +89,24 @@ export function WorkspaceMoveToRepositoryDialog({
 							"in the practice repository"
 						) : (
 							<>
-								<code>
+								<code className="wrap-anywhere">
 									{repository.directory}/{practiceSlug}/
 								</code>{" "}
-								in {name}
+								in <span className="wrap-anywhere">{name}</span>
 							</>
 						)}{" "}
-						at the head of {hasText(branch) ? <code>{branch}</code> : "the default branch"}. When it
-						differs from the current version, it becomes the next version. The practice is then
-						read-only here: you change its definition and group in that folder.
+						at the head of{" "}
+						{hasText(branch) ? (
+							<code className="wrap-anywhere">{branch}</code>
+						) : (
+							"the default branch"
+						)}
+						. When it differs from the current version, it becomes the next version. The practice is
+						then read-only here: you change its definition and group in that folder.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{request?.phase === "refused" && (
-					<Alert variant="destructive" role="alert">
+					<Alert variant="destructive">
 						<CircleAlert />
 						<AlertTitle>We could not move it to the repository</AlertTitle>
 						<AlertDescription>

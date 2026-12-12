@@ -8,9 +8,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A project team's lasting guidance as one reader may read it (ADR 0160, ADR 0167). The text comes only with
- * {@link State#READABLE}: a current member, or the workspace's staff (an active owner or admin), reads every revision
- * whose reviews they may read and whose evidence still stands, also one written before a member joined. Anyone else
- * finds nothing.
+ * {@link State#READABLE}: a current member reads every revision whose reviews they may read and whose evidence still
+ * stands, including revisions written before they joined.
  *
  * <p>The read checks the account's status through the content audience guard. It does not check the practice's
  * feedback setting: the caller checks that before it shows the text.

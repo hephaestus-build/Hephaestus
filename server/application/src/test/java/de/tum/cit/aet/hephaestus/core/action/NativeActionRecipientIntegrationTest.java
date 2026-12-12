@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -70,16 +71,13 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private UUID enqueue(long workspaceId, PersonIdentity target) {
         String key = "native-test:" + UUID.randomUUID();
-        return actions.enqueue(new ActionRequest(
+        return actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_NOTICE,
                 workspaceId,
                 key,
                 key,
                 mapper.createObjectNode().put("channelId", "D_TEST"),
-                null,
-                1,
-                null,
-                target));
+                new ActionRequest.Options(null, 1, null, target, new RestoreScope.SourceTime(Instant.EPOCH))));
     }
 
     private ActionExecutor executor(AtomicInteger writes) {
@@ -216,7 +214,13 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     /** An email to the account, as an instance-level notice. */
     private UUID emailTo(long accountId, JsonNode payload) {
         String key = "email-to:" + UUID.randomUUID();
-        return actions.enqueue(new ActionRequest(ActionKind.EMAIL, null, key, key, payload, accountId, 3, null, null));
+        return actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.EMAIL,
+                null,
+                key,
+                key,
+                payload,
+                new ActionRequest.Options(accountId, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 
     /** A role-change notice to {@code recipient} that names {@code named} as the subject or the actor. */

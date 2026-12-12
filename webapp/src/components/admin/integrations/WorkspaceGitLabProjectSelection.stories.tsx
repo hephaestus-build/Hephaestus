@@ -16,10 +16,11 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		retryPending: false,
 		selection: "ALL",
-		isLoading: false,
+		loading: false,
 		error: null,
-		isSaving: false,
+		pending: false,
 		saveError: null,
 		onRetry: fn(),
 		onSelectionChange: fn(async () => true),
@@ -50,7 +51,7 @@ export const SelectedProjects = meta.story({
 
 /** The choice's shape before it reads: no option is offered, and none is shown as chosen. */
 export const Loading = meta.story({
-	args: { selection: undefined, isLoading: true },
+	args: { selection: undefined, loading: true },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading the project choice…");
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
@@ -59,7 +60,7 @@ export const Loading = meta.story({
 
 /** Saving keeps the stored choice shown and accepts no second change until the server answers. */
 export const Saving = meta.story({
-	args: { selection: "ALL", isSaving: true },
+	args: { selection: "ALL", pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Saving the project choice…");
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.config.SpringAsyncConfig;
@@ -87,6 +88,21 @@ class CredentialReaderTest extends BaseUnitTest {
         handedOver.forEach(Runnable::run);
         verify(connectionRepository)
                 .markCredentialsUnreadable(eq(55L), eq(7L), eq(connection.getCredentialsEncrypted()), eq(NOW));
+    }
+
+    @Test
+    void shouldLeaveCredentialReadabilityUnchangedDuringARestoreRead() {
+        var recorder = mock(TaskExecutor.class);
+        var converter = new CredentialBundleConverter(KEY_A);
+        connection.setCredentials(TOKEN, converter);
+        ReflectionTestUtils.setField(connection, "credentialsRotationFailedAt", NOW);
+
+        assertThat(readerWith(converter, recorder).readWithoutRecording(connection))
+                .contains(TOKEN);
+        assertThatThrownBy(() -> readerWith(new CredentialBundleConverter(KEY_B), recorder)
+                        .readWithoutRecording(connection))
+                .isInstanceOf(CredentialUnreadableException.class);
+        verifyNoInteractions(recorder);
     }
 
     /** The lane production writes the record on: one worker, a queue of 64, and a discard beyond that. */

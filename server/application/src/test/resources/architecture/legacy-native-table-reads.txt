@@ -1,3 +1,4 @@
+# debt: shrink-only
 # legacy-native-table-reads: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 account de.tum.cit.aet.hephaestus.account.AccountController reads user of integration.scm x1
 activity de.tum.cit.aet.hephaestus.activity.ActivityEventRepository reads git_commit of integration.scm x2
@@ -130,10 +131,9 @@ integration.outline de.tum.cit.aet.hephaestus.integration.outline.adapter.Integr
 integration.outline de.tum.cit.aet.hephaestus.integration.outline.adapter.OutlineCollaboratorPersonDataContributor reads connection of integration.core x1
 integration.outline de.tum.cit.aet.hephaestus.integration.outline.adapter.OutlineCollaboratorPersonDataContributor reads identity_provider of integration.core x1
 integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads account of core x3
-integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads connection of integration.core x11
+integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads connection of integration.core x8
 integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads identity of core x3
-integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads identity_provider of integration.core x6
-integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads identity_restriction of core x2
+integration.outline de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository reads identity_provider of integration.core x4
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.ScmPersonSourceIdentityContributor reads connection of integration.core x1
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.ScmPersonSourceIdentityContributor reads identity_provider of integration.core x2
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.ScmPersonSourceIdentityContributor reads item of integration.core x3
@@ -153,10 +153,8 @@ integration.scm de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamSummar
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository reads identity of core x1
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository reads identity_provider of integration.core x1
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackThreadStateRepository reads item of integration.core x2
-integration.scm de.tum.cit.aet.hephaestus.integration.scm.privacy.InstallationAccountPersonDataStore reads connection of integration.core x1
 integration.scm de.tum.cit.aet.hephaestus.integration.scm.privacy.InstallationAccountPersonDataStore reads identity_provider of integration.core x1
-integration.scm de.tum.cit.aet.hephaestus.integration.scm.privacy.InstallationAccountPersonDataStore reads workspace of workspace x3
-integration.scm de.tum.cit.aet.hephaestus.integration.scm.privacy.InstallationAccountPersonDataStore reads workspace_slug_reservation of workspace x2
+integration.scm de.tum.cit.aet.hephaestus.integration.scm.privacy.InstallationAccountPersonDataStore reads workspace of workspace x1
 integration.scm.github de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubInstallationRequestPersonDataCatalog reads identity_provider of integration.core x1
 integration.scm.github de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestProcessor reads issue of integration.scm x1
 integration.scm.github de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor reads review of practices x3

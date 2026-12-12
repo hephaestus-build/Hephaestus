@@ -1,5 +1,7 @@
 import { expect, waitFor } from "storybook/test";
 
+import { expectTouchTarget } from "@/test/controls";
+
 const LAYOUT_SLACK_PX = 1;
 const MIN_TARGET_PX = 24;
 
@@ -141,6 +143,42 @@ export async function expectWithinViewport(control: HTMLElement) {
 export async function expectControlOnScreen(control: HTMLElement) {
 	await expectWithinViewport(control);
 	await expectTargetSize(control);
+}
+
+/** A reader may scroll down a page or across a data region to reach its controls. */
+export async function expectReachableControls(controls: readonly HTMLElement[]) {
+	for (const control of controls) {
+		control.scrollIntoView({ block: "nearest", inline: "nearest" });
+		await expectWithinViewport(control);
+		await expectTouchTarget(control);
+	}
+}
+
+/** Inline references use the surrounding text's line height. */
+export async function expectReachableInlineLinks(links: readonly HTMLElement[]) {
+	for (const link of links) {
+		link.scrollIntoView({ block: "nearest", inline: "nearest" });
+		await expectWithinViewport(link);
+	}
+}
+
+/** A stacked data table has all its columns in view. */
+export async function expectTableFitsItsScroller(table: HTMLElement) {
+	const scroller = horizontalScrollParentOf(table);
+	await expect(table.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + LAYOUT_SLACK_PX);
+}
+
+/** In practice tables the row is the pointer target and its opener is the keyboard target. */
+export async function expectReachableRowOpeners(openers: readonly HTMLElement[]) {
+	for (const opener of openers) {
+		opener.scrollIntoView({ block: "nearest", inline: "nearest" });
+		await expectWithinViewport(opener);
+		const row = opener.closest<HTMLElement>("tr[data-row-press]");
+		if (row === null) {
+			throw new Error("The table opener has no clickable row.");
+		}
+		await expectTargetSize(row);
+	}
 }
 
 /** The last match wins: layers portal in open order, so a confirm raised from a sheet comes after it. */

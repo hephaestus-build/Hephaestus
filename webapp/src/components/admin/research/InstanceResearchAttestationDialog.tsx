@@ -121,7 +121,6 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 						{props.participantKeys.map((key) => (
 							<Field key={key} orientation="horizontal">
 								<Checkbox
-									id={`${id}-${key}`}
 									checked={selectedKeys.includes(key)}
 									onCheckedChange={(checked) =>
 										setSelectedKeys((current) =>
@@ -131,12 +130,14 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 										)
 									}
 								/>
-								<FieldLabel htmlFor={`${id}-${key}`} className="font-mono">
-									{key}
-								</FieldLabel>
+								<FieldLabel className="font-mono">{key}</FieldLabel>
 							</Field>
 						))}
-						{missingKeys && <FieldError>Choose at least one participant.</FieldError>}
+						{missingKeys && (
+							<div role="alert" className="text-sm font-normal text-destructive">
+								Choose at least one participant.
+							</div>
+						)}
 					</FieldSet>
 				) : (
 					<FieldSet data-invalid={missingClosure}>
@@ -161,39 +162,34 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 											id={`${id}-${value}`}
 											value={value}
 											aria-labelledby={`${id}-${value}-title`}
-											aria-describedby={`${id}-${value}-detail`}
 										/>
 										<FieldContent>
 											<FieldTitle id={`${id}-${value}-title`}>
 												{CLOSURE_LABELS[value].label}
 											</FieldTitle>
-											<FieldDescription id={`${id}-${value}-detail`}>
-												{CLOSURE_LABELS[value].description}
-											</FieldDescription>
+											<FieldDescription>{CLOSURE_LABELS[value].description}</FieldDescription>
 										</FieldContent>
 									</Field>
 								</FieldLabel>
 							))}
 						</RadioGroup>
-						{missingClosure && <FieldError>Choose what happened to every copy.</FieldError>}
+						{missingClosure && (
+							<div role="alert" className="text-sm font-normal text-destructive">
+								Choose what happened to every copy.
+							</div>
+						)}
 					</FieldSet>
 				)}
-				<Field orientation="horizontal" data-invalid={missingAttestation}>
-					<Checkbox
-						id={`${id}-attest`}
-						checked={attested}
-						onCheckedChange={setAttested}
-						aria-invalid={missingAttestation}
-						aria-describedby={missingAttestation ? `${id}-attest-error` : undefined}
-					/>
+				<Field orientation="horizontal" invalid={missingAttestation}>
+					<Checkbox checked={attested} onCheckedChange={setAttested} />
 					<FieldContent>
-						<FieldLabel htmlFor={`${id}-attest`}>
+						<FieldLabel>
 							{props.mode === "removal"
 								? "The research team confirmed the removal from every copy that is not anonymized. It removed these participants’ own rows and every review fact that lists their key."
 								: "The research team confirmed this for every copy, including copies of data taken from the file."}
 						</FieldLabel>
 						{missingAttestation && (
-							<FieldError id={`${id}-attest-error`}>Confirm this before you record it.</FieldError>
+							<FieldError match>Confirm this before you record it.</FieldError>
 						)}
 					</FieldContent>
 				</Field>

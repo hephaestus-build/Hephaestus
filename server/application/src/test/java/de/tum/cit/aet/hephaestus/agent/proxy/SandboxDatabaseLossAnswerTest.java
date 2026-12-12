@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptJwt;
 import de.tum.cit.aet.hephaestus.agent.gateway.AgentGatewayErrors;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.agent.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
@@ -136,7 +137,11 @@ class SandboxDatabaseLossAnswerTest extends BaseUnitTest {
                 now.plusSeconds(60),
                 now.plusSeconds(30));
         return MockMvcBuilders.standaloneSetup(new ResultAdmissionController(
-                        admission, failures, mock(AttemptServerErrors.class), mock(AgentRunAuthority.class)))
+                        admission,
+                        failures,
+                        mock(AttemptServerErrors.class),
+                        mock(AgentRunAuthority.class),
+                        mock(ResultCorrections.class)))
                 .setControllerAdvice(new AgentGatewayErrors(), new GlobalControllerAdvice())
                 .build()
                 .perform(post("/internal/llm/admit-results")

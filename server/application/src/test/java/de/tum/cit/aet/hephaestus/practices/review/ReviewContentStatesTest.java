@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -69,13 +70,22 @@ class ReviewContentStatesTest extends BaseUnitTest {
         var again = submitted(10L, available.toString());
         var endedReview = submitted(11L, ended.toString());
 
-        var read =
-                states.forReader(WORKSPACE, List.of(first, again, endedReview, repository(ReviewAudience.OPERATIONAL)));
+        var page = List.of(first, again, endedReview, repository(ReviewAudience.OPERATIONAL));
 
-        assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.HIDDEN);
-        assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        var hidden = states.forReader(WORKSPACE, page);
+        assertThat(hidden.get(first.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        assertThat(hidden.get(again.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        assertThat(hidden.get(endedReview.getId())).isEqualTo(ReviewContentState.HIDDEN);
+        verify(audience).readableTeams(WORKSPACE, READER);
+        verify(items, never()).findAll(anyLong(), anyCollection());
+        verify(versions, never()).states(anyLong(), anyCollection());
+
+        when(audience.readableTeams(WORKSPACE, READER)).thenReturn(Set.of(TEAM));
+        var read = states.forReader(WORKSPACE, page);
+        assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.SHOWN);
+        assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.SHOWN);
         assertThat(read.get(endedReview.getId())).isEqualTo(ReviewContentState.UNAVAILABLE);
-        verify(audience, times(1)).readableTeams(WORKSPACE, READER);
+        verify(audience, times(2)).readableTeams(WORKSPACE, READER);
         verify(items, times(1)).findAll(eq(WORKSPACE), anyCollection());
         @SuppressWarnings("unchecked") // Mockito's captor cannot name a generic type.
         ArgumentCaptor<Collection<SubmittedVersions.Ref>> asked = ArgumentCaptor.forClass(Collection.class);
@@ -117,7 +127,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
                         notAVersion.getId(), noSuchVersion.getId(), gone.getId(), notTeamWork.getId());
     }
 
-    /** Staff and the team's current members read its reviews through the guard; anyone else reads their metadata. */
+    /** Current team members read its reviews through the guard. Other readers see review metadata. */
     @Test
     void shouldShowATeamReviewOnlyToAReaderWhomTheGuardLetsReadItsTeam() {
         var team = repository(ReviewAudience.TEAM);
@@ -151,6 +161,24 @@ class ReviewContentStatesTest extends BaseUnitTest {
                 .expiresAt(Instant.now().plusSeconds(60))
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+    }
+
+    /** R4: hidden work keeps that it was removed, as a UTC day (ADR 0125 decision 14); unavailable work, exactly. */
+    @Test
+    void shouldGiveHiddenWorkTheUtcDayOnWhichItWasRemoved() {
+        var removed = Instant.parse("2026-11-20T23:59:59.999Z");
+        var item = new ItemRefDTO("9", "team.board", null, null, "A board", null, null, null, null, removed);
+
+        assertThat(ReviewContentStates.withheld(item, true).removedAt())
+                .isEqualTo(Instant.parse("2026-11-20T00:00:00Z"));
+        assertThat(ReviewContentStates.withheld(item, false).removedAt()).isEqualTo(removed);
+        assertThat(ReviewContentStates.withheld(
+                                new ItemRefDTO("9", "team.board", null, null, "A board", null, null, null, null, null),
+                                true)
+                        .removedAt())
+                .isNull();
+        assertThat(ReviewContentStates.day(Instant.parse("2026-11-21T00:00:00Z")))
+                .isEqualTo(Instant.parse("2026-11-21T00:00:00Z"));
     }
 
     private static ItemRef teamItem(long itemId, long teamItemId) {

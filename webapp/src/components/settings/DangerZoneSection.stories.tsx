@@ -42,6 +42,7 @@ const noSignInAsked = {
 	loading: false,
 	error: false,
 	onSignIn: fn(),
+	retrying: false,
 	onRetry: fn(),
 };
 
@@ -59,6 +60,10 @@ const meta = preview.meta({
 /** No export asked for yet. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: "Request export" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Starts an export of your personal data, which you can then download.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Request export" }));
 		await expect(args.dataExport.onRequest).toHaveBeenCalledOnce();
 	},
@@ -124,6 +129,10 @@ export const ExportFailed = meta.story({
 /** Deletion waits for the exact confirmation phrase. */
 export const ConfirmDeletion = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
+		// Deleting an account has no reverse, so page tools never see it (ADR 0170 decision 4).
+		await expect(canvas.getByRole("button", { name: "Delete account" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const confirm = dialog.getByRole("button", { name: "Delete account" });

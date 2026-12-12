@@ -8,7 +8,7 @@ public enum AgentRunKind {
     REVIEW_COMPOSE,
     /** A turn that answers one question in a conversation ({@code TurnRunKind}); its subject is the conversation. */
     TURN,
-    /** Proactive model-written text in a conversation, started by its system digest stimulus. */
+    /** History only: the runs of the retired weekly digest. No code creates or handles one. */
     DIGEST,
     /** A tool-free draft of an instance product feedback report. */
     DRAFT_REPORT;

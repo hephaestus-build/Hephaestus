@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,7 +26,9 @@ import tools.jackson.databind.ObjectMapper;
 /** Additional rows of one person, linked to the integration scenario's real account, workspace and review. */
 final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
+    private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
+    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -175,7 +178,7 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "expires_at",
                 later);
-        row("notification_subscription", "account_id", account, "kind", "WEEKLY_DIGEST", "enabled", true);
+        row("notification_subscription", "account_id", account, "kind", "WORKSPACE_ALERTS", "enabled", true);
         UUID report = UUID.randomUUID();
         row(
                 "product_feedback",
@@ -191,8 +194,8 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "page_path",
                 CANARY,
-                "user_agent",
-                CANARY,
+                "app_version",
+                "test-release",
                 "resolved_by_account_id",
                 account);
         row("product_feedback_consent", "account_id", account, "allow_public", false, "mention", false);
@@ -263,6 +266,24 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
+        row(
+                "slack_personal_context_grant",
+                "workspace_id",
+                workspace,
+                "account_id",
+                account,
+                "connection_id",
+                connection,
+                "team_id",
+                "T1",
+                "slack_user_id",
+                "UTARGET",
+                "generation",
+                1,
+                "terms_version",
+                1,
+                "granted_at",
+                now);
         row(
                 "connection_audit",
                 "workspace_id",
@@ -597,6 +618,7 @@ final class PersonErasureAllStoresFixture {
         seedHostGrant(person);
         seedMentor(person);
         seedMentorCheckIn(person);
+        seedMentorContactSettings(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -898,6 +920,28 @@ final class PersonErasureAllStoresFixture {
                 person.account(),
                 "joined_at",
                 now);
+        String registrationId = "team-erasure-" + UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
+                                       client_secret, scopes, enabled, seeded_from_env)
+            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
+            """, registrationId, "https://example.invalid/" + registrationId);
+        row(
+                "project_team_placement",
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "provider_registration_id",
+                registrationId,
+                "identifier",
+                CANARY,
+                "created_at",
+                now,
+                "applied_at",
+                now,
+                "applied_account_id",
+                person.account());
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
                         + " RETURNING id",
@@ -937,6 +981,18 @@ final class PersonErasureAllStoresFixture {
                 "decided_by",
                 person.account(),
                 "decided_at",
+                now);
+        row(
+                "team_join_block",
+                "id",
+                UUID.randomUUID(),
+                "workspace_id",
+                workspace,
+                "account_id",
+                person.account(),
+                "team_id",
+                team,
+                "blocked_at",
                 now);
     }
 
@@ -1042,6 +1098,8 @@ final class PersonErasureAllStoresFixture {
                 "host_pairing",
                 "code_hash",
                 CANARY + "-pairing-" + person.account(),
+                "code_choices",
+                "BCDFGHJK,LMNPQRST,VWXZBCDF",
                 "code_challenge",
                 "challenge",
                 "host_kind",
@@ -1050,6 +1108,10 @@ final class PersonErasureAllStoresFixture {
                 "APPROVED",
                 "approved_account_id",
                 person.account(),
+                "workspace_id",
+                person.workspace(),
+                "team_id",
+                team,
                 "created_at",
                 now,
                 "expires_at",
@@ -1085,8 +1147,9 @@ final class PersonErasureAllStoresFixture {
     }
 
     /**
-     * The person's own mentor question with its request, attempt and event, the person's ordering row, and a question
-     * that the person asked a project team with its request and attempt. Each attempt has a basis with one edge.
+     * The person's own mentor question with its request, attempt, event and answering Slack post, the person's ordering
+     * row, and a question that the person asked a project team with its request and attempt. Each attempt has a basis
+     * with one edge.
      * Row-level security hides these rows from an unbound application role, so the table owner writes and reads them.
      */
     private void seedMentor(Subject person) {
@@ -1109,6 +1172,7 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'OPENED', 'provider-event:1', now(), now())
                 """, event, account, CANARY + "-event-" + account, own, ownRequest);
         seeded.add(new SeededRow("mentor_event", Map.of("id", event)));
+        replyCoverage(account, workspace, ownRequest, CANARY + "-coverage-" + account);
         owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
         seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
         UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team);
@@ -1144,7 +1208,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
     }
 
-    /** The person's app place in the workspace, with the question that opened their request. */
+    /** The person's app place in the workspace, with the question that opened their request, its answer and a vote. */
     private void mentorPlace(long account, long workspace, UUID request) {
         UUID place = UUID.randomUUID();
         owner.update("""
@@ -1158,6 +1222,33 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
                 """, message, account, place, "event-" + message, request, CANARY + "-question");
         seeded.add(new SeededRow("mentor_message", Map.of("id", message)));
+        UUID answer = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
+                VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
+                """, answer, account, place, answer.toString(), request, CANARY + "-answer");
+        seeded.add(new SeededRow("mentor_message", Map.of("id", answer)));
+        UUID vote = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_answer_vote(id, account_id, answer_id, vote, updated_at)
+                VALUES (?, ?, ?, 'HELPFUL', now())
+                """, vote, account, answer);
+        seeded.add(new SeededRow("mentor_answer_vote", Map.of("id", vote)));
+    }
+
+    /** Another person's own mentor question, with the Slack post that answers it. */
+    void seedReplyCoverage(long account, long workspace, String sourceKey) {
+        UUID source = mentorSource(account, workspace, "APP", null, "PERSONAL", null);
+        replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null), sourceKey);
+    }
+
+    /** The Slack post that answers a mentor question. Row-level security hides it from an unbound application role. */
+    private void replyCoverage(long account, long workspace, UUID request, String sourceKey) {
+        owner.update("""
+                INSERT INTO reply_coverage(workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
+                VALUES (?, ?, ?, ?, ?, '1700000000.000200')
+                """, workspace, sourceKey, account, request, sourceKey + "-delivery");
+        seeded.add(new SeededRow("reply_coverage", Map.of("workspace_id", workspace, "source_key", sourceKey)));
     }
 
     private UUID mentorSource(
@@ -1224,6 +1315,16 @@ final class PersonErasureAllStoresFixture {
                 FROM mentor_attempt_basis WHERE attempt_id = ?
                 """, CANARY, attempt);
         seeded.add(new SeededRow("mentor_attempt_basis_edge", Map.of("attempt_id", attempt, "ordinal", 0)));
+    }
+
+    /** The person's contact settings. Row-level security hides the row from an unbound application role. */
+    private void seedMentorContactSettings(Subject person) {
+        owner.update("""
+                INSERT INTO mentor_contact_settings(account_id, initiative, preferred_route, paused, revision, created_at,
+                    updated_at)
+                VALUES (?, 'OFTEN', 'SLACK_DM', true, 1, now(), now())
+                """, person.account());
+        seeded.add(new SeededRow("mentor_contact_settings", Map.of("account_id", person.account())));
     }
 
     /**
@@ -1576,13 +1677,13 @@ final class PersonErasureAllStoresFixture {
                 "collaborator_subjects",
                 "[\"" + subject + "\"]",
                 "title",
-                CANARY,
+                TEAM_DOCUMENT,
                 "slug",
-                CANARY,
+                TEAM_DOCUMENT,
                 "body_markdown",
-                CANARY,
+                TEAM_DOCUMENT,
                 "content_hash",
-                CANARY);
+                TEAM_DOCUMENT);
     }
 
     private void singletonAttribution(String table, String column, long account) {
@@ -1661,9 +1762,9 @@ final class PersonErasureAllStoresFixture {
             predicates.add("t.\"" + key + "\"=?");
             arguments.add(value);
         });
-        // Row-level security hides an export and a mentor row from the unbound application role.
-        JdbcTemplate reader =
-                "account_export".equals(row.table()) || row.table().startsWith("mentor_") ? owner : jdbc;
+        // Row-level security hides an export, a mentor row and reply coverage from the unbound application role.
+        boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
+        JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(
                 "SELECT to_jsonb(t)::text FROM \"" + row.table() + "\" t WHERE " + String.join(" AND ", predicates),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),
@@ -1682,15 +1783,13 @@ final class PersonErasureAllStoresFixture {
                         .doesNotContain(CANARY);
                 var data = mapper.readTree(json);
                 if (row.table().equals("outline_document")) {
-                    for (String field : List.of(
-                            "title",
-                            "slug",
-                            "body_markdown",
-                            "content_hash",
-                            "created_by_subject",
-                            "created_by_name",
-                            "updated_by_subject",
-                            "updated_by_name")) {
+                    // The document is the team's work: the erasure takes the person off it and keeps its words.
+                    for (String field : List.of("title", "slug", "body_markdown", "content_hash"))
+                        assertThat(data.path(field).asString())
+                                .as("kept Outline field %s", field)
+                                .isEqualTo(TEAM_DOCUMENT);
+                    for (String field :
+                            List.of("created_by_subject", "created_by_name", "updated_by_subject", "updated_by_name")) {
                         assertThat(data.path(field).isNull())
                                 .as("erased Outline field %s", field)
                                 .isTrue();

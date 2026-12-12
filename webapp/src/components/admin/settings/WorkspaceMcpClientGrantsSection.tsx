@@ -33,6 +33,7 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	/** The grant whose disconnection is in flight. */
 	revokingId?: string;
 	onRetry: () => void;
+	pending: boolean;
 	onRevoke: (grantId: string) => void;
 }
 
@@ -44,6 +45,7 @@ export function WorkspaceMcpClientGrantsSection({
 	revokeError,
 	revokingId,
 	onRetry,
+	pending,
 	onRevoke,
 }: WorkspaceMcpClientGrantsSectionProps) {
 	const id = useId();
@@ -74,6 +76,7 @@ export function WorkspaceMcpClientGrantsSection({
 					<QueryErrorAlert
 						error={loadError}
 						title="We could not load the connected clients"
+						pending={pending}
 						onRetry={onRetry}
 					/>
 				)}

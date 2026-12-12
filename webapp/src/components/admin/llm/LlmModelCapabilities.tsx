@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
+import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import type { ToolChoiceTestState } from "@/lib/llm-tool-choice-test";
 
 export interface LlmModelCapabilitiesProps {
@@ -25,7 +25,11 @@ export function LlmModelCapabilities({ supported, test, onProbe }: LlmModelCapab
 			<p className="text-sm" role="status">
 				{label}
 			</p>
-			{test.status === "failed" && <FieldError>{test.message}</FieldError>}
+			{test.status === "failed" && (
+				<div role="alert" className="text-sm font-normal text-destructive">
+					{test.message}
+				</div>
+			)}
 			<FieldDescription>
 				Tests whether reviews can require a tool call. Sends two short requests that your provider
 				can charge for. The result is saved right away.

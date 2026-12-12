@@ -8,6 +8,7 @@ import {
 	getOwnPracticePageFeedbackQueryKey,
 	getOwnResultQueryKey,
 	getReviewFeedbackQueryKey,
+	getReviewTabCountsQueryKey,
 	getOwnPracticeProfileOverviewQueryKey,
 	listOwnGroupReviewsInfiniteQueryKey,
 	listOwnItemReviewsInfiniteQueryKey,
@@ -166,6 +167,7 @@ describe("useFeedbackResponseWrite", () => {
 			listOwnResultsQueryKey({ path, query: { itemId: "1423" } }),
 			getOwnResultQueryKey({ path: { ...path, resultId: "00000000-0000-0000-0000-000000000102" } }),
 			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
+			getReviewTabCountsQueryKey({ path }),
 		];
 		const otherWorkspace = getOwnPracticePageFeedbackQueryKey({ path: elsewhere });
 		for (const key of [...carriers, otherWorkspace]) {

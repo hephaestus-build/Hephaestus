@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import type {
 	AssignRoleRequest,
@@ -15,6 +15,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -1068,4 +1069,44 @@ describe("public activity answers", () => {
 		// The notice asks members only: this admin has no membership to answer with.
 		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
 	});
+});
+
+it("keeps Retry pending while the members list loads again", async () => {
+	mockMembersRoute();
+	const read = {
+		count: 0,
+		hold: Promise.resolve(),
+		answer: () => HttpResponse.json({ status: 503, title: "Request failed" }, { status: 503 }),
+	};
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members", async () => {
+			read.count += 1;
+			await read.hold;
+			return read.answer();
+		}),
+	);
+	renderRouteAt("/w/acme/admin/members");
+	await screen.findByText("We could not load members", undefined, ROUTE_RENDER_WAIT);
+	const retry = screen.getByRole("button", { name: "Retry" });
+
+	const requested: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		requested.push(new URL(request.url).pathname);
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
+	const held = deferred();
+	read.hold = held.promise;
+	read.answer = () => HttpResponse.json(membershipPage([ADA, SAM]));
+	try {
+		await expectPendingRetry(retry, () => read.count);
+	} finally {
+		held.resolve();
+	}
+	// Retry reads again only the list that failed, not the workspace access that loaded.
+	expect(requested).not.toContain("/api/workspaces");
+	expect(requested).not.toContain("/api/workspaces/acme/members/me");
+	await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
 });

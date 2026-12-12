@@ -21,13 +21,14 @@ type RouterLike = Pick<AnyRouter, "state" | "subscribe">;
  * of data on screen does not count, and neither does a preload for another page.
  *
  * It listens to the caches and the router directly, outside React: the caches call their listeners in
- * the same task that starts a fetch or a write, so the mark leaves before anything renders the load,
- * and no error boundary can stop it. The returned function removes the mark and stops listening.
+ * the same task that starts a fetch or a write. One microtask checks their combined state before
+ * the browser can paint the load. The returned function removes the mark and stops listening.
  */
 export function installPageIdle(router: RouterLike, queryClient: QueryClient): () => void {
 	const root = document.documentElement;
 	let idlePeriods = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let scheduled = false;
 	const busy = () =>
 		router.state.status === "pending" ||
 		router.state.isLoading ||
@@ -53,18 +54,31 @@ export function installPageIdle(router: RouterLike, queryClient: QueryClient): (
 			}
 		}, PAGE_IDLE_SETTLE_MS);
 	};
+	const scheduleCheck = () => {
+		if (scheduled) {
+			return;
+		}
+		scheduled = true;
+		queueMicrotask(() => {
+			if (scheduled) {
+				scheduled = false;
+				check();
+			}
+		});
+	};
 	const stops = [
-		queryClient.getQueryCache().subscribe(check),
-		queryClient.getMutationCache().subscribe(check),
-		router.subscribe("onBeforeLoad", check),
-		router.subscribe("onLoad", check),
-		router.subscribe("onResolved", check),
+		queryClient.getQueryCache().subscribe(scheduleCheck),
+		queryClient.getMutationCache().subscribe(scheduleCheck),
+		router.subscribe("onBeforeLoad", scheduleCheck),
+		router.subscribe("onLoad", scheduleCheck),
+		router.subscribe("onResolved", scheduleCheck),
 	];
 	check();
 	return () => {
 		for (const stop of stops) {
 			stop();
 		}
+		scheduled = false;
 		clearTimeout(timer);
 		delete root.dataset.pageIdle;
 	};

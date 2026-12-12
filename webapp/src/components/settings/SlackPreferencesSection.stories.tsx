@@ -4,7 +4,9 @@ import preview from "#.storybook/preview";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { daysBefore } from "@/stories/story-clock";
 
+import { SLACK_PERSONAL_CONTEXT_TERMS_VERSION } from "./SlackPersonalContextField";
 import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
 const meta = preview.meta({
@@ -14,8 +16,11 @@ const meta = preview.meta({
 	},
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		onConnectSlack: fn(),
 		onToggleChannelMessages: fn(),
+		onGrantPersonalContext: fn(),
+		onRevokePersonalContext: fn(),
 		onRetry: fn(),
 	},
 });
@@ -27,6 +32,8 @@ const workspace = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
+	paused: false,
 };
 
 export const Linked = meta.story({
@@ -34,6 +41,38 @@ export const Linked = meta.story({
 		workspaces: [workspace],
 		isSlackLinked: true,
 		canConnectSlack: true,
+	},
+});
+
+/**
+ * The person holds a personal-context grant in an active workspace: the row shows it on, with the
+ * channel-message switch beside it, and turning it off is one action.
+ */
+export const PersonalContextOn = meta.story({
+	args: {
+		workspaces: [
+			{
+				...workspace,
+				personalContext: {
+					granted: true,
+					grantedAt: daysBefore(4),
+					termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+				},
+			},
+		],
+		isSlackLinked: true,
+		canConnectSlack: true,
+	},
+	play: async ({ args, canvas }) => {
+		const grant = canvas.getByRole("switch", {
+			name: "Use my personal context in Slack DMs with hephaestus-test",
+		});
+		await expect(grant).toBeChecked();
+		await expect(
+			canvas.getByRole("switch", { name: "Use your new channel messages" }),
+		).toBeVisible();
+		await userEvent.click(grant);
+		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
 	},
 });
 
@@ -180,7 +219,7 @@ export const Loading = meta.story({
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		isLoading: true,
+		loading: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2, name: "Slack" })).toBeVisible();
@@ -208,7 +247,7 @@ export const PhoneLoading = meta.story({
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		isLoading: true,
+		loading: true,
 	},
 	decorators: [
 		(Story) => (
@@ -263,5 +302,96 @@ export const ErrorState = meta.story({
 		canvas.getByText(/could not load your slack preferences/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalled();
+	},
+});
+
+const pausedWithGrant = {
+	...workspace,
+	paused: true,
+	personalContext: {
+		granted: true,
+		grantedAt: daysBefore(12),
+		termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+	},
+};
+
+/**
+ * A workspace admin paused Slack while the person holds a personal-context grant: the row offers
+ * only turning that grant off.
+ */
+export const PausedWorkspace = meta.story({
+	args: {
+		workspaces: [pausedWithGrant],
+		isSlackLinked: true,
+		canConnectSlack: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Slack is paused")).toBeVisible();
+		await expect(
+			canvas.queryByRole("switch", { name: "Use your new channel messages" }),
+		).not.toBeInTheDocument();
+	},
+});
+
+/** Turning the grant off in a paused workspace is on its way: the switch waits for the server. */
+export const PausedWorkspaceTurningOff = meta.story({
+	args: {
+		workspaces: [pausedWithGrant],
+		isSlackLinked: true,
+		canConnectSlack: true,
+		personalContextPendingSlugs: new Set([pausedWithGrant.workspaceSlug]),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("switch", {
+				name: "Use my personal context in Slack DMs with hephaestus-test",
+			}),
+		).toHaveAttribute("aria-busy", "true");
+	},
+});
+
+/** Turning the grant off in a paused workspace failed: the row stays, and says the change was not saved. */
+export const PausedWorkspaceTurnOffFailed = meta.story({
+	args: {
+		workspaces: [pausedWithGrant],
+		isSlackLinked: true,
+		canConnectSlack: true,
+		personalContextProblems: new Map([
+			[pausedWithGrant.workspaceSlug, { kind: "failed", error: { status: 503 } } as const],
+		]),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Your change was not saved")).toBeVisible();
+		await expect(canvas.getByText("Slack is paused")).toBeVisible();
+	},
+});
+
+/** Turning the grant off in a paused workspace removes the row: the server no longer lists it. */
+export const TurnOffWhilePaused = meta.story({
+	args: { workspaces: [pausedWithGrant], isSlackLinked: true, canConnectSlack: true },
+	render: (args) => (
+		<Stateful initial={args.workspaces}>
+			{(workspaces, setWorkspaces) => (
+				<SlackPreferencesSection
+					{...args}
+					workspaces={workspaces}
+					onRevokePersonalContext={(workspaceSlug) => {
+						args.onRevokePersonalContext(workspaceSlug);
+						setWorkspaces([]);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
+		await userEvent.click(
+			canvas.getByRole("switch", {
+				name: "Use my personal context in Slack DMs with hephaestus-test",
+			}),
+		);
+		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
+		await expect(
+			canvas.queryByRole("group", { name: "Hephaestus Test Slack preferences" }),
+		).not.toBeInTheDocument();
 	},
 });

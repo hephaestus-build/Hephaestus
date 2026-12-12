@@ -575,7 +575,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     /** A report filed as a public issue in acme/feedback, as GitHub filing leaves it. */
     private UUID filedPublicReport(Account reporter) {
         var receipt = feedbackService.add(
-                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "public-report-content", null, null, null),
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "public-report-content", null, null),
                 Objects.requireNonNull(reporter.getId()),
                 null,
                 false);
@@ -595,7 +595,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     @Test
     void shouldAnswerARetryOfAStoppedReportWithNoContent() {
         var receipt = feedbackService.add(
-                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "stopped-report-content", null, null, null),
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "stopped-report-content", null, null),
                 Objects.requireNonNull(account(Account.AppRole.USER).getId()),
                 null,
                 false);
@@ -663,7 +663,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var current = subscriptions.get(id);
         subscriptions.update(
                 id,
-                new UpdateNotificationPreferencesDTO(enabled, false, false, null),
+                new UpdateNotificationPreferencesDTO(enabled, false, null),
                 EntityTagPrecondition.parse(current.etag()),
                 true);
     }

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
@@ -32,6 +33,8 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -90,7 +93,9 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     @Override
-    public Check check(SealedReviewRef review, Prompt prompt, String arguments) {
+    public Check call(PlaceKind place, SealedReviewRef review, Prompt prompt, String tool, String arguments) {
+        var unbound = PlaceTools.refusal(place, List.of(prompt.toolName()), tool);
+        if (unbound != null) return new Check.Refused(List.of(unbound));
         var handoff = handoff(review);
         var job = job(review);
         if (handoff == null || job == null || !handoff.getPayloadDigest().equals(prompt.handoffDigest()))
@@ -98,7 +103,13 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var session = WorkPlaceComposer.session(
                 WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()),
                 mapper.readTree(prompt.publicHistory()));
-        var checked = WorkPlaceComposer.check(session, mapper.readTree(arguments));
+        JsonNode answer;
+        try {
+            answer = mapper.readTree(arguments);
+        } catch (JacksonException malformed) {
+            return new Check.Refused(List.of("The answer is not JSON"));
+        }
+        var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
         if (composed == null) return new Check.Refused(checked.errors());
         var request = CompositionPackages.review(composed, prompt.publicationContext());
@@ -119,13 +130,35 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                     })),
                     built -> new AttemptCopyReceipts.LateCopies(built.copies()));
             var refused = refusals(job, drafts.drafts(), prompt.publicationContext());
-            return refused.isEmpty() ? new Check.Checked(drafts.drafts()) : new Check.Refused(refused);
+            return refused.isEmpty()
+                    ? new Check.Checked(
+                            PlaceTools.draftId(
+                                    prompt.handoffDigest(),
+                                    prompt.publicHistory(),
+                                    prompt.publicationContext(),
+                                    tool,
+                                    arguments),
+                            drafts.drafts())
+                    : new Check.Refused(refused);
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
             return new Check.Refused(List.of(
                     Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName())));
         }
+    }
+
+    @Override
+    public boolean vouches(SealedReviewRef review) {
+        if (!handoffs.existsByWorkspaceIdAndReviewIdAndJobIdAndProducerAndExpiresAtAfter(
+                review.workspaceId(),
+                review.reviewId(),
+                review.jobId(),
+                WorkPlaceHandoffRow.Producer.COMPOSER,
+                clock.instant())) return false;
+        return jobs.admittedAttempt(review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest())
+                .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
+                .isPresent();
     }
 
     /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
@@ -145,9 +178,11 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         return refused;
     }
 
+    /** The review's live handoff, only when the job that the event names wrote it: a later job's is not this seal's. */
     private @Nullable WorkPlaceHandoffRow handoff(SealedReviewRef review) {
         return transactions.execute(status -> handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
                         review.workspaceId(), review.reviewId(), WorkPlaceHandoffRow.Producer.COMPOSER, clock.instant())
+                .filter(found -> found.getJobId().equals(review.jobId()))
                 .orElse(null));
     }
 

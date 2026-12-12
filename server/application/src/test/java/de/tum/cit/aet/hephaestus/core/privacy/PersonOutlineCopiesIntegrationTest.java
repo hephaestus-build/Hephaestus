@@ -179,8 +179,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         UUID request = admit(fixture, cell.key());
 
         for (var document : expectedErasure(fixture, cell)) {
-            if (cell.target() == Target.DOCUMENT) assertHidden(document);
-            if (cell.target() == Target.ITEM_DIRECTORY) assertDirectoryTitle(document, false);
+            // The document is the team's: a running erasure does not hide it.
+            if (cell.target() == Target.DOCUMENT) assertReadable(document);
+            if (cell.target() == Target.ITEM_DIRECTORY) assertDirectoryTitle(document, true);
         }
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
@@ -237,8 +238,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     /**
      * #5668 with #5257: while the erasure runs, a new account export leaves out exactly the answers that its attempt seed
      * then redacts: an answer of an attempt that opened a file with the person's document, and the later answer that read
-     * it. Another team's attempt and the control stay in both. If the two sets differed, the export would show words the
-     * erasure removes, or hide words it keeps.
+     * it. Another team's attempt and the control stay in both. So does an attempt that opened the same file with another
+     * document, for its own owner's export: only the document decides, not the owner or the file. If the two sets
+     * differed, the export would show words the erasure removes, or hide words it keeps.
      */
     @Test
     void shouldLeaveOutOfANewExportExactlyTheAnswersThatTheErasureRedactsForTheAttemptsThatReadTheDocuments() {
@@ -253,10 +255,13 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 "SELECT c.account_id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id WHERE e.id=?",
                 Long.class,
                 fixture.first().answer()));
+        var other = otherDocumentInTheSameTeam(fixture);
         UUID request = admit(fixture, Key.TEAM);
 
         var pending = Objects.requireNonNull(new TransactionTemplate(transactionManager)
                 .execute(status -> pendingAnswers.pendingAmong(colleague, answers)));
+        var otherPending = Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> pendingAnswers.pendingAmong(other.owner(), List.of(other.answer()))));
         service.run(request);
 
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -266,6 +271,41 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 .toList();
         assertThat(redacted).containsExactlyInAnyOrder(fixture.first().answer(), laterAnswer);
         assertThat(pending).containsExactlyInAnyOrderElementsOf(redacted);
+        assertThat(otherPending)
+                .as("an attempt that read another document, for its owner")
+                .isEmpty();
+        assertCopy(fixture.first(), other.answer(), false);
+    }
+
+    private record OwnedAnswer(long owner, UUID answer) {}
+
+    /**
+     * Another member of the first example's workspace asks about a document of the same Outline team that the person
+     * did not write. The attempt binds it to the same archive file and opens it.
+     */
+    private OwnedAnswer otherDocumentInTheSameTeam(Fixture fixture) {
+        var first = fixture.first();
+        long workspaceId = first.document().getWorkspaceId();
+        var workspace = workspaces.findById(workspaceId).orElseThrow();
+        var connection =
+                connections.findById(first.document().getConnectionId()).orElseThrow();
+        long member = reader(workspace, fixture.provider(), Copies.EDGE, 0L);
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspaceId);
+        document.setConnectionId(connection.getId());
+        document.setDocumentId(UUID.randomUUID().toString());
+        document.setCollectionId(UUID.randomUUID().toString());
+        document.setTitle(COPIED_WORDS);
+        document.setBodyMarkdown(COPIED_WORDS);
+        document.setCollaboratorSubjects(List.of());
+        documents.saveAndFlush(document);
+        long itemId = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
+                """, Long.class, workspaceId, document.getId()));
+        return new OwnedAnswer(
+                member,
+                copyInConversation(document, connection, member, itemId, Copies.EDGE)
+                        .answer());
     }
 
     @Test
@@ -359,8 +399,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(request).request().getState())
                 .isEqualTo(resume ? PersonDataRequest.State.COMPLETE : PersonDataRequest.State.FAILED);
         var document = documents.findById(fixture.first().document().getId()).orElseThrow();
-        if (resume) assertThat(document.getBodyMarkdown()).isNull();
-        else assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS);
+        // The erasure takes the person off the document and keeps the team's words. The person is its collaborator.
+        assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS);
+        if (resume) assertThat(document.getCollaboratorSubjects()).isNullOrEmpty();
+        else assertThat(document.getCollaboratorSubjects()).containsExactly(fixture.subject());
     }
 
     @Test
@@ -369,7 +411,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         UUID request = admit(fixture, Key.INSTANCE);
         jdbc.update("""
                 UPDATE person_data_request SET selections_json=jsonb_set(
-                    selections_json::jsonb,'{outline_document_content}','{"rows":[]}'::jsonb)::text WHERE id=?
+                    selections_json::jsonb,'{outline_document}','{"rows":[]}'::jsonb)::text WHERE id=?
                 """, request);
         service.run(request);
         var stopped = service.get(request).request();
@@ -542,19 +584,16 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private void assertErased(Target target, Example example) {
         switch (target) {
             case DOCUMENT -> {
+                // The person's name goes; the team's words stay readable.
                 var erased = documents.findById(example.document().getId()).orElseThrow();
-                assertThat(erased.getBodyMarkdown()).isNull();
-                assertThat(erased.getTitle()).isNull();
+                assertThat(erased.getBodyMarkdown()).isEqualTo(COPIED_WORDS);
+                assertThat(erased.getTitle()).isEqualTo(COPIED_WORDS);
                 assertThat(erased.getCreatedBySubject()).isNull();
                 assertThat(erased.getUpdatedBySubject()).isNull();
                 assertThat(erased.getCollaboratorSubjects()).isNullOrEmpty();
-                refresh(example);
-                assertHidden(example);
+                assertReadable(example);
             }
-            case ITEM_DIRECTORY -> {
-                refresh(example);
-                assertDirectoryTitle(example, false);
-            }
+            case ITEM_DIRECTORY -> assertDirectoryTitle(example, true);
             case TOOL_RESULT -> assertCopy(example, example.toolResult(), true);
             case ANSWER -> assertCopy(example, example.answer(), true);
             case CONVERSATION_COPY -> assertCopy(example, example.quote(), true);
@@ -576,13 +615,13 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private void assertHidden(Example example) {
+    private void assertReadable(Example example) {
         var document = example.document();
         assertThat(documents.findByWorkspaceIdAndIdForProjection(document.getWorkspaceId(), document.getId()))
-                .isEmpty();
+                .hasValueSatisfying(found -> assertThat(found.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
         assertThat(documents.searchByRelevance(document.getWorkspaceId(), "canary", 10))
                 .extracting(OutlineDocument::getId)
-                .doesNotContain(document.getId());
+                .contains(document.getId());
     }
 
     private void assertDirectoryTitle(Example example, boolean visible) {
@@ -592,14 +631,6 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         .findFirst()
                         .orElseThrow();
         assertThat(found.title()).isEqualTo(visible ? COPIED_WORDS : null);
-    }
-
-    private void refresh(Example example) {
-        var current = documents.findById(example.document().getId()).orElseThrow();
-        current.setTitle(COPIED_WORDS);
-        current.setBodyMarkdown(COPIED_WORDS);
-        current.setCollaboratorSubjects(example.document().getCollaboratorSubjects());
-        documents.saveAndFlush(current);
     }
 
     private void assertCopy(Example example, UUID id, boolean erased) {
@@ -813,7 +844,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void exactEditorAndCollaboratorKeysCoverBodyCopiesWithoutExportingOtherProfiles() {
+    void exactEditorAndCollaboratorKeysTakeThePersonOffWithoutExportingOtherProfiles() {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://outline-copy.example.test"));
@@ -873,11 +904,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         var export = PersonDataBundles.of(
                         service, transactionManager, preview.request().getId())
                 .path("stores");
-        assertThat(export.path("outline_document_content").size()).isEqualTo(2);
+        // A document that the person only edited or collaborated on is named without its title or body.
         assertThat(export.path("outline_document_editor").size()).isEqualTo(1);
         assertThat(export.path("outline_document_collaborator").size()).isEqualTo(1);
-        // A document that the person only edited or collaborated on is named without its title or body.
-        assertThat(export.path("outline_document_content").toString()).doesNotContain("title", "body_markdown");
         assertThat(export.toString())
                 .doesNotContain(
                         "Target copied body",
@@ -890,7 +919,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM outline_document WHERE id IN (995703,995704) AND body_markdown IS NULL AND title IS NULL AND created_by_subject=?",
+                        "SELECT count(*) FROM outline_document WHERE id IN (995703,995704) AND body_markdown='Target copied body' AND title='Shared target work' AND created_by_subject=?",
                         Long.class,
                         other))
                 .isEqualTo(2L);
@@ -902,20 +931,15 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("[\"" + other + "\"]");
         assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
-        // Upstream sync is allowed to mirror the work again, but every AI projection stays suppressed.
-        jdbc.update(
-                "UPDATE outline_document SET updated_by_subject=?,body_markdown='Restored copied body' WHERE id=995703",
-                target);
-        jdbc.update(
-                "UPDATE outline_document SET collaborator_subjects=CAST(? AS jsonb),body_markdown='Restored copied body' WHERE id=995704",
-                "[\"" + target + "\",\"" + other + "\"]");
+        // The documents are the team's: Hephaestus still reads all three, now without the person.
         assertThat(documents.findForProjection(995701L, Pageable.unpaged()))
                 .extracting(OutlineDocument::getId)
-                .containsExactly(995705L);
+                .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
         assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, 995703L))
-                .isEmpty();
+                .hasValueSatisfying(
+                        document -> assertThat(document.getUpdatedBySubject()).isNull());
         assertThat(documents.searchByRelevance(995701L, "body", 10))
                 .extracting(OutlineDocument::getId)
-                .containsExactly(995705L);
+                .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
     }
 }

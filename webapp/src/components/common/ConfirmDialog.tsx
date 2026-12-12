@@ -18,6 +18,11 @@ export interface ConfirmDialogProps<T> {
 	subject: T | null;
 	title: (subject: T) => ReactNode;
 	description: ReactNode | ((subject: T) => ReactNode);
+	/**
+	 * What the description cannot hold, under it: block content that the person confirms, such as the
+	 * exact text a command posts. The description is a paragraph, so a block inside it is invalid.
+	 */
+	details?: (subject: T) => ReactNode;
 	confirmLabel: string | ((subject: T) => string);
 	/** Destructive by default. A confirm that only lowers access, and loses nothing, is `default`. */
 	confirmVariant?: ConfirmVariant | ((subject: T) => ConfirmVariant);
@@ -53,6 +58,7 @@ export function ConfirmDialog<T>({
 	subject,
 	title,
 	description,
+	details,
 	confirmLabel,
 	confirmVariant = "destructive",
 	cancelLabel = "Cancel",
@@ -80,6 +86,7 @@ export function ConfirmDialog<T>({
 								{typeof description === "function" ? description(shown) : description}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						{details !== undefined && <div className="min-w-0">{details(shown)}</div>}
 						<AlertDialogFooter>
 							<AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
 							<AlertDialogAction

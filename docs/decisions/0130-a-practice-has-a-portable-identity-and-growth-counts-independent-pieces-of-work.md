@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) (help steps back only when the person accepts)
+**Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) (help steps back only when the person accepts), [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) (help before review, fading and the help mode)
 
 **Amends:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md) (a practice version gains an identity and a comparability class)
 

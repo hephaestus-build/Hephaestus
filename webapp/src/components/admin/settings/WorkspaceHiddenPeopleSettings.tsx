@@ -74,6 +74,7 @@ export function WorkspaceHiddenPeopleSettings({
 						error={state.error}
 						title="We could not load hidden people"
 						onRetry={state.onRetry}
+						pending={state.pending}
 					/>
 				)}
 				{state.status === "ready" && state.refreshFailure !== undefined && (

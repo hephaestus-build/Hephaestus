@@ -353,7 +353,7 @@ void describe("ci-contract: release", () => {
 		// scans an image installs Syft, whichever script it runs. The jobs are derived, not listed: the
 		// scheduled platform rescan once ran without Syft and failed every platform image.
 		const scansImages =
-			/node scripts\/(?:check-release-vulnerabilities|scan-main-images|scan-upstream-images|rescan-release-images|scan-deployed-images|generate-release-evidence)\.ts|node scripts\/scan-platform-images\.ts(?! --check-pins)/u;
+			/node scripts\/(?:check-release-vulnerabilities|scan-main-images|scan-upstream-images|rescan-release-images|scan-deployed-images|generate-release-evidence)\.ts|node scripts\/scan-platform-images\.ts(?! --check-pins| --plan)/u;
 		const scanning: string[] = [];
 		for (const [file, source] of await workflowSources()) {
 			const jobs = asRecord(asRecord(parse(source), file).jobs, `${file} jobs`);
@@ -1635,4 +1635,69 @@ void test("an old candidate lacks the release drill verifier and stops before an
 	assert.ok(isMap(checkout));
 	assert.match(String(checkout.get("uses")), /^actions\/checkout@/u);
 	assert.equal(steps.items[1], verifier);
+});
+
+void test("release evidence reads only the platform plan whose sha256 the plan job published", async () => {
+	const release = parseDocument(await readFile(".github/workflows/release.yml", "utf8"));
+	assert.ok(needsOf(release, "tag-images").includes("platform-plan"));
+	assert.equal(
+		release.getIn(["jobs", "platform-plan", "outputs", "sha256"]),
+		`\${{ steps.plan.outputs.sha256 }}`,
+	);
+	const evidence = namedStep(
+		release,
+		["jobs", "tag-images"],
+		"Generate and enforce release evidence",
+	);
+	assert.equal(
+		evidence.getIn(["env", "PLATFORM_PLAN_SHA256"]),
+		`\${{ needs.platform-plan.outputs.sha256 }}`,
+	);
+	const plan = asString(
+		namedStep(release, ["jobs", "platform-plan"], "Plan the platform subjects").get("run"),
+		"plan script",
+	);
+	// The step up to its first use of the evidence: the check, then the generator that reads the plan.
+	const script = asString(evidence.get("run"), "evidence script");
+	const generate = script.slice(0, script.indexOf("node scripts/verify-release-evidence.ts"));
+	assert.match(generate, /--platform-subjects platform-plan\/platform-plan\.json/u);
+
+	const directory = await mkdtemp(path.join(tmpdir(), "platform-plan-"));
+	try {
+		// A stand-in node: the planner writes a plan, the generator records what it was given.
+		await writeFile(
+			path.join(directory, "node"),
+			`#!/usr/bin/env bash\nif [ "$2" = "--plan" ]; then echo '{"schemaVersion":1}' > "$3"; else echo "$@" >> "${directory}/generated"; fi\n`,
+		);
+		await chmod(path.join(directory, "node"), 0o755);
+		const PATH = `${directory}${path.delimiter}${process.env.PATH ?? ""}`;
+		const planned = await runStep(`cd "${directory}"\n${plan}`, { PATH });
+		assert.ok(!planned.failed, planned.diagnosis);
+		const sha256 = planned.outputs.sha256 ?? "";
+		assert.match(sha256, /^[0-9a-f]{64}$/u);
+		await mkdir(path.join(directory, "platform-plan"));
+		const downloaded = path.join(directory, "platform-plan", "platform-plan.json");
+		const run = async (bytes: string) => {
+			await writeFile(downloaded, bytes);
+			return runStep(`cd "${directory}"\n${generate}`, {
+				PATH,
+				PLATFORM_PLAN_SHA256: sha256,
+				RELEASE: "v1.0.0",
+				COMMIT: "a".repeat(40),
+			});
+		};
+
+		const tampered = await run('{"schemaVersion":1,"subjects":[]}\n');
+		assert.ok(tampered.failed, "a plan with other bytes must stop the step");
+		await assert.rejects(readFile(path.join(directory, "generated")));
+
+		const accepted = await run(await readFile(path.join(directory, "platform-plan.json"), "utf8"));
+		assert.ok(!accepted.failed, accepted.diagnosis);
+		assert.match(
+			await readFile(path.join(directory, "generated"), "utf8"),
+			/generate-release-evidence\.ts .*--platform-subjects platform-plan\/platform-plan\.json/u,
+		);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
 });

@@ -87,15 +87,17 @@ const SESSION_ICONS = {
 
 export type SessionsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			sessions: SessionView[];
-			/** The session being revoked, which shows a spinner and blocks a repeat click. */
-			revokingJti: string | null;
+			/** The sessions being revoked: each shows a spinner and blocks a repeat click. */
+			revokingSessionIds: ReadonlySet<string>;
 			revokingOthers: boolean;
-			onRevoke: (jti: string) => void;
+			onRevoke: (sessionId: string) => void;
 			onRevokeOthers: () => void;
+			/** A later read failed: the list above is the last one that loaded. */
+			refreshError?: { error: unknown; pending: boolean; onRetry: () => void };
 	  };
 
 const HEADING_ID = "sessions-heading";
@@ -150,6 +152,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your sessions"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -163,10 +166,11 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 					const expiresAt = asDate(session.expiresAt);
 					const deviceLabel = describeSession(session);
 					const SessionIcon = SESSION_ICONS[session.client];
-					const isRevokingThis = state.revokingJti === session.jti;
+					const isRevokingThis =
+						hasText(session.sessionId) && state.revokingSessionIds.has(session.sessionId);
 					return (
 						<div
-							key={session.jti}
+							key={session.sessionId}
 							role="listitem"
 							aria-label={deviceLabel}
 							className="flex items-center justify-between gap-4 rounded-lg border p-4"
@@ -205,13 +209,14 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									pending={isRevokingThis}
 									variant="outline"
 									size="sm"
-									disabled={!hasText(session.jti)}
+									disabled={!hasText(session.sessionId)}
 									onClick={() => {
-										if (hasText(session.jti)) {
-											state.onRevoke(session.jti);
+										if (hasText(session.sessionId)) {
+											state.onRevoke(session.sessionId);
 										}
 									}}
 									aria-label={`Sign out ${deviceLabel}`}
+									data-agent-hidden
 								>
 									Sign out
 								</Button>
@@ -223,6 +228,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 		);
 	}
 
+	const refreshError = state.status === "ready" ? state.refreshError : undefined;
 	return (
 		<section className="space-y-4" aria-labelledby={HEADING_ID}>
 			<div className="flex items-start justify-between gap-4">
@@ -245,6 +251,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									variant="outline"
 									size="sm"
 									className="mt-1 shrink-0"
+									data-agent-hidden
 								>
 									Sign out {otherSessionCount} other{" "}
 									{otherSessionCount === 1 ? "session" : "sessions"}
@@ -281,6 +288,14 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 				)}
 			</div>
 
+			{refreshError && (
+				<QueryErrorAlert
+					error={refreshError.error}
+					title="We could not refresh your sessions"
+					pending={refreshError.pending}
+					onRetry={refreshError.onRetry}
+				/>
+			)}
 			{body}
 		</section>
 	);

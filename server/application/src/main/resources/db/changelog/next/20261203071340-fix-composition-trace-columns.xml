@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796282020116-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="review_composition_basis" columnName="tools"/>
+            </not>
+        </preConditions>
+        <comment>A composition's custody check and its tool trace get columns of their own. Inside the payload, every check and every append of a trace entry read or rewrote all the retained files, so the work grew with the review. The default only fills the existing rows.</comment>
+        <addColumn tableName="review_composition_basis">
+            <column name="copies" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tools" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796282020116-2" author="hephaestus">
+        <comment>Each basis moves its staged captures and its tool trace out of the payload into the new columns, unchanged. A key that holds no list gives an empty list, as the previous release read it. The payload keeps its files and every other key. A run again changes nothing, because no payload holds either key any more.</comment>
+        <sql><![CDATA[
+UPDATE public.review_composition_basis
+SET copies = CASE WHEN jsonb_typeof(payload -> 'copies') = 'array' THEN payload -> 'copies' ELSE '[]'::jsonb END,
+    tools = CASE WHEN jsonb_typeof(payload -> 'tools') = 'array' THEN payload -> 'tools' ELSE '[]'::jsonb END,
+    payload = payload - 'copies' - 'tools'
+WHERE jsonb_exists(payload, 'copies') OR jsonb_exists(payload, 'tools');
+        ]]></sql>
+        <!-- The previous release keeps a basis whose payload has a tools key, so only a trace goes back. -->
+        <rollback><sql><![CDATA[
+UPDATE public.review_composition_basis
+SET payload = payload
+    || CASE WHEN copies = '[]'::jsonb THEN '{}'::jsonb ELSE jsonb_build_object('copies', copies) END
+    || CASE WHEN tools = '[]'::jsonb THEN '{}'::jsonb ELSE jsonb_build_object('tools', tools) END;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1796282020116-3" author="hephaestus">
+        <comment>The defaults only filled the existing rows. Every new basis states both values itself, and each is a list.</comment>
+        <dropDefaultValue tableName="review_composition_basis" columnName="copies" columnDataType="JSONB"/>
+        <dropDefaultValue tableName="review_composition_basis" columnName="tools" columnDataType="JSONB"/>
+        <sql>ALTER TABLE public.review_composition_basis ADD CONSTRAINT ck_review_composition_basis_copies CHECK (jsonb_typeof(copies) = 'array'), ADD CONSTRAINT ck_review_composition_basis_tools CHECK (jsonb_typeof(tools) = 'array');</sql>
+        <rollback>
+            <sql>ALTER TABLE public.review_composition_basis DROP CONSTRAINT ck_review_composition_basis_copies, DROP CONSTRAINT ck_review_composition_basis_tools;</sql>
+            <addDefaultValue tableName="review_composition_basis" columnName="copies" columnDataType="JSONB" defaultValueComputed="'[]'::jsonb"/>
+            <addDefaultValue tableName="review_composition_basis" columnName="tools" columnDataType="JSONB" defaultValueComputed="'[]'::jsonb"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

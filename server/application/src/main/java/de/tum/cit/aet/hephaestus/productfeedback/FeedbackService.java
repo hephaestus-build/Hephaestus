@@ -79,13 +79,7 @@ class FeedbackService {
         }
         try {
             ProductFeedback saved = feedback.saveAndFlush(new ProductFeedback(
-                    accountId,
-                    workspaceId,
-                    request.kind(),
-                    request.message(),
-                    request.pagePath(),
-                    request.userAgent(),
-                    appVersion));
+                    accountId, workspaceId, request.kind(), request.message(), request.pagePath(), appVersion));
             ProductFeedbackFiling filing = reports.open(saved, request.share(), clock.instant());
             if (filing.getState() == FilingState.SAVED) {
                 events.publishEvent(new ProductFeedbackSubmittedEvent(
@@ -176,7 +170,6 @@ class FeedbackService {
                 f.getKind(),
                 f.getMessage(),
                 f.getPagePath(),
-                f.getUserAgent(),
                 f.getAppVersion(),
                 Objects.requireNonNull(f.getCreatedAt()),
                 f.getResolvedAt(),

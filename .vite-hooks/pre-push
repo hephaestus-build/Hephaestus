@@ -26,4 +26,6 @@ if [ "$new_commits" = false ]; then
 	echo "pre-push: the remote already has what this push sends, so the push checks do not run." >&2
 	exit 0
 fi
+# Before `vp`, which an install from an older lockfile may not even start.
+"$(dirname -- "$0")/run" pre-push node "$(dirname -- "$0")/../scripts/check-install.ts" || exit 1
 exec "$(dirname -- "$0")/run" pre-push vp run check:push

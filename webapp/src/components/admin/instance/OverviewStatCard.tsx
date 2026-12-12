@@ -12,7 +12,7 @@ interface OverviewStatCardProps {
 	hint?: string;
 	icon: LucideIcon;
 	to: LinkProps["to"];
-	isLoading?: boolean;
+	loading?: boolean;
 	/** A tile that could not load shows a dash — a zero would read as a fact. */
 	isError?: boolean;
 }
@@ -23,7 +23,7 @@ export function OverviewStatCard({
 	hint,
 	icon: Icon,
 	to,
-	isLoading = false,
+	loading = false,
 	isError = false,
 }: OverviewStatCardProps) {
 	return (
@@ -32,7 +32,7 @@ export function OverviewStatCard({
 				<CardContent className="flex items-start justify-between gap-3">
 					<div className="min-w-0 space-y-1">
 						<p className="text-sm text-muted-foreground">{label}</p>
-						{isLoading ? (
+						{loading ? (
 							<Skeleton className="h-8 w-16" />
 						) : (
 							<p className="text-2xl font-semibold tabular-nums">
@@ -46,7 +46,7 @@ export function OverviewStatCard({
 								)}
 							</p>
 						)}
-						{!isLoading && (
+						{!loading && (
 							<p className="text-xs text-muted-foreground">
 								{isError ? "We could not load" : hint}
 							</p>

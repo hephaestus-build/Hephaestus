@@ -31,6 +31,15 @@ erDiagram
         TIMESTAMPTZ last_resubmission_date
     }
 
+    ReplyCoverage {
+        BIGINT workspace_id PK
+        TEXT source_key PK
+        BIGINT account_id FK "NOT NULL"
+        UUID request_id FK "NOT NULL"
+        TEXT delivery_key "NOT NULL"
+        TEXT post_ts
+    }
+
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -46,10 +55,14 @@ erDiagram
     }
 
     Account["Account · Core"]
+    MentorRequest["MentorRequest · Mentor"]
 
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+
+    %% One-to-Many relationships
+    MentorRequest ||--o{ ReplyCoverage : references
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -58,3 +71,4 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class MentorRequest referenceEntity

@@ -7,6 +7,12 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
+/**
+ * One piece of feedback in a history read, as the viewer may see it.
+ *
+ * @param wordsAllowed whether the viewer may read the piece's words now: its support is complete and readable to them,
+ *     and it is not withdrawn or marked incorrect. When it is false, {@code body} is null.
+ */
 public record FeedbackHistoryEntry(
         UUID feedbackId,
         UUID reviewId,
@@ -27,7 +33,8 @@ public record FeedbackHistoryEntry(
         List<Long> repositoryIds,
         @Nullable UUID threadId,
         boolean copyAuthorityComplete,
-        @Nullable JsonNode publicHistory) {
+        @Nullable JsonNode publicHistory,
+        boolean wordsAllowed) {
     public FeedbackHistoryEntry {
         resultIds = List.copyOf(resultIds);
         problemIds = List.copyOf(problemIds);

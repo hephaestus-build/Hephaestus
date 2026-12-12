@@ -23,6 +23,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -84,8 +86,9 @@ public class PullRequestReviewThread extends BaseGitServiceEntity {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "root_comment_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
     @ToString.Exclude
-    private PullRequestReviewComment rootComment;
+    private @Nullable PullRequestReviewComment rootComment;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "pull_request_id")

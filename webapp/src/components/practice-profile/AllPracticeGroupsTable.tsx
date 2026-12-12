@@ -203,6 +203,7 @@ export function AllPracticeGroupsTable({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your practice groups"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -261,7 +262,7 @@ export function AllPracticeGroupsTable({
 				rowKey={(group) => group.slug}
 				renderRow={(group) => renderGroupRow(group)}
 				empty={onlyFolded ? null : { icon: <ClipboardCheckIcon />, ...NO_PRACTICE_GROUPS }}
-				isLoading={state.status === "loading"}
+				loading={state.status === "loading"}
 				loadingRow={loadingRow}
 				sections={(columns) => (state.status === "loading" ? undefined : fold(columns))}
 			/>

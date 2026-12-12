@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
+import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { AboutPage } from "@/components/site/about/AboutPage";
 import type { ProjectManager } from "@/components/site/about/ProjectManagerCard";
 import { pageHead } from "@/lib/page-title";
@@ -41,8 +42,9 @@ function AboutContainer() {
 
 	return (
 		<AboutPage
+			back={<PageBack parent={HOME_BACK_PARENT} />}
 			projectManager={PROJECT_MANAGER_DATA}
-			isPending={isPending}
+			loading={isPending}
 			isError={isError}
 			otherContributors={otherContributors}
 		/>

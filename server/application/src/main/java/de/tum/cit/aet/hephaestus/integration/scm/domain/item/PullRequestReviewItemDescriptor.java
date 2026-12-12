@@ -76,7 +76,11 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                         "Repository evidence does not establish behavior in a deployed runtime.")),
                 List.of(),
                 Set.of("CHANGED_PATH", "DIFF_CONTAINS", "HAS_ITEMS"),
-                Set.of("scm.review-threads", "scm.inline-review-comments", "scm.general-review-comments"),
+                Set.of(
+                        "scm.review-threads",
+                        "scm.review-decision-bodies",
+                        "scm.inline-review-comments",
+                        "scm.general-review-comments"),
                 Set.of());
     }
 }

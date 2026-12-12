@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
+import { failedReadInFlight } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -11,14 +12,10 @@ import {
 	updateRepositoryVisibilityMutation,
 	updateTeamVisibilityMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { Options } from "@/api/sdk.gen";
-import type {
-	TeamInfo,
-	UpdateRepositoryVisibilityData,
-	UpdateTeamVisibilityData,
-} from "@/api/types.gen";
+import type { TeamInfo } from "@/api/types.gen";
 import { WorkspaceTeamsTable } from "@/components/admin/teams/WorkspaceTeamsTable";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
@@ -42,6 +39,7 @@ function AdminTeamsContainer() {
 		adminWorkspaceSlug: workspaceSlug,
 		isLoading: isWorkspaceLoading,
 		error: workspaceError,
+		retryPending: workspaceRetryPending,
 		refetch: refetchWorkspace,
 	} = useWorkspaceAccess();
 	const slug = workspaceSlug ?? "";
@@ -51,124 +49,105 @@ function AdminTeamsContainer() {
 	const teamsQuery = useQuery({ ...teamsOptions, enabled: hasWorkspace });
 	useQueryReadRefusal(teamsOptions.queryKey, teamsQuery.isError, teamsQuery.error);
 
+	const teamVisibilityKey = ["team-setup", slug, "team-visibility"] as const;
+	const repositoryVisibilityKey = ["team-setup", slug, "repository-visibility"] as const;
+	const labelKey = ["team-setup", slug, "label"] as const;
+	const pendingTeams = usePendingMutationIds(teamVisibilityKey, teamVisibilityId);
+	const pendingRepositories = usePendingMutationIds(
+		repositoryVisibilityKey,
+		repositoryVisibilityId,
+	);
+	const pendingLabels = usePendingMutationIds(labelKey, labelChangeId);
+
+	const isWriting = <Id extends number | string>(
+		mutationKey: readonly string[],
+		id: Id,
+		idOf: (variables: unknown) => Id | undefined,
+	) =>
+		queryClient.isMutating({
+			mutationKey,
+			predicate: (mutation) => idOf(mutation.state.variables) === id,
+		}) > 0;
+
+	const applyTeamChange = async (
+		submitted: string,
+		teamId: number,
+		patch: (team: TeamInfo) => TeamInfo,
+	) => {
+		const queryKey = getAllTeamsQueryKey({ path: { workspaceSlug: submitted } });
+		await queryClient.cancelQueries({ queryKey });
+		queryClient.setQueryData<TeamInfo[]>(queryKey, (teams) =>
+			teams?.map((team) => (team.id === teamId ? patch(team) : team)),
+		);
+	};
+	const refreshTeams = (
+		_data: unknown,
+		_error: unknown,
+		{ path }: { path: { workspaceSlug: string } },
+	) => {
+		void queryClient.invalidateQueries({
+			queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: path.workspaceSlug } }),
+		});
+	};
+
 	const updateTeamVisibility = useMutation({
-		...updateTeamVisibilityMutation(),
-		onMutate: async (vars: Options<UpdateTeamVisibilityData>) => {
-			const teamsQueryKey = getAllTeamsQueryKey({
-				path: { workspaceSlug: vars.path.workspaceSlug },
-			});
-			await queryClient.cancelQueries({ queryKey: teamsQueryKey });
-			const prev = queryClient.getQueryData<TeamInfo[]>(teamsQueryKey);
-			const teamId = vars.path.id;
-			const { hidden } = vars.body;
-			let optimistic: TeamInfo[] | undefined;
-			if (prev && typeof teamId === "number" && typeof hidden === "boolean") {
-				const next = prev.map((t) => (t.id === teamId ? { ...t, hidden } : t));
-				optimistic = queryClient.setQueryData<TeamInfo[]>(teamsQueryKey, next);
-			}
-			return { teamsQueryKey, prev, optimistic };
-		},
-		onError: (error, variables, ctx) => {
-			if (
-				ctx?.prev &&
-				ctx.optimistic !== undefined &&
-				queryClient.getQueryData(ctx.teamsQueryKey) === ctx.optimistic
-			) {
-				queryClient.setQueryData(ctx.teamsQueryKey, ctx.prev);
-			}
+		...filedUnder(teamVisibilityKey, updateTeamVisibilityMutation()),
+		onSuccess: async (_data, { path, body }) =>
+			applyTeamChange(path.workspaceSlug, path.id, (team) => ({ ...team, hidden: body.hidden })),
+		onError: (error, variables) => {
 			toast.error("We could not update team visibility", {
 				description: `${problemDetailOf(error)} ${inWorkspace(variables.path.workspaceSlug)}`,
 			});
 		},
-		onSettled: (_data, _error, variables) => {
-			void queryClient.invalidateQueries({
-				queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: variables.path.workspaceSlug } }),
-			});
-		},
+		onSettled: refreshTeams,
 	});
 
+	const labelWrite = {
+		onSuccess: async (
+			updated: TeamInfo,
+			{ path }: { path: { workspaceSlug: string; teamId: number; labelId: number } },
+		) => {
+			const savedLabel = updated.labels.find((label) => label.id === path.labelId);
+			return applyTeamChange(path.workspaceSlug, path.teamId, (team) => {
+				const otherLabels = team.labels.filter((label) => label.id !== path.labelId);
+				return { ...team, labels: savedLabel ? [...otherLabels, savedLabel] : otherLabels };
+			});
+		},
+		onError: (error: unknown, { path }: { path: { workspaceSlug: string } }) => {
+			toast.error("We could not update the team’s labels", {
+				description: `${problemDetailOf(error)} ${inWorkspace(path.workspaceSlug)}`,
+			});
+		},
+		onSettled: refreshTeams,
+	};
 	const addLabelToTeam = useMutation({
-		...addLabelToTeamMutation(),
-		onError: (error, variables) => {
-			toast.error("We could not update the team’s labels", {
-				description: `${problemDetailOf(error)} ${inWorkspace(variables.path.workspaceSlug)}`,
-			});
-		},
-		onSettled: (_data, _error, variables) => {
-			void queryClient.invalidateQueries({
-				queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: variables.path.workspaceSlug } }),
-			});
-		},
+		...filedUnder(labelKey, addLabelToTeamMutation()),
+		...labelWrite,
 	});
-
 	const removeLabelFromTeam = useMutation({
-		...removeLabelFromTeamMutation(),
-		onError: (error, variables) => {
-			toast.error("We could not update the team’s labels", {
-				description: `${problemDetailOf(error)} ${inWorkspace(variables.path.workspaceSlug)}`,
-			});
-		},
-		onSettled: (_data, _error, variables) => {
-			void queryClient.invalidateQueries({
-				queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: variables.path.workspaceSlug } }),
-			});
-		},
+		...filedUnder(labelKey, removeLabelFromTeamMutation()),
+		...labelWrite,
 	});
 
 	const updateRepositoryVisibility = useMutation({
-		...updateRepositoryVisibilityMutation(),
-		onMutate: async (vars: Options<UpdateRepositoryVisibilityData>) => {
-			const teamsQueryKey = getAllTeamsQueryKey({
-				path: { workspaceSlug: vars.path.workspaceSlug },
-			});
-			await queryClient.cancelQueries({ queryKey: teamsQueryKey });
-			const prev = queryClient.getQueryData<TeamInfo[]>(teamsQueryKey);
-			const { teamId } = vars.path;
-			const { repositoryId } = vars.path;
-			const { hidden } = vars.body;
-			let optimistic: TeamInfo[] | undefined;
-			if (
-				prev &&
-				typeof teamId === "number" &&
-				typeof repositoryId === "number" &&
-				typeof hidden === "boolean"
-			) {
-				const next = prev.map((team) => {
-					if (team.id !== teamId) {
-						return team;
-					}
-					return {
-						...team,
-						repositories: team.repositories.map((repo) =>
-							repo.id === repositoryId ? { ...repo, hiddenFromContributions: hidden } : repo,
-						),
-					};
-				});
-				optimistic = queryClient.setQueryData<TeamInfo[]>(teamsQueryKey, next);
-			}
-			return { teamsQueryKey, prev, optimistic };
-		},
-		onError: (error, variables, ctx) => {
-			if (
-				ctx?.prev &&
-				ctx.optimistic !== undefined &&
-				queryClient.getQueryData(ctx.teamsQueryKey) === ctx.optimistic
-			) {
-				queryClient.setQueryData(ctx.teamsQueryKey, ctx.prev);
-			}
+		...filedUnder(repositoryVisibilityKey, updateRepositoryVisibilityMutation()),
+		onSuccess: async (_data, { path, body }) =>
+			applyTeamChange(path.workspaceSlug, path.teamId, (team) => ({
+				...team,
+				repositories: team.repositories.map((repo) =>
+					repo.id === path.repositoryId ? { ...repo, hiddenFromContributions: body.hidden } : repo,
+				),
+			})),
+		onError: (error, variables) => {
 			toast.error("We could not update repository visibility", {
 				description: `${problemDetailOf(error)} ${inWorkspace(variables.path.workspaceSlug)}`,
 			});
 		},
-		onSettled: (_data, _error, variables) => {
-			void queryClient.invalidateQueries({
-				queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: variables.path.workspaceSlug } }),
-			});
-		},
+		onSettled: refreshTeams,
 	});
 
 	const handleHideTeam = async (teamId: number, hidden: boolean) => {
-		if (!hasWorkspace) {
+		if (!hasWorkspace || isWriting(teamVisibilityKey, teamId, teamVisibilityId)) {
 			return;
 		}
 		try {
@@ -182,7 +161,7 @@ function AdminTeamsContainer() {
 	};
 
 	const handleAddLabelToTeam = async (teamId: number, labelId: number) => {
-		if (!hasWorkspace) {
+		if (!hasWorkspace || isWriting(labelKey, `${teamId}:${labelId}`, labelChangeId)) {
 			return;
 		}
 		try {
@@ -195,7 +174,7 @@ function AdminTeamsContainer() {
 	};
 
 	const handleRemoveLabelFromTeam = async (teamId: number, labelId: number) => {
-		if (!hasWorkspace) {
+		if (!hasWorkspace || isWriting(labelKey, `${teamId}:${labelId}`, labelChangeId)) {
 			return;
 		}
 		try {
@@ -212,7 +191,10 @@ function AdminTeamsContainer() {
 		repositoryId: number,
 		hidden: boolean,
 	) => {
-		if (!hasWorkspace) {
+		if (
+			!hasWorkspace ||
+			isWriting(repositoryVisibilityKey, `${teamId}:${repositoryId}`, repositoryVisibilityId)
+		) {
 			return;
 		}
 		try {
@@ -229,10 +211,19 @@ function AdminTeamsContainer() {
 		return <NoWorkspaceContainer />;
 	}
 
+	// The Retry belongs to the error it shows: workspace access first, then the teams list.
+	const teamsRetryPending = workspaceRetryPending || failedReadInFlight(teamsQuery);
 	const retry = () => {
-		refetchWorkspace();
-		if (hasWorkspace) {
-			void teamsQuery.refetch();
+		if (teamsRetryPending) {
+			return;
+		}
+		// Only what failed reads again: a healthy workspace read that failed now would take the error
+		// over from the teams read still running, and re-enable Retry before it settles.
+		if (workspaceError !== undefined) {
+			refetchWorkspace();
+		}
+		if (hasWorkspace && teamsQuery.isError) {
+			void teamsQuery.refetch({ cancelRefetch: false });
 		}
 	};
 	// A refresh that failed and may pass on retry keeps the teams; anything else is the read's error.
@@ -242,11 +233,12 @@ function AdminTeamsContainer() {
 	return (
 		<WorkspaceTeamsTable
 			teams={teamsQuery.data ?? []}
-			isLoading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
+			loading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
 			error={workspaceError ?? (refreshFailed ? undefined : teamsQuery.error)}
+			retryPending={teamsRetryPending}
 			refreshFailure={
 				refreshFailed
-					? { error: teamsQuery.error, pending: teamsQuery.isFetching, onRetry: retry }
+					? { error: teamsQuery.error, pending: teamsRetryPending, onRetry: retry }
 					: undefined
 			}
 			search={search.q ?? ""}
@@ -254,6 +246,12 @@ function AdminTeamsContainer() {
 				void navigate({ search: { q: q || undefined }, replace: true, resetScroll: false });
 			}}
 			onRetry={retry}
+			pending={{
+				teamVisibility: (teamId) => pendingTeams.has(teamId),
+				repositoryVisibility: (teamId, repositoryId) =>
+					pendingRepositories.has(`${teamId}:${repositoryId}`),
+				label: (teamId, labelId) => pendingLabels.has(`${teamId}:${labelId}`),
+			}}
 			onHideTeam={handleHideTeam}
 			onToggleRepositoryVisibility={handleToggleRepositoryVisibility}
 			onAddLabelToTeam={handleAddLabelToTeam}
@@ -264,4 +262,22 @@ function AdminTeamsContainer() {
 
 function inWorkspace(workspaceSlug: string): string {
 	return `In workspace ${workspaceSlug}.`;
+}
+
+function teamVisibilityId(variables: unknown) {
+	return pathNumber(variables, "id");
+}
+
+function teamEntryId(variables: unknown, field: "repositoryId" | "labelId") {
+	const teamId = pathNumber(variables, "teamId");
+	const entryId = pathNumber(variables, field);
+	return teamId === undefined || entryId === undefined ? undefined : `${teamId}:${entryId}`;
+}
+
+function repositoryVisibilityId(variables: unknown) {
+	return teamEntryId(variables, "repositoryId");
+}
+
+function labelChangeId(variables: unknown) {
+	return teamEntryId(variables, "labelId");
 }

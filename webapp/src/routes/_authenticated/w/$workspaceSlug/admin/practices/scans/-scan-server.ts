@@ -34,7 +34,6 @@ export const RUNNING_COUNTS: ScanCounts = {
 	openProblems: 0,
 };
 export const SCAN_ID = scanSummary().id;
-export const COMMIT = scanSummary().itemVersion;
 export const COUNTS: ScanCounts = { ...COMPLETE_COUNTS, openProblems: 3 };
 export function wireRepository(id = "300", name = "hephaestus") {
 	return toWire(repositoryRef(id, name));
@@ -167,7 +166,13 @@ export function wirePractice(
 			reviewChanged: false,
 			sourceCommit: null,
 		},
-		feedbackMode: { effective: "OFF", override: "OFF", source: "WORKSPACE" },
+		feedbackMode: {
+			effective: "OFF",
+			override: "OFF",
+			source: "WORKSPACE",
+			workCopyEnabled: true,
+			workCopyInEffect: true,
+		},
 		catalogOrigin: { catalogSlug: null, localEdits: [], offeredDigest: null, state: "YOURS" },
 		editedIn: "HEPHAESTUS" as const,
 		identity: { key: `local/1/p-${slug}`, comparabilityClass: `sha256:${slug}` },

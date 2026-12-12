@@ -5,7 +5,9 @@
 		"privacy-journal",
 		"authorization-recheck",
 		"practice-identity",
+		"slack-delivery-keys",
 		"copy-deadline",
+		"work-copy-delivery-keys",
 		"operator-statement"
 	]
 }

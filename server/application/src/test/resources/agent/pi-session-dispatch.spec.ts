@@ -154,7 +154,7 @@ async function dispatch(): Promise<void> {
 	});
 
 	// REVIEW's measurement runs its whole path in the spec's own image layout: an empty volume, and two programs that
-	// note that they ran and exit.
+	// note how they ran and exit.
 	const volume = path.join(root, "volume");
 	const sdkDirectory = path.join(root, "pi-sdk");
 	const ran = path.join(root, "programs-ran");
@@ -163,7 +163,7 @@ async function dispatch(): Promise<void> {
 	for (const program of ["gateway-init.js", "gateway-run.js"]) {
 		writeFileSync(
 			path.join(sdkDirectory, program),
-			`require("node:fs").appendFileSync(${JSON.stringify(ran)}, JSON.stringify([${JSON.stringify(program)}, ...process.argv.slice(2)]) + "\\n");`,
+			`const fs = require("node:fs"); const credential = fs.readFileSync(0, "utf8"); fs.appendFileSync(${JSON.stringify(ran)}, JSON.stringify({ argv: [${JSON.stringify(program)}, ...process.argv.slice(2)], credential, inEnvironment: Object.values(process.env).some((value) => value.includes(credential)) }) + "\\n");`,
 		);
 	}
 	mock.module(new URL("sandbox-paths.ts", AGENT).href, {
@@ -359,7 +359,15 @@ async function dispatch(): Promise<void> {
 			.trim()
 			.split("\n")
 			.map((line): unknown => JSON.parse(line));
-		assert.deepEqual(programs, [["gateway-init.js"], ["gateway-run.js", "node", "runner.js"]]);
+		// Each program takes the sandbox token on its standard input, and no variable of its environment holds it.
+		assert.deepEqual(programs, [
+			{ argv: ["gateway-init.js"], credential: "sandbox-token", inEnvironment: false },
+			{
+				argv: ["gateway-run.js", "node", "runner.js"],
+				credential: "sandbox-token",
+				inEnvironment: false,
+			},
+		]);
 		assert.deepEqual(measured.outcome, { leaseLost: false, outcome: "completed" });
 		// The measurement builds no session at all: the staged review runner opens its sessions in its own process.
 		assert.deepEqual([measured.factory, measured.direct, measured.modelSession], [0, 0, 0]);

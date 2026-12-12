@@ -8,10 +8,13 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
@@ -23,6 +26,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -65,12 +70,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     private static final ItemKind BOARD = new ItemKind("team.board");
+    private static final ItemKind MODEL = new ItemKind("team.model");
 
     @Autowired
     private TeamSubmissions submissions;
 
     @Autowired
     private SubmittedVersions versions;
+
+    @Autowired
+    private ItemIndexService itemIndex;
+
+    @Autowired
+    private ItemSourceRegistry itemSources;
+
+    @Autowired
+    private PracticeItemOptions practiceItems;
+
+    @Autowired
+    private ReviewBatchService reviewBatches;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -191,6 +209,93 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .contains(
                         tuple("10:2/1/1", "Gains × Use: Refunds arrive the same day"),
                         tuple("10:3", "Sticky note: Kiosk staff refill cups\nSticky note: without a queue"));
+    }
+
+    @Test
+    void shouldStoreAnApollonVersionAndReadItsIndexedElementsBack() {
+        var content = document("apollon-v1.json");
+        var submitted = submitApollon(MODEL, "apollon-model/1", content);
+
+        assertThat(submitted.created()).isTrue();
+        assertThat(submissions.items(sender(student)))
+                .containsExactly(new TeamSubmissions.Item(
+                        submitted.itemId(),
+                        MODEL,
+                        "Synthetic shop",
+                        submitted.versionId(),
+                        1,
+                        submitted.submittedAt()));
+        var ref = new SubmittedVersions.Ref(submitted.itemId(), submitted.versionId());
+        assertThat(versions.states(id(course), List.of(ref)))
+                .containsExactlyEntriesOf(Map.of(ref, SubmittedVersions.State.AVAILABLE));
+        assertThat(itemIndex.findSource(id(course), MODEL.value(), submitted.itemId()))
+                .isPresent();
+        var snapshot = row("SELECT * FROM team_snapshot WHERE version_id = ?", submitted.versionId());
+        assertThat(snapshot)
+                .containsEntry("snapshot_key", "main")
+                .containsEntry("entry_route", "EDITOR_CAPTURE")
+                .containsEntry("normalizer_id", "apollon-model")
+                .containsEntry("normalizer_version", 1)
+                .containsEntry("normalized_by", "CLIENT");
+        assertThat((byte[]) snapshot.get("content")).isEqualTo(content);
+        var elements = jdbc.queryForList(
+                "SELECT element_id, kind, label, parent_element_id, text, first_line, last_line FROM"
+                        + " team_element WHERE workspace_id = ? AND snapshot_id = ? ORDER BY first_line",
+                id(course),
+                snapshot.get("id"));
+        assertThat(elements).hasSize(12);
+        assertThat(elements.getFirst())
+                .containsEntry("element_id", "c-order")
+                .containsEntry("kind", "uml.class")
+                .containsEntry("text", "Class \"Order\"")
+                .containsEntry("first_line", 1)
+                .containsEntry("last_line", 1);
+        assertThat(elements.get(1))
+                .containsEntry("element_id", "a-order-total")
+                .containsEntry("parent_element_id", "c-order");
+        assertThat(elements.get(9))
+                .containsEntry("element_id", "e-lines")
+                .containsEntry("first_line", 10)
+                .containsEntry("last_line", 12);
+    }
+
+    @Test
+    void shouldRefuseBothWrongApollonKindAndNormalizerPairsBeforeStoringAnything() {
+        var content = document("apollon-v1.json");
+
+        assertRefused(() -> submitApollon(BOARD, "apollon-model/1", content), Reason.UNSUPPORTED_KIND);
+        assertRefused(() -> submitApollon(MODEL, "figma-selection/1", content), Reason.UNSUPPORTED_KIND);
+
+        assertThat(count("SELECT count(*) FROM team_item WHERE workspace_id = ?", id(course)))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE workspace_id = ?", id(course)))
+                .isZero();
+    }
+
+    @Test
+    void shouldRefuseAModelThatCarriesItsDiagramIdAndStoreNothing() {
+        var content = new String(document("apollon-v1.json"), StandardCharsets.UTF_8)
+                .replaceFirst("\\{", "{\"id\":\"demo-diagram\",")
+                .getBytes(StandardCharsets.UTF_8);
+
+        assertRefused(() -> submitApollon(MODEL, "apollon-model/1", content), Reason.DOCUMENT_REFUSED);
+
+        assertThat(count("SELECT count(*) FROM team_item WHERE workspace_id = ?", id(course)))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE workspace_id = ?", id(course)))
+                .isZero();
+    }
+
+    @Test
+    void shouldKeepAStoredTeamModelOutOfPracticeSetupBatchSchedulingAndItemSources() {
+        var submitted = submitApollon(MODEL, "apollon-model/1", document("apollon-v1.json"));
+        var item = itemIndex
+                .findSource(id(course), MODEL.value(), submitted.itemId())
+                .orElseThrow();
+
+        assertThatThrownBy(() -> practiceItems.require(MODEL)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> reviewBatches.requireKind(MODEL.value())).isInstanceOf(InvalidInputException.class);
+        assertThat(itemSources.findSource(item)).isEmpty();
     }
 
     @Test
@@ -711,9 +816,11 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
     }
 
-    /** R2: a course end ends a new version at its keep-until, or 365 days after submission if that is earlier. */
+    /**
+     * R2: a default project end ends a new version at its keep-until, or 365 days after submission if that is earlier.
+     */
     @Test
-    void shouldEndANewVersionAtTheKeepUntilOfTheCourseEndOrAfter365DaysIfEarlier() {
+    void shouldEndANewVersionAtTheKeepUntilOfTheDefaultProjectEndOrAfter365DaysIfEarlier() {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(10);
         retention.set(id(course), soon, true);
 
@@ -726,7 +833,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(Duration.between(ceiling.submittedAt(), ceiling.expiresAt())).isEqualTo(Duration.ofDays(365));
     }
 
-    /** R8: once the keep-until has passed, the course keeps no new work and nothing is stored. */
+    /** R8: once the keep-until has passed, the workspace keeps no new work and nothing is stored. */
     @Test
     void shouldRefuseASubmissionAndStoreNothingWhenTheKeepUntilHasPassed() {
         retention.set(id(course), LocalDate.now(ZoneOffset.UTC).minusYears(2), true);
@@ -739,9 +846,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    /** R11: a submit waits for a change of the course end, and then reads the new keep-until. */
+    /** R11: a submit waits for a change of the default project end, and then reads the new keep-until. */
     @Test
-    void shouldWaitForAChangeOfTheCourseEndAndThenEndTheVersionAtItsKeepUntil() throws Exception {
+    void shouldWaitForAChangeOfTheDefaultProjectEndAndThenEndTheVersionAtItsKeepUntil() throws Exception {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(3);
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> retention.set(id(course), soon, true));
 
@@ -798,6 +905,14 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     private Submitted submit(Sender sender, @Nullable Long item, String fixture) {
         return submissions.submit(sender, CaptureRoute.PLUGIN_CAPTURE, draft(item, fixture), UUID.randomUUID());
+    }
+
+    private Submitted submitApollon(ItemKind kind, String normalizer, byte[] content) {
+        return submissions.submit(
+                sender(student),
+                CaptureRoute.EDITOR_CAPTURE,
+                new Draft(null, kind, normalizer, content, "Synthetic shop", null, null),
+                UUID.randomUUID());
     }
 
     private static byte[] document(String fixture) {

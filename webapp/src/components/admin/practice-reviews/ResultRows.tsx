@@ -23,7 +23,7 @@ import { formatDayTime } from "@/lib/dates";
 
 import { resultSummary } from "./result-words";
 
-import { RecordResults, type RecordResultsWords } from "./RecordResults";
+import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import { resultLevel } from "./review-levels";
 import { ResultOriginNote, resultOutcomeDef } from "./ReviewBadges";
@@ -32,10 +32,7 @@ import { useTracked } from "./use-tracked";
 
 /** See `FeedbackResultsState`: a filtered empty state has to carry the way out of itself. */
 export type ResultRowsState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| { status: "empty"; filtered: false }
-	| { status: "empty"; filtered: true; onClearFilters: () => void }
+	| Exclude<RecordResultsStatus, { status: "ready" }>
 	| { status: "ready"; results: ReviewResult[] };
 
 export interface ResultRowsProps {

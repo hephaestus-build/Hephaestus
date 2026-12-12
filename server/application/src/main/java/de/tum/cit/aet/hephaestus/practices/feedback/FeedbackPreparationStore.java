@@ -128,11 +128,16 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     /**
      * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
-     * mentor, sealed, and complete or partial. Everything else is as for a running review, the copy deadline counted
-     * from the seal included. The same package replays its receipt.
+     * mentor, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as
+     * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
      */
     public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         return prepare(workspaceId, reviewId, drafts, Mode.SEALED);
+    }
+
+    /** Whether a newer review of the review's item, not a trial, has sealed (RV3 V6). */
+    public boolean superseded(long workspaceId, UUID reviewId) {
+        return reviews.existsNewerSealedReview(workspaceId, reviewId);
     }
 
     /** Holds the review as preparation holds it, so a caller can take it before rows that preparation must follow. */
@@ -149,6 +154,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (mode == Mode.SEALED && !sealedForMentor(review))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.NOT_SEALED, "Only a sealed mentor review takes this package.");
+        if (mode == Mode.SEALED && superseded(workspaceId, reviewId))
+            throw new FeedbackPreparationRefusal(
+                    FeedbackPreparationRefusal.Reason.SUPERSEDED, "A newer review of this work has sealed.");
         if (mode == Mode.RUNNING
                 && review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
@@ -402,8 +410,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (!input.id().equals(FeedbackIds.copy(draft.id(), input.kind(), input.position()))
                 || !input.writeKey().equals(input.id().toString()))
             throw new IllegalArgumentException("Copy identity must match its prepared position.");
-        if (input.writeMarker() != null && !input.writeMarker().equals(FeedbackIds.writeMarker(input.id())))
-            throw new IllegalArgumentException("Copy marker must match its identity.");
         if (input.kind() == FeedbackCopyKind.CHAT_TURN && input.body() != null)
             throw new IllegalArgumentException("Chat copy words are recorded from the completed assistant message.");
         if (input.kind() == FeedbackCopyKind.SUMMARY && input.body() != null)
@@ -438,7 +444,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .state(reason == null ? FeedbackCopyState.PLANNED : FeedbackCopyState.WITHHELD)
                 .stopReason(reason)
                 .writeKey(input.writeKey())
-                .writeMarker(input.writeMarker())
                 .createdAt(clock.instant())
                 .build();
     }
@@ -457,8 +462,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             @Nullable Integer startLine,
             @Nullable Integer endLine,
             @Nullable CitationSide side,
-            @Nullable String writeKey,
-            @Nullable String writeMarker) {}
+            @Nullable String writeKey) {}
 
     private static List<BasisContent> basisContent(List<FeedbackBasis> edges) {
         return edges.stream()
@@ -479,8 +483,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         copy.getStartLine(),
                         copy.getEndLine(),
                         copy.getSide(),
-                        copy.getWriteKey(),
-                        copy.getWriteMarker()))
+                        copy.getWriteKey()))
                 .toList();
     }
 

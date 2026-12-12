@@ -134,7 +134,7 @@ export const InvalidCardKeepsTheErrorRing = meta.story({
 		<Specimen>
 			<FieldGroup>
 				<FieldLabel htmlFor="focus-terms">
-					<Field orientation="horizontal" data-invalid>
+					<Field orientation="horizontal" invalid>
 						<Checkbox id="focus-terms" aria-invalid />
 						<FieldContent>
 							<FieldTitle>Accept the terms</FieldTitle>

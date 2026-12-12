@@ -30,12 +30,12 @@ const aet: Wire<AdminWorkspaceView> = {
 	createdAt: "2026-01-15T00:00:00Z",
 };
 
-const introCourse: Wire<AdminWorkspaceView> = {
+const fixtureWorkshop: Wire<AdminWorkspaceView> = {
 	id: 2,
-	workspaceSlug: "intro-course",
-	displayName: "Intro Course",
+	workspaceSlug: "fixture-workshop",
+	displayName: "Fixture Workshop",
 	status: "SUSPENDED",
-	accountLogin: "ase/ios",
+	accountLogin: "training.fixture.invalid/mobile",
 	providerType: "GITLAB",
 	memberCount: 0,
 	createdAt: "2026-03-01T00:00:00Z",
@@ -100,7 +100,7 @@ const administration = (name: string) => ({ name: `Open administration of ${name
 
 describe("instance workspaces route", () => {
 	it("keeps the listed workspaces and their actions through a failed refresh, then retries", async () => {
-		const served = serveWorkspaces([aet, introCourse]);
+		const served = serveWorkspaces([aet, fixtureWorkshop]);
 		const queryClient = renderRouteAt("/admin/workspaces");
 		await screen.findByRole("link", administration("AET"), ROUTE_RENDER_WAIT);
 		const answeredBefore = served.answered;
@@ -111,7 +111,7 @@ describe("instance workspaces route", () => {
 		await screen.findByText("These workspaces may be out of date");
 		expect(screen.queryByText(/^We could not load workspaces/u)).toBeNull();
 		screen.getByRole("link", administration("AET"));
-		screen.getByRole("link", administration("Intro Course"));
+		screen.getByRole("link", administration("Fixture Workshop"));
 
 		const retry = deferred();
 		served.hold = retry.promise;
@@ -124,7 +124,7 @@ describe("instance workspaces route", () => {
 			expect(served.answered).toBe(answeredBefore + 1);
 
 			served.status = 200;
-			served.rows = [{ ...aet, memberCount: 43 }, introCourse, designLab];
+			served.rows = [{ ...aet, memberCount: 43 }, fixtureWorkshop, designLab];
 			retry.resolve();
 			await screen.findByRole("link", administration("Design Lab"));
 			expect(served.answered).toBe(answeredBefore + 2);
@@ -134,10 +134,10 @@ describe("instance workspaces route", () => {
 			retry.resolve();
 		}
 
-		await user.type(screen.getByRole("searchbox", { name: "Search workspaces" }), "intro");
+		await user.type(screen.getByRole("searchbox", { name: "Search workspaces" }), "workshop");
 		await waitFor(() => expect(screen.queryByRole("link", administration("AET"))).toBeNull());
 		expect(screen.queryByRole("link", administration("Design Lab"))).toBeNull();
-		screen.getByRole("link", administration("Intro Course"));
+		screen.getByRole("link", administration("Fixture Workshop"));
 	});
 
 	it("takes refused workspaces away and lists only what a later authorized read returns", async () => {

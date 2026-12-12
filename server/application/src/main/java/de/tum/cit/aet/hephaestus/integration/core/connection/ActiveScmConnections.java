@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,12 +57,23 @@ public class ActiveScmConnections {
             readOnly = true,
             noRollbackFor = {CredentialUnreadableException.class, MissingCredentialKeyException.class})
     public Optional<ActiveScm> withToken(long workspaceId) {
+        return withToken(workspaceId, credentials::credentialsOf);
+    }
+
+    /** The restore barrier can read a credential without recording a credential transition. */
+    @Transactional(readOnly = true)
+    public Optional<ActiveScm> withReadOnlyToken(long workspaceId) {
+        return withToken(workspaceId, credentials::readWithoutRecording);
+    }
+
+    private Optional<ActiveScm> withToken(
+            long workspaceId, Function<Connection, Optional<CredentialBundle>> readCredential) {
         return activeForRequests(workspaceId).map(connection -> {
             boolean token = connection.getConfig() instanceof ConnectionConfig.GitHubPatConfig
                     || connection.getConfig() instanceof ConnectionConfig.GitLabConfig;
             BearerToken bearer = token
-                    ? credentials
-                            .credentialsOf(connection)
+                    ? readCredential
+                            .apply(connection)
                             .flatMap(b -> b instanceof BearerToken read ? Optional.of(read) : Optional.empty())
                             .orElse(null)
                     : null;

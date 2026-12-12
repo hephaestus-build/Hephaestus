@@ -28,6 +28,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 
+import {
+	SlackPersonalContextField,
+	type SlackPersonalContextProblem,
+} from "./SlackPersonalContextField";
+
 export interface SlackPreferencesSectionProps {
 	workspaces: SlackUserWorkspacePreferences[];
 	isSlackLinked: boolean;
@@ -36,14 +41,23 @@ export interface SlackPreferencesSectionProps {
 	onToggleChannelMessages: (workspaceSlug: string, channelMessagesAllowed: boolean) => void;
 	/** The workspaces whose own write is still out, each one's switch held until it finishes. */
 	updatingWorkspaceSlugs?: ReadonlySet<string>;
-	isLoading?: boolean;
+	/** Turns on the personal context in Slack DMs for a workspace, for the terms the field shows. */
+	onGrantPersonalContext: (workspaceSlug: string, termsVersion: number) => void;
+	onRevokePersonalContext: (workspaceSlug: string) => void;
+	/** The workspaces whose personal-context change is still out. */
+	personalContextPendingSlugs?: ReadonlySet<string>;
+	/** Why a workspace's last personal-context change did not apply. */
+	personalContextProblems?: ReadonlyMap<string, SlackPersonalContextProblem>;
+	loading?: boolean;
 	isError?: boolean;
 	/** The thrown query error behind `isError`. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
+const NO_PROBLEMS: ReadonlyMap<string, SlackPersonalContextProblem> = new Map();
 
 export function SlackPreferencesSection({
 	workspaces,
@@ -52,19 +66,25 @@ export function SlackPreferencesSection({
 	onConnectSlack,
 	onToggleChannelMessages,
 	updatingWorkspaceSlugs = NO_WORKSPACES,
-	isLoading = false,
+	onGrantPersonalContext,
+	onRevokePersonalContext,
+	personalContextPendingSlugs = NO_WORKSPACES,
+	personalContextProblems = NO_PROBLEMS,
+	loading = false,
 	isError = false,
 	error,
 	onRetry,
+	pending,
 }: SlackPreferencesSectionProps) {
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body = <WorkspacePreferenceSkeleton />;
 	} else if (isError) {
 		body = (
 			<QueryErrorAlert
 				error={error}
 				title="We could not load your Slack preferences"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);
@@ -116,14 +136,41 @@ export function SlackPreferencesSection({
 	} else {
 		body = (
 			<div className="space-y-3">
-				{workspaces.map((workspace) => (
-					<WorkspacePreferenceRow
-						key={workspace.workspaceSlug}
-						workspace={workspace}
-						isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
-						onToggleChannelMessages={onToggleChannelMessages}
-					/>
-				))}
+				{workspaces.map((workspace) => {
+					// The server lists a paused workspace only while the person holds a grant there.
+					const { paused } = workspace;
+					const personalContext = (
+						<SlackPersonalContextField
+							workspaceSlug={workspace.workspaceSlug}
+							slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
+							granted={workspace.personalContext.granted}
+							grantedAt={workspace.personalContext.grantedAt}
+							currentTermsVersion={workspace.personalContext.termsVersion}
+							pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
+							paused={paused}
+							problem={personalContextProblems.get(workspace.workspaceSlug)}
+							onGrant={(termsVersion) =>
+								onGrantPersonalContext(workspace.workspaceSlug, termsVersion)
+							}
+							onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
+						/>
+					);
+					return paused ? (
+						<PausedWorkspaceRow
+							key={workspace.workspaceSlug}
+							workspace={workspace}
+							personalContext={personalContext}
+						/>
+					) : (
+						<WorkspacePreferenceRow
+							key={workspace.workspaceSlug}
+							workspace={workspace}
+							isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
+							onToggleChannelMessages={onToggleChannelMessages}
+							personalContext={personalContext}
+						/>
+					);
+				})}
 			</div>
 		);
 	}
@@ -179,16 +226,50 @@ function WorkspacePreferenceSkeleton() {
 	);
 }
 
+/**
+ * A workspace whose Slack an admin paused. The server lists it only while the person holds a
+ * personal-context grant there, so the row holds only that grant, which the person can turn off.
+ */
+function PausedWorkspaceRow({
+	workspace,
+	personalContext,
+}: {
+	workspace: SlackUserWorkspacePreferences;
+	personalContext: ReactNode;
+}) {
+	return (
+		<div
+			role="group"
+			aria-label={`${workspace.workspaceName} Slack preferences`}
+			className="space-y-4 rounded-lg border p-4"
+		>
+			<div className="space-y-1">
+				<div className="flex flex-wrap items-center gap-2">
+					<h3 className="text-sm font-medium">{workspace.workspaceName}</h3>
+					<Badge variant="outline">Slack paused</Badge>
+				</div>
+				<p className="text-xs text-muted-foreground">
+					Slack workspace {workspace.slackTeamName ?? workspace.slackTeamId}
+				</p>
+			</div>
+			{personalContext}
+		</div>
+	);
+}
+
 interface WorkspacePreferenceRowProps {
 	workspace: SlackUserWorkspacePreferences;
 	isUpdating: boolean;
 	onToggleChannelMessages: (workspaceSlug: string, channelMessagesAllowed: boolean) => void;
+	/** The workspace's personal-context field, below its channel-message preference. */
+	personalContext: ReactNode;
 }
 
 function WorkspacePreferenceRow({
 	workspace,
 	isUpdating,
 	onToggleChannelMessages,
+	personalContext,
 }: WorkspacePreferenceRowProps) {
 	const switchId = `slack-channel-messages-${workspace.workspaceSlug}`;
 	const channelMessagesAllowed = workspace.channelMessagesAllowed ?? true;
@@ -230,7 +311,7 @@ function WorkspacePreferenceRow({
 
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor={switchId}>Use your new channel messages</FieldLabel>
+					<FieldLabel>Use your new channel messages</FieldLabel>
 					<FieldDescription>
 						When this is on, new messages you send in monitored Slack channels can be used as
 						context for your private conversations with Hephaestus. Turning it off deletes the
@@ -248,6 +329,8 @@ function WorkspacePreferenceRow({
 					data-agent-confirm={`Allows or stops the use of your new Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages collected so far.`}
 				/>
 			</Field>
+
+			{personalContext}
 
 			<AlertDialog
 				open={confirmingOff}

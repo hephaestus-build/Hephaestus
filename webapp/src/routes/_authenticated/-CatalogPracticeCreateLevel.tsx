@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { combineReadFailures } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -12,6 +13,7 @@ import { CatalogFormLevel } from "@/components/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/components/admin/catalog/CatalogPracticeForm";
 import { PracticeDefinitionSkeleton } from "@/components/admin/practices/PracticeSkeletons";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -40,15 +42,19 @@ export function CatalogPracticeCreateLevel({
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const failed = [catalogQuery, definitionOptionsQuery].filter((read) => read.isError);
-	// Denied reads hide cached drafts; transient refresh failures preserve them.
-	const failure = failed.find((read) => !queryErrorIsRetryable(read.error)) ?? failed[0];
-	const refused = failure !== undefined && !queryErrorIsRetryable(failure.error);
-	const retryFailed = () => {
-		for (const read of failed) {
-			void read.refetch();
-		}
-	};
+	const readFailure = combineReadFailures(
+		[catalogQuery, definitionOptionsQuery],
+		(problem) => !queryErrorIsRetryable(problem),
+	);
+	const refused = readFailure !== undefined && !queryErrorIsRetryable(readFailure.error);
+	const { view: editor, failure } = useRetryView(
+		undefined,
+		!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined
+			? { groups: catalogQuery.data.groups, definitionOptions: definitionOptionsQuery.data }
+			: undefined,
+		readFailure,
+	);
+
 	const createPractice = useMutation({
 		...createCatalogPracticeMutation(),
 		onSuccess: () => {
@@ -61,21 +67,21 @@ export function CatalogPracticeCreateLevel({
 	});
 
 	let body: ReactNode;
-	if (!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined) {
+	if (editor !== undefined) {
 		body = (
 			<CatalogPracticeForm
 				mode="create"
 				cancel={<LevelCancel />}
-				groups={catalogQuery.data.groups.map(({ slug, name }) => ({ slug, name }))}
-				isPending={createPractice.isPending}
-				definitionOptions={definitionOptionsQuery.data}
+				groups={editor.groups.map(({ slug, name }) => ({ slug, name }))}
+				pending={createPractice.isPending}
+				definitionOptions={editor.definitionOptions}
 				refreshAlert={
 					failure === undefined ? undefined : (
 						<QueryErrorAlert
 							error={failure.error}
 							title="We could not refresh the practice editor"
-							pending={failed.some((read) => read.isFetching)}
-							onRetry={retryFailed}
+							pending={failure.pending}
+							onRetry={failure.onRetry}
 						/>
 					)
 				}
@@ -96,7 +102,8 @@ export function CatalogPracticeCreateLevel({
 				<QueryErrorAlert
 					error={failure.error}
 					title="We could not load the practice editor"
-					onRetry={retryFailed}
+					pending={failure.pending}
+					onRetry={failure.onRetry}
 				/>
 			</DrawerBody>
 		);

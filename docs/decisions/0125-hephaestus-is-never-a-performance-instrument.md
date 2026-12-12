@@ -1,6 +1,7 @@
 # ADR 0125: Hephaestus is never a performance instrument
 
 **Status:** Accepted
+**Amended by:** the [ADR 0164 amendment of 2026-12-05](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private) replaces decision 3's 30-day correction-text clause. The [amendment of 2026-12-06](#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3) changes decision 3. The [ADR 0141 amendment of 2026-12-06](0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) changes decision 13. All are accepted (Felix 12-05 call).
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
@@ -152,3 +153,30 @@ Its rules hold for every reader, signed in or not.
 One exception applies to the page. The floor of 5 people applies to each period before any figure can appear, not to each figure. Only one figure counts people.
 Staff can read the page like anyone else. Decision 1 still holds: a staff role gives no usage counts beyond this page.
 Option 3 stays declined: the page shows no use of Hephaestus by a person or a workspace.
+
+## Amendment of 2026-12-06: ordinary roles validate, and staff reads follow decision 3
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W3.4 and the target permissions for staff reads.
+
+This amendment changes decision 3 for validation and states the target permissions for staff reads.
+[ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md) governs private disagreement.
+
+1. **Members and workspace admins stay the ordinary roles.** There is no reviewer roster and no required human-mentor role. Peers, coaches and leads already mentor informally.
+2. **Anyone with team access can inspect, disagree or flag,** as the reader rules of each record permit.
+3. **Validation.** A practice can require formal validation of a Result or an observation. A workspace admin then validates it ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), amendment of 2026-12-06).
+   - The admin validates only an item that they can already read. Admin status adds no route to private material.
+   - The validation view shows the finding and its evidence. It never shows private feedback text or a conversation.
+   - A validation records the exact target, the admin, the time and the reason. Check current access and evidence each time the decision is used.
+   - Item correction stays independent of validation.
+   - **A `TEAM` review.** A workspace admin who is a current member of that team validates it. This can be a coach who belongs to the team.
+     An admin outside the team has no validation path. To validate, the admin joins the team. Its members then see the admin as a member ([ADR 0167](0167-a-project-has-one-reviews-workflow.md#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), amendment of 2026-12-07).
+     If the team has no such member, the review stays unvalidated and says so. Nobody gets another read for validation.
+     This rule is a coordinator decision of 2026-12-07, within Felix's decision of 2026-12-07 on team readers.
+4. **Attribution.** Each output says whether AI or a person wrote or checked it. When a person checked AI feedback, the output shows both.
+5. **Staff reads of observations about a person's own work (`PERSONAL` audience).** Decision 3 is the target permission.
+   - A staff route returns such an observation only inside a validation that its practice requires.
+   - It also returns one inside a correction that the person started with a flag.
+   - Team observations reach only the team's members. An admin outside the team reads none ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07). Operational reviews, such as scans and trials, do not change.
+   - This replaces the **Approve first** bullet of decision 3 and its 14-day history.
+   - Current code does not yet match this rule in every staff read. The cutover closes the difference, and the user-facing privacy text says the same as this rule.
+6. **Quality investigation stays inside existing access.** An authorized person searches across the reviews and evidence that they may read. Nobody gets a new read of private content for it.

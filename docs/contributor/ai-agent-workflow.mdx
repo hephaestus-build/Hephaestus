@@ -97,7 +97,7 @@ Parallel work stays parallel only when contributors avoid manufacturing shared d
      The task graph and its contract keep these in step.
    - Root `package.json` with `pnpm-lock.yaml`.
    - `CHANGELOG.md` and `MIGRATION.md`, for release automation only.
-   - `webapp/src/api/**` with `extension/src/api/**`.
+   - `webapp/src/api/**` with `extension/src/api/**` and `figma-plugin/src/api/**`.
    - `server/application/src/main/resources/db/master.xml`.
 
    Migration fragments remove `MIGRATION.md` from feature work.
@@ -131,13 +131,25 @@ Do not leave the predictable conflict for later.
 | `/resolve-review` | Type it | Rates each finding, fixes or declines it, replies, and resolves | |
 | `/modernize-pr` | "modernize", "take over #123" | Decides whether an old PR should still exist, then rebases it, or continues someone else's PR | `/land-pr`, `/watch-pr` |
 | `/gh-stack` | "stack this" | Creates and maintains stacked pull requests with the `gh stack` extension | |
-| `/storybook-components` | "grade this component" | Component props, stories, play functions, and the accessibility posture | |
+| `/component-docs` | (automatic) | Lists the components that Storybook documents, with their props and examples, so a change reuses them | |
+| `/write-stories` | (automatic) | Storybook's rules for the stories of each component that a change creates or changes | `/storybook-components` |
+| `/test-stories` | "test the stories" | Runs the story tests with their accessibility checks: `npx storybook tools test run` from `webapp/` | |
+| `/ui-review` | "show me the change" | Groups the stories that a change affects into a review on the local Storybook. The pull request's Storybook preview stays the review of record | `/test-stories` |
+| `/storybook-init`, `/storybook-setup`, `/storybook-upgrade` | Type it | Storybook's own setup and upgrade steps | |
+| `/storybook-components` | "grade this component" | This repository's rules on top of `/write-stories`: props, slots, the vocabulary registries, accessibility, traps and the grading rubric | |
 | `/composition-patterns` | (automatic) | Compound components, render props, and the React 19 API shape | |
 | `/web-design-guidelines` | "review the UI" | Accessibility and UX review against the Web Interface Guidelines | |
-| `/ui-sdk` | (automatic) | Builds and tests UI on UI SDK. Installed with `npx skills add vercel-labs/ui --skill ui-sdk`, pinned in `skills-lock.json`. | |
+| `/ui-sdk` | (automatic) | Builds and tests UI on UI SDK. Installed from the UI SDK release tag of the version in `webapp/package.json`, with `pnpm dlx skills add https://github.com/vercel-labs/ui/tree/<tag commit>/packages/core/skills/ui-sdk`. `skills-lock.json` pins that commit. | |
 | `/react-best-practices` | (automatic) | Frontend performance, a vendored Vercel pack. Read its applicability table first: much of it is Next.js-only. | |
 
 The first six drive a contribution.
+
+Storybook's skills come from `storybook automigrate skills`.
+`skills-lock.json` pins them to the installed Storybook version, and `storybook upgrade` refreshes them.
+Do not edit them.
+Each one prints its full instructions from the installed Storybook (`npx storybook skills <name>`), so run them from `webapp/`.
+The root `AGENTS.md` section between the `storybook-skills` markers says when to use them.
+Storybook also updates that section on upgrade.
 
 Each lives in `.claude/skills/<name>/SKILL.md`.
 opencode [reads `.claude/skills/` alongside its own](https://opencode.ai/docs/skills/).
@@ -158,6 +170,7 @@ OpenAI's guidance is to make a shared command a skill.
 
 Thus, the six contribution skills have copies in `.agents/skills/<name>/`.
 These are the five above and `/gh-stack`.
+Storybook's skills have copies there too, because their installer writes both directories.
 `gate:instructions` fails if a copy is missing or differs.
 `CODEX_SKILLS` in that script lists them.
 If Codex should have another skill, add its name and copy.

@@ -6,6 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	listConnectionProviderRepairsOptions,
@@ -96,9 +97,7 @@ function useRepairView(
 		state = {
 			status: "error",
 			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
+			...readRetry(query),
 		};
 	} else if (query.isPending) {
 		state = { status: "loading" };

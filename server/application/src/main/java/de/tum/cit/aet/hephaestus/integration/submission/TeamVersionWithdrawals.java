@@ -39,8 +39,8 @@ class TeamVersionWithdrawals {
      * Ends the version, which deletes its content; the database and its jobs then delete what rests on it. A version
      * that has already ended stays as it is.
      *
-     * <p>Locks, in this order: the workspace, the account, the team's key, the member row, the team, the version. Each
-     * wait is bounded, and a busy row fails the request as a conflict.
+     * <p>Locks, in this order: the workspace, the account, the team's key, the member row, the team, the version
+     * ({@code FOR NO KEY UPDATE}). Each wait is bounded, and a busy row fails the request as a conflict.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(long workspaceId, UUID teamId, UUID versionId, long accountId) {

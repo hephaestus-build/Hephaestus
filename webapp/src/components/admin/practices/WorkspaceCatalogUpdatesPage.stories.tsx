@@ -110,6 +110,7 @@ export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
+			pending: false,
 			error: { status: 503, detail: "The catalog is not reachable right now." },
 			onRetry: retry,
 		},

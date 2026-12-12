@@ -199,7 +199,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					placeholder="One or two sentences on what is wrong"
 					required
 					audience={DISAGREEMENT_AUDIENCE}
-					isPending={isPending}
+					pending={isPending}
 					onSend={(comment) => {
 						const reason = comment.trim();
 						if (hasText(reason)) {
@@ -215,7 +215,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					name={pendingResolution === "ADDRESSED" ? "What you changed" : "Why this does not apply"}
 					label="Anything to add?"
 					placeholder="Optional: a note to yourself"
-					isPending={isPending}
+					pending={isPending}
 					onSend={(comment) => record(comment.trim() || undefined)}
 					onSkip={() => record(undefined)}
 				/>

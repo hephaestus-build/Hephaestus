@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,14 +36,16 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private final ReviewProgressService progress = mock(ReviewProgressService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewContentStates states = mock(ReviewContentStates.class);
-    private final ReviewQueueService service =
-            new ReviewQueueService(runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states);
+    private final TeamReaders readers = mock(TeamReaders.class);
+    private final ReviewQueueService service = new ReviewQueueService(
+            runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states, readers);
 
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
         var review = UUID.randomUUID();
         var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now);
-        when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE))
+        when(reviews.findReadableActiveIds(eq(WORKSPACE), any())).thenReturn(Set.of(review));
+        when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE, Set.of(review)))
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());

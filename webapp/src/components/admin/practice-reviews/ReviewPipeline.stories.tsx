@@ -192,6 +192,7 @@ export const WithoutComparison = meta.story({
 	args: {
 		previous: {
 			status: "error",
+			pending: false,
 			error: { status: 503, detail: "The overview is unavailable." },
 			onRetry: () => undefined,
 		},

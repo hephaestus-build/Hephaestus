@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.core.action;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -18,18 +20,43 @@ import tools.jackson.databind.ObjectMapper;
 public final class ActionTestSupport {
     private ActionTestSupport() {}
 
+    static RestoreScope fixtureScope(ActionKind kind) {
+        return switch (kind.restoreScopeRule()) {
+            case SOURCE_TIME -> new RestoreScope.SourceTime(Instant.EPOCH);
+            case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH);
+            case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
+        };
+    }
+
     /** Uses the real executor and store with one test-owned provider adapter, including its end callback. */
     public static ActionExecutor withAdapter(ApplicationContext context, ActionAdapter replacement) {
-        var adapters = Stream.concat(
+        return new ActionExecutor(
+                context.getBean(ActionStore.class),
+                context.getBean(ObjectMapper.class),
+                adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */
+    public static RestoreChecks restoreChecksWith(ApplicationContext context, ActionAdapter replacement) {
+        return new RestoreChecks(
+                context.getBean(RestoreCheckStore.class),
+                context.getBean(ObjectMapper.class),
+                adapters(context, replacement),
+                new SimpleMeterRegistry());
+    }
+
+    /** Raises the restore barrier as a restore does, admitting the actions that the test-owned adapter decodes. */
+    public static Instant raiseBarrier(ApplicationContext context, ActionAdapter replacement) {
+        return context.getBean(RestoreBarrier.class).raise(ActionAdmission.of(adapters(context, replacement)));
+    }
+
+    private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {
+        return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
                                 .filter(adapter -> adapter.kind() != replacement.kind()),
                         Stream.of(replacement))
                 .toList();
-        return new ActionExecutor(
-                context.getBean(ActionStore.class),
-                context.getBean(ObjectMapper.class),
-                adapters,
-                new SimpleMeterRegistry());
     }
 
     /** Applies the real terminal-outcome retention policy. */
@@ -55,6 +82,17 @@ public final class ActionTestSupport {
                 if (due == null || due == 0) return;
             }
         }
+    }
+
+    /** The lane of the newest action in the workspace whose key starts with {@code keyPrefix}. */
+    public static Optional<String> laneOf(JdbcTemplate jdbc, long workspaceId, String keyPrefix) {
+        return jdbc
+                .query("""
+                        SELECT lane_key FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                        ORDER BY created_at DESC, id DESC LIMIT 1
+                        """, (row, index) -> Objects.requireNonNull(row.getString("lane_key")), workspaceId, keyPrefix)
+                .stream()
+                .findFirst();
     }
 
     /**
@@ -99,6 +137,7 @@ public final class ActionTestSupport {
                         claim.workspaceId(),
                         claim.kind(),
                         claim.idempotencyKey(),
+                        claim.deliveryKey(),
                         mapper.readTree(claim.payload()),
                         claim.attempts(),
                         claim.epoch(),
@@ -184,16 +223,14 @@ public final class ActionTestSupport {
                    SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
                        leased_until = clock_timestamp() + interval '2 minutes', updated_at = clock_timestamp()
                  WHERE c.id = (
-                   SELECT d.id FROM agent_action d
-                    WHERE d.lane_key = ?
-                      AND ((d.state = 'ADMITTED' AND d.next_attempt_at <= clock_timestamp())
-                        OR (d.state = 'EXECUTING' AND d.leased_until <= clock_timestamp()
-                            AND d.attempts < d.max_attempts))
-                      AND NOT EXISTS (SELECT 1 FROM agent_action b
-                                       WHERE b.lane_key = d.lane_key AND b.id <> d.id AND (b.state = 'EXECUTING'
-                                         OR (d.state = 'ADMITTED' AND b.id < d.id AND b.state IN ('PROPOSED', 'ADMITTED'))))
-                    ORDER BY d.id LIMIT 1)
-                RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.payload::text AS payload, c.attempts,
+                   SELECT candidate.id FROM agent_action candidate
+                    WHERE candidate.lane_key = ?
+                      AND ((candidate.state = 'ADMITTED' AND candidate.next_attempt_at <= clock_timestamp())
+                        OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
+                            AND candidate.attempts < candidate.max_attempts))
+                      AND\s""" + AgentActionRepository.LANE_AVAILABLE + """
+                    ORDER BY candidate.id LIMIT 1)
+                RETURNING c.id, c.workspace_id, c.kind, c.idempotency_key, c.delivery_key, c.payload::text AS payload, c.attempts,
                           c.lease_epoch, c.write_started_at IS NOT NULL AS write_started, c.readback_ref, c.native_recipient::text AS native_recipient
                 """,
                 (rs, row) -> new ActionStore.Claim(
@@ -201,6 +238,7 @@ public final class ActionTestSupport {
                         rs.getObject("workspace_id", Long.class),
                         ActionKind.valueOf(rs.getString("kind")),
                         rs.getString("idempotency_key"),
+                        rs.getString("delivery_key"),
                         rs.getString("payload"),
                         rs.getInt("attempts"),
                         rs.getLong("lease_epoch"),

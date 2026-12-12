@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewFixture.Sealed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -170,6 +171,40 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).hasSize(1);
     }
 
+    /**
+     * Follow-ups 5 and 11: an event that can open no request, past its deadline or of an author that the write fence
+     * refuses, is recorded without the review's key. A purge that holds the review then waits for nothing that this
+     * pass holds.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"expired", "refused"})
+    void shouldRecordAnEventThatCanOpenNoRequestWithoutTakingItsReview(String why) throws Exception {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, why.equals("expired") ? "now() - interval '3 hours'" : "now()");
+        if (why.equals("refused")) owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var purge = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
+            owner.queryForList("SELECT 1 FROM review WHERE id = ? FOR UPDATE", Integer.class, review.review());
+            locked.countDown();
+            await(release);
+        }));
+        locked.await();
+
+        try {
+            assertThat(CompletableFuture.supplyAsync(() -> intake.admit(account, LIMIT))
+                            .get(30, TimeUnit.SECONDS))
+                    .isOne();
+            assertThat(row("mentor_event", event))
+                    .containsEntry("disposition", "RECORDED")
+                    .containsEntry("reason", why.equals("expired") ? "EXPIRED" : "OWNER_REFUSED");
+        } finally {
+            release.countDown();
+            purge.join();
+        }
+        assertThat(requests(review)).isEmpty();
+    }
+
     @Test
     void shouldRecordAMismatchWhenTheReviewIsNotPinnedToTheMentor() {
         Sealed review = seeds.sealed("WORK_PLACE");
@@ -315,10 +350,14 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now() - interval '3 hours'");
 
-        new MentorReviewPass(new MentorReviewProperties(false), intake, attempts, teamAttempts).run();
+        new MentorReviewPass(
+                        new MentorReviewProperties(false), intake, attempts, teamAttempts, new SimpleMeterRegistry())
+                .run();
         assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
 
-        new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts).run();
+        new MentorReviewPass(
+                        new MentorReviewProperties(true), intake, attempts, teamAttempts, new SimpleMeterRegistry())
+                .run();
         assertThat(row("mentor_event", event))
                 .containsEntry("disposition", "RECORDED")
                 .containsEntry("reason", "EXPIRED");

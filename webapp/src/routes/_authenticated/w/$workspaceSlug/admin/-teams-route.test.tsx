@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getAllTeamsQueryKey, getWorkspaceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
@@ -12,6 +12,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { type Deferred, deferred, pending } from "@/test/async";
+import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -136,6 +137,109 @@ async function openLabels(user: User) {
 }
 
 describe("a team change belongs to its workspace", () => {
+	it.each([
+		{ status: 200, labelled: true, name: "Remove bug label", errors: 0 },
+		{ status: 500, labelled: false, name: "Add bug label", errors: 1 },
+	])(
+		"keeps a label unselected until the server confirms the save ($status)",
+		async ({ status, labelled, name, errors }) => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
+			const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+			const state = { teamHidden: false, repositoryHidden: false, labelled: false };
+			const response = deferred();
+			const save = vi.fn();
+			serveTwoWorkspaces(state);
+			server.use(
+				http.put("*/workspaces/acme/teams/1/labels/31", async () => {
+					save();
+					await response.promise;
+					state.labelled = labelled;
+					return HttpResponse.json(acmeTeams(state)[0], { status });
+				}),
+			);
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
+			await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+			await openLabels(user);
+			const toggle = await screen.findByRole("button", { name: "Add bug label" });
+			try {
+				await user.click(toggle);
+				await waitFor(() => expect(save).toHaveBeenCalledOnce());
+				// The UI SDK controlled-value warning is delayed by one second.
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(toggle.getAttribute("aria-pressed")).toBe("false");
+				expect(toggle.getAttribute("aria-busy")).toBe("true");
+				await user.click(toggle);
+				expect(save).toHaveBeenCalledOnce();
+			} finally {
+				response.resolve();
+			}
+			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+			await waitFor(() =>
+				expect(screen.queryAllByText("We could not update the team’s labels")).toHaveLength(errors),
+			);
+			const saved = await screen.findByRole("button", { name, pressed: labelled });
+			expect(saved).toBe(toggle);
+			expect(save).toHaveBeenCalledOnce();
+		},
+	);
+
+	describe.each([
+		{
+			field: "teamHidden",
+			path: "*/workspaces/acme/teams/1/visibility",
+			hide: "Hide Frontend Team from workspace activity",
+			show: "Show Frontend Team in workspace activity",
+			error: "We could not update team visibility",
+		},
+		{
+			field: "repositoryHidden",
+			path: "*/workspaces/acme/teams/1/repositories/21/visibility",
+			hide: "Hide acme/web from contributions",
+			show: "Show acme/web in contributions",
+			error: "We could not update repository visibility",
+		},
+	] as const)("$field visibility", ({ field, path, hide, show, error }) => {
+		it.each([
+			{ status: 200, saved: true, errors: 0 },
+			{ status: 500, saved: false, errors: 1 },
+		])(
+			"shows the saved visibility while the request runs ($status)",
+			async ({ status, saved, errors }) => {
+				const user = userEvent.setup();
+				const response = deferred();
+				const writes: unknown[] = [];
+				const state = { teamHidden: false, repositoryHidden: false, labelled: false };
+				serveTwoWorkspaces(state);
+				server.use(
+					http.patch(path, async ({ request }) => {
+						writes.push(await request.json());
+						await response.promise;
+						state[field] = saved;
+						return new HttpResponse(null, { status });
+					}),
+				);
+				const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
+				const button = await screen.findByRole("button", { name: hide }, ROUTE_RENDER_WAIT);
+				try {
+					await user.click(button);
+					await waitFor(() => expect(writes).toStrictEqual([{ hidden: true }]));
+					expect(screen.queryByRole("button", { name: show })).toBeNull();
+					expect(button.getAttribute("aria-busy")).toBe("true");
+					await user.click(button);
+				} finally {
+					response.resolve();
+				}
+				await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+				await waitFor(() => expect(screen.queryAllByText(error)).toHaveLength(errors));
+				expect(button.getAttribute("title")).toBe([hide, show][Number(saved)]);
+				expect(writes).toHaveLength(1);
+			},
+		);
+	});
+
 	it.each([
 		{
 			change: "a team's visibility",
@@ -309,11 +413,10 @@ describe("a team change belongs to its workspace", () => {
 		const acme = serveTwoWorkspaces(state);
 		server.use(
 			http.patch("*/workspaces/acme/teams/1/visibility", async () => teamReply.promise),
-			// The server records the repository change as it arrives; its answer is held.
-			http.patch("*/workspaces/acme/teams/1/repositories/21/visibility", async () => {
-				state.repositoryHidden = true;
-				return repositoryReply.promise;
-			}),
+			http.patch(
+				"*/workspaces/acme/teams/1/repositories/21/visibility",
+				async () => repositoryReply.promise,
+			),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
 		try {
@@ -324,18 +427,18 @@ describe("a team change belongs to its workspace", () => {
 					ROUTE_RENDER_WAIT,
 				),
 			);
-			await screen.findByRole("button", { name: "Show Frontend Team in workspace activity" });
 			await user.click(screen.getByRole("button", { name: "Hide acme/web from contributions" }));
-			await screen.findByText("Hidden in contributions");
+			await waitFor(() => expect(queryClient.isMutating()).toBe(2));
+			expect(screen.queryByText("Hidden in contributions")).toBeNull();
 
 			const refetch = acme.holdAcme();
 			const readsBefore = acme.reads.acme;
 			await act(async () => {
 				teamReply.resolve(failed());
 			});
-			// The older failure does not take back the newer change; the teams are asked for instead.
+			// The failed team write refreshes its workspace while the repository write is still pending.
 			await waitFor(() => expect(acme.reads.acme).toBeGreaterThan(readsBefore), SETTLE);
-			screen.getByText("Hidden in contributions");
+			expect(screen.queryByText("Hidden in contributions")).toBeNull();
 			await screen.findByText("We could not update team visibility", undefined, SETTLE);
 
 			refetch.resolve();
@@ -344,8 +447,9 @@ describe("a team change belongs to its workspace", () => {
 				{ name: "Hide Frontend Team from workspace activity" },
 				SETTLE,
 			);
-			screen.getByText("Hidden in contributions");
+			expect(screen.queryByText("Hidden in contributions")).toBeNull();
 
+			state.repositoryHidden = true;
 			await act(async () => {
 				repositoryReply.resolve(new HttpResponse(null, { status: 200 }));
 			});
@@ -537,6 +641,35 @@ it("renders verified nonmember target teams and withdraws them when its workspac
 			queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
 		});
 	});
-	await screen.findByRole("alert");
+	await within(screen.getByRole("main")).findByRole("alert");
 	expect(screen.queryByRole("heading", { name: "Tutors Team" })).toBeNull();
+});
+
+it("keeps Retry pending while the teams list loads again", async () => {
+	const { read } = serveAcmeRead({ teamHidden: false, repositoryHidden: false, labelled: false });
+	read.status = 503;
+	renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
+	await screen.findByText("We could not load teams", undefined, ROUTE_RENDER_WAIT);
+	const retry = screen.getByRole("button", { name: "Retry" });
+
+	const requested: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		requested.push(new URL(request.url).pathname);
+	};
+	server.events.on("request:start", record);
+	onTestFinished(() => {
+		server.events.removeListener("request:start", record);
+	});
+	const held = deferred();
+	read.hold = held.promise;
+	read.status = 200;
+	try {
+		await expectPendingRetry(retry, () => read.count);
+	} finally {
+		held.resolve();
+	}
+	// Retry reads again only the list that failed, not the workspace access that loaded.
+	expect(requested).not.toContain("/api/workspaces");
+	expect(requested).not.toContain("/api/workspaces/acme/members/me");
+	await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
 });

@@ -20,8 +20,8 @@ public interface RestoredAccounts {
     /**
      * Ends again what a revocation ended, at its original time.
      *
-     * @param target {@code ACCOUNT}, {@code SESSION}, {@code TOKEN} or {@code MCP_GRANT}
-     * @param credential the session, token or grant that the target names; null for {@code ACCOUNT}
+     * @param target {@code ACCOUNT}, {@code SESSION}, {@code BROWSER_SESSION}, {@code TOKEN} or {@code MCP_GRANT}
+     * @param credential the session, browser session, token or grant that the target names; null for {@code ACCOUNT}
      * @param keepTokenId for {@code ACCOUNT}: the browser token that the revocation kept
      * @param keepSessionId for {@code ACCOUNT}: the installed-client session that the revocation kept
      */

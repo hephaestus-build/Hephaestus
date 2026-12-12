@@ -202,7 +202,7 @@ export const Loading = meta.story({
 
 /** The first read failed; nothing was read to show, so nothing claims there are no changes. */
 export const ErrorState = meta.story({
-	args: { state: { status: "error", error: { status: 503 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText(/We could not load the audit log/iu);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -212,7 +212,7 @@ export const ErrorState = meta.story({
 
 /** A refused read says why and offers no retry that would be refused again. */
 export const Refused = meta.story({
-	args: { state: { status: "error", error: { status: 403 }, onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: { status: 403 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the audit log");
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();

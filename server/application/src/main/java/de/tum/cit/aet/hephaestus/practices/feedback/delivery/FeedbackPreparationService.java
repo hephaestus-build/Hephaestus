@@ -262,8 +262,7 @@ public class FeedbackPreparationService {
                     copy.startLine(),
                     copy.endLine(),
                     copy.side(),
-                    copy.writeKey(),
-                    copy.writeMarker()));
+                    copy.writeKey()));
         }
         if (reason == null && body == null && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;

@@ -384,6 +384,66 @@ await test("accepts Docker Hub's index.docker.io form of an upstream repository"
 	assert.equal(result.digest, alpineDigest);
 });
 
+await test("accepts an official Docker Hub image named without its library/ namespace", () => {
+	const upstream = "docker.io/traefik";
+	const traefikDigest = "sha256:44b61e76a251fe586d17d881fc900452d0a7b4a4b08c97ce6eac86d45b4c8b9d";
+	const traefik = {
+		...syft,
+		source: {
+			...syft.source,
+			name: upstream,
+			metadata: {
+				...syft.source.metadata,
+				manifestDigest: traefikDigest,
+				repoDigests: [`index.docker.io/library/traefik@${traefikDigest}`],
+			},
+		},
+	};
+	const traefikSpdx = {
+		...spdx,
+		packages: [
+			{ ...spdx.packages[0], name: upstream, versionInfo: traefikDigest },
+			spdx.packages[1],
+		],
+	};
+	const traefikCycloneDx = {
+		...cycloneDx,
+		metadata: { component: { type: "container", name: upstream, version: traefikDigest } },
+	};
+	const result = validateReleaseSbom(traefik, traefikSpdx, traefikCycloneDx, {
+		repository: upstream,
+		digest: traefikDigest,
+		platform: "linux/amd64",
+	});
+	assert.equal(result.digest, traefikDigest);
+	assert.throws(
+		() =>
+			validateReleaseSbom(traefik, traefikSpdx, traefikCycloneDx, {
+				repository: "docker.io/someone/traefik",
+				digest: traefikDigest,
+				platform: "linux/amd64",
+			}),
+		/Syft SBOM is bound to the wrong repository/u,
+	);
+});
+
+await test("accepts a static image without packages only when Syft read its files and found no OS", () => {
+	const pause = { ...syft, artifacts: [], distro: {}, files: [{ location: { path: "/pause" } }] };
+	const emptySpdx = { ...spdx, packages: [spdx.packages[0]] };
+	const emptyCycloneDx = { ...cycloneDx, components: [] };
+	assert.equal(validateReleaseSbom(pause, emptySpdx, emptyCycloneDx, subject).packageCount, 0);
+	for (const missed of [
+		{ ...pause, distro: { id: "alpine", versionID: "3.24.4" } },
+		{ ...pause, files: [] },
+		{ ...syft, artifacts: [] },
+	]) {
+		assert.throws(
+			() => validateReleaseSbom(missed, emptySpdx, emptyCycloneDx, subject),
+			/Syft SBOM contains no packages/u,
+		);
+	}
+});
+
 await test("records unknown licenses instead of pretending they are known", () => {
 	const result = validateReleaseSbom(
 		{ ...syft, artifacts: [{ ...artifact, licenses: [] }] },

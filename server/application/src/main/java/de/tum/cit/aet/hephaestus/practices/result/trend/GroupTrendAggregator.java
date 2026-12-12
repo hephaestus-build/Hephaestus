@@ -119,6 +119,7 @@ final class GroupTrendAggregator {
                             left.itemKind(),
                             left.itemId(),
                             newer.reviewId(),
+                            newer.resultId(),
                             newer.occurredAt(),
                             left.outcomes().plus(right.outcomes()),
                             strongerBundle(left.bundle(), right.bundle()));

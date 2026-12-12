@@ -101,7 +101,7 @@ function AdminGitHubInstallationsPage() {
 
 			<AdminGitHubInstallationsTable
 				installations={failed ? [] : (listQuery.data ?? [])}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				loadFailure={failed ? failure : undefined}
 				refreshFailure={retained ? failure : undefined}
 				deciding={deciding}
@@ -121,6 +121,7 @@ function AdminGitHubInstallationsPage() {
 				loading={confirmAccess.loading}
 				error={confirmAccess.error}
 				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
 				onSignIn={confirmAccess.signIn}
 			/>
 		</PageLayout>

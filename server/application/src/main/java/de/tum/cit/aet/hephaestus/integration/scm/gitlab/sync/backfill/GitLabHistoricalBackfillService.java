@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,6 +71,11 @@ public class GitLabHistoricalBackfillService {
 
     // Per-repository cooldown tracking for error backoff
     private final Map<Long, Cooldown> repositoryCooldowns = new ConcurrentHashMap<>();
+
+    // Where a history pass goes on after it skipped an item. The saved cursor stays at the page of the
+    // first skipped item, so that page is read again before history completes, also after a restart.
+    // This continuation only lets the rest of history go on meanwhile; losing it costs a re-read.
+    private final Map<HistoryKey, Continuation> continuations = new ConcurrentHashMap<>();
 
     public GitLabHistoricalBackfillService(
             SyncTargetProvider syncTargetProvider,
@@ -280,13 +286,18 @@ public class GitLabHistoricalBackfillService {
         String safeName = sanitizeForLog(repo.getNameWithOwner());
         boolean didWork = false;
         boolean attempted = false;
+        boolean retrying = false;
+        boolean rereading = false;
 
         // Backfill issues
         if (issueSync != null && !target.isIssueBackfillComplete()) {
             attempted = true;
+            var key = new HistoryKey(target.id(), SyncCursorKind.ISSUE);
+            Continuation held = heldContinuation(key, target.issueSyncCursor());
+            retrying = held != null;
             try {
-                BackfillBatchResult result =
-                        issueSync.backfillIssues(scopeId, repo, target.issueSyncCursor(), batchSize, read);
+                BackfillBatchResult result = issueSync.backfillIssues(
+                        scopeId, repo, held != null ? held.nextCursor() : target.issueSyncCursor(), batchSize, read);
 
                 if (!admission.current(read)) return didWork;
                 if (result.aborted()) {
@@ -298,15 +309,11 @@ public class GitLabHistoricalBackfillService {
                     return false;
                 }
 
-                if (result.count() > 0) {
+                if (madeProgress(result)) {
                     didWork = true;
-                    admission.runWrite(read, () -> updateIssueBackfillState(target, result));
-                }
-
-                if (result.complete() && result.count() == 0 && !target.isIssueBackfillInitialized()) {
-                    // No issues at all — mark as complete
-                    admission.runWrite(
-                            read, () -> syncTargetProvider.updateIssueBackfillState(target.id(), 0, 0, null));
+                    PassState state = applyBatch(target, key, held, result, read);
+                    retrying |= state != PassState.CLEAN;
+                    rereading |= state == PassState.REREAD;
                 }
             } catch (Exception e) {
                 if (!admission.current(read)) return didWork;
@@ -326,9 +333,16 @@ public class GitLabHistoricalBackfillService {
         // Backfill merge requests
         if (mrSync != null && !target.isPullRequestBackfillComplete()) {
             attempted = true;
+            var key = new HistoryKey(target.id(), SyncCursorKind.PULL_REQUEST);
+            Continuation held = heldContinuation(key, target.pullRequestSyncCursor());
+            retrying |= held != null;
             try {
-                BackfillBatchResult result =
-                        mrSync.backfillMergeRequests(scopeId, repo, target.pullRequestSyncCursor(), batchSize, read);
+                BackfillBatchResult result = mrSync.backfillMergeRequests(
+                        scopeId,
+                        repo,
+                        held != null ? held.nextCursor() : target.pullRequestSyncCursor(),
+                        batchSize,
+                        read);
 
                 if (!admission.current(read)) return didWork;
                 if (result.aborted()) {
@@ -342,14 +356,11 @@ public class GitLabHistoricalBackfillService {
                     return didWork;
                 }
 
-                if (result.count() > 0) {
+                if (madeProgress(result)) {
                     didWork = true;
-                    admission.runWrite(read, () -> updateMrBackfillState(target, result));
-                }
-
-                if (result.complete() && result.count() == 0 && !target.isPullRequestBackfillInitialized()) {
-                    admission.runWrite(
-                            read, () -> syncTargetProvider.updatePullRequestBackfillState(target.id(), 0, 0, null));
+                    PassState state = applyBatch(target, key, held, result, read);
+                    retrying |= state != PassState.CLEAN;
+                    rereading |= state == PassState.REREAD;
                 }
             } catch (Exception e) {
                 if (!admission.current(read)) return didWork;
@@ -381,10 +392,14 @@ public class GitLabHistoricalBackfillService {
         if (didWork) {
             admission.runWrite(
                     read, () -> syncTargetProvider.updateIssueBackfillState(target.id(), null, null, Instant.now()));
-            repositoryCooldowns.put(target.id(), Cooldown.afterProgress(COOLDOWN_NORMAL));
+            // A re-read of skipped items waits like an error, so an item that keeps failing is not read
+            // again in a tight loop, also not by a manually started backfill.
+            repositoryCooldowns.put(
+                    target.id(),
+                    rereading ? Cooldown.afterError(COOLDOWN_ERROR) : Cooldown.afterProgress(COOLDOWN_NORMAL));
         }
 
-        if (attempted) {
+        if (attempted && !retrying) {
             admission.runWrite(
                     read, () -> syncTargetProvider.updateSyncError(target.id(), SyncPass.HISTORICAL_BACKFILL, null));
         }
@@ -392,44 +407,89 @@ public class GitLabHistoricalBackfillService {
         return didWork;
     }
 
-    private void updateIssueBackfillState(SyncTarget target, BackfillBatchResult result) {
-        // Initialize high water mark on first batch
-        Integer highWaterMark = null;
-        if (!target.isIssueBackfillInitialized() && result.maxIid() > 0) {
-            highWaterMark = result.maxIid();
-        }
-
-        // Update checkpoint (lowest IID seen — backfill counts down)
-        Integer checkpoint = result.minIid() > 0 ? result.minIid() : null;
-
-        // If complete and no more pages, mark done
-        if (result.complete() && result.nextCursor() == null) {
-            checkpoint = 0;
-        }
-
-        syncTargetProvider.updateIssueBackfillState(target.id(), highWaterMark, checkpoint, null);
-
-        // Save cursor for pagination resumption
-        String cursor = (result.complete() && result.nextCursor() == null) ? null : result.nextCursor();
-        syncTargetProvider.updateSyncCursor(target.id(), SyncCursorKind.ISSUE, cursor);
+    private static boolean madeProgress(BackfillBatchResult result) {
+        return result.count() > 0 || result.complete() || result.nextCursor() != null || result.skipped() > 0;
     }
 
-    private void updateMrBackfillState(SyncTarget target, BackfillBatchResult result) {
-        Integer highWaterMark = null;
-        if (!target.isPullRequestBackfillInitialized() && result.maxIid() > 0) {
-            highWaterMark = result.maxIid();
-        }
+    /** The continuation recorded for this history, if the saved cursor still holds the skipped page. */
+    private @Nullable Continuation heldContinuation(HistoryKey key, @Nullable String savedCursor) {
+        Continuation held = continuations.get(key);
+        if (held == null || Objects.equals(held.heldCursor(), savedCursor)) return held;
+        continuations.remove(key, held);
+        return null;
+    }
 
-        Integer checkpoint = result.minIid() > 0 ? result.minIid() : null;
+    /**
+     * Saves one batch of one history.
+     *
+     * <p>An item that could not be stored keeps the saved cursor at its page, and the rest of history goes
+     * on from the continuation. When the final page is read while an item is owed, history does not
+     * complete: the next batch reads again from the saved cursor. The sync error names the skip until a
+     * pass reads every item.
+     */
+    private PassState applyBatch(
+            SyncTarget target,
+            HistoryKey key,
+            @Nullable Continuation held,
+            BackfillBatchResult result,
+            GitLabProjectAdmission.ProjectRead read) {
+        boolean issues = key.kind() == SyncCursorKind.ISSUE;
+        boolean owesItems = held != null || result.skipped() > 0;
+        boolean complete = result.complete() && !owesItems;
+        boolean initialized = issues ? target.isIssueBackfillInitialized() : target.isPullRequestBackfillInitialized();
 
-        if (result.complete() && result.nextCursor() == null) {
+        // The high-water mark is captured on the first batch; 0 means a history without items.
+        Integer highWaterMark = !initialized && (result.maxIid() > 0 || complete) ? Math.max(0, result.maxIid()) : null;
+        // The checkpoint is the lowest IID read (backfill counts down); 0 marks history complete.
+        Integer checkpoint = null;
+        if (complete) {
             checkpoint = 0;
+        } else if (result.minIid() > 0) {
+            checkpoint = result.minIid();
+        }
+        Integer savedCheckpoint = checkpoint;
+        String savedCursor = result.skipped() > 0 ? result.retryCursor() : result.nextCursor();
+
+        admission.runWrite(read, () -> {
+            if (issues) {
+                syncTargetProvider.updateIssueBackfillState(target.id(), highWaterMark, savedCheckpoint, null);
+            } else {
+                syncTargetProvider.updatePullRequestBackfillState(target.id(), highWaterMark, savedCheckpoint, null);
+            }
+            if (held == null) syncTargetProvider.updateSyncCursor(target.id(), key.kind(), savedCursor);
+            if (result.skipped() > 0) {
+                syncTargetProvider.updateSyncError(
+                        target.id(),
+                        SyncPass.HISTORICAL_BACKFILL,
+                        "Historical " + (issues ? "issue" : "merge request")
+                                + " backfill could not store some items (" + result.skipped()
+                                + " in the last batch). It reads them again before history completes.");
+            }
+        });
+
+        String next = result.nextCursor();
+        if (!owesItems || result.complete()) {
+            continuations.remove(key);
+        } else if (next != null) {
+            String heldCursor = held != null ? held.heldCursor() : result.retryCursor();
+            continuations.put(key, new Continuation(heldCursor, next));
         }
 
-        syncTargetProvider.updatePullRequestBackfillState(target.id(), highWaterMark, checkpoint, null);
+        if (!owesItems) return PassState.CLEAN;
+        return result.complete() ? PassState.REREAD : PassState.HOLDING;
+    }
 
-        String cursor = (result.complete() && result.nextCursor() == null) ? null : result.nextCursor();
-        syncTargetProvider.updateSyncCursor(target.id(), SyncCursorKind.PULL_REQUEST, cursor);
+    /** One history of one repository: its issues or its merge requests. */
+    private record HistoryKey(long syncTargetId, SyncCursorKind kind) {}
+
+    /** The saved cursor at the first skipped item's page, and where the pass reads next. */
+    private record Continuation(@Nullable String heldCursor, String nextCursor) {}
+
+    /** Whether a history owes skipped items after a batch, and whether it reads them again now. */
+    private enum PassState {
+        CLEAN,
+        HOLDING,
+        REREAD,
     }
 
     /**

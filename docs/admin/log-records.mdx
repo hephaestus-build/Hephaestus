@@ -161,7 +161,7 @@ Then its retention and access follow the policy for trace IDs.
 ## Privacy journal
 
 The `privacy.journal.recorded` event follows the database commit.
-It carries the kind in `privacy.journal.kind` and the entry ID in `privacy.journal.entry.id`.
+It carries the kind in `privacy.journal.kind`, the entry ID in `privacy.journal.entry.id` and the recording time in `privacy.journal.recorded.at`.
 The `privacy.journal.target.ids` field contains validated internal target IDs, such as the account, workspace or connection ID.
 Provider identity fields and links between research subjects and released rows stay in the restricted journal.
 Restrict access to the events.
@@ -170,6 +170,15 @@ Keep them while the oldest retained backup can restore data that the fact remove
 The `privacy.journal.bucket_check_failed` event means the server could not verify conditional writes and SHA-256 checksums at startup.
 The `privacy.journal.checksum_mismatch` event means an object under the entry's key had a different checksum.
 Investigate the journal bucket before retrying the entry.
+
+The `team_work.retention.changed` event follows a change of a default project end.
+It carries the journal entry ID in `privacy.journal.entry.id` and the workspace in `workspace.id`.
+`team_work.end_scope` is `WORKSPACE`: the default project end covers the whole workspace.
+`team_work.cleared` says whether the change cleared the default project end.
+For a set, `team_work.ends_on_day` and `team_work.keep_until_day` hold the default project end and the keep-until as days since 1970-01-01.
+
+`team_work.versions_shortened` counts the versions that the change ended earlier.
+The fact names no person, so the event carries all of it for a recovery without the journal bucket.
 
 ## Agent-job lifecycle
 
@@ -204,10 +213,11 @@ Each record has an `event.name` and `workspace.id`.
 
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
-| `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage`, `review.stage.outcome`, `duration.ms` |
+| `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage.name`, `review.stage.outcome`, `duration.ms` |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.kind`, `review.status`, `review.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |
+| `mentor.review.call_refused` | The model gateway refused the mentor's review call. A final refusal ends the attempt and its request. It is a warning, except for a changed AI choice or authorization. The call guard's refusal (`REVIEW_UNAVAILABLE`) is a warning. A passing refusal is information, and a later claim calls again | `review.id`, `mentor.attempt.id`, `mentor.attempt.epoch`, `mentor.call.reason` (the gateway's rule, such as `BUDGET`, or `STATUS_` and the HTTP status), `mentor.attempt.end_reason` (the end reason that the attempt and its request stored, such as `LIMIT_REACHED`. `NONE`: the commit stored nothing) |
 
 `practice_review.stage.ended` takes `workspace.id`, `job.id`, `job.attempt`, `review.id`, `run.id`, `run.epoch`, `subject.key` and the trace ID from the log context of its attempt. `job.attempt` starts at zero. `run.epoch` identifies the lease claim and starts at one. Join stages by `job.id` and `job.attempt`. Use `review.id` to join attempts of one review, and `run.id` with `run.epoch` to identify the holder.
 

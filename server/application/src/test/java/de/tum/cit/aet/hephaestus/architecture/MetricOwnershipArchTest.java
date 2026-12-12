@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.JavaSources.parse;
 import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
@@ -20,13 +21,11 @@ import com.sun.source.tree.ParenthesizedTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.TypeCastTree;
 import com.sun.source.tree.VariableTree;
-import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,11 +38,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaFileObject;
-import javax.tools.SimpleJavaFileObject;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,14 +87,12 @@ class MetricOwnershipArchTest {
                 .as("production sources, relative to the server/application working directory Gradle sets")
                 .isDirectory();
         var modules = ModulithVerificationTest.applicationModules();
-        var compiler = ToolProvider.getSystemJavaCompiler();
         List<String> violations = new ArrayList<>();
-        try (var paths = Files.walk(PRODUCTION_SOURCES);
-                var files = compiler.getStandardFileManager(null, null, null)) {
+        try (var paths = Files.walk(PRODUCTION_SOURCES)) {
             var sources = paths.filter(path -> path.toString().endsWith(".java"))
                     .sorted()
                     .toList();
-            var units = parse(files.getJavaFileObjectsFromPaths(sources));
+            var units = parse(sources);
             Set<String> catalogs = new HashSet<>();
             Map<String, String> nameOwners = new HashMap<>();
             for (var unit : units) {
@@ -203,42 +195,13 @@ class MetricOwnershipArchTest {
     @Test
     void shouldPermitTheSharedMentoringRecorderAcrossModules() throws IOException {
         String catalog = "de.tum.cit.aet.hephaestus.relationship.metrics.MentoringMetrics";
-        for (String module : List.of("learning", "mentoring")) {
-            String sourcePackage = "package de.tum.cit.aet.hephaestus." + module + "; ";
-            assertThat(ownershipViolations(
-                            parse(sourcePackage
-                                    + "import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;"),
-                            Set.of(catalog)))
-                    .isEmpty();
-            assertThat(ownershipViolations(parse(sourcePackage + "import " + catalog + ";"), Set.of(catalog)))
-                    .hasSize(1);
-        }
-    }
-
-    private static List<CompilationUnitTree> parse(Iterable<? extends JavaFileObject> sources) throws IOException {
-        var diagnostics = new DiagnosticCollector<JavaFileObject>();
-        List<CompilationUnitTree> units = new ArrayList<>();
-        var compiler = ToolProvider.getSystemJavaCompiler();
-        try (var files = compiler.getStandardFileManager(diagnostics, null, null)) {
-            var task = (JavacTask) compiler.getTask(null, files, diagnostics, List.of("-proc:none"), null, sources);
-            task.parse().forEach(units::add);
-        }
-        assertThat(diagnostics.getDiagnostics().stream()
-                        .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
-                        .toList())
-                .as("Java source parsing errors")
+        String sourcePackage = "package de.tum.cit.aet.hephaestus.mentor; ";
+        assertThat(ownershipViolations(
+                        parse(sourcePackage + "import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;"),
+                        Set.of(catalog)))
                 .isEmpty();
-        return units;
-    }
-
-    private static CompilationUnitTree parse(String source) throws IOException {
-        var file = new SimpleJavaFileObject(URI.create("string:///Fixture.java"), JavaFileObject.Kind.SOURCE) {
-            @Override
-            public CharSequence getCharContent(boolean ignoreEncodingErrors) {
-                return source;
-            }
-        };
-        return parse(List.of(file)).getFirst();
+        assertThat(ownershipViolations(parse(sourcePackage + "import " + catalog + ";"), Set.of(catalog)))
+                .hasSize(1);
     }
 
     private static Set<String> catalogReferences(CompilationUnitTree unit, Set<String> catalogs) {

@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -221,6 +222,19 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         assertWithheld(review(ReviewOrigin.EVENT, team), FeedbackProducerReason.NOT_REQUESTED); // T8
     }
 
+    /**
+     * ADR 0118, amendment of 2026-12-09: a trial of the team's board is for the team and the team mentor is on, and its
+     * seal still records nothing for the team.
+     */
+    @Test
+    void shouldRecordNothingForTheTeamWhenATrialOfItsBoardSeals() {
+        var trial = review(ReviewOrigin.TRIAL, team);
+
+        assertThat(seal(trial).producer()).isEqualTo(FeedbackProducer.OBSERVATIONS);
+        assertThat(teamFeedback(trial)).isEmpty();
+        assertThat(events(trial)).isZero();
+    }
+
     @Test
     void shouldGiveOnlyTheObservationsOfAnInactiveWorkspace() {
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
@@ -238,6 +252,20 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
             assertThat(pin(sealing)).isEqualTo("OBSERVATIONS");
             assertThat(teamFeedback(sealing)).isEmpty();
         }
+    }
+
+    /** A person's issue skips the team rule: LEGACY composes its private feedback, so its seal pins LEGACY. */
+    @Test
+    void shouldSealAPersonsIssueReviewOnLegacy() {
+        var issue = data.onOtherWork(course, new ItemKind("scm.issue"), 43L);
+        var pending = admissions.pending(issue, Instant.now(), null);
+        var sealing = new Sealing(pending.review().getId(), pending.jobId());
+
+        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+
+        assertThat(pin(sealing)).isEqualTo("LEGACY");
+        assertThat(teamFeedback(sealing)).isEmpty();
+        assertThat(events(sealing)).isZero();
     }
 
     @Test

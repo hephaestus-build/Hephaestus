@@ -54,17 +54,25 @@ async function scratch(t: { after: (callback: () => Promise<void>) => void }) {
 }
 
 await test("the verifiers of a release are the nearest one and the latest stable one", () => {
-	// Tooling up to rc.4 is the manual steps', so it never blocks a release after rc.5.
-	const later = [...releases.slice(0, 3), published("v1.0.0-rc.5"), published("v1.0.0-rc.8")];
-	assert.deepEqual(verifiersOf(later, "v1.0.0-rc.9"), ["v1.0.0-rc.8", "v1.0.0-rc.5"]);
-	// Until a stable release exists, the hosts that the manual steps moved stay on rc.5.
-	assert.deepEqual(verifiersOf(later, "v1.0.0"), ["v1.0.0-rc.8", "v1.0.0-rc.5"]);
-	assert.deepEqual(verifiersOf(later, "v1.0.0-rc.6"), ["v1.0.0-rc.5"]);
-	assert.deepEqual(verifiersOf(releases, "v1.0.0-rc.5"), ["v1.0.0-rc.4", "v0.95.1"]);
+	// A host below the upgrade floor cannot upgrade past it, so its tooling never verifies a later release.
+	const candidates = [...releases.slice(0, 3), published("v1.0.0-rc.5"), published("v1.0.0-rc.8")];
+	assert.deepEqual(verifiersOf(candidates, "v1.0.0-rc.9", "v1.0.0-rc.4"), [
+		"v1.0.0-rc.8",
+		"v1.0.0-rc.4",
+	]);
+	// Until a stable release exists, a host can stay on the upgrade floor.
+	assert.deepEqual(verifiersOf(candidates, "v1.0.0", "v1.0.0-rc.5"), [
+		"v1.0.0-rc.8",
+		"v1.0.0-rc.5",
+	]);
+	assert.deepEqual(verifiersOf(candidates, "v1.0.0-rc.6", "v1.0.0-rc.5"), ["v1.0.0-rc.5"]);
 	// A host on v1.0.0 never ran the candidate.
-	assert.deepEqual(verifiersOf(releases, "v1.1.0"), ["v1.1.0-rc.1", "v1.0.0"]);
-	assert.deepEqual(verifiersOf(releases, "v1.0.1"), ["v1.0.0"]);
-	// A backport never compares itself with a newer line.
+	assert.deepEqual(verifiersOf(releases, "v1.1.0", "v1.0.0-rc.4"), ["v1.1.0-rc.1", "v1.0.0"]);
+	assert.deepEqual(verifiersOf(releases, "v1.0.1", "v1.0.0-rc.4"), ["v1.0.0"]);
+	// The floor of the working tree applies by default; this release history has no release from it on.
+	assert.deepEqual(verifiersOf(candidates, "v1.0.0"), []);
+	// A release up to the floor, such as a backport, keeps its own older verifiers.
+	assert.deepEqual(verifiersOf(releases, "v1.0.0-rc.4", "v1.0.0-rc.4"), ["v1.0.0-rc.3", "v0.95.1"]);
 	assert.deepEqual(verifiersOf(releases, "v0.95.2"), ["v0.95.1"]);
 	assert.deepEqual(verifiersOf(releases, "v0.95.1"), []);
 	assert.throws(() => verifiersOf(releases, "latest"), /not a release tag/u);
@@ -77,8 +85,10 @@ await test("a pushed tag or a draft runs no code in the release job", () => {
 		{ ...published("v1.0.0-rc.97"), isDraft: true },
 		...releases,
 	];
-	assert.deepEqual(verifiersOf(hostile, "v1.0.1"), ["v1.0.0"]);
-	assert.deepEqual(verifiersOf([...hostile, published("v1.0.0-rc.5")], "v1.0.0"), ["v1.0.0-rc.5"]);
+	assert.deepEqual(verifiersOf(hostile, "v1.0.1", "v1.0.0-rc.4"), ["v1.0.0"]);
+	assert.deepEqual(verifiersOf([...hostile, published("v1.0.0-rc.5")], "v1.0.0", "v1.0.0-rc.5"), [
+		"v1.0.0-rc.5",
+	]);
 });
 
 await test("each verifier reads this release from a bare tree of its own tag", async (t) => {
@@ -119,13 +129,13 @@ await test("each verifier reads this release from a bare tree of its own tag", a
 await test("a refusal by any verifier fails the release and names that verifier", async (t) => {
 	const { calls, run } = tools(async (script) => {
 		if (script.includes("previous-verifier-")) {
-			throw new Error("hephaestus-1.0.0-rc.5.tgz does not pin the v1.0.0-rc.5 images");
+			throw new Error("hephaestus-1.0.1.tgz does not pin the v1.0.1 images");
 		}
 		return "";
 	});
 	await assert.rejects(
 		checkPreviousVerifiers(
-			"v1.0.0-rc.5",
+			"v1.0.1",
 			commit,
 			await scratch(t),
 			"inventory.json",
@@ -134,7 +144,7 @@ await test("a refusal by any verifier fails the release and names that verifier"
 			noBreaks,
 		),
 		(error: Error) => {
-			assert.match(error.message, /verifier of v1\.0\.0-rc\.4 did not accept v1\.0\.0-rc\.5/u);
+			assert.match(error.message, /verifier of v1\.0\.0 did not accept v1\.0\.1/u);
 			assert.match(String(error.cause), /does not pin/u);
 			return true;
 		},

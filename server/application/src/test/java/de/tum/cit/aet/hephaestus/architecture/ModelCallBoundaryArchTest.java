@@ -42,19 +42,25 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
                             && access.getName().equals("apiKey")))
             .because("only the model proxy authenticates a model call");
 
+    /** A mentor attempt has no run: its lease owns its call, and its dispatch fence holds around the send. */
+    private static final String MENTOR_REVIEW_CALLS = "de.tum.cit.aet.hephaestus.agent.proxy.MentorReviewCallAdapter";
+
     /** No other JVM caller can make a model call on its own routing, including report drafting. */
     static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()
             .that()
             .doNotHaveFullyQualifiedName(LlmModelProbeGateway.class.getName())
             .and()
             .doNotHaveFullyQualifiedName(PROXY_SERVICE)
+            .and()
+            .doNotHaveFullyQualifiedName(MENTOR_REVIEW_CALLS)
             .should()
             .accessTargetWhere(DescribedPredicate.<JavaAccess<?>>describe(
                     "the proxy's in-process model sender",
                     access -> access instanceof JavaCodeUnitAccess<?>
                             && access.getTargetOwner().getName().equals(PROXY_SERVICE)
                             && access.getName().equals("serve")))
-            .because("a draft calls its model through the sandbox run credential");
+            .because("a draft calls its model through the sandbox run credential, and a mentor attempt's call is"
+                    + " owned by its lease and sent inside its dispatch fence");
 
     /** The model egress guard customizes the Spring client builders; an OkHttp client built here would be outside it. */
     static final ArchRule NO_OWN_OKHTTP_CLIENT = noClasses()
@@ -93,7 +99,7 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    @DisplayName("only capability probes can enter the model proxy without a run")
+    @DisplayName("only capability probes and mentor attempts can enter the model proxy without a run")
     void onlyProbesEnterWithoutARun() {
         ONLY_PROBES_ENTER_WITHOUT_A_RUN.check(classes);
     }

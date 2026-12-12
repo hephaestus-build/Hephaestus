@@ -91,7 +91,7 @@ export const Loading = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: new Error("down"), onRetry: fn() } },
+	args: { state: { status: "error", pending: false, error: new Error("down"), onRetry: fn() } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);

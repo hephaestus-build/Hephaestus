@@ -154,9 +154,12 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 .anySatisfy(detail -> assertThat(detail).contains("RunsPlainJdbc"))
                 .noneSatisfy(detail -> assertThat(detail).contains("QueriesThroughARepository"))
                 .noneSatisfy(detail -> assertThat(detail).contains("ConstantQueries"));
-        checkedSqlOnly(DescribedPredicate.describe(
-                        "mentoring classes", type -> MentoringModules.holds(type.getPackageName())))
-                .check(classes);
+        LegacyBoundaryBaseline.assertRuleMatches(
+                "mentoring-direct-sql",
+                checkedSqlOnly(DescribedPredicate.describe(
+                        "mentoring classes", type -> MentoringModules.holds(type.getPackageName()))),
+                classes,
+                "Use a repository query annotation so the table ownership check can read the complete statement");
     }
 
     /** A call of, or a method reference to, an entity manager's native query, whichever overload. */
@@ -200,8 +203,7 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .areAssignableTo(DataSource.class)
                 .orShould(CREATE_NATIVE_QUERY)
-                .because("a query annotation is SQL that the table ownership test can read whole")
-                .allowEmptyShould(true);
+                .because("a query annotation is SQL that the table ownership test can read whole");
     }
 
     /** The SQL sites of one class: the source statements outside query annotations, and each compiled annotation. */

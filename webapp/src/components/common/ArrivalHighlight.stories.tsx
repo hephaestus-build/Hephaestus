@@ -1,7 +1,10 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ARRIVAL_SHEEN_MS, ARRIVAL_STILL_MS, ArrivalHighlight } from "./ArrivalHighlight";
+import { withAnimationTime } from "@/stories/animation-time";
+import { withMotionPreference } from "@/stories/motion-preference";
+
+import { ARRIVAL_STILL_MS, ArrivalHighlight } from "./ArrivalHighlight";
 
 const meta = preview.meta({
 	component: ArrivalHighlight,
@@ -20,26 +23,37 @@ const meta = preview.meta({
  * highlight is gone and the caller hears it ended. No pulse, no repeat.
  */
 export const SweepsOnce = meta.story({
+	beforeEach: withMotionPreference(false),
+	decorators: [withAnimationTime()],
 	play: async ({ args, canvasElement }) => {
-		const highlight = () => canvasElement.querySelector("[data-arrival-highlight]");
-		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		if (reduced) {
-			// Nothing moves: a still wash, which goes after its time.
-			await expect(highlight()).toHaveAttribute("data-arrival-highlight", "still");
-			await expect(canvasElement.querySelector("[data-arrival-sheen]")).toBeNull();
-		} else {
-			await expect(highlight()).toHaveAttribute("data-arrival-highlight", "sheen");
-			const band = canvasElement.querySelector<HTMLElement>("[data-arrival-sheen]");
-			await expect(band?.className).toContain("via-highlight/15");
-			await expect(band?.getAnimations()).toHaveLength(1);
-			await expect(band?.getAnimations()[0]?.effect?.getComputedTiming().iterations).toBe(1);
+		const band = canvasElement.querySelector<HTMLElement>("[data-arrival-sheen]");
+		const animation = band?.getAnimations()[0];
+		if (animation === undefined) {
+			throw new Error("The highlight must sweep");
 		}
+		await expect(band?.className).toContain("via-highlight/15");
+		await expect(band?.getAnimations()).toHaveLength(1);
+		await expect(animation.effect?.getComputedTiming().iterations).toBe(1);
+		animation.finish();
+		await waitFor(async () => {
+			await expect(canvasElement.querySelector("[data-arrival-highlight]")).toBeNull();
+			await expect(args.onDone).toHaveBeenCalledOnce();
+		});
+	},
+});
+
+export const StillWashUnderReducedMotion = meta.story({
+	beforeEach: withMotionPreference(true),
+	play: async ({ args, canvasElement }) => {
+		const highlight = canvasElement.querySelector("[data-arrival-highlight]");
+		await expect(highlight).toHaveAttribute("data-arrival-highlight", "still");
+		await expect(highlight?.getAnimations({ subtree: true })).toHaveLength(0);
 		await waitFor(
 			async () => {
-				await expect(highlight()).toBeNull();
+				await expect(highlight?.isConnected).toBe(false);
+				await expect(args.onDone).toHaveBeenCalledOnce();
 			},
-			{ timeout: Math.max(ARRIVAL_SHEEN_MS, ARRIVAL_STILL_MS) + 1500 },
+			{ timeout: ARRIVAL_STILL_MS + 1500 },
 		);
-		await expect(args.onDone).toHaveBeenCalledOnce();
 	},
 });

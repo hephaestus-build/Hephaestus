@@ -206,8 +206,7 @@ public final class FeedbackDraftBuilder {
                 anchor == null ? null : anchor.startLine(),
                 anchor == null ? null : anchor.endLine(),
                 anchor == null ? null : anchor.side(),
-                id.toString(),
-                kind == FeedbackCopyKind.CHAT_TURN ? null : FeedbackIds.writeMarker(id));
+                id.toString());
     }
 
     /**

@@ -29,8 +29,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * A workspace admin's course end, which ends the time the workspace's project teams' submitted work is kept (ADR 0165,
- * policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project routes do.
+ * A workspace admin's default project end, which ends the time the workspace's project teams' submitted work is kept
+ * (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project
+ * routes do.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -44,7 +45,7 @@ public class TeamWorkRetentionController {
 
     @GetMapping
     @Operation(operationId = "getTeamWorkRetention", summary = "Read how long team work is kept")
-    @ApiResponse(responseCode = "200", description = "The course end and when the team work it covers ends")
+    @ApiResponse(responseCode = "200", description = "The default project end and when the team work it covers ends")
     @ApiResponse(
             responseCode = "404",
             description = "Team mentoring is off in the workspace",
@@ -56,13 +57,13 @@ public class TeamWorkRetentionController {
     @PutMapping
     @Operation(
             operationId = "setTeamWorkRetention",
-            summary = "Set the course end",
-            description = "Each submitted version ends at the start of the day after the course end plus the keep"
-                    + " period, or 365 days after its submission if that is earlier. A stored end only moves earlier:"
-                    + " a later course end applies to later submissions only.")
+            summary = "Set the default project end",
+            description = "Each submitted version ends at the start of the day after the default project end plus the"
+                    + " keep period, or 365 days after its submission if that is earlier. A stored end only moves"
+                    + " earlier: a later default project end applies to later submissions only.")
     @ApiResponse(
             responseCode = "200",
-            description = "The course end is set",
+            description = "The default project end is set",
             content = @Content(schema = @Schema(implementation = TeamWorkRetentionDTO.class)))
     @ApiResponse(
             responseCode = "404",
@@ -73,18 +74,22 @@ public class TeamWorkRetentionController {
             description = "The change would end submitted work earlier than planned and was sent without confirm"
                     + " (problem type retention-shortens), or another change got in the way (concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The default project end is set and its recovery record is pending (journal-pending)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_WORK_RETENTION")
     public TeamWorkRetentionDTO set(
             WorkspaceContext workspace, @Valid @RequestBody SetTeamWorkRetentionRequestDTO request) {
-        return retention.set(workspace.id(), request.courseEndsOn(), Boolean.TRUE.equals(request.confirm()));
+        return retention.set(workspace.id(), request.defaultProjectEndsOn(), Boolean.TRUE.equals(request.confirm()));
     }
 
     @DeleteMapping
     @Operation(
             operationId = "clearTeamWorkRetention",
-            summary = "Clear the course end",
+            summary = "Clear the default project end",
             description = "Later submissions end 365 days after they are submitted. Stored ends stay as they are.")
-    @ApiResponse(responseCode = "204", description = "The workspace has no course end")
+    @ApiResponse(responseCode = "204", description = "The workspace has no default project end")
     @ApiResponse(
             responseCode = "404",
             description = "Team mentoring is off in the workspace",
@@ -92,6 +97,10 @@ public class TeamWorkRetentionController {
     @ApiResponse(
             responseCode = "409",
             description = "Another change got in the way (problem type concurrent-modification)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The default project end is cleared and its recovery record is pending (journal-pending)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_WORK_RETENTION")
     @RecentSignInExempt(reason = "clears a date that only later submissions read; an admin can set it again")

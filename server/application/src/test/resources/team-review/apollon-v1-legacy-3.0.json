@@ -1,0 +1,245 @@
+{
+  "version": "3.0.0",
+  "type": "ClassDiagram",
+  "size": {
+    "width": 800,
+    "height": 600
+  },
+  "interactive": {
+    "elements": {},
+    "relationships": {}
+  },
+  "elements": {
+    "c-order": {
+      "id": "c-order",
+      "name": "Order",
+      "type": "Class",
+      "owner": null,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 260,
+        "height": 100
+      },
+      "attributes": [
+        "a-order-total"
+      ],
+      "methods": [
+        "m-order-pay"
+      ]
+    },
+    "a-order-total": {
+      "id": "a-order-total",
+      "name": "- total: Money",
+      "type": "ClassAttribute",
+      "owner": "c-order",
+      "bounds": {
+        "x": 0,
+        "y": 40,
+        "width": 260,
+        "height": 30
+      }
+    },
+    "m-order-pay": {
+      "id": "m-order-pay",
+      "name": "+ pay(): void",
+      "type": "ClassMethod",
+      "owner": "c-order",
+      "bounds": {
+        "x": 0,
+        "y": 70,
+        "width": 260,
+        "height": 30
+      }
+    },
+    "c-line": {
+      "id": "c-line",
+      "name": "OrderLine",
+      "type": "Class",
+      "owner": null,
+      "bounds": {
+        "x": 480,
+        "y": 0,
+        "width": 260,
+        "height": 70
+      },
+      "attributes": [
+        "a-line-qty"
+      ],
+      "methods": []
+    },
+    "a-line-qty": {
+      "id": "a-line-qty",
+      "name": "- quantity: int",
+      "type": "ClassAttribute",
+      "owner": "c-line",
+      "bounds": {
+        "x": 480,
+        "y": 40,
+        "width": 260,
+        "height": 30
+      }
+    },
+    "c-pay": {
+      "id": "c-pay",
+      "name": "PaymentService",
+      "type": "Interface",
+      "owner": null,
+      "bounds": {
+        "x": 0,
+        "y": 300,
+        "width": 260,
+        "height": 80
+      },
+      "attributes": [],
+      "methods": [
+        "m-pay-charge"
+      ]
+    },
+    "m-pay-charge": {
+      "id": "m-pay-charge",
+      "name": "+ charge(amount: Money): boolean",
+      "type": "ClassMethod",
+      "owner": "c-pay",
+      "bounds": {
+        "x": 0,
+        "y": 340,
+        "width": 260,
+        "height": 30
+      }
+    },
+    "c-card": {
+      "id": "c-card",
+      "name": "CardPayment",
+      "type": "Class",
+      "owner": null,
+      "bounds": {
+        "x": 480,
+        "y": 300,
+        "width": 260,
+        "height": 70
+      },
+      "attributes": [],
+      "methods": [
+        "m-card-charge"
+      ]
+    },
+    "m-card-charge": {
+      "id": "m-card-charge",
+      "name": "+ charge(amount: Money): boolean",
+      "type": "ClassMethod",
+      "owner": "c-card",
+      "bounds": {
+        "x": 480,
+        "y": 340,
+        "width": 260,
+        "height": 30
+      }
+    }
+  },
+  "relationships": {
+    "e-lines": {
+      "id": "e-lines",
+      "name": "",
+      "type": "ClassComposition",
+      "owner": null,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "path": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 1,
+          "y": 1
+        }
+      ],
+      "source": {
+        "element": "c-line",
+        "direction": "Left",
+        "multiplicity": "1..*",
+        "role": ""
+      },
+      "target": {
+        "element": "c-order",
+        "direction": "Right",
+        "multiplicity": "",
+        "role": ""
+      }
+    },
+    "e-uses": {
+      "id": "e-uses",
+      "name": "uses",
+      "type": "ClassUnidirectional",
+      "owner": null,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "path": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 1,
+          "y": 1
+        }
+      ],
+      "source": {
+        "element": "c-order",
+        "direction": "Down",
+        "multiplicity": "",
+        "role": ""
+      },
+      "target": {
+        "element": "c-pay",
+        "direction": "Up",
+        "multiplicity": "",
+        "role": ""
+      }
+    },
+    "e-realizes": {
+      "id": "e-realizes",
+      "name": "",
+      "type": "ClassRealization",
+      "owner": null,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "path": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 1,
+          "y": 1
+        }
+      ],
+      "source": {
+        "element": "c-card",
+        "direction": "Left",
+        "multiplicity": "",
+        "role": ""
+      },
+      "target": {
+        "element": "c-pay",
+        "direction": "Right",
+        "multiplicity": "",
+        "role": ""
+      }
+    }
+  },
+  "assessments": {}
+}

@@ -69,6 +69,7 @@ export function ReviewTimeCard({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load the review time"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

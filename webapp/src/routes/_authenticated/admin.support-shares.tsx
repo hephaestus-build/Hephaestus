@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { LifeBuoy } from "lucide-react";
 import { z } from "zod";
+import { readRetry } from "@/components/common/panel-state";
 
 import {
 	listReceivedSupportSharesOptions,
@@ -47,9 +48,7 @@ function SupportSharesRoute() {
 		listState = {
 			status: "error",
 			error: list.error,
-			onRetry: () => {
-				void list.refetch();
-			},
+			...readRetry(list),
 		};
 	} else {
 		listState = { status: "ready", shares: list.data };
@@ -63,9 +62,7 @@ function SupportSharesRoute() {
 			reading = {
 				status: "error",
 				error: read.error,
-				onRetry: () => {
-					void read.refetch();
-				},
+				...readRetry(read),
 			};
 		} else {
 			reading = { status: "ready", share: read.data };

@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -32,6 +34,20 @@ public class FeedbackVisibilityService {
     public boolean withdrawn(long workspaceId, UUID feedbackId) {
         return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
                 .anyMatch(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW);
+    }
+
+    /** The decision that withdrew this feedback, if the feedback is withdrawn now. */
+    public Optional<FeedbackDecisionRepository.Visibility> withdrawal(long workspaceId, UUID feedbackId) {
+        return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
+                .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
+                .findFirst();
+    }
+
+    /** The newest decision of this kind on this feedback, also one that a later decision has undone since. */
+    public Optional<FeedbackDecision> last(long workspaceId, UUID feedbackId, FeedbackDecisionAction action) {
+        return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
+                .filter(decision -> decision.getAction() == action)
+                .findFirst();
     }
 
     public Map<UUID, Instant> withdrawnAt(long workspaceId, Collection<UUID> feedbackIds) {

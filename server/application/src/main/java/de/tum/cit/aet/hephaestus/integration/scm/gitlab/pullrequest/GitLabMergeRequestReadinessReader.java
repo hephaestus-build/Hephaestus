@@ -24,8 +24,8 @@ import org.springframework.stereotype.Service;
  * Reads one merge request's merge readiness from GitLab: its head, merge status, head pipeline, reviewers and
  * approvers. A webhook stores what it carries and none of these, so the message handler reads them after the event,
  * outside its transaction, and the readiness bean applies them only while they still describe the stored head
- * ({@link GitLabMergeRequestReadiness#applyReadiness}). Review preparation also reads the paired diff refs when
- * GitLab has not provided the diff base yet.
+ * ({@link GitLabMergeRequestReadiness#applyReadiness}). The ledger also reads the paired diff refs for a pending
+ * occasion.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -129,7 +129,12 @@ public class GitLabMergeRequestReadinessReader {
     }
 
     /** The immutable head and base from one GitLab diff version. */
-    public record DiffRefs(String head, String base) {}
+    public record DiffRefs(
+            String head, String base, @Nullable String targetBranch) {
+        public DiffRefs(String head, String base) {
+            this(head, base, null);
+        }
+    }
 
     /**
      * What GitLab says about a merged merge request's merge: who merged it, when, and the commit it left. Each is
@@ -153,6 +158,16 @@ public class GitLabMergeRequestReadinessReader {
      *     project, head and version: then nothing is known
      */
     public @Nullable Facts read(Long scopeId, String projectPath, int iid) {
+        return read(scopeId, projectPath, iid, true);
+    }
+
+    /** Reads one merge request without the extra terminal approval lookup. */
+    @Nullable
+    public Facts readForDiffBase(long scopeId, String projectPath, int iid) {
+        return read(scopeId, projectPath, iid, false);
+    }
+
+    private @Nullable Facts read(Long scopeId, String projectPath, int iid, boolean readApprovalRows) {
         String context = sanitizeForLog(projectPath) + "!" + iid;
         HttpGraphQlClient client;
         try {
@@ -185,7 +200,8 @@ public class GitLabMergeRequestReadinessReader {
                 if (facts == null) {
                     log.warn("GitLab did not describe the merge request whole: context={}", context);
                 }
-                if (facts != null
+                if (readApprovalRows
+                        && facts != null
                         && "merged".equalsIgnoreCase(facts.state())
                         && facts.approvers() != null
                         && !GitLabMergeRequestReadiness.isSettling(facts.detailedMergeStatus())) {

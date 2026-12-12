@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -237,10 +238,16 @@ public class ScmContextLoader implements ContextLoader {
         String sha = checkout.head();
         String cite = "@" + sha.substring(0, 7);
         String folderPath = parsed.folderPath();
+        long repositoryId = Objects.requireNonNull(repository.getId(), "A mirrored repository has an id");
         return new Loaded() {
             @Override
             public String path() {
                 return folderPath;
+            }
+
+            @Override
+            public long repositoryId() {
+                return repositoryId;
             }
 
             @Override

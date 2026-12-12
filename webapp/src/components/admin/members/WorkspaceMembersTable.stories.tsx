@@ -51,6 +51,9 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: "Search members" })).toBeVisible();
+		await expect(
+			canvas.getByRole("button", { name: "Hide Alice Johnson from workspace activity" }),
+		).toHaveAttribute("data-agent-confirm", "Hides or shows Alice Johnson in workspace activity.");
 		// The sort lives in the URL, so a column is always sorted — and which one has to be legible
 		// to a screen reader, not only to whoever can see the arrow.
 		await expect(canvas.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
@@ -187,6 +190,9 @@ export const RoleChangePending = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Role of Bob Smith" })).toBeDisabled();
 		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toBeEnabled();
+		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 	},
 });
 
@@ -278,6 +284,9 @@ export const RoleSetInHephaestus = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const row = within(rowOf(canvas, "Alice Johnson"));
 		await expect(row.getByText("Set in Hephaestus")).toBeVisible();
+		await expect(
+			row.getByRole("button", { name: "Use GitHub role for Alice Johnson" }),
+		).toHaveAttribute("data-agent-hidden");
 		await userEvent.click(row.getByRole("button", { name: "Use GitHub role for Alice Johnson" }));
 		await expect(args.onFollowProvider).toHaveBeenCalledWith(
 			expect.objectContaining({ name: "Alice Johnson" }),
@@ -342,7 +351,7 @@ export const AtTwoHundredPercentZoom = meta.story({
 
 export const Loading = meta.story({
 	args: {
-		isLoading: true,
+		loading: true,
 		members: [],
 		rowCount: 0,
 	},
@@ -368,7 +377,7 @@ export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
-		isLoading: false,
+		loading: false,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();

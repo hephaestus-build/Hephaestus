@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.result.dto.ResultEvidenceDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ResultExampleDTO;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
@@ -219,27 +220,27 @@ public class ResultPresentation {
                 m.getRemovalReason());
     }
 
-    public List<ReviewBoundFeedbackDTO> boundFeedback(Result r) {
-        return communication.boundFeedback(r.getWorkspaceId(), r.getId()).stream()
+    public List<ReviewBoundFeedbackDTO> boundFeedback(Result r, TeamContent content) {
+        return communication.boundFeedback(r.getWorkspaceId(), r.getId(), content.endedReviewsParameter()).stream()
                 .map(row -> new ReviewBoundFeedbackDTO(
                         row.getId(), row.getDestination(), row.getState(), row.getDeliveredAt(), row.getWithdrawn()))
                 .toList();
     }
 
     /** When each of {@code ids} was last disagreed with, for the results that were. */
-    public Map<UUID, Instant> latestDisagreements(long workspaceId, Collection<UUID> ids) {
+    public Map<UUID, Instant> latestDisagreements(long workspaceId, Collection<UUID> ids, TeamContent content) {
         if (ids.isEmpty()) return Map.of();
         Map<UUID, Instant> latest = new HashMap<>();
         communication
-                .latestDisagreements(workspaceId, ids.toArray(UUID[]::new))
+                .latestDisagreements(workspaceId, ids.toArray(UUID[]::new), content.endedReviewsParameter())
                 .forEach(row -> latest.put(row.getResultId(), row.getRespondedAt()));
         return latest;
     }
 
     /** Each current disagreement, with its explanation only while it is a correction ({@link CorrectionWindow}). */
-    public List<FeedbackDisagreementDTO> disagreements(Result r) {
+    public List<FeedbackDisagreementDTO> disagreements(Result r, TeamContent content) {
         var now = clock.instant();
-        return communication.disagreements(r.getWorkspaceId(), r.getId()).stream()
+        return communication.disagreements(r.getWorkspaceId(), r.getId(), content.endedReviewsParameter()).stream()
                 .map(row -> new FeedbackDisagreementDTO(
                         row.getId(),
                         row.getDestination(),

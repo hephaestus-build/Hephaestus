@@ -25,7 +25,7 @@ function ready(fields: Partial<Omit<Ready, "status" | "onChange" | "onReset">> =
 	return {
 		status: "ready",
 		settings: DEFAULTS,
-		isSaving: false,
+		pending: false,
 		onChange: vi.fn(),
 		onReset: vi.fn(),
 		...fields,
@@ -66,7 +66,7 @@ describe("ContactSettingsSection", () => {
 	});
 
 	it("holds every control while a change saves", () => {
-		render(<ContactSettingsSection state={ready({ settings: CHOSEN, isSaving: true })} />);
+		render(<ContactSettingsSection state={ready({ settings: CHOSEN, pending: true })} />);
 
 		expect(screen.getByRole("switch", { name: "Pause Hephaestus" }).getAttribute("aria-busy")).toBe(
 			"true",
@@ -78,10 +78,18 @@ describe("ContactSettingsSection", () => {
 	});
 
 	it("shows the current settings when they changed somewhere else", () => {
-		render(<ContactSettingsSection state={ready({ saveProblem: { kind: "stale" } })} />);
+		const { rerender } = render(<ContactSettingsSection state={ready()} />);
+		const regions = screen.getAllByRole("status").filter((region) => region.textContent === "");
+		const title = "Your contact settings changed somewhere else";
+		expect(screen.queryByText(title)).toBeNull();
 
-		screen.getByText("Your contact settings changed somewhere else");
-		screen.getByText("These are the current settings. Make your change again.");
+		rerender(<ContactSettingsSection state={ready({ saveProblem: { kind: "stale" } })} />);
+
+		const region = screen.getByText(title).closest('[role="status"]');
+		expect(regions).toContain(region);
+		expect(region?.textContent).toContain(
+			"These are the current settings. Make your change again.",
+		);
 	});
 
 	it("says a failed change was not saved", () => {
@@ -120,7 +128,7 @@ describe("ContactSettingsSection", () => {
 		const onRetry = vi.fn();
 		render(
 			<ContactSettingsSection
-				state={{ status: "error", error: new Error("Network down"), onRetry }}
+				state={{ pending: false, status: "error", error: new Error("Network down"), onRetry }}
 			/>,
 		);
 

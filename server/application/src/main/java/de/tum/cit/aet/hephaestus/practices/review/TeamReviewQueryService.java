@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The reviews of a team project, as its current members and the workspace's staff read them (ADR 0167 decision 3).
+ * The reviews of a team project, as its current members read them.
  * Every read asks the content audience guard, which also reads the account's status. A reader who may not read a
  * review gets the same answer as for a review that does not exist.
  */

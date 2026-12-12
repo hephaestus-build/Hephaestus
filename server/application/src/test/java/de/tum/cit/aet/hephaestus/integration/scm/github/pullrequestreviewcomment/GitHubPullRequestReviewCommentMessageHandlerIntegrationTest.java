@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -42,6 +45,15 @@ class GitHubPullRequestReviewCommentMessageHandlerIntegrationTest extends BaseIn
 
     @Autowired
     private PullRequestReviewCommentRepository commentRepository;
+
+    @Autowired
+    private PullRequestReviewThreadRepository threadRepository;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private PullRequestRepository pullRequestRepository;
@@ -237,9 +249,86 @@ class GitHubPullRequestReviewCommentMessageHandlerIntegrationTest extends BaseIn
                 .hasSize(1);
     }
 
-    private GitHubPullRequestReviewCommentEventDTO loadPayload(String filename, String action) throws IOException {
+    @Test
+    void shouldDeleteTheSyncedRootAndKeepItsReplyWhenTheWebhookIsRedelivered() throws Exception {
+        var thread = persistThreadWithRootAndReply();
+        var deleteEvent = loadPayload("pull_request_review_comment.deleted");
+
+        handler.handleEvent(deleteEvent);
+        handler.handleEvent(deleteEvent);
+
+        assertRootDeletedAndReplyKept(thread);
+        assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
+                .extracting(ScmDomainEvent.ReviewCommentDeleted::commentId)
+                .containsExactly(deleteEvent.comment().id());
+    }
+
+    @Test
+    void shouldClearBothOptionalLinksWhenTheDatabaseDeletesTheRoot() throws Exception {
+        var thread = persistThreadWithRootAndReply();
+
+        assertThat(jdbc.update("DELETE FROM pull_request_review_comment WHERE id = ?", thread.rootId()))
+                .isEqualTo(1);
+
+        assertRootDeletedAndReplyKept(thread);
+    }
+
+    private StoredThread persistThreadWithRootAndReply() throws IOException {
+        ObjectNode json = loadPayloadObject("pull_request_review_comment.created");
+        var createEvent = objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class);
+        createTestPullRequest(
+                required(createEvent.pullRequest().getDatabaseId()),
+                createEvent.pullRequest().number());
+        handler.handleEvent(createEvent);
+
+        long rootNativeId = createEvent.comment().id();
+        long replyNativeId = rootNativeId + 1;
+        ObjectNode replyJson = (ObjectNode) json.get("comment");
+        replyJson.put("id", replyNativeId);
+        replyJson.put("node_id", "PRRC_reply");
+        replyJson.put("in_reply_to_id", rootNativeId);
+        replyJson.put("body", "Reply to the root comment");
+        handler.handleEvent(objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class));
+
+        return required(transactions.execute(status -> {
+            var root = commentRepository
+                    .findByNativeIdAndProviderId(rootNativeId, gitProviderId())
+                    .orElseThrow();
+            var reply = commentRepository
+                    .findByNativeIdAndProviderId(replyNativeId, gitProviderId())
+                    .orElseThrow();
+            Long threadId = required(required(root.getThread()).getId());
+            assertThat(required(reply.getThread()).getId()).isEqualTo(threadId);
+            assertThat(required(reply.getInReplyTo()).getId()).isEqualTo(root.getId());
+            // Sync commits the root pointer after storing the comments.
+            assertThat(threadRepository.completeRootComment(threadId, root)).isEqualTo(1);
+            return new StoredThread(required(root.getId()), required(reply.getId()), threadId);
+        }));
+    }
+
+    private void assertRootDeletedAndReplyKept(StoredThread thread) {
+        transactions.executeWithoutResult(status -> {
+            assertThat(commentRepository.findById(thread.rootId())).isEmpty();
+            var reply = commentRepository.findById(thread.replyId()).orElseThrow();
+            assertThat(required(reply.getThread()).getId()).isEqualTo(thread.threadId());
+            assertThat(reply.getInReplyTo()).isNull();
+            assertThat(threadRepository
+                            .findById(thread.threadId())
+                            .orElseThrow()
+                            .getRootComment())
+                    .isNull();
+        });
+    }
+
+    private record StoredThread(long rootId, long replyId, long threadId) {}
+
+    private ObjectNode loadPayloadObject(String filename) throws IOException {
         ClassPathResource resource = new ClassPathResource("github/" + filename + ".json");
-        ObjectNode json = (ObjectNode) objectMapper.readTree(resource.getContentAsString(StandardCharsets.UTF_8));
+        return (ObjectNode) objectMapper.readTree(resource.getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private GitHubPullRequestReviewCommentEventDTO loadPayload(String filename, String action) throws IOException {
+        ObjectNode json = loadPayloadObject(filename);
         json.put("action", action);
         return objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class);
     }

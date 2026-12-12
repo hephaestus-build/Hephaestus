@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -45,7 +47,8 @@ import tools.jackson.databind.ObjectMapper;
     "result.person_account_id",
     "feedback.person_account_id",
     "feedback_basis.person_account_id",
-    "review_item_copied_identity.subject"
+    "review_item_copied_identity.subject",
+    "work_copy_generation.account_id"
 })
 @PersonDataStores({
     "practice_version",
@@ -53,6 +56,7 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_thread_resolution",
     "feedback_thread_resolution_actor",
     "feedback_copy",
+    "work_copy_generation",
     "slack_reply_deletion",
     "feedback_basis",
     "feedback_decision",
@@ -71,7 +75,8 @@ import tools.jackson.databind.ObjectMapper;
     "review_batch",
     "review_schedule"
 })
-public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConversationCopySource {
+public class PracticesPersonDataCatalog
+        implements PersonDataCatalog, PersonConversationCopySource, AccountErasureContributor {
     private static final String THREAD_RESOLUTION_COLUMNS =
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
                     + "resolve_written,stop_reason,changed_at";
@@ -101,6 +106,11 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
+
+    @Override
+    public void eraseAccount(long accountId) {
+        jdbc.update("DELETE FROM work_copy_generation WHERE account_id = :account", Map.of("account", accountId));
+    }
 
     @Override
     public List<ConversationCopy> conversationCopies(PersonScope person) {
@@ -140,6 +150,16 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                 "",
                 -210);
         return List.<PersonDataContributor>of(
+                        new LiveJdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "work_copy_generation",
+                                "work_copy_generation",
+                                "t.account_id=:account",
+                                "workspace_id,copy_lane,last_generation",
+                                "workspace_id,copy_lane",
+                                "",
+                                -211),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,

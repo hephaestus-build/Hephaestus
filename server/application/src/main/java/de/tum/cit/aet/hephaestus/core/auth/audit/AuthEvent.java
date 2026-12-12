@@ -156,6 +156,8 @@ public class AuthEvent {
         SILENT_MODE_CHANGED,
         // Who runs this server, its declaration that it is not the employer, and its support resources.
         OPERATOR_STATEMENT_CHANGED,
+        // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.
+        PERSON_DATA_NAMESPACE_REMEDIED,
         PUBLIC_ACTIVITY_CHANGED,
         // The public usage page: turned on or off, or a released period or figure withdrawn for good (ADR 0153).
         PUBLIC_USAGE_CHANGED,

@@ -2,9 +2,11 @@
 // (pi-session.ts) applies its trust and discovery options to every session; the tool environment serves the tools of
 // the practice runner (pi-runner.ts) and the conversation turn (turn.ts).
 
-import { realpathSync } from "node:fs";
+import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import type { Writable } from "node:stream";
 
 import type { BashSpawnHook, SettingsManagerCreateOptions } from "@earendil-works/pi-coding-agent";
 
@@ -31,6 +33,45 @@ export const SANDBOX_RESOURCE_LOADER_OPTIONS = {
 	noPromptTemplates: true,
 	noThemes: true,
 };
+
+/**
+ * The Node.js options of each process that holds the sandbox credential. Without `--disable-sigusr1`, a signal from any
+ * process of the sandbox's user opens the inspector, which reads the holder's memory. Without
+ * `--no-global-search-paths`, a module that is not in the image resolves from folders under HOME, which commands can
+ * write.
+ */
+export const CREDENTIAL_HOLDER_NODE_OPTIONS = "--disable-sigusr1 --no-global-search-paths";
+
+/**
+ * This process's sandbox credential, which its parent writes to its standard input. A process of the sandbox's user can
+ * read the environment of every other one through `/proc/<pid>/environ`, so no process holds the credential there.
+ * The kernel keeps a tool from reading the memory of the process that started it (Yama ptrace scope 1, which gVisor
+ * enforces itself), so a credential held only in memory stays out of a tool's reach.
+ */
+export function takeCredential(): string {
+	const credential = readFileSync(0, "utf8").trim();
+	if (credential === "") {
+		throw new Error("the sandbox credential is missing from standard input");
+	}
+	return credential;
+}
+
+/** Starts a program that takes its credential with `takeCredential`. Its output goes where this process's goes. */
+export function spawnWithCredential(
+	command: string,
+	args: readonly string[],
+	options: Omit<SpawnOptions, "stdio">,
+	credential: string,
+): ChildProcess {
+	const child = spawn(command, args, { ...options, stdio: ["pipe", "inherit", "inherit"] });
+	// A spawn that fails at once, as on EMFILE, returns the child without its streams, which Node's types omit. Its error
+	// event reports the failure to the caller, which listens before the event comes.
+	const input = child.stdin as Writable | undefined;
+	// A program that exits before it reads its input leaves the write without a reader; its exit reports that.
+	input?.on("error", () => undefined);
+	input?.end(credential);
+	return child;
+}
 
 /**
  * The variables a command started for a tool may see: the shell's basics, and the Git settings that the server
@@ -69,7 +110,7 @@ export const REDACTED_CREDENTIAL = "[credential]";
 
 /**
  * The text with each credential-shaped string replaced: what leaves a sandbox to be stored carries no signed token, even
- * one that a tool found. The sandbox holds no credential of its own, so this stays a second line of defence.
+ * one that a tool found. No tool can read the sandbox's credential, so this stays a second line of defence.
  */
 export function redactCredentials(text: string): string {
 	return text.replaceAll(SIGNED_TOKEN, REDACTED_CREDENTIAL);

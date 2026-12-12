@@ -29,7 +29,7 @@ function renderDialog(onUpdate = vi.fn<WorkspaceLlmConnectionFormDialogProps["on
 			open
 			onOpenChange={vi.fn()}
 			editing={connection}
-			isSubmitting={false}
+			pending={false}
 			onCreate={vi.fn()}
 			onUpdate={onUpdate}
 		/>,
@@ -44,7 +44,7 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={vi.fn()}
 				onUpdate={vi.fn()}
 			/>,
@@ -61,7 +61,7 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 				open
 				onOpenChange={vi.fn()}
 				editing={null}
-				isSubmitting={false}
+				pending={false}
 				onCreate={onCreate}
 				onUpdate={vi.fn()}
 			/>,
@@ -100,8 +100,10 @@ describe("WorkspaceLlmConnectionFormDialog", () => {
 
 	it("lets a workspace admin deactivate a connection and remove its stored key", () => {
 		const onUpdate = renderDialog();
+		const region = screen.getByRole("status");
+		expect(region.textContent).toBe("");
 		fireEvent.click(screen.getByRole("switch", { name: "Active" }));
-		screen.getByText("All workspace models will stop immediately");
+		expect(region.textContent).toContain("All workspace models will stop immediately");
 		fireEvent.click(screen.getByRole("checkbox", { name: /remove stored api key/iu }));
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		expect(onUpdate).toHaveBeenCalledWith(

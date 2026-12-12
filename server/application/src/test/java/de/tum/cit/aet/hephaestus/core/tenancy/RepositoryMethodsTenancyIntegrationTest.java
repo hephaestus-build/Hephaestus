@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.core.tenancy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.persistence.Entity;
@@ -160,6 +162,9 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type.isEnum()) return type.getEnumConstants()[0];
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         if (type == Review.class) return review();
+        // A route names its payer's terms only for its own payer, so a component-wise placeholder breaks its rule.
+        if (type == FrozenRoute.class) return FrozenRoute.workspace(0L, 0L, 0L);
+        if (type == TeamContent.class) return TeamContent.NONE;
         if (type.isAnnotationPresent(Entity.class)) return reference(type);
         if (type.isRecord()) return record(type);
         Class<?>[] permitted = type.getPermittedSubclasses();

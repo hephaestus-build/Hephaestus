@@ -1,4 +1,4 @@
-import type { Practice, PracticeGroup, UpdatePracticeGroupRequest } from "@/api/types.gen";
+import type { Practice, PracticeGroup } from "@/api/types.gen";
 
 export function practiceCatalogStructureScope(workspaceSlug: string) {
 	return { id: `practice-catalog:${workspaceSlug}:structure` };
@@ -23,14 +23,6 @@ export function upsertGroup(groups: PracticeGroup[], updated: PracticeGroup): Pr
 	return groups.some((group) => group.slug === updated.slug)
 		? groups.map((group) => (group.slug === updated.slug ? updated : group))
 		: [...groups, updated];
-}
-
-export function withGroupDetails(
-	groups: PracticeGroup[],
-	slug: string,
-	details: UpdatePracticeGroupRequest,
-): PracticeGroup[] {
-	return groups.map((group) => (group.slug === slug ? { ...group, ...details } : group));
 }
 
 export function removeGroup(groups: PracticeGroup[], slug: string): PracticeGroup[] {

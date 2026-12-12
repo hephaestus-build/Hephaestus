@@ -7,6 +7,7 @@ query GetMergeRequestReadiness($fullPath: ID!, $iid: String!) {
             iid
             state
             updatedAt
+            targetBranch
             diffHeadSha
             diffRefs {
                 headSha

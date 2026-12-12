@@ -142,7 +142,7 @@ export function OutlineConnectCard({
 								</span>
 							</div>
 
-							<OutlineTokenPanel tokenStatus={tokenStatus} isLoading={isTokenStatusLoading} />
+							<OutlineTokenPanel tokenStatus={tokenStatus} loading={isTokenStatusLoading} />
 
 							{isConnectionActive ? (
 								<ReplaceOutlineKeyForm
@@ -163,10 +163,9 @@ export function OutlineConnectCard({
 							<WorkspaceIntegrationNotEnabled displayName="Outline" doc="outlineIntegration" />
 						) : (
 							<FieldGroup>
-								<Field data-invalid={serverUrlInvalid}>
-									<FieldLabel htmlFor="outline-server-url">Server URL</FieldLabel>
+								<Field invalid={serverUrlInvalid}>
+									<FieldLabel>Server URL</FieldLabel>
 									<Input
-										id="outline-server-url"
 										value={serverUrl}
 										disabled={isConnecting}
 										onChange={(e) => setServerUrl(e.target.value)}
@@ -174,19 +173,17 @@ export function OutlineConnectCard({
 										// self-hoster's token to Outline Cloud if they only pasted the token.
 										placeholder={CLOUD_SERVER_URL}
 										autoComplete="off"
-										aria-invalid={serverUrlInvalid}
 									/>
 									<FieldDescription>
 										Your Outline host. Use <code>{CLOUD_SERVER_URL}</code> for Outline Cloud, or
 										your self-hosted URL.
 									</FieldDescription>
-									{serverUrlInvalid && <FieldError>Enter an https:// URL.</FieldError>}
+									{serverUrlInvalid && <FieldError match>Enter an https:// URL.</FieldError>}
 								</Field>
 
 								<Field>
-									<FieldLabel htmlFor="outline-token">API token</FieldLabel>
+									<FieldLabel>API token</FieldLabel>
 									<Input
-										id="outline-token"
 										type="password"
 										value={token}
 										disabled={isConnecting}
@@ -199,7 +196,11 @@ export function OutlineConnectCard({
 									</FieldDescription>
 								</Field>
 
-								{hasText(errorMessage) && <FieldError>{errorMessage}</FieldError>}
+								{hasText(errorMessage) && (
+									<div role="alert" className="text-sm font-normal text-destructive">
+										{errorMessage}
+									</div>
+								)}
 
 								<Button
 									pending={isConnecting}
@@ -262,16 +263,16 @@ export function OutlineConnectCard({
 
 interface OutlineTokenPanelProps {
 	tokenStatus?: OutlineTokenStatus;
-	isLoading: boolean;
+	loading: boolean;
 }
 
 /**
  * The state of the stored API key. Outline keys cannot rotate themselves through the API, so the most this can do
  * is warn early. Rejection and imminent expiry both silently kill the mirror, so both are alerts, not muted text.
  */
-function OutlineTokenPanel({ tokenStatus, isLoading }: OutlineTokenPanelProps) {
+function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 	const now = useNow();
-	if (isLoading) {
+	if (loading) {
 		return <Skeleton className="h-5 w-64" />;
 	}
 	if (!tokenStatus) {
@@ -378,24 +379,22 @@ function ReplaceOutlineKeyForm({ isReplacing, error, onReplace }: ReplaceOutline
 				});
 			}}
 		>
-			<Field data-invalid={error !== undefined}>
-				<FieldLabel htmlFor="outline-replace-token">Replace API key</FieldLabel>
+			<Field invalid={error !== undefined}>
+				<FieldLabel>Replace API key</FieldLabel>
 				<Input
-					id="outline-replace-token"
 					type="password"
 					autoComplete="new-password"
 					value={token}
 					disabled={isReplacing}
 					onChange={(event) => setToken(event.target.value)}
 					placeholder="ol_api_…"
-					aria-invalid={error !== undefined}
 				/>
 				<FieldDescription>
 					Create the key in Outline under <em>Settings → API Keys</em>, with the same team as the
 					current one. The connection, its collections and mirrored documents stay. Revoke the old
 					key in Outline after Hephaestus accepts the new one.
 				</FieldDescription>
-				{hasText(error) && <FieldError>{error}</FieldError>}
+				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
 			<Button
 				type="submit"

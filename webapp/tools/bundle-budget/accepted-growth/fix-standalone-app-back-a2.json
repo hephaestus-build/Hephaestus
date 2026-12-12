@@ -1,0 +1,34 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
+			"gzipBytes": 70235,
+			"acceptedBy": "branch fix/standalone-app-back-a2",
+			"reason": "Five pushed pages (Hephaestus in numbers, Unsubscribe, Workspace settings, Audit log, Practice reviews) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"gzipBytes": 239477,
+			"acceptedBy": "branch fix/standalone-app-back-a2",
+			"reason": "Five pushed pages (Hephaestus in numbers, Unsubscribe, Workspace settings, Audit log, Practice reviews) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"gzipBytes": 47216,
+			"acceptedBy": "branch fix/standalone-app-back-a2",
+			"reason": "Five pushed pages (Hephaestus in numbers, Unsubscribe, Workspace settings, Audit log, Practice reviews) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/unsubscribe.tsx?tsr-split=component",
+			"gzipBytes": 5233,
+			"acceptedBy": "branch fix/standalone-app-back-a2",
+			"reason": "Five pushed pages (Hephaestus in numbers, Unsubscribe, Workspace settings, Audit log, Practice reviews) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/usage.tsx?tsr-split=component",
+			"gzipBytes": 27649,
+			"acceptedBy": "branch fix/standalone-app-back-a2",
+			"reason": "Five pushed pages (Hephaestus in numbers, Unsubscribe, Workspace settings, Audit log, Practice reviews) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		}
+	]
+}

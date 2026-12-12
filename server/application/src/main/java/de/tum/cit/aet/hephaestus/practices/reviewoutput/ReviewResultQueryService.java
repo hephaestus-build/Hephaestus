@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
@@ -17,7 +19,9 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultView;
 import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemSummaryDTO;
-import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContentReader;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewAnchorDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDetailDTO;
@@ -28,9 +32,11 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -45,6 +52,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -58,14 +66,16 @@ public class ReviewResultQueryService {
     private final EvidenceAuthorization authorization;
     private final ResultMarkService marks;
     private final ReviewResultListRepository listRows;
-    private final TeamReaders teamReaders;
+    private final TeamContentReader teamContent;
+    private final SubmittedSnapshots snapshots;
+    private final SubmittedVersions versions;
 
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
-        var rows =
-                results.list(workspaceId, filter.readableBy(teamReaders.readableTeams(workspaceId)), sort, false, page);
+        var content = teamContent.read(workspaceId);
+        var rows = results.list(workspaceId, filter.readableBy(content), sort, false, page);
         if (rows.isEmpty()) return new PageImpl<>(List.of(), page, rows.getTotalElements());
         return new PageImpl<>(
-                rows(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, false),
+                rows(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, false, content),
                 page,
                 rows.getTotalElements());
     }
@@ -77,14 +87,14 @@ public class ReviewResultQueryService {
     public List<ReviewResultDTO> memberResults(long workspaceId, List<Result> readable) {
         return readable.isEmpty()
                 ? List.of()
-                : rows(workspaceId, readable, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, true);
+                : rows(workspaceId, readable, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, true, TeamContent.NONE);
     }
 
     /** The problems among {@code problemIds} of observations that the caller found readable, keyed by id. */
     public Map<UUID, ReviewProblemDTO> memberProblems(long ws, Collection<UUID> problemIds) {
         if (problemIds.isEmpty()) return Map.of();
         var rows = problems.findByWorkspaceIdAndIdIn(ws, problemIds);
-        var parents = parents(ws, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var parents = parents(ws, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, TeamContent.NONE);
         return rows.stream()
                 .collect(Collectors.toMap(
                         Problem::getId,
@@ -92,13 +102,13 @@ public class ReviewResultQueryService {
     }
 
     /**
-     * The rows of {@code content}. A member reads the feedback counts only for the states that a developer may learn
-     * of: staff read the rest on their own routes.
+     * The rows of {@code content}. The member routes show counts for the feedback states that a developer can see.
      */
     private List<ReviewResultDTO> rows(
-            long workspaceId, List<Result> content, SourceUsePurpose purpose, boolean member) {
+            long workspaceId, List<Result> content, SourceUsePurpose purpose, boolean member, TeamContent visibility) {
         var facts = content.stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(workspaceId, facts, purpose);
+        var anchors = anchors(workspaceId, content, permitted);
         var ids = content.stream().map(Result::getId).toList();
         var marked = listRows.markTimes(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(
@@ -119,8 +129,8 @@ public class ReviewResultQueryService {
                                 Collectors.mapping(
                                         row -> new ProblemSummaryDTO(row.id(), row.severity(), row.summary()),
                                         Collectors.toList())));
-        var feedback = listRows.feedbackCounts(workspaceId, ids).stream()
-                .collect(Collectors.groupingBy(ReviewResultListRepository.FeedbackCount::resultId));
+        var feedback = listRows.feedbackCounts(workspaceId, ids, visibility.endedReviewsParameter()).stream()
+                .collect(Collectors.groupingBy(ReviewResultListRepository.FeedbackCount::getResultId));
         return views.operatorViews(workspaceId, facts).stream()
                 .map(v -> {
                     var r = v.result();
@@ -143,24 +153,118 @@ public class ReviewResultQueryService {
                             activeMarks.get(ResultMarkKind.INCORRECT),
                             activeMarks.get(ResultMarkKind.ACCEPTED),
                             summaries.getOrDefault(r.id(), List.of()),
+                            anchors.getOrDefault(r.id(), List.of()),
                             Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
                             feedbackCounts(feedback.getOrDefault(r.id(), List.of()), member));
                 })
                 .toList();
     }
 
+    private Map<UUID, List<ReviewAnchorDTO>> anchors(long workspaceId, List<Result> content, Set<UUID> permitted) {
+        Map<UUID, List<CitedElement>> byResult = new HashMap<>();
+        Set<SubmittedSnapshots.SnapshotRef> refs = new HashSet<>();
+        var readable =
+                content.stream().map(Result::getId).filter(permitted::contains).toList();
+        // A problem's citations name elements too, and the permit above read their sources as it read the result's.
+        Map<UUID, List<JsonNode>> problemCitations = new HashMap<>();
+        if (!readable.isEmpty())
+            for (var row : problems.findCitations(workspaceId, readable))
+                row.citations()
+                        .forEach(citation -> problemCitations
+                                .computeIfAbsent(row.resultId(), id -> new ArrayList<>())
+                                .add(citation));
+        for (var result : content) {
+            if (!permitted.contains(result.getId())) continue;
+            var elements = Stream.concat(
+                            result.citations().stream(),
+                            problemCitations.getOrDefault(result.getId(), List.of()).stream())
+                    .map(citation -> citedElement(citation.path("anchor"), result.getItemVersion()))
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (elements.isEmpty()) continue;
+            byResult.put(result.getId(), elements);
+            elements.forEach(element -> refs.add(element.snapshot()));
+        }
+        if (refs.isEmpty()) return Map.of();
+
+        var snapshotIds = snapshots.ids(workspaceId, refs);
+        var versionIds =
+                refs.stream().map(SubmittedSnapshots.SnapshotRef::versionId).collect(Collectors.toSet());
+        var numbers = versions.numbers(
+                workspaceId,
+                versions.itemsOf(workspaceId, versionIds).entrySet().stream()
+                        .map(item -> new SubmittedVersions.Ref(item.getValue(), item.getKey()))
+                        .toList());
+        var numberOf = numbers.entrySet().stream()
+                .collect(Collectors.toMap(entry -> entry.getKey().versionId(), Map.Entry::getValue));
+        var elements = byResult.values().stream()
+                .flatMap(List::stream)
+                .map(element -> {
+                    var id = snapshotIds.get(element.snapshot());
+                    return id == null ? null : new SubmittedSnapshots.ElementRef(id, element.elementId());
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        var labels = snapshots.labels(workspaceId, elements);
+        return byResult.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        row -> row.getValue().stream()
+                                .map(element -> {
+                                    var versionId = element.snapshot().versionId();
+                                    var number = numberOf.get(versionId);
+                                    if (number == null) return null;
+                                    // A gone element stays an anchor, with no snapshot and no label.
+                                    var id = snapshotIds.get(element.snapshot());
+                                    return new ReviewAnchorDTO(
+                                            versionId,
+                                            id,
+                                            element.elementId(),
+                                            id == null
+                                                    ? null
+                                                    : labels.get(
+                                                            new SubmittedSnapshots.ElementRef(id, element.elementId())),
+                                            number);
+                                })
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList()));
+    }
+
+    private static @Nullable CitedElement citedElement(JsonNode anchor, @Nullable String itemVersion) {
+        var version = anchor.path("versionId");
+        var key = anchor.path("snapshotKey");
+        var element = anchor.path("elementId");
+        if (!version.isString() || !key.isString() || !element.isString()) return null;
+        var versionId = version.asString();
+        if (!versionId.equals(itemVersion)
+                || key.asString().isBlank()
+                || element.asString().isBlank()) return null;
+        try {
+            var id = UUID.fromString(versionId);
+            return id.toString().equals(versionId)
+                    ? new CitedElement(new SubmittedSnapshots.SnapshotRef(id, key.asString()), element.asString())
+                    : null;
+        } catch (IllegalArgumentException notAVersionId) {
+            return null;
+        }
+    }
+
+    private record CitedElement(SubmittedSnapshots.SnapshotRef snapshot, String elementId) {}
+
     private static ReviewFeedbackCountsDTO feedbackCounts(
             List<ReviewResultListRepository.FeedbackCount> rows, boolean member) {
         var counts = new EnumMap<FeedbackState, Integer>(FeedbackState.class);
         rows.stream()
-                .filter(row -> !member || FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.state()))
-                .forEach(row -> counts.put(row.state(), Math.toIntExact(row.count())));
+                .filter(row -> !member || FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState()))
+                .forEach(row -> counts.put(row.getState(), Math.toIntExact(row.getCount())));
         return ReviewFeedbackCountsDTO.from(counts);
     }
 
     public ReviewResultDetailDTO get(long ws, UUID id) {
-        var teams = teamReaders.readableTeams(ws);
-        var r = require(ws, id, teams);
+        var content = teamContent.read(ws);
+        var r = content.require(ended -> results.findReadable(id, ws, content.teamsParameter(), ended), "Result", id);
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
         boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         var freshness = presentation.freshness(v);
@@ -196,33 +300,45 @@ public class ReviewResultQueryService {
                 r.getEndReason(),
                 r.getEvidenceVersion(),
                 !permitted,
-                marks.list(ws, id, teams).stream()
+                marks.listOfReadableResult(ws, id).stream()
                         .map(m -> presentation.mark(ws, m))
                         .toList(),
-                presentation.disagreements(r),
-                presentation.boundFeedback(r));
+                presentation.disagreements(r, content),
+                presentation.boundFeedback(r, content));
     }
 
     /** The marks of a result that the reader may read: a team review's result for a reader of its team. */
     public List<ResultMark> marks(long workspaceId, UUID resultId) {
-        return marks.list(workspaceId, resultId, teamReaders.readableTeams(workspaceId));
+        return marks.list(workspaceId, resultId, teamContent.read(workspaceId));
     }
 
     public Page<ReviewProblemDTO> listProblems(
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
-        var rows =
-                results.problems(workspaceId, filter.readableBy(teamReaders.readableTeams(workspaceId)), child, page);
-        var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
+        var content = teamContent.read(workspaceId);
+        var rows = results.problems(workspaceId, filter.readableBy(content), child, page);
+        var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, content);
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
+    }
+
+    public long countResults(long workspaceId, ResultQueryFilter filter) {
+        return results.countMatching(workspaceId, readableFilter(workspaceId, filter), false);
+    }
+
+    public long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child) {
+        return results.countProblems(workspaceId, readableFilter(workspaceId, filter), child);
+    }
+
+    private ResultQueryFilter readableFilter(long workspaceId, ResultQueryFilter filter) {
+        return filter.readableBy(teamContent.read(workspaceId));
     }
 
     public ReviewProblemDetailDTO problem(long ws, UUID id) {
         var p = problems.findByIdAndWorkspaceId(id, ws)
-                .filter(problem -> results.findReadable(
-                                problem.getResultId(), ws, TeamReaders.parameter(teamReaders.readableTeams(ws)))
-                        .isPresent())
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
-        var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
+        var content = teamContent.read(ws);
+        content.require(
+                ended -> results.findReadable(p.getResultId(), ws, content.teamsParameter(), ended), "Problem", id);
+        var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, content)
                 .get(p.getResultId()));
         var row = problemRow(p, parent);
         var v = parent.view();
@@ -283,7 +399,7 @@ public class ReviewResultQueryService {
      * The results of {@code rows}, each with its view, its evidence permission, its active marks and its latest
      * disagreement, read for all of them at once and keyed by result id.
      */
-    private Map<UUID, Parent> parents(long ws, List<Problem> rows, SourceUsePurpose purpose) {
+    private Map<UUID, Parent> parents(long ws, List<Problem> rows, SourceUsePurpose purpose, TeamContent content) {
         if (rows.isEmpty()) return Map.of();
         var ids = rows.stream().map(Problem::getResultId).distinct().toList();
         var byId = results.findByWorkspaceIdAndIdIn(ws, ids).stream()
@@ -300,7 +416,7 @@ public class ReviewResultQueryService {
         listRows.markTimes(ws, ids)
                 .forEach(mark -> marked.computeIfAbsent(mark.resultId(), ignored -> new EnumMap<>(ResultMarkKind.class))
                         .merge(mark.kind(), mark.createdAt(), (left, right) -> left.isAfter(right) ? left : right));
-        var disagreed = presentation.latestDisagreements(ws, ids);
+        var disagreed = presentation.latestDisagreements(ws, ids, content);
         Map<UUID, Parent> parents = new HashMap<>();
         for (var r : loaded) {
             parents.put(
@@ -348,10 +464,5 @@ public class ReviewResultQueryService {
                 parent.marks().get(ResultMarkKind.ACCEPTED),
                 parent.disagreedAt(),
                 r.getRecordedAt());
-    }
-
-    private Result require(long ws, UUID id, Set<UUID> teams) {
-        return results.findReadable(id, ws, TeamReaders.parameter(teams))
-                .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
     }
 }

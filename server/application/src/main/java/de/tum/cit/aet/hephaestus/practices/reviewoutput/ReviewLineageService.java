@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewLineageNodeDTO;
@@ -48,7 +48,7 @@ public class ReviewLineageService {
     private final ReviewResultQueryService resultQuery;
     private final ProductReferenceQuery references;
     private final EvidenceAuthorization authorization;
-    private final TeamReaders teamReaders;
+    private final TeamContentReader teamContent;
 
     public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter) {
         var kind = filter.kind();
@@ -75,8 +75,10 @@ public class ReviewLineageService {
         var resultIds = new LinkedHashSet<UUID>();
         var feedbackIds = new LinkedHashSet<UUID>();
         // A team review's lineage reads for a reader of its team (ADR 0167 decision 3), and as unknown for anyone else.
-        var teams = teamReaders.readableTeams(ws);
-        var readableTeams = TeamReaders.parameter(teams);
+        // An item graph omits reviews whose submitted version ended. A direct read of their content answers 410.
+        var content = teamContent.read(ws);
+        var teams = content.teamsParameter();
+        var ended = content.endedReviewsParameter();
         if (kind == LineageKind.ITEM) {
             var item = references
                     .items(ws, List.of(Objects.requireNonNull(itemId)))
@@ -84,15 +86,14 @@ public class ReviewLineageService {
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
             reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(ws, itemId).stream()
-                    .filter(review -> TeamReaders.readable(review, teams))
+                    .filter(content::shows)
                     .limit(LIMIT)
                     .map(r -> r.getId())
                     .forEach(reviewIds::add);
         }
         if (kind == LineageKind.REVIEW) {
             reviewIds.add(Objects.requireNonNull(reviewId));
-            if (!TeamReaders.readable(reviewQuery.require(ws, reviewId), teams))
-                throw new EntityNotFoundException("Review", reviewId.toString());
+            content.require(reviewQuery.require(ws, reviewId));
         }
         if (kind == LineageKind.PROBLEM) {
             var problem = problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), ws)
@@ -101,12 +102,18 @@ public class ReviewLineageService {
         }
         if (kind == LineageKind.RESULT) resultIds.add(Objects.requireNonNull(resultId));
         if (kind == LineageKind.FEEDBACK) {
-            feedbackIds.add(Objects.requireNonNull(feedbackId));
-            if (lineage.findFeedback(ws, feedbackIds, readableTeams).isEmpty()) throw missing(root);
+            var id = Objects.requireNonNull(feedbackId);
+            feedbackIds.add(id);
+            content.require(
+                    endedReviews -> lineage.findFeedback(ws, feedbackIds, teams, endedReviews).stream()
+                            .findFirst(),
+                    "Lineage",
+                    id);
             lineage.findBindings(ws, feedbackIds).forEach(row -> resultIds.add(row.getResultId()));
         }
         for (var id : List.copyOf(resultIds)) {
-            var result = results.findReadable(id, ws, readableTeams).orElseThrow(() -> missing(root));
+            var result =
+                    content.require(endedReviews -> results.findReadable(id, ws, teams, endedReviews), "Lineage", root);
             reviewIds.add(result.getReviewId());
         }
         for (var id : List.copyOf(reviewIds)) {
@@ -120,7 +127,7 @@ public class ReviewLineageService {
                             reviewKey, LineageKind.REVIEW, null, reviewQuery.ref(review), null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
             lineage.findResultsOfReview(ws, id, LIMIT).forEach(row -> resultIds.add(row.getId()));
-            lineage.findFeedbackIdsOfReview(ws, id, readableTeams).stream()
+            lineage.findFeedbackIdsOfReview(ws, id, teams, ended).stream()
                     .limit(LIMIT)
                     .forEach(feedbackIds::add);
         }
@@ -161,7 +168,7 @@ public class ReviewLineageService {
                 edges.add(new ReviewLineageEdgeDTO(resultKey, childKey, "RECORDS"));
             }
         }
-        for (var f : lineage.findFeedback(ws, feedbackIds, readableTeams)) {
+        for (var f : lineage.findFeedback(ws, feedbackIds, teams, ended)) {
             var feedbackKey = key(LineageKind.FEEDBACK, f.getId());
             nodes.put(
                     feedbackKey,

@@ -7,10 +7,10 @@ export const ALL_TIME = "all";
 
 /**
  * How far back the practice review overview looks, always ending now. Practice reviews offer today:
- * an admin checks the day's reviews as they arrive. In place of 12 months, they offer all time: a
- * course is shorter than a year, so all of it is the longer view an admin wants.
+ * an admin checks the day's reviews as they arrive. A workspace can run for years, so 12 months
+ * gives the year's view with a year before to compare with, and all time still covers every review.
  */
-export const REVIEW_RANGES = ["today", "7d", "30d", "90d", ALL_TIME] as const;
+export const REVIEW_RANGES = ["today", "7d", "30d", "90d", "1y", ALL_TIME] as const;
 
 export type ReviewRange = (typeof REVIEW_RANGES)[number];
 
@@ -58,6 +58,13 @@ export const REVIEW_RANGE_DEFS = {
 		shortLabel: "90 days",
 		during: "in the last 90 days",
 		previous: "the previous 90 days",
+	},
+	"1y": {
+		days: 365,
+		label: "Last 12 months",
+		shortLabel: "12 months",
+		during: "in the last 12 months",
+		previous: "the previous 12 months",
 	},
 	[ALL_TIME]: {
 		days: 0,

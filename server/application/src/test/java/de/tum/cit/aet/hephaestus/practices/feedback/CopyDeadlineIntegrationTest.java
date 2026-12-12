@@ -60,6 +60,27 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     }
 
     @Test
+    void shouldWithholdACopyForRestoreWhenTheCheckOutlastsItsDeadline() {
+        sealedAgo(Duration.ofHours(3));
+        prepare(false);
+        UUID id = newestAction();
+        jdbc.update("""
+                UPDATE agent_action SET restore_outcome = 'ABSENT', restore_barrier_at = clock_timestamp()
+                 WHERE id = ?
+                """, id);
+
+        ActionTestSupport.endStale(context, id);
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESTORE_HELD);
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.RESTORE_HELD);
+        });
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    @Test
     void shouldRefuseTheFirstWriteWhenTheDeadlinePassesDuringTheAttempt() {
         prepare(false);
         passDeadline();
@@ -295,6 +316,6 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     }
 
     private String lane() {
-        return "feedback:" + feedbackId;
+        return executionLane(feedbackId);
     }
 }

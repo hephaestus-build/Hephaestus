@@ -49,6 +49,16 @@ public class AgentSandboxConfiguration {
     }
 
     @Bean
+    SourceCarrierSandboxes sourceCarrierSandboxes(
+            AgentSandboxRepository sandboxes,
+            AgentSandboxes owner,
+            AgentRuns runs,
+            TransactionTemplate transactions,
+            MeterRegistry meters) {
+        return new SourceCarrierSandboxes(sandboxes, owner, runs, transactions, meters);
+    }
+
+    @Bean
     AgentSandboxReaper agentSandboxReaper(
             AgentSandboxRepository sandboxes,
             AgentSandboxes owner,

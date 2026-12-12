@@ -15,6 +15,8 @@ const workspace: SlackUserWorkspacePreferences = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
+	personalContext: { granted: false, termsVersion: 1 },
+	paused: false,
 };
 
 describe("SlackPreferencesSection", () => {
@@ -28,11 +30,14 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
@@ -54,11 +59,14 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={onToggleChannelMessages}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 
@@ -72,11 +80,14 @@ describe("SlackPreferencesSection", () => {
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
 		render(
 			<SlackPreferencesSection
+				pending={false}
 				workspaces={[]}
 				isSlackLinked
 				canConnectSlack
 				onConnectSlack={vi.fn()}
 				onToggleChannelMessages={vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>()}
+				onGrantPersonalContext={vi.fn()}
+				onRevokePersonalContext={vi.fn()}
 			/>,
 		);
 

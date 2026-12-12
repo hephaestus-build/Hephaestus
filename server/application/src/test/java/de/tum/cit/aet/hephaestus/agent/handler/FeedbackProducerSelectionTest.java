@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -79,6 +80,8 @@ class FeedbackProducerSelectionTest {
         properties.setMentorWorkspaceIds(Set.of(job.getWorkspaceId()));
         when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
         when(intake.admit(any())).thenReturn(new MentorReviewIntake.Outcome.Admitted(UUID.randomUUID()));
+        when(intake.admitWorkPlace(any()))
+                .thenReturn(new MentorReviewIntake.WorkPlaceAdmission.Admitted(UUID.randomUUID()));
         when(teamAi.permitsTeamWork(anyLong())).thenReturn(true);
     }
 
@@ -94,6 +97,45 @@ class FeedbackProducerSelectionTest {
         verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
         verify(intake, never()).admit(any());
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldComposeAnIssueReviewOnLegacyAsAThreadOrADocument() {
+        var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
+        var thread = new ItemRef(1, 2, new ItemKind("chat.thread"), 20L, null, null);
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+
+        assertThat(choose(review(issue, ReviewOrigin.REQUEST)))
+                .as("an issue keeps its private feedback")
+                .isEqualTo(choose(review(thread, ReviewOrigin.REQUEST)))
+                .isEqualTo(choose(review(RuntimeReviewTestData.ITEM, ReviewOrigin.REQUEST)))
+                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
+        verify(pins, times(3)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
+        verify(intake, never()).admit(any());
+        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldStayLegacyForAnIssueWhenTheGateIsClosedByDefault() {
+        var closed = new FeedbackProducerProperties();
+        var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+
+        var choice = selection(closed).choose(job, review(issue, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
+
+        assertThat(choice).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
+        verify(intake, never()).admit(any());
+    }
+
+    @Test
+    void shouldHoldNoTeamForAnIssueReview() {
+        // An issue never has a team audience, so this guards the early return before the workspace lock.
+        facts(new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null), ReviewOrigin.REQUEST, null);
+
+        assertThat(hold()).isEqualTo(TeamHold.NONE);
+        verify(workspaces, never()).holdActive(anyLong());
+        verify(teams, never()).lockMembers(anyLong(), any());
     }
 
     @Test
@@ -154,6 +196,23 @@ class FeedbackProducerSelectionTest {
         assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
                 .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.SEVERAL_AUTHORS));
         verify(intake, never()).admit(any());
+        // Each seal writes the reference for the reviewed item's work place, with no account.
+        verify(intake, times(2))
+                .admitWorkPlace(argThat(review -> review.workPlaceId() == PULL_REQUEST.itemId()
+                        && review.workspaceId() == job.getWorkspaceId()
+                        && review.reviewId().equals(job.getReviewId())
+                        && review.jobId().equals(job.getId())
+                        && review.admissionDigest().equals("d")));
+    }
+
+    @Test
+    void shouldRecordTheStopReasonWhenTheWorkPlacesInboxRefusesTheReference() {
+        assigned(assignment(null, AboutRole.AUTHOR));
+        when(intake.admitWorkPlace(any())).thenReturn(new MentorReviewIntake.WorkPlaceAdmission.Mismatched());
+
+        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))
+                .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.EVENT_MISMATCH));
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.WORK_PLACE);
     }
 
     @Test
@@ -188,6 +247,8 @@ class FeedbackProducerSelectionTest {
                     .as(refusal.name())
                     .isEqualTo(choice(FeedbackProducer.WORK_PLACE, FeedbackProducerReason.valueOf(refusal.name())));
         }
+        // An event of the review for another owner would refuse the work place's reference too, so none is written.
+        verify(intake, times(MentorReviewIntake.Refusal.values().length - 1)).admitWorkPlace(any());
     }
 
     // The team rule (RV1-DESIGN.md T2 to T8, T14 to T16, with the 11-30 amendment: the workspace's team AI rule

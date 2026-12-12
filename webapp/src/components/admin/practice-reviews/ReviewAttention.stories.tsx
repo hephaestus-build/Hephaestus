@@ -93,11 +93,25 @@ export const Loading = meta.story({
 export const LoadError = meta.story({
 	args: {
 		approvals: {
-			state: { status: "error", error: { status: 503 }, onRetry: fn() },
+			state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() },
 		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the feedback awaiting your approval");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
+	},
+});
+
+export const RetryPending = meta.story({
+	args: {
+		approvals: {
+			state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });

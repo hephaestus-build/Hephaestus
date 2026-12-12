@@ -41,6 +41,7 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
     private static final SourceKind THREADS = new SourceKind("scm.review-threads");
     private static final String CHANGE_PATH = "context/change.json";
     private static final String THREADS_PATH = "context/review_threads.json";
+    private static final String PERMISSION_GATED = "declares-permissions-truthfully-at-point-of-use";
 
     private static final ReviewChange TWO_FILE_CHANGE =
             change(Set.of("src/App.java", "docs/readme.md"), "+int answer = 42;\n+a line\n");
@@ -51,7 +52,7 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             "makes-ui-accessible-by-default",
             "uses-structured-concurrency-safely",
             "ships-a-preview-with-each-new-view",
-            "declares-permissions-truthfully-at-point-of-use",
+            PERMISSION_GATED,
             "uses-adaptive-colors-for-every-appearance");
 
     private static final String COMMENT_GATED = "engaging-with-inline-review-comments";
@@ -73,11 +74,12 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
     private record CommentCollection(SourceKind owner, String path, String empty, String withComment) {}
 
     private static final List<CommentCollection> COMMENT_COLLECTIONS = List.of(
-            // A review decision is no thread: the empty file still records one.
+            // A bare approval and a blank body carry no written review request.
             new CommentCollection(
                     THREADS,
                     THREADS_PATH,
-                    "{\"threads\":[],\"reviewDecisions\":[{\"state\":\"APPROVED\"}],\"truncated\":false}",
+                    "{\"threads\":[],\"reviewDecisions\":[{\"state\":\"APPROVED\"},"
+                            + "{\"state\":\"CHANGES_REQUESTED\",\"body\":\"  \"}],\"truncated\":false}",
                     "{\"threads\":[{\"path\":\"App.java\",\"state\":\"UNRESOLVED\"}],\"reviewDecisions\":[],"
                             + "\"truncated\":false}"),
             new CommentCollection(
@@ -403,8 +405,21 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             }
         }
 
+        @ParameterizedTest
+        @CsvSource({"App/Capture.m", "App/Capture.mm", "App/Capture.h"})
+        void shouldAskThePermissionPracticeWhenObjectiveCCodeAddsCapture(String path) {
+            var check = evaluate(
+                    gate(PERMISSION_GATED),
+                    captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
+                    change(Set.of(path), "+AVCaptureSession *session;\n"));
+            assertThat(check.absent()).as(path).isFalse();
+            assertThat(check.clauses())
+                    .extracting(AppliesWhenCheck.Clause::result)
+                    .containsExactly(AppliesWhenCheck.Result.FOUND);
+        }
+
         @Test
-        void shouldProveEachSwiftPracticeAbsentWhenACompleteChangeTouchesNoSwiftFile() {
+        void shouldProveEachSwiftPracticeAbsentWhenACompleteChangeTouchesNoAppleSource() {
             var complete = captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY));
             // A project file and the word Swift in prose are not Swift source.
             var noSwift =
@@ -467,6 +482,22 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldAskTheCommentPracticeWhenTheOnlyRequestIsInAReviewDecisionBody() {
+            var files = commentFiles();
+            files.put(THREADS_PATH, """
+                {"threads":[],"reviewDecisions":[
+                    {"state":"CHANGES_REQUESTED","body":"Please handle an empty list."}
+                ],"truncated":false}
+                """.getBytes(StandardCharsets.UTF_8));
+            var check = evaluate(gate(COMMENT_GATED), commentCaptures(null), files, null);
+            assertThat(check.absent()).isFalse();
+            assertThat(check.clauses())
+                    .filteredOn(clause -> clause.result() == AppliesWhenCheck.Result.FOUND)
+                    .extracting(AppliesWhenCheck.Clause::readFrom)
+                    .containsExactly(THREADS);
+        }
+
+        @Test
         void shouldKeepTheCommentPracticeEligibleWhenACollectionCannotBeRead() {
             var gate = gate(COMMENT_GATED);
             for (var collection : COMMENT_COLLECTIONS) {
@@ -482,7 +513,7 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
                             .filteredOn(clause -> collection.owner().equals(clause.readFrom()))
                             .extracting(AppliesWhenCheck.Clause::result)
                             .as("the unavailable collection %s", collection.path())
-                            .containsExactly(AppliesWhenCheck.Result.UNDECIDABLE);
+                            .containsOnly(AppliesWhenCheck.Result.UNDECIDABLE);
                     assertThat(check.clauses())
                             .extracting(AppliesWhenCheck.Clause::result)
                             .doesNotContain(AppliesWhenCheck.Result.FOUND);
@@ -588,13 +619,27 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldAskTheTestPracticeWhenAnAssertionWeakensOutsideATestPath() {
+            var check = evaluate(
+                    gate(TEST_GATED),
+                    captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
+                    change(Set.of("checks/smoke.py"), "-assert len(results) == 3\n+assert results\n"));
+            assertThat(check.absent()).isFalse();
+            assertThat(check.clauses())
+                    .extracting(AppliesWhenCheck.Clause::result)
+                    .containsExactly(AppliesWhenCheck.Result.FOUND, AppliesWhenCheck.Result.NOT_FOUND);
+        }
+
+        @Test
         void shouldRecordThatNoTestLooksTouchedWhenPathsAndLinesHoldNone() {
             var check = evaluate(
                     gate(TEST_GATED),
                     captures(availableDiff(SourceCompleteness.COMPLETE, SourceContentState.NON_EMPTY)),
-                    change(Set.of("src/App.java", "docs/readme.md"), "+int answer = 42;\n"));
+                    change(Set.of("docs/readme.md"), "+Project overview\n"));
             assertThat(check.absent()).isTrue();
-            assertThat(check.otherwise()).isEqualTo("the change touches no path or line that marks a test");
+            assertThat(check.otherwise())
+                    .isEqualTo("the change touches no test or source path covered by this check and has no test"
+                            + " marker");
         }
 
         @ParameterizedTest
@@ -604,6 +649,8 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             "server/build.gradle.kts",
             "pom.xml",
             "go.mod",
+            "Cask",
+            "mac/Brewfile",
             "Cargo.toml",
             "Cargo.lock",
             "requirements-dev.txt",

@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { problemType } from "@/lib/problem-detail";
 import { sessions } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
-import { deferred } from "@/test/async";
+import { type Deferred, deferred, nextFrame } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
@@ -33,10 +33,10 @@ describe("active sessions on the settings page", () => {
 		server.use(
 			http.get("*/user/sessions", () => HttpResponse.json(sessions), { once: true }),
 			http.get("*/user/sessions", () =>
-				HttpResponse.json(sessions.filter((s) => s.jti !== "sess-other-002")),
+				HttpResponse.json(sessions.filter((s) => s.sessionId !== "sess-other-002")),
 			),
-			http.delete("*/user/sessions/:jti", ({ params }) => {
-				revoked.push(String(params.jti));
+			http.delete("*/user/sessions/:sessionId", ({ params }) => {
+				revoked.push(String(params.sessionId));
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
@@ -60,7 +60,7 @@ describe("active sessions on the settings page", () => {
 	it("holds only the revoked row while the request is in flight", async () => {
 		const deletion = deferred();
 		server.use(
-			http.delete("*/user/sessions/:jti", async () => {
+			http.delete("*/user/sessions/:sessionId", async () => {
 				await deletion.promise;
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -83,6 +83,170 @@ describe("active sessions on the settings page", () => {
 		await waitFor(() => expect(clicked.getAttribute("aria-disabled")).toBe("true"));
 		expect(other.disabled).toBe(false);
 		deletion.resolve();
+	});
+
+	it("keeps holding the first row while a second revoke is in flight", async () => {
+		const deletions = new Map<string, Deferred<void>>();
+		server.use(
+			http.delete("*/user/sessions/:sessionId", async ({ params }) => {
+				const deletion = deferred();
+				deletions.set(String(params.sessionId), deletion);
+				await deletion.promise;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAt("/settings");
+		const region = await sessionsRegion();
+		const signOut = (name: string) =>
+			within(within(region).getByRole("listitem", { name })).getByRole("button", {
+				name: `Sign out ${name}`,
+			});
+		await within(region).findByRole(
+			"listitem",
+			{ name: "Firefox 126 on Ubuntu" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		fireEvent.click(signOut("Firefox 126 on Ubuntu"));
+		await waitFor(() => expect(deletions.has("sess-other-002")).toBe(true));
+		fireEvent.click(signOut("Mobile Safari on iOS 18"));
+		await waitFor(() => expect(deletions.size).toBe(2));
+
+		await waitFor(() =>
+			expect(signOut("Mobile Safari on iOS 18").getAttribute("aria-disabled")).toBe("true"),
+		);
+		expect(signOut("Firefox 126 on Ubuntu").getAttribute("aria-disabled")).toBe("true");
+		for (const deletion of deletions.values()) {
+			deletion.resolve();
+		}
+	});
+
+	it("keeps the loaded sessions when a revoke fails and the list cannot be read again", async () => {
+		let rereads = 0;
+		server.use(
+			http.get("*/user/sessions", () => HttpResponse.json(sessions), { once: true }),
+			http.get("*/user/sessions", () => {
+				rereads += 1;
+				return HttpResponse.json({ status: 503 }, { status: 503 });
+			}),
+			http.delete("*/user/sessions/:sessionId", () =>
+				HttpResponse.json({ status: 500 }, { status: 500 }),
+			),
+		);
+		renderRouteAt("/settings");
+		const region = await sessionsRegion();
+		const row = await within(region).findByRole(
+			"listitem",
+			{ name: "Firefox 126 on Ubuntu" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		fireEvent.click(within(row).getByRole("button", { name: "Sign out Firefox 126 on Ubuntu" }));
+
+		// A failed revoke reads the list again, because the session may have ended anyway.
+		await waitFor(() => expect(rereads).toBeGreaterThan(0));
+		await within(region).findByText("We could not refresh your sessions");
+		expect(within(region).getAllByRole("listitem")).toHaveLength(sessions.length);
+		expect(within(region).queryByText("We could not load your sessions")).toBeNull();
+	});
+
+	it("offers Retry beside the loaded list when the reread after a sign-out fails, and the retry reads it again", async () => {
+		server.use(
+			http.get("*/user/sessions", () => HttpResponse.json(sessions), { once: true }),
+			http.get("*/user/sessions", () => HttpResponse.json({ status: 503 }, { status: 503 })),
+			http.delete("*/user/sessions/:sessionId", () => new HttpResponse(null, { status: 204 })),
+		);
+		renderRouteAt("/settings");
+		const region = await sessionsRegion();
+		const row = await within(region).findByRole(
+			"listitem",
+			{ name: "Firefox 126 on Ubuntu" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		fireEvent.click(within(row).getByRole("button", { name: "Sign out Firefox 126 on Ubuntu" }));
+		await within(region).findByText("We could not refresh your sessions");
+		// The ended session leaves at once: the failed reread cannot bring back its Sign out.
+		expect(within(region).queryByRole("listitem", { name: "Firefox 126 on Ubuntu" })).toBeNull();
+		expect(within(region).getAllByRole("listitem")).toHaveLength(sessions.length - 1);
+
+		server.use(
+			http.get("*/user/sessions", () =>
+				HttpResponse.json(sessions.filter((s) => s.sessionId !== "sess-other-002")),
+			),
+		);
+		fireEvent.click(within(region).getByRole("button", { name: "Retry" }));
+		await waitFor(() =>
+			expect(within(region).queryByText("We could not refresh your sessions")).toBeNull(),
+		);
+		expect(within(region).getAllByRole("listitem")).toHaveLength(sessions.length - 1);
+	});
+
+	it("keeps an extension held through a read during its sign-out, and drops it when the sign-out ends", async () => {
+		const extension = "Browser extension in Chrome on macOS";
+		const extensionSignOut = deferred();
+		server.use(
+			http.get("*/user/sessions", () => HttpResponse.json(sessions), { once: true }),
+			// A read while the extension's sign-out is out still lists it, by the same session id.
+			http.get("*/user/sessions", () =>
+				HttpResponse.json(sessions.filter((s) => s.sessionId !== "sess-other-002")),
+			),
+			http.delete("*/user/sessions/sess-extension-004", async () => {
+				await extensionSignOut.promise;
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.delete("*/user/sessions/:sessionId", () => new HttpResponse(null, { status: 204 })),
+		);
+		renderRouteAt("/settings");
+		const region = await sessionsRegion();
+		await within(region).findByRole("listitem", { name: extension }, ROUTE_RENDER_WAIT);
+		const signOut = (name: string) =>
+			within(within(region).getByRole("listitem", { name })).getByRole("button", {
+				name: `Sign out ${name}`,
+			});
+
+		fireEvent.click(signOut(extension));
+		fireEvent.click(signOut("Firefox 126 on Ubuntu"));
+		await waitFor(() =>
+			expect(within(region).queryByRole("listitem", { name: "Firefox 126 on Ubuntu" })).toBeNull(),
+		);
+		await nextFrame();
+		await nextFrame();
+		expect(signOut(extension).getAttribute("aria-disabled")).toBe("true");
+
+		server.use(
+			http.get("*/user/sessions", () => HttpResponse.json({ status: 503 }, { status: 503 })),
+		);
+		extensionSignOut.resolve();
+
+		await within(region).findByText("We could not refresh your sessions");
+		expect(within(region).queryByRole("listitem", { name: extension })).toBeNull();
+	});
+
+	it("keeps only this device when signing out the others succeeds and the reread fails", async () => {
+		server.use(
+			http.get("*/user/sessions", () => HttpResponse.json(sessions), { once: true }),
+			http.get("*/user/sessions", () => HttpResponse.json({ status: 503 }, { status: 503 })),
+			http.delete("*/user/sessions", () => new HttpResponse(null, { status: 204 })),
+		);
+		renderRouteAt("/settings");
+		const region = await sessionsRegion();
+		await within(region).findByRole(
+			"listitem",
+			{ name: "Firefox 126 on Ubuntu" },
+			ROUTE_RENDER_WAIT,
+		);
+		const others = sessions.filter((s) => !s.current).length;
+
+		fireEvent.click(
+			within(region).getByRole("button", { name: `Sign out ${others} other sessions` }),
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Sign out other sessions" }));
+
+		await within(region).findByText("We could not refresh your sessions");
+		expect(within(region).getAllByRole("listitem")).toHaveLength(
+			sessions.filter((s) => s.current).length,
+		);
 	});
 
 	it("signs out every other session and reads the list again", async () => {
@@ -146,7 +310,7 @@ describe("active sessions on the settings page", () => {
 
 	it("asks to confirm access when signing out one other session needs a recent sign-in", async () => {
 		server.use(
-			http.delete("*/user/sessions/:jti", () =>
+			http.delete("*/user/sessions/:sessionId", () =>
 				HttpResponse.json(
 					{
 						status: 403,

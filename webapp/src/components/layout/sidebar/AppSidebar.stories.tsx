@@ -284,7 +284,7 @@ export const InstanceAdministrationUnavailable = meta.story({
 		showConversation: false,
 		activeWorkspace: undefined,
 		administrationWorkspaceSlug: "tutors",
-		administrationWorkspaceError: { error: { status: 503 }, onRetry: fn() },
+		administrationWorkspaceError: { pending: false, error: { status: 503 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		// The page announces the failure; the sidebar says why its links are missing, without an alert.
@@ -299,11 +299,24 @@ export const InstanceAdministrationUnavailable = meta.story({
 	},
 });
 
+export const InstanceAdministrationRetryPending = meta.story({
+	args: {
+		...InstanceAdministrationUnavailable.input.args,
+		administrationWorkspaceError: { error: { status: 503 }, onRetry: fn(), pending: true },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A refused read says so and offers no retry, which would be refused again. */
 export const InstanceAdministrationRefused = meta.story({
 	args: {
 		...InstanceAdministrationUnavailable.input.args,
-		administrationWorkspaceError: { error: { status: 403 }, onRetry: fn() },
+		administrationWorkspaceError: { pending: false, error: { status: 403 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You do not have access to the workspace details")).toBeVisible();

@@ -34,11 +34,7 @@ public class ReviewRequestPolicy {
         if (!coverage.eligibleAccountIds(workspaceId).contains(accountId))
             return Optional.of(ReviewRequestReason.MEMBER_AI_DECLINED);
         var now = clock.instant();
-        int quota = properties.maxRequestsPerRequesterPerHour();
-        if (quota > 0
-                && reviews.countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
-                                workspaceId, accountId, ReviewOrigin.REQUEST, now.minus(Duration.ofHours(1)))
-                        >= quota) return Optional.of(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
+        if (quotaExhausted(workspaceId, accountId)) return Optional.of(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
         int cooldown = workspace.reviewSettings().resolveCooldownMinutes(properties.cooldownMinutes());
         if (cooldown > 0
                 && reviews.existsByWorkspaceIdAndItemIdAndOriginAndCreatedAtGreaterThanEqual(
@@ -49,5 +45,22 @@ public class ReviewRequestPolicy {
                 workspaceId, itemId, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING), ReviewOrigin.TRIAL))
             return Optional.of(ReviewRequestReason.CONCURRENT_DUPLICATE);
         return Optional.empty();
+    }
+
+    /**
+     * Whether the member asked for as many reviews in the last hour as one person may. It is the only part of the policy
+     * that a team's review keeps: team work reaches AI by the course rule, not the member's choice (ADR 0165), and one
+     * review of each version replaces the cooldown and the duplicate check. A person's and a team's requests count
+     * together.
+     */
+    public boolean quotaExhausted(long workspaceId, long accountId) {
+        int quota = properties.maxRequestsPerRequesterPerHour();
+        return quota > 0
+                && reviews.countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
+                                workspaceId,
+                                accountId,
+                                ReviewOrigin.REQUEST,
+                                clock.instant().minus(Duration.ofHours(1)))
+                        >= quota;
     }
 }

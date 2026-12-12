@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -175,6 +176,54 @@ class AgentPersonDataCatalogDatabaseTest {
         plain.update("UPDATE llm_usage_event SET call_state='ENDED',input_tokens=11 WHERE id=?", call);
         assertThat(plain.queryForObject("SELECT input_tokens FROM llm_usage_event WHERE id=?", Long.class, call))
                 .isEqualTo(11);
+    }
+
+    /**
+     * A mentor attempt's call names the review it answers, so a person's erasure selects it through that review, as it
+     * selects the review's own job calls, and detaches it: a new source id and no review, with its cost kept.
+     */
+    @Test
+    void shouldSelectAndDetachAMentorAttemptsCallsThroughTheReviewItAnswers() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var jdbc = new NamedParameterJdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var plain = jdbc.getJdbcTemplate();
+        var catalog = new AgentPersonDataCatalog(
+                jdbc,
+                JsonMapper.builder().findAndAddModules().build(),
+                List.of(),
+                mock(ReviewJobLifecycleService.class),
+                mock(AgentRuns.class));
+        var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
+        UUID review = plain.queryForObject("SELECT review_id FROM review_job WHERE id=?", UUID.class, job);
+        Long workspace = plain.queryForObject("SELECT workspace_id FROM review_job WHERE id=?", Long.class, job);
+        UUID attempt = UUID.randomUUID();
+        UUID call = UUID.randomUUID();
+        plain.update("""
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,
+                model_kind,funding_source,initial_pricing_state,pricing_state,call_state,settle_after,cost_bound_usd,
+                occurred_at,started_at)
+            VALUES (?,?,'MENTOR_ATTEMPT','MENTOR_ATTEMPT',?,2,?,'CHAT','WORKSPACE','UNPRICED','UNPRICED','OPEN',
+                clock_timestamp()+interval '5 minutes',0.25,clock_timestamp(),clock_timestamp())
+            """, call, workspace, attempt, review);
+        var person = new PersonScope(992106L, List.of(), List.of(992103L));
+        var ledger = catalog.contributors().stream()
+                .filter(store -> store.store().equals("llm_usage_event"))
+                .findFirst()
+                .orElseThrow();
+
+        var selection = ledger.select(person);
+        assertThat(selection.rows())
+                .anySatisfy(row -> assertThat(row.columns()).containsEntry("source_id", attempt.toString()));
+        ledger.erase(selection, person);
+
+        assertThat(plain.queryForObject("SELECT source_id FROM llm_usage_event WHERE id=?", UUID.class, call))
+                .isNotEqualTo(attempt);
+        assertThat(plain.queryForList("SELECT review_id FROM llm_usage_event WHERE id=?", UUID.class, call))
+                .containsExactly((UUID) null);
+        assertThat(plain.queryForObject(
+                        "SELECT cost_bound_usd FROM llm_usage_event WHERE id=?", BigDecimal.class, call))
+                .isEqualByComparingTo("0.25");
     }
 
     private record Selected(PersonDataContributor store, PersonDataSelection selection) {}

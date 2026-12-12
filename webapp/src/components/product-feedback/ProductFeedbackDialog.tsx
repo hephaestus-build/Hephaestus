@@ -81,7 +81,7 @@ export interface ProductFeedbackDialogProps {
 	/** The page's route, such as `/w/$workspaceSlug/activity`, never its address: no workspace slug or id. */
 	pagePath?: string;
 	sharing: ProductFeedbackSharingChoice;
-	isSubmitting: boolean;
+	pending: boolean;
 	error?: string;
 	/** Resolves to whether the submission was accepted; the draft is cleared only then. */
 	onSubmit: (request: FeedbackRequest) => Promise<boolean>;
@@ -104,7 +104,7 @@ export function ProductFeedbackDialog({
 	onViewChange,
 	pagePath,
 	sharing,
-	isSubmitting,
+	pending,
 	error,
 	onSubmit,
 	reportsLink,
@@ -143,7 +143,7 @@ export function ProductFeedbackDialog({
 	// An empty form has no draft to keep in the corner, so setting it aside closes it.
 	const setAside = () => leave(hasText(message) ? "minimized" : "closed");
 	const submit = async () => {
-		if (isSubmitting) {
+		if (pending) {
 			return;
 		}
 		setAttempted(true);
@@ -209,7 +209,7 @@ export function ProductFeedbackDialog({
 					className="fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 transition-[opacity,translate] duration-280 ease-enter focus-visible:outline-hidden data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0"
 				>
 					<DialogForm
-						aria-busy={isSubmitting}
+						aria-busy={pending}
 						onSubmit={(event) => {
 							event.preventDefault();
 							void submit();
@@ -264,9 +264,9 @@ export function ProductFeedbackDialog({
 							<DialogDescription className="text-muted-foreground">
 								{destinationCopy(sharing)}
 							</DialogDescription>
-							<FieldSet disabled={isSubmitting} className="gap-6">
-								<Field data-invalid={messageInvalid || undefined}>
-									<FieldLabel htmlFor={`${id}-message`}>Your feedback</FieldLabel>
+							<FieldSet disabled={pending} className="gap-6">
+								<Field invalid={messageInvalid}>
+									<FieldLabel>Your feedback</FieldLabel>
 									<Textarea
 										ref={messageField}
 										id={`${id}-message`}
@@ -276,8 +276,6 @@ export function ProductFeedbackDialog({
 										value={message}
 										maxLength={MESSAGE_MAX_LENGTH}
 										className="min-h-32"
-										aria-invalid={messageInvalid || undefined}
-										aria-describedby={`${id}-hint${messageInvalid ? ` ${id}-message-error` : ""}`}
 										placeholder="What happened, or what would you change?"
 										onChange={(event) => {
 											const next = event.target.value;
@@ -287,7 +285,7 @@ export function ProductFeedbackDialog({
 											setMessage(next);
 										}}
 									/>
-									<FieldDescription id={`${id}-hint`}>
+									<FieldDescription>
 										Leave out passwords and other people’s personal details.
 										{attachedPage !== undefined &&
 											" Hephaestus includes the page where you started this report and the app version."}
@@ -299,44 +297,38 @@ export function ProductFeedbackDialog({
 										{remaining <= COUNTER_THRESHOLD && `${formatNumber(remaining)} characters left`}
 									</span>
 									{messageInvalid && (
-										<FieldError id={`${id}-message-error`}>
-											Write your feedback before sending.
-										</FieldError>
+										<FieldError match>Write your feedback before sending.</FieldError>
 									)}
 								</Field>
 								{sharing.status === "loading" && <SharingSkeleton />}
 								{sharing.status === "public" && (
 									<Field orientation="horizontal">
-										<Checkbox
-											id={`${id}-share`}
-											checked={share}
-											onCheckedChange={setShareChoice}
-											aria-describedby={`${id}-share-detail`}
-										/>
+										<Checkbox checked={share} onCheckedChange={setShareChoice} />
 										<FieldContent>
-											<FieldLabel htmlFor={`${id}-share`}>{SHARING_COPY.label}</FieldLabel>
-											<FieldDescription id={`${id}-share-detail`}>
-												{SHARING_COPY.detail}
-											</FieldDescription>
+											<FieldLabel>{SHARING_COPY.label}</FieldLabel>
+											<FieldDescription>{SHARING_COPY.detail}</FieldDescription>
 										</FieldContent>
 									</Field>
 								)}
 							</FieldSet>
 							{hasText(error) && (
 								<div className="flex flex-col items-start gap-2">
-									<FieldError>{error}</FieldError>
+									<div role="alert" className="text-sm font-normal text-destructive">
+										{error}
+									</div>
 									{reportsLink}
 								</div>
 							)}
 						</div>
 						<div className="flex shrink-0 justify-end border-t bg-muted/50 px-4 py-3">
 							<Button
-								pending={isSubmitting}
+								pending={pending}
 								type="submit"
 								aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
+								data-agent-confirm="Sends your report about Hephaestus to the admins of this instance."
 							>
-								{isSubmitting ? "Sending…" : "Send"}
-								{!isSubmitting && (
+								{pending ? "Sending…" : "Send"}
+								{!pending && (
 									<span aria-hidden className="text-xs opacity-70 pointer-coarse:hidden">
 										{shortcutLabel(SEND_SHORTCUT)}
 									</span>

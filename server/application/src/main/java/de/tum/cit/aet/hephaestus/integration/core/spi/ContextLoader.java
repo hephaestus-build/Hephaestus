@@ -52,6 +52,9 @@ public interface ContextLoader {
         /** Where it goes in the folder, without a version: {@code repos/github.com/acme/api}. */
         String path();
 
+        /** The mirrored repository ({@code repository.id}) whose checkout it staged, which the turn binds. */
+        long repositoryId();
+
         Path directory();
 
         Version version();

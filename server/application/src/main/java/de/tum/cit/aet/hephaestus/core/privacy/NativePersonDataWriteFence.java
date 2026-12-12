@@ -46,16 +46,24 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForAccountWrite(long accountId) {
-        return holdForAccountWrite(accountId, true);
+        return holdForAccountWrite(accountId, true, "FOR SHARE");
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForAccountRecordWrite(long accountId) {
-        return holdForAccountWrite(accountId, false);
+        return holdForAccountWrite(accountId, false, "FOR SHARE");
     }
 
-    private boolean holdForAccountWrite(long accountId, boolean requiresIdentity) {
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdForAccountRecordUpdate(long accountId) {
+        // The mode that erasure takes after its identity lock: a share lock that is upgraded later would deadlock
+        // two concurrent writers of the row.
+        return holdForAccountWrite(accountId, false, "FOR NO KEY UPDATE");
+    }
+
+    private boolean holdForAccountWrite(long accountId, boolean requiresIdentity, String rowLock) {
         var identities = jdbc.query(
                 "SELECT i.provider_id,i.provider_user_key,NULLIF(i.team_key,'') FROM identity i JOIN"
                         + " account a ON a.id=i.account_id WHERE i.account_id=? AND a.status IN"
@@ -66,7 +74,7 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
         if ((requiresIdentity && identities.isEmpty()) || !holdIdentities(identities)) return false;
         return jdbc
                 .query(
-                        "SELECT status = 'ACTIVE' OR (? AND status = 'UNCLAIMED') FROM account WHERE id=? FOR SHARE",
+                        "SELECT status = 'ACTIVE' OR (? AND status = 'UNCLAIMED') FROM account WHERE id=? " + rowLock,
                         (rs, row) -> rs.getBoolean(1),
                         requiresIdentity,
                         accountId)

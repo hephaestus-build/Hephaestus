@@ -35,6 +35,6 @@ public class HostGrantController {
             summary = "Disconnect this host",
             description = "Ends the team grant that the request carries. Every later request with it is refused.")
     public void disconnect(@AuthenticationPrincipal HostGrantPrincipal grant) {
-        authenticator.end(grant);
+        authenticator.end(grant.accountId(), grant.grantId());
     }
 }

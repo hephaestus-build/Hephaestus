@@ -6,7 +6,7 @@ import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { REVIEW_BATCH_STATUS_DEFS } from "@/components/practice-vocabulary/review-batch-status-defs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Empty,
@@ -43,7 +43,7 @@ export interface WorkspacePracticeReviewBatchProps {
 	batches: ReviewBatch[];
 	/** How many reviews of past work this workspace has: `batches` is the page that shows them. */
 	totalBatches: number;
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 	onRetry: () => void;
 	isEstimating: boolean;
@@ -100,7 +100,7 @@ const formatEstimate = (value: string | null) =>
 export function WorkspacePracticeReviewBatch({
 	batches,
 	totalBatches,
-	isLoading,
+	loading,
 	isError,
 	onRetry,
 	isEstimating,
@@ -134,7 +134,7 @@ export function WorkspacePracticeReviewBatch({
 	} else {
 		current = (
 			<EstimateSection
-				isLoading={isLoading || unknown}
+				loading={loading || unknown}
 				isEstimating={isEstimating}
 				onEstimate={onEstimate}
 			/>
@@ -161,7 +161,7 @@ export function WorkspacePracticeReviewBatch({
 			{!unknown && (
 				<HistorySection
 					batches={history}
-					isLoading={isLoading}
+					loading={loading}
 					olderOnes={Math.max(0, totalBatches - batches.length)}
 				/>
 			)}
@@ -170,11 +170,11 @@ export function WorkspacePracticeReviewBatch({
 }
 
 function EstimateSection({
-	isLoading,
+	loading,
 	isEstimating,
 	onEstimate,
 }: {
-	isLoading: boolean;
+	loading: boolean;
 	isEstimating: boolean;
 	onEstimate: (request: CreateReviewBatchRequest) => void;
 }) {
@@ -200,9 +200,7 @@ function EstimateSection({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id="batch-kind-label" htmlFor="batch-kind">
-							Kind of work
-						</FieldLabel>
+						<FieldLabel id="batch-kind-label">Kind of work</FieldLabel>
 						<FieldDescription>
 							One kind at a time, so the estimate means one thing.
 						</FieldDescription>
@@ -225,9 +223,7 @@ function EstimateSection({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id="batch-window-label" htmlFor="batch-window">
-							How far back
-						</FieldLabel>
+						<FieldLabel id="batch-window-label">How far back</FieldLabel>
 						<FieldDescription>Counted from when the work was opened.</FieldDescription>
 					</FieldContent>
 					<Select items={WINDOWS} value={days} onValueChange={setDays}>
@@ -246,7 +242,7 @@ function EstimateSection({
 			</FieldGroup>
 
 			<div className="flex items-center gap-3">
-				<Button pending={isEstimating} onClick={estimate} disabled={isEstimating || isLoading}>
+				<Button pending={isEstimating} onClick={estimate} disabled={isEstimating || loading}>
 					Estimate this review
 				</Button>
 				<p className="text-sm text-muted-foreground">Nothing is reviewed until you confirm.</p>
@@ -370,13 +366,15 @@ function ActiveBatchSection({
 				</p>
 			</div>
 
-			{paused && batch.pauseReason !== null ? (
-				<Alert>
-					<AlertCircle />
-					<AlertTitle>Paused, not skipping</AlertTitle>
-					<AlertDescription>{PAUSE_EXPLANATIONS[batch.pauseReason]}</AlertDescription>
-				</Alert>
-			) : null}
+			<AlertRegion>
+				{paused && batch.pauseReason !== null && (
+					<Alert>
+						<AlertCircle />
+						<AlertTitle>Paused, not skipping</AlertTitle>
+						<AlertDescription>{PAUSE_EXPLANATIONS[batch.pauseReason]}</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button
@@ -400,15 +398,15 @@ function ActiveBatchSection({
 
 function HistorySection({
 	batches,
-	isLoading,
+	loading,
 	olderOnes,
 }: {
 	batches: ReviewBatch[];
-	isLoading: boolean;
+	loading: boolean;
 	olderOnes: number;
 }) {
 	let history: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		history = (
 			<div className="space-y-2" aria-hidden>
 				<Skeleton className="h-16 w-full" />

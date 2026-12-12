@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -37,7 +36,7 @@ function ClosingConfirm(props: ConfirmDialogProps<Row>) {
 }
 
 const meta = preview.type<{ args: ConfirmDialogProps<Row> }>().meta({
-	component: ConfirmDialog as (props: ConfirmDialogProps<Row>) => ReactNode,
+	component: ConfirmDialog<Row>,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: {
@@ -52,6 +51,24 @@ const meta = preview.type<{ args: ConfirmDialogProps<Row> }>().meta({
 });
 
 export const Default = meta.story();
+
+/** Block content the person confirms, such as the exact text a command posts, sits under the description. */
+export const WithDetails = meta.story({
+	args: {
+		details: (subject: Row) => (
+			<ul className="list-disc pl-5 text-sm">
+				<li>{subject.displayName} answers no more questions.</li>
+				<li>Its usage history stays.</li>
+			</ul>
+		),
+	},
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByRole("list")).toHaveTextContent("GPT-5 answers no more questions.");
+		// The description stays one paragraph: the list is not inside it.
+		await expect(dialog.getByRole("list").closest("p")).toBeNull();
+	},
+});
 
 export const CustomVerbs = meta.story({
 	args: {

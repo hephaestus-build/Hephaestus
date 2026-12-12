@@ -157,20 +157,15 @@ export function RecordTeamDecisionForm({
 					})}
 				</RadioGroup>
 			</FieldSet>
-			<Field data-invalid={problem !== undefined || undefined}>
-				<FieldLabel htmlFor={`${id}-note`}>Note</FieldLabel>
+			<Field invalid={problem !== undefined}>
+				<FieldLabel>Note</FieldLabel>
 				<Textarea
-					id={`${id}-note`}
 					value={note}
 					onChange={(event) => setNote(event.target.value)}
 					placeholder={prompt ? PROMPT : undefined}
 					rows={4}
-					aria-invalid={problem !== undefined || undefined}
-					aria-describedby={problem === undefined ? undefined : `${id}-note-error`}
 				/>
-				{problem !== undefined && (
-					<FieldError id={`${id}-note-error`}>{NOTE_PROBLEM_TEXT[problem]}</FieldError>
-				)}
+				{problem !== undefined && <FieldError match>{NOTE_PROBLEM_TEXT[problem]}</FieldError>}
 			</Field>
 			{prompt && (
 				<Button type="button" variant="outline" size="sm" className="w-fit" onClick={addTemplate}>

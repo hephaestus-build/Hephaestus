@@ -12,9 +12,13 @@ import {
 	PLATFORMS,
 	planEvidenceImages,
 	planEvidenceSubjects,
+	planPlatformImages,
+	type PlatformImage,
+	readPlatformPlan,
 } from "./generate-release-evidence.ts";
 import { asArray, asRecord, asString, readJsonFile } from "./lib/json.ts";
 import { planSubjects } from "./scan-main-images.ts";
+import { bundledSubjects, platformPins, platformPlan } from "./scan-platform-images.ts";
 import { validateManifest } from "./verify-release-evidence.ts";
 
 const NAMESPACE = "ghcr.io/hephaestus-build";
@@ -25,6 +29,35 @@ const platformDigest = (image: { image: string }, platform: string): string =>
 async function inventory(): Promise<unknown> {
 	return JSON.parse(await readFile("security/release-images.json", "utf8"));
 }
+
+/** Two installer platform images: one pinned by digest, one k3s-bundled image resolved from its tag. */
+const PLATFORM_IMAGES: PlatformImage[] = [
+	{
+		image: "platform-traefik",
+		indexDigest: `sha256:${"b".repeat(64)}`,
+		repository: "docker.io/library/traefik",
+	},
+	{
+		image: "k3s-klipper-helm",
+		indexDigest: `sha256:${"c".repeat(64)}`,
+		repository: "docker.io/rancher/klipper-helm",
+		tag: "v0.13.3-build20261021",
+	},
+];
+const platformInventory = (images: readonly PlatformImage[] = PLATFORM_IMAGES) => ({
+	schemaVersion: 1,
+	images,
+});
+const platformSubjects = (images: readonly PlatformImage[] = PLATFORM_IMAGES) =>
+	planEvidenceSubjects(
+		images.map(({ image, indexDigest, repository }) => ({
+			image,
+			indexDigest,
+			provenance: "platform" as const,
+			repository,
+		})),
+		platformDigest,
+	);
 
 async function evidenceImages(): Promise<ReturnType<typeof planEvidenceImages>> {
 	const document = await inventory();
@@ -46,16 +79,92 @@ void describe("the release evidence generator", () => {
 		// the two platforms, in canonical order — so an image added to security/release-images.json
 		// and not to the generator, or the reverse, fails here rather than mid-release.
 		const document = await inventory();
-		const manifest = buildManifest(planEvidenceSubjects(await evidenceImages(), platformDigest), {
+		const manifest = buildManifest(
+			planEvidenceSubjects(await evidenceImages(), platformDigest),
+			{
+				commit: "f".repeat(40),
+				durationSeconds: 12,
+				generatedAt: "2026-09-02T00:00:00Z",
+				release: "v0.75.0",
+			},
+			platformSubjects(),
+		);
+		const validated = validateManifest(manifest, document, NAMESPACE, platformInventory());
+		assert.equal(validated.platformSubjects.length, 4);
+		assert.ok(validated.subjects.every(({ provenance }) => provenance !== "platform"));
+		// The schema stays 1, so the verifier of each release that hosts run accepts the new keys.
+		assert.equal(manifest.schemaVersion, 1);
+		assert.equal(manifest.bundledNpmSbom, 2);
+		assert.equal(manifest.platformEvidence, 1);
+		assert.equal(manifest.sourceSbom, 1);
+	});
+
+	void test("a manifest that declares platform evidence carries all of it, and one without carries none", async () => {
+		const document = await inventory();
+		const chart = planEvidenceSubjects(await evidenceImages(), platformDigest);
+		const metadata = {
 			commit: "f".repeat(40),
 			durationSeconds: 12,
 			generatedAt: "2026-09-02T00:00:00Z",
 			release: "v0.75.0",
-		});
-		assert.doesNotThrow(() => validateManifest(manifest, document, NAMESPACE));
-		assert.equal(manifest.schemaVersion, 1);
-		assert.equal(manifest.bundledNpmSbom, 2);
-		assert.equal(manifest.sourceSbom, 1);
+		};
+		const full = buildManifest(chart, metadata, platformSubjects());
+		const refused = (value: unknown, platform?: unknown) =>
+			assert.throws(() => validateManifest(value, document, NAMESPACE, platform));
+		// A partial set fails: no platform inventory, no platform subjects, or one platform missing.
+		refused(full);
+		refused({ ...full, platformSubjects: undefined }, platformInventory());
+		refused(
+			{
+				...full,
+				platformSubjects: full.platformSubjects.filter(
+					({ platform }) => platform !== "linux/arm64",
+				),
+			},
+			platformInventory(),
+		);
+		// A platform image that the inventory does not list, or one moved into the chart subjects, fails.
+		refused(full, platformInventory(PLATFORM_IMAGES.slice(0, 1)));
+		refused(
+			{ ...full, subjects: [...full.subjects, ...full.platformSubjects], platformSubjects: [] },
+			platformInventory(),
+		);
+		// Without the key, platform evidence is absent: stray subjects or a stray inventory fail.
+		const {
+			platformEvidence: _platformEvidence,
+			platformSubjects: _platformSubjects,
+			...historical
+		} = full;
+		assert.deepEqual(validateManifest(historical, document, NAMESPACE).platformSubjects, []);
+		refused({ ...historical, platformSubjects: full.platformSubjects });
+		refused(historical, platformInventory());
+	});
+
+	void test("a platform image that a chart image already covers is evidenced once, under the chart", async () => {
+		const chart = await evidenceImages();
+		const [first] = chart;
+		assert.ok(first !== undefined);
+		const shared = {
+			image: "platform-shared",
+			indexDigest: first.indexDigest,
+			repository: first.repository,
+		};
+		assert.deepEqual(planPlatformImages([shared, ...PLATFORM_IMAGES], chart), PLATFORM_IMAGES);
+		// A platform image that reuses a chart image's name for different content is refused, not merged.
+		assert.throws(
+			() =>
+				planPlatformImages(
+					[
+						{
+							image: first.image,
+							indexDigest: `sha256:${"d".repeat(64)}`,
+							repository: "docker.io/other/image",
+						},
+					],
+					chart,
+				),
+			/names both a chart image and a different platform image/u,
+		);
 	});
 
 	void test("evidences both platforms of every image, first-party and upstream alike", async () => {
@@ -358,4 +467,53 @@ void test("waits for in-flight capture after failure and never starts another ba
 	inFlight.resolve(undefined);
 	await rejected;
 	assert.equal(captures, 2);
+});
+
+void test("the evidence reads the platform plan that the planner writes, and refuses a malformed one", async () => {
+	const pins = platformPins(await readFile("deploy/platform/k3s-platform.yaml", "utf8"));
+	const subjects = [
+		...pins.subjects,
+		...bundledSubjects("docker.io/rancher/mirrored-pause:3.10.2\n"),
+	];
+	// The plan crosses jobs as a file, so it is read back from its JSON text.
+	const text = JSON.stringify(platformPlan(subjects));
+	const plan: unknown = JSON.parse(text);
+	assert.deepEqual(
+		readPlatformPlan(plan),
+		subjects.map(({ image, repository, reference }) => ({ image, repository, reference })),
+	);
+
+	const k3s = {
+		image: "k3s",
+		repository: "docker.io/rancher/k3s",
+		reference: "docker.io/rancher/k3s:v1.37.2-k3s1",
+	};
+	const refused: [unknown, RegExp][] = [
+		[{ schemaVersion: 2, subjects: [k3s] }, /schema version 1/u],
+		[{ schemaVersion: 1, subjects: [] }, /empty or has no k3s subjects/u],
+		[
+			{
+				schemaVersion: 1,
+				subjects: [
+					{
+						...k3s,
+						image: "traefik",
+						repository: "docker.io/traefik",
+						reference: "docker.io/traefik:v3",
+					},
+				],
+			},
+			/no k3s subjects/u,
+		],
+		[{ schemaVersion: 1, subjects: [k3s, k3s] }, /names an image twice/u],
+		// A reference must name the subject's own repository, by digest or by tag.
+		[
+			{ schemaVersion: 1, subjects: [{ ...k3s, reference: "evil.example/k3s:v1" }] },
+			/is malformed/u,
+		],
+		[{ schemaVersion: 1, subjects: [{ ...k3s, image: "K3s" }] }, /is malformed/u],
+	];
+	for (const [value, message] of refused) {
+		assert.throws(() => readPlatformPlan(value), message);
+	}
 });

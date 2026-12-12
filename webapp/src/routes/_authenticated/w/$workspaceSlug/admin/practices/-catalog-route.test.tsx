@@ -1,12 +1,14 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 import {
@@ -37,6 +39,225 @@ describe("practice catalog route", () => {
 
 		await screen.findByText("Clear the filter to reorder practices.", {}, ROUTE_RENDER_WAIT);
 	});
+
+	it("returns a keyboard-moved practice to its saved group when the move fails", async () => {
+		const delivery = wireGroup("delivery", "Delivery");
+		const quality = wireGroup("quality", "Quality", { position: 1 });
+		const practice = wirePractice({
+			slug: "small-changes",
+			groupSlug: "delivery",
+			definition: definitionOf({ name: "Small changes" }),
+		});
+		const reply = deferred();
+		const sent = vi.fn<(body: unknown) => void>();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
+				HttpResponse.json([delivery, quality]),
+			),
+			...practicesHandlers([practice]),
+			http.patch("*/workspaces/acme/practices/small-changes/group", async ({ request }) => {
+				sent(await request.json());
+				await reply.promise;
+				return HttpResponse.json({ status: 409, title: "Order changed" }, { status: 409 });
+			}),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const handleName = { name: "Reorder Small changes" };
+		const handle = await screen.findByRole("button", handleName, ROUTE_RENDER_WAIT);
+		const deliveryPanel = handle.closest("[data-slot=accordion-panel]");
+		const qualityTrigger = screen.getByRole("button", { name: /^Quality/u });
+		const qualityPanelId = qualityTrigger.getAttribute("aria-controls");
+		assert(qualityPanelId !== null);
+		const qualityPanel = document.getElementById(qualityPanelId);
+		assert(deliveryPanel instanceof HTMLElement);
+		assert(qualityPanel instanceof HTMLElement);
+		const inDelivery = within(deliveryPanel);
+		const inQuality = within(qualityPanel);
+
+		const user = userEvent.setup();
+		handle.focus();
+		await user.keyboard("[Space][ArrowRight]");
+		const movedHandle = await inQuality.findByRole("button", handleName);
+		await waitFor(() => expect(document.activeElement).toBe(movedHandle));
+		expect(sent).not.toHaveBeenCalled();
+
+		try {
+			await user.keyboard("[Space]");
+			await waitFor(() =>
+				expect(sent).toHaveBeenCalledExactlyOnceWith({ groupSlug: "quality", position: 0 }),
+			);
+			const savingHandle = inQuality.getByRole("button", handleName);
+			expect(inDelivery.queryByRole("button", handleName)).toBeNull();
+			expect(savingHandle.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(savingHandle);
+		} finally {
+			reply.resolve();
+		}
+
+		await screen.findByText("We could not move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
+		const restoredHandle = inDelivery.getByRole("button", handleName);
+		expect(inQuality.queryByRole("button", handleName)).toBeNull();
+		expect(restoredHandle.closest("[data-moving]")).toBeNull();
+
+		await waitFor(() => expect(restoredHandle.getAttribute("aria-disabled")).not.toBe("true"));
+		expect(document.activeElement).toBe(restoredHandle);
+		await user.keyboard("[Space][ArrowRight]");
+		const retryHandle = await inQuality.findByRole("button", handleName);
+		await waitFor(() => expect(document.activeElement).toBe(retryHandle));
+		await user.keyboard("[Escape]");
+		expect(inQuality.queryByRole("button", handleName)).toBeNull();
+		expect(sent).toHaveBeenCalledOnce();
+	});
+
+	it("returns focus to a practice's actions when its menu move fails", async () => {
+		const delivery = wireGroup("delivery", "Delivery");
+		const quality = wireGroup("quality", "Quality", { position: 1 });
+		const practice = wirePractice({
+			slug: "small-changes",
+			groupSlug: "delivery",
+			definition: definitionOf({ name: "Small changes" }),
+		});
+		const reply = deferred();
+		const sent = vi.fn<(body: unknown) => void>();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
+				HttpResponse.json([delivery, quality]),
+			),
+			...practicesHandlers([practice]),
+			http.patch("*/workspaces/acme/practices/small-changes/group", async ({ request }) => {
+				sent(await request.json());
+				await reply.promise;
+				return HttpResponse.json({ status: 409, title: "Order changed" }, { status: 409 });
+			}),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "More actions for Small changes" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.click(await screen.findByRole("menuitemradio", { name: "Quality" }));
+		await waitFor(() =>
+			expect(sent).toHaveBeenCalledExactlyOnceWith({ groupSlug: "quality", position: 0 }),
+		);
+		const movedActions = await screen.findByRole("button", {
+			name: "More actions for Small changes",
+		});
+		await waitFor(() => expect(document.activeElement).toBe(movedActions));
+		reply.resolve();
+
+		await screen.findByText("We could not move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
+		const deliveryPanelId = screen
+			.getByRole("button", { name: /^Delivery/u })
+			.getAttribute("aria-controls");
+		assert(deliveryPanelId !== null);
+		const deliveryPanel = document.getElementById(deliveryPanelId);
+		assert(deliveryPanel instanceof HTMLElement);
+		const restoredActions = within(deliveryPanel).getByRole("button", {
+			name: "More actions for Small changes",
+		});
+		await waitFor(() => expect(document.activeElement).toBe(restoredActions));
+	});
+
+	it("keeps a group visible on practice profiles while a change is pending and if it fails", async () => {
+		const group = wireGroup("review-ready-work", "Review-ready work", { shownToPeople: true });
+		const response = deferred();
+		const save = vi.fn();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([group])),
+			http.patch("*/workspaces/:workspaceSlug/practice-groups/:groupSlug", async ({ request }) => {
+				save(await request.json());
+				await response.promise;
+				return HttpResponse.json({ status: 500 }, { status: 500 });
+			}),
+		);
+		renderRouteAt("/w/acme/admin/practices");
+		const toggle = await screen.findByRole(
+			"switch",
+			{ name: "Show Review-ready work on practice profiles" },
+			ROUTE_RENDER_WAIT,
+		);
+		try {
+			fireEvent.click(toggle);
+			await waitFor(() =>
+				expect(save).toHaveBeenCalledWith(expect.objectContaining({ shownToPeople: false })),
+			);
+			expect(toggle.getAttribute("aria-checked")).toBe("true");
+		} finally {
+			response.resolve();
+		}
+		await screen.findByText("We could not update the group. Try again.");
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+	});
+});
+
+describe.each([
+	{ toolbar: "Color", option: "amber", change: { color: "amber" } },
+	{ toolbar: "Icon", option: "Git branch", change: { icon: "GitBranch" } },
+])("group $toolbar picker", ({ toolbar, option, change }) => {
+	it.each([
+		{ status: 200, accepted: true, update: change },
+		{ status: 500, accepted: false, update: {} },
+	])(
+		"keeps the saved appearance while the request runs ($status)",
+		async ({ status, accepted, update }) => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
+			const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+			let group = wireGroup("review-ready-work", "Review-ready work", {
+				color: "sky",
+				icon: "Package",
+			});
+			const response = deferred();
+			const writes: unknown[] = [];
+			server.use(
+				http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([group])),
+				http.patch(
+					"*/workspaces/:workspaceSlug/practice-groups/:groupSlug",
+					async ({ request }) => {
+						writes.push(await request.json());
+						await response.promise;
+						group = { ...group, ...update };
+						return HttpResponse.json(group, { status });
+					},
+				),
+			);
+			renderRouteAt("/w/acme/admin/practices");
+			const trigger = await screen.findByRole(
+				"button",
+				{ name: "Edit the icon and color for Review-ready work" },
+				ROUTE_RENDER_WAIT,
+			);
+			const savedVisual = trigger.innerHTML;
+			try {
+				await user.click(trigger);
+				const choices = within(await screen.findByRole("toolbar", { name: toolbar }));
+				await user.click(choices.getByRole("button", { name: option }));
+				await waitFor(() => expect(writes).toStrictEqual([expect.objectContaining(change)]));
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(trigger.innerHTML).toBe(savedVisual);
+				expect(trigger.hasAttribute("disabled")).toBe(true);
+				await user.click(trigger);
+			} finally {
+				response.resolve();
+			}
+			await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+			await waitFor(() =>
+				expect(screen.queryAllByText("We could not update the group. Try again.")).toHaveLength(
+					Number(!accepted),
+				),
+			);
+			expect(trigger.innerHTML !== savedVisual).toBe(accepted);
+			expect(writes).toHaveLength(1);
+		},
+	);
 });
 
 describe("resetting a group to the catalog", () => {

@@ -213,6 +213,11 @@ class TurnContextLoadCopyFenceIntegrationTest extends AbstractWorkspaceIntegrati
                     }
 
                     @Override
+                    public long repositoryId() {
+                        return 1L;
+                    }
+
+                    @Override
                     public Path directory() {
                         return copy.path();
                     }

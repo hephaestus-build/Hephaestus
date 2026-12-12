@@ -77,7 +77,7 @@ export const Empty = meta.story({
 });
 
 export const DiscoveryFailed = meta.story({
-	args: { options: { status: "error", onRetry: fn() } },
+	args: { options: { pending: false, status: "error", onRetry: fn() } },
 	play: async ({ args }) => {
 		if (args.options.status !== "error") {
 			throw new Error("story misconfigured");
@@ -85,6 +85,16 @@ export const DiscoveryFailed = meta.story({
 		await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
 		await expect(args.options.onRetry).toHaveBeenCalled();
 		await expect(screen.queryByRole("button", { name: /continue with/iu })).toBeNull();
+	},
+});
+
+export const RetryPending = meta.story({
+	args: { options: { status: "error", onRetry: fn(), pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

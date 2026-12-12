@@ -16,8 +16,8 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		settings: mockSettings,
-		isLoading: false,
-		isSubmitting: false,
+		loading: false,
+		pending: false,
 		onSave: fn(),
 	},
 	decorators: [
@@ -38,7 +38,7 @@ export const NoAllowlistOwnProviderDisabled = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { settings: undefined, isLoading: true },
+	args: { settings: undefined, loading: true },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Instance-wide rules that apply to every workspace."),

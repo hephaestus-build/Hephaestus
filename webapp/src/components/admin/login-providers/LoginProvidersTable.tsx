@@ -41,12 +41,13 @@ import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 interface LoginProvidersTableProps {
 	providers: LoginProviderView[];
-	isLoading: boolean;
+	loading: boolean;
 	isError: boolean;
 	/** The thrown query error, surfaced through the shared error alert. */
 	error?: unknown;
 	/** Refetch the provider list after a failure. */
 	onRetry?: () => void;
+	pending: boolean;
 	mutatingIds: ReadonlySet<string>;
 	onEdit: (provider: LoginProviderView) => void;
 	onToggleEnabled: (provider: LoginProviderView, enabled: boolean) => void;
@@ -64,10 +65,11 @@ const SKELETON_ROWS = ["a", "b", "c"];
 
 export function LoginProvidersTable({
 	providers,
-	isLoading,
+	loading,
 	isError,
 	error,
 	onRetry,
+	pending,
 	mutatingIds,
 	onEdit,
 	onToggleEnabled,
@@ -92,11 +94,17 @@ export function LoginProvidersTable({
 
 	if (isError) {
 		return (
-			<QueryErrorAlert error={error} title="We could not load login providers" onRetry={onRetry} />
+			<QueryErrorAlert
+				error={error}
+				title="We could not load login providers"
+				pending={pending}
+				onRetry={onRetry}
+				retryRef={keepFocusOnPage}
+			/>
 		);
 	}
 
-	if (isLoading) {
+	if (loading) {
 		return <LoadingRows />;
 	}
 

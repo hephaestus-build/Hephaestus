@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -30,6 +32,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -65,6 +69,14 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/results/{resultId}")
+    @ApiResponse(responseCode = "200", description = "The result")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewResult", summary = "Get a review result")
     public ReviewResultDetailDTO result(WorkspaceContext ws, @PathVariable UUID resultId) {
         return query.get(ws.id(), resultId);
@@ -85,12 +97,28 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/problems/{problemId}")
+    @ApiResponse(responseCode = "200", description = "The problem")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewProblem", summary = "Get a review problem")
     public ReviewProblemDetailDTO problem(WorkspaceContext ws, @PathVariable UUID problemId) {
         return query.problem(ws.id(), problemId);
     }
 
     @GetMapping("/results/{resultId}/marks")
+    @ApiResponse(responseCode = "200", description = "The result's marks")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listResultMarks", summary = "List the marks on a result")
     public List<ResultMarkDTO> marks(WorkspaceContext ws, @PathVariable UUID resultId) {
         return query.marks(ws.id(), resultId).stream()
@@ -133,6 +161,14 @@ public class PracticeReviewOutputController {
     }
 
     @GetMapping("/lineage")
+    @ApiResponse(responseCode = "200", description = "The lineage")
+    @ApiResponse(
+            responseCode = "410",
+            description = "Evidence no longer available",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewLineage", summary = "Trace an item, review, result, problem or feedback")
     public ReviewLineageDTO lineage(WorkspaceContext ws, @Valid @ParameterObject ReviewLineageFilterParams filter) {
         return lineage.graph(ws.id(), filter);

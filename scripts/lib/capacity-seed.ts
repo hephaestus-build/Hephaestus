@@ -98,19 +98,61 @@ export async function bindReplayModel(
 	baseUrl: string,
 	conversationTimeoutSeconds: number,
 ): Promise<void> {
+	await bindWorkspaceModel(api, workspace, conversationTimeoutSeconds, {
+		connection: { slug: "capacity-replay", displayName: "Synthetic capacity replay" },
+		note: "Isolated deterministic benchmark provider",
+		baseUrl,
+		key: "synthetic-fixture",
+		model: "capacity-replay",
+	});
+}
+
+/**
+ * Binds `model` behind the team proof's recording forwarder at `baseUrl` (scripts/team-proof-live-proxy.ts) to
+ * conversations and reviews in `workspace`, in place of the replay fake. The server keeps `key` and sends it on each
+ * call; the forwarder passes it through.
+ */
+export async function bindLiveModel(
+	api: Api,
+	workspace: string,
+	baseUrl: string,
+	model: string,
+	key: string,
+): Promise<void> {
+	await bindWorkspaceModel(api, workspace, 900, {
+		connection: { slug: "team-proof-live", displayName: "Team proof live gateway" },
+		note: "The team proof's live pass, on synthetic data",
+		baseUrl,
+		key,
+		model,
+	});
+}
+
+async function bindWorkspaceModel(
+	api: Api,
+	workspace: string,
+	conversationTimeoutSeconds: number,
+	route: {
+		connection: { slug: string; displayName: string };
+		note: string;
+		baseUrl: string;
+		key: string;
+		model: string;
+	},
+): Promise<void> {
 	await api("PUT", "/admin/llm/settings", { allowWorkspaceConnections: true });
 	const id = await provisionLlmModel(
 		api,
 		`/workspaces/${workspace}/llm`,
 		{
-			connection: { slug: "capacity-replay", displayName: "Synthetic capacity replay" },
-			modelDisplayName: "Synthetic capacity replay",
-			pricing: { pricingMode: "NO_CHARGE", note: "Isolated deterministic benchmark provider" },
+			connection: route.connection,
+			modelDisplayName: route.connection.displayName,
+			pricing: { pricingMode: "NO_CHARGE", note: route.note },
 		},
 		{
-			baseUrl,
-			key: "synthetic-fixture",
-			model: "capacity-replay",
+			baseUrl: route.baseUrl,
+			key: route.key,
+			model: route.model,
 			protocol: "openai-completions",
 			authMode: "BEARER",
 		},

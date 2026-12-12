@@ -1,5 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { FeedbackCheck } from "@/api/types.gen";
@@ -85,8 +85,28 @@ export const PassedThenStopped = meta.story({
 	args: { checks: [{ ...allowedCheck, stage: "COMPOSITION" }, outOfScopeCheck] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
-		await openCheck(canvas, /Automatic approval/u);
-		await expect(await canvas.findByText("In review scope")).toBeVisible();
+		const composition = canvas.getByRole("button", { name: /^Composition .*Allowed$/u });
+		const automatic = canvas.getByRole("button", { name: /^Automatic approval .*Stopped$/u });
+		await userEvent.tab();
+		await expect(composition).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await canvas.findByRole("region", { name: /^Composition .*Allowed$/u });
+		await expect(composition).toHaveFocus();
+
+		await userEvent.tab();
+		await expect(automatic).toHaveFocus();
+		await userEvent.keyboard(" ");
+		const stopped = await canvas.findByRole("region", { name: /^Automatic approval .*Stopped$/u });
+		await expect(within(stopped).getByText("In review scope")).toBeVisible();
+		await expect(composition).toHaveAttribute("aria-expanded", "true");
+		await expect(automatic).toHaveFocus();
+
+		await userEvent.tab({ shift: true });
+		await expect(composition).toHaveFocus();
+		await userEvent.keyboard(" ");
+		await waitFor(async () => expect(composition).toHaveAttribute("aria-expanded", "false"));
+		await expect(composition).toHaveFocus();
+		await expect(automatic).toHaveAttribute("aria-expanded", "true");
 	},
 });
 

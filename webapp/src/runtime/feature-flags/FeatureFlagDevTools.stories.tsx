@@ -28,7 +28,7 @@ const meta = preview.meta({
 			description: "Feature flags map — `undefined` renders “Not authenticated”",
 			control: "object",
 		},
-		isLoading: {
+		loading: {
 			description: "Whether the flags are currently being fetched",
 			control: "boolean",
 		},
@@ -42,7 +42,7 @@ const meta = preview.meta({
 export const Collapsed = meta.story({
 	args: {
 		flags: mockFeatureFlags(),
-		isLoading: false,
+		loading: false,
 	},
 });
 
@@ -55,7 +55,7 @@ export const AllEnabled = meta.story({
 			PAGE_EXPERIENCE_METRICS: true,
 			PAGE_TOOLS: true,
 		}),
-		isLoading: false,
+		loading: false,
 	},
 });
 
@@ -65,7 +65,7 @@ export const AllEnabled = meta.story({
 export const Loading = meta.story({
 	args: {
 		flags: undefined,
-		isLoading: true,
+		loading: true,
 	},
 });
 
@@ -76,6 +76,6 @@ export const Loading = meta.story({
 export const NotAuthenticated = meta.story({
 	args: {
 		flags: undefined,
-		isLoading: false,
+		loading: false,
 	},
 });

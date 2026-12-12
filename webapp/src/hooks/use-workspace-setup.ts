@@ -25,6 +25,7 @@ import {
 	type WorkspaceSetupFacts,
 } from "@/components/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/components/admin/settings/WorkspaceSetupSummary";
+import { combineReadFailures } from "@/components/common/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {
@@ -114,14 +115,14 @@ export function useWorkspaceSetup(
 		rollupQuery,
 		finishedReviewsQuery,
 	];
-	const retry = () => {
-		for (const query of queries) {
-			if (query.isError) {
-				void query.refetch();
-			}
-		}
-	};
-	if (!enabled || !queries.every(settled)) {
+	if (!enabled) {
+		return { status: "loading" };
+	}
+	const failure = combineReadFailures(queries);
+	if (failure?.pending === true) {
+		return failure;
+	}
+	if (!queries.every(settled)) {
 		return { status: "loading" };
 	}
 
@@ -153,9 +154,8 @@ export function useWorkspaceSetup(
 		feedbackMode: rollup === undefined ? { status: "unknown" } : { status: "known", ...rollup },
 		firstReview,
 	};
-	if (setupUnreadable(facts)) {
-		const failed = queries.find((query) => query.isError);
-		return { status: "error", error: failed?.error, onRetry: retry };
+	if (failure !== undefined && setupUnreadable(facts)) {
+		return failure;
 	}
 	return { status: "ready", facts };
 }

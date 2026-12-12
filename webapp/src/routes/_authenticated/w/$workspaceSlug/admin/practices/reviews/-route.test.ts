@@ -83,66 +83,39 @@ function sectionLink(navigation: HTMLElement, name: string) {
 	});
 }
 
-function countPage(total: number) {
-	return {
-		content: [],
-		page: 0,
-		size: 1,
-		totalElements: total,
-		totalPages: total,
-	};
-}
+const COUNTS = "*/workspaces/:workspaceSlug/practices/reviews/tab-counts";
+const tabTotals = { reviews: 1688, results: 13_308, problems: 2210, feedback: 1951 };
 
-/**
- * A list endpoint that answers its one-row count reads with `total` and records them; a list's own
- * read falls through to the fixture's handler.
- */
-function countRead(path: string, total: number, counted: URL[]) {
-	return http.get(`*/workspaces/:workspaceSlug${path}`, ({ request }) => {
-		const url = new URL(request.url);
-		if (url.searchParams.get("size") !== "1") {
-			return;
-		}
-		counted.push(url);
-		return HttpResponse.json(countPage(total));
+function countRead(counted: URL[]) {
+	return http.get(COUNTS, ({ request }) => {
+		counted.push(new URL(request.url));
+		return HttpResponse.json(tabTotals);
 	});
 }
 
-function failingOnceCount(total: number) {
+function failingOnceCount() {
 	let reads = 0;
-	const handler = http.get(
-		"*/workspaces/:workspaceSlug/practices/reviews/results",
-		({ request }) => {
-			if (new URL(request.url).searchParams.get("size") !== "1") {
-				return;
-			}
-			reads += 1;
-			return reads === 1
-				? HttpResponse.json({ status: 503 }, { status: 503 })
-				: HttpResponse.json(countPage(total));
-		},
-	);
+	const handler = http.get(COUNTS, () => {
+		reads += 1;
+		return reads === 1
+			? HttpResponse.json({ status: 503 }, { status: 503 })
+			: HttpResponse.json(tabTotals);
+	});
 	return { handler, count: () => reads };
 }
 
 function heldScopedCount() {
 	const held = deferred();
 	let asked = false;
-	const handler = http.get(
-		"*/workspaces/:workspaceSlug/practices/reviews/results",
-		async ({ request }) => {
-			const url = new URL(request.url);
-			if (
-				url.searchParams.get("size") !== "1" ||
-				url.searchParams.get("practiceSlug") !== "testing"
-			) {
-				return;
-			}
-			asked = true;
-			await held.promise;
-			return HttpResponse.json(countPage(42));
-		},
-	);
+	const handler = http.get(COUNTS, async ({ request }) => {
+		const url = new URL(request.url);
+		if (url.searchParams.get("practiceSlug") !== "testing") {
+			return;
+		}
+		asked = true;
+		await held.promise;
+		return HttpResponse.json({ ...tabTotals, results: 42 });
+	});
 	return { handler, release: () => held.resolve(), asked: () => asked };
 }
 
@@ -247,19 +220,9 @@ describe("practice review page titles", () => {
 		);
 	});
 
-	/**
-	 * Each list tab says how many it holds under the shared scope, read as the total of a one-row page
-	 * of its own endpoint: the practices, groups, dates and tracked record apply, a tab's own
-	 * facets do not, and the overview has no count.
-	 */
 	it("counts each list tab under the shared scope, not under a tab's own facets", async () => {
 		const counted: URL[] = [];
-		server.use(
-			countRead("/practices/reviews", 1688, counted),
-			countRead("/practices/reviews/results", 13_308, counted),
-			countRead("/practices/reviews/problems", 2210, counted),
-			countRead("/practices/reviews/feedback", 1951, counted),
-		);
+		server.use(countRead(counted));
 		renderRouteAtWithRouter(
 			`${REVIEWS}?groupSlug=${encodeURIComponent('["design"]')}&status=${encodeURIComponent('["FAILED"]')}`,
 		);
@@ -274,19 +237,17 @@ describe("practice review page titles", () => {
 		await within(navigation).findByRole("link", { name: "Feedback, 1,951", hidden: true });
 		within(navigation).getByRole("link", { name: "Overview", hidden: true });
 
-		const reviews = counted.find((url) => url.pathname.endsWith("/practices/reviews"));
-		expect(reviews?.searchParams.getAll("groupSlug").join(",")).toContain("design");
+		expect(counted).toHaveLength(1);
+		expect(counted[0]?.searchParams.get("groupSlug")).toBe("design");
 		// The Reviews tab's own Status facet narrows its table, not its count.
-		expect(reviews?.searchParams.has("status")).toBe(false);
-		const feedback = counted.find((url) => url.pathname.endsWith("/feedback"));
-		expect(feedback?.searchParams.getAll("groupSlug").join(",")).toContain("design");
+		expect(counted[0]?.searchParams.has("status")).toBe(false);
 		// A staff count never names a person (ADR 0125).
-		expect(counted.some((url) => url.searchParams.has("personId"))).toBe(false);
+		expect(counted[0]?.searchParams.has("personId")).toBe(false);
 	});
 
 	// Failed counts need their own retry; reloading the page must not be the only recovery.
 	it("asks again for a count that failed, and shows it once it is known", async () => {
-		const reads = failingOnceCount(13_308);
+		const reads = failingOnceCount();
 		server.use(reads.handler);
 		renderRouteAtWithRouter(REVIEWS);
 		const navigation = await sectionNavigation();
@@ -301,7 +262,7 @@ describe("practice review page titles", () => {
 	/** A scope change must not attribute the previous total to the new scope while its read is held. */
 	it("hides the previous scope's count until the new one is known", async () => {
 		const scoped = heldScopedCount();
-		server.use(scoped.handler, countRead("/practices/reviews/results", 13_308, []));
+		server.use(scoped.handler, countRead([]));
 		try {
 			const { router } = renderRouteAtWithRouter(REVIEWS);
 			const navigation = await sectionNavigation();

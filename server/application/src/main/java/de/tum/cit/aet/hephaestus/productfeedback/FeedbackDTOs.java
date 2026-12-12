@@ -32,9 +32,6 @@ final class FeedbackDTOs {
             @Size(max = 500) @Pattern(regexp = "/|(/(?:[a-z0-9][a-z0-9-]*|\\$[A-Za-z]*))+") @Nullable
             String pagePath,
 
-            @Size(max = 500) @Pattern(regexp = "[^\\p{Cc}]*") @Nullable
-            String userAgent,
-
             /* The composer's box: may this report become a public issue? Null keeps the remembered choice, and
             without one the report stays private. */
             @Nullable Boolean share) {}
@@ -61,7 +58,6 @@ final class FeedbackDTOs {
             ProductFeedback.@NonNull Kind kind,
             @NonNull String message,
             @Nullable String pagePath,
-            @Nullable String userAgent,
             @Nullable String appVersion,
             @NonNull Instant createdAt,
             @Nullable Instant resolvedAt,

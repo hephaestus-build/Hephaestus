@@ -28,8 +28,8 @@ export function SlackChannelPasteField({
 	description = "For a channel that is not in the list yet. Private channels only appear after someone invites Hephaestus to them in Slack.",
 }: SlackChannelPasteFieldProps) {
 	return (
-		<Field data-invalid={invalid}>
-			<FieldLabel htmlFor={id}>Paste a channel link or ID</FieldLabel>
+		<Field invalid={invalid}>
+			<FieldLabel>Paste a channel link or ID</FieldLabel>
 			<InputGroup>
 				<InputGroupAddon>
 					<LinkIcon />
@@ -41,12 +41,13 @@ export function SlackChannelPasteField({
 					onChange={(e) => onChange(e.target.value)}
 					placeholder="https://…slack.com/archives/C0974LJBPBK"
 					autoComplete="off"
-					aria-invalid={invalid}
 				/>
 			</InputGroup>
 			<FieldDescription>{description}</FieldDescription>
 			{invalid && (
-				<FieldError>Paste a Slack channel link, mention, or ID. IDs start with C or G.</FieldError>
+				<FieldError match>
+					Paste a Slack channel link, mention, or ID. IDs start with C or G.
+				</FieldError>
 			)}
 		</Field>
 	);

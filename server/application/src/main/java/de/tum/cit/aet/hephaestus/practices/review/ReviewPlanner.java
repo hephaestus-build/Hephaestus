@@ -196,9 +196,12 @@ class ReviewPlanner {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,
                     "The review method must contain the one frozen review slot.");
-        if (!developers.isEmpty() && models.getFirst().model() == null)
+        if (!developers.isEmpty() && models.getFirst().model() == null) {
+            // A ready model that a reviewed person's AI choice keeps from the work is no outage: no retry helps.
+            if (bindings.choiceExcludesReadyModel(request.workspaceId(), developers)) throw aiChoiceRefusal();
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
+        }
         var digest = reviews.modelDigest(json.writeValueAsString(models));
         var method = new ReviewMethod(1, digest, models);
         ObjectNode checks = json.createObjectNode();
@@ -230,6 +233,17 @@ class ReviewPlanner {
             }
         }
         return new Plan(occurredAt, gated, planned, method, checks);
+    }
+
+    /** The refusal of work that the AI choice of a person the review is about keeps from every ready review model. */
+    static ReviewRequestRejected aiChoiceRefusal() {
+        var refusal = new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
+                "No AI review can start now. The AI choice of a person this review is about does not allow one."
+                        + " That person can change it under Your AI choice in User settings.",
+                ReviewRequestReason.MEMBER_AI_DECLINED);
+        refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
+        return refusal;
     }
 
     private PracticeDefinition definition(PracticeVersion version) {

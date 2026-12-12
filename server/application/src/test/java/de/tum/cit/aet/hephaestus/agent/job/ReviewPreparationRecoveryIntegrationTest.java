@@ -397,8 +397,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 telemetry,
                 files,
-                context.getBean(AgentRunAuthority.class),
-                mock(ReviewPoolAdmission.class));
+                context.getBean(AgentRunAuthority.class));
         var reviewRuns = context.getBean(ReviewRunKind.class);
         var terminal = new ReviewJobTerminal(jobs, runs, mock(ReviewCompositionContinuation.class), context);
         var meters = new SimpleMeterRegistry();

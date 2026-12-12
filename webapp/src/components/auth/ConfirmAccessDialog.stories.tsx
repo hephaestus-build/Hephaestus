@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
@@ -19,6 +19,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		onSignIn: fn(),
+		retrying: false,
 		onRetry: fn(),
 		loading: false,
 		error: false,
@@ -85,11 +86,24 @@ export const Loading = meta.story({
 export const FailedToLoad = meta.story({
 	args: { error: true, providers: [] },
 	play: async ({ args }) => {
-		await expect(await screen.findByRole("alert")).toHaveTextContent(
-			"We could not load the sign-in options",
-		);
+		await expect(
+			await within(await screen.findByRole("dialog")).findByRole("alert"),
+		).toHaveTextContent("We could not load the sign-in options");
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalled();
+	},
+});
+
+/** The sign-in options read again: the same Retry keeps focus, reads "Retrying…", and ignores Enter. */
+export const Retrying = meta.story({
+	args: { error: true, retrying: true, providers: [] },
+	play: async ({ args }) => {
+		const retry = await screen.findByRole("button", { name: "Retrying…" });
+		await expect(retry).toHaveAttribute("aria-disabled", "true");
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(retry).toHaveFocus();
+		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
 });
 

@@ -70,11 +70,15 @@ public class TurnContextController {
     @PostMapping("/document")
     @ReadsContext
     public ResponseEntity<byte[]> document(SandboxRun run, @Valid @RequestBody LoadRequest request) {
-        return turns.read(run, turn -> {
-            var bytes = contexts.document(turn, request.path())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(bytes);
-        });
+        var fetched = turns.read(
+                run,
+                turn -> contexts.document(turn, request.path())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)),
+                contexts::bindFetch,
+                document -> !document.repositories().isEmpty());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(fetched.document().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -114,7 +118,14 @@ public class TurnContextController {
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(refused.answer());
         try (TurnContextLoads.Prepared prepared = (TurnContextLoads.Prepared) load) {
             authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
-            turns.write(run, false, ignored -> Boolean.TRUE);
+            // The last handoff before the archive streams binds the repository, so an erasure finds what it shapes.
+            turns.write(run, false, true, held -> {
+                contexts.bindLoad(
+                        held,
+                        prepared.source().repositoryId(),
+                        prepared.source().version().id());
+                return Boolean.TRUE;
+            });
             archive(prepared, response);
             return null;
         }

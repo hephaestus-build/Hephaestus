@@ -19,11 +19,11 @@ const meta = preview.meta({
 		workspaceSlug: "aet",
 		schedules: [],
 		recentBatches: [],
-		isLoading: false,
+		loading: false,
 		isError: false,
 		isRunStatusError: false,
 		onRetry: fn(),
-		isSaving: false,
+		pending: false,
 		onCreate: fn(),
 		onReplace: fn(),
 		onSetEnabled: fn(),
@@ -250,7 +250,7 @@ export const EveryKindScheduled = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Start checking pull or merge requests" }),

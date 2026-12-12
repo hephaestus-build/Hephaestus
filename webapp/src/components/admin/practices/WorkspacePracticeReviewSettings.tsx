@@ -44,12 +44,12 @@ export interface WorkspacePracticeReviewSettingsProps {
 		enabled: boolean;
 		startsFromActivity: boolean;
 		startsOnRequest: boolean;
-		isSaving: boolean;
+		pending: boolean;
 		onUpdate: (settings: PracticeReviewWorkspaceUpdate) => void;
 	};
 	policy: {
 		settings: PracticeReviewSettingsData;
-		isSaving: boolean;
+		pending: boolean;
 		onUpdate: (settings: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 		onReset: (field: PracticeReviewField) => void;
 	};
@@ -77,7 +77,7 @@ export function WorkspacePracticeReviewSettings({
 			<WorkspaceGeneratedPathsSettings
 				settings={policy.settings}
 				repositories={scope.repositories}
-				isSaving={policy.isSaving}
+				pending={policy.pending}
 				onSave={policy.onUpdate}
 			/>
 		</div>
@@ -106,7 +106,7 @@ function ReviewStatusSection({
 			</div>
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="practice-reviews-enabled">Start practice reviews</FieldLabel>
+					<FieldLabel>Start practice reviews</FieldLabel>
 					<FieldDescription>
 						{!workspace.enabled && modelUnavailable
 							? "This can be turned on once a review model is ready to run."
@@ -114,9 +114,8 @@ function ReviewStatusSection({
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id="practice-reviews-enabled"
 					checked={workspace.enabled}
-					disabled={workspace.isSaving || (!workspace.enabled && modelUnavailable)}
+					disabled={workspace.pending || (!workspace.enabled && modelUnavailable)}
 					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -216,16 +215,15 @@ function ReviewTimingSection({
 			) : null}
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="start-from-activity">Start from work activity</FieldLabel>
+					<FieldLabel>Start from work activity</FieldLabel>
 					<FieldDescription>
 						A review starts when connected work reaches an event a practice reviews on, such as
 						opened, merged, or published.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id="start-from-activity"
 					checked={workspace.startsFromActivity}
-					disabled={workspace.isSaving}
+					disabled={workspace.pending}
 					data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -236,7 +234,7 @@ function ReviewTimingSection({
 			</Field>
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="start-on-request">Start requested reviews</FieldLabel>
+					<FieldLabel>Start requested reviews</FieldLabel>
 					<FieldDescription>
 						Covers the <strong>Request review</strong> button, reviews of past work, recurring
 						checks, and <code>/hephaestus review</code> in a GitLab merge request comment. Turning
@@ -244,9 +242,8 @@ function ReviewTimingSection({
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id="start-on-request"
 					checked={workspace.startsOnRequest}
-					disabled={workspace.isSaving}
+					disabled={workspace.pending}
 					data-agent-confirm="Allows or stops requested reviews, reviews of past work and recurring checks in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -281,10 +278,9 @@ function CooldownField({
 	const invalid = !parsed.success;
 
 	return (
-		<Field data-invalid={invalid || undefined}>
-			<FieldLabel htmlFor="policy-cooldown">Time between reviews (minutes)</FieldLabel>
+		<Field invalid={invalid}>
+			<FieldLabel>Time between reviews (minutes)</FieldLabel>
 			<Input
-				id="policy-cooldown"
 				name="practice-review-cooldown"
 				type="number"
 				autoComplete="off"
@@ -292,9 +288,7 @@ function CooldownField({
 				max={1440}
 				step={1}
 				value={draft}
-				aria-invalid={invalid || undefined}
-				aria-describedby={invalid ? "policy-cooldown-error" : undefined}
-				disabled={policy.isSaving}
+				disabled={policy.pending}
 				onChange={(event) => setDraft(event.currentTarget.value)}
 				onBlur={() => {
 					if (parsed.success && parsed.data !== value) {
@@ -306,14 +300,12 @@ function CooldownField({
 			<FieldDescription>
 				Minimum time between reviews of the same pull or merge request, from 0 to 1,440 minutes.
 			</FieldDescription>
-			{invalid && (
-				<FieldError id="policy-cooldown-error">Enter a whole number from 0 to 1,440.</FieldError>
-			)}
+			{invalid && <FieldError match>Enter a whole number from 0 to 1,440.</FieldError>}
 			<WorkspaceInheritedSettingHint
 				label="Time between reviews"
 				overridden={overridden}
 				inheritedValue={`${value} min`}
-				disabled={policy.isSaving}
+				disabled={policy.pending}
 				onReset={() => policy.onReset("COOLDOWN_MINUTES")}
 			/>
 		</Field>

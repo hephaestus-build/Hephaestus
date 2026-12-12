@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { HttpResponse, delay, http } from "msw";
+import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { getPracticeReviewSettingsQueryKey } from "@/api/@tanstack/react-query.gen";
@@ -47,25 +47,33 @@ function pause(result: ReturnType<typeof renderMutation>["result"]) {
 }
 
 describe("usePracticeReviewSettingsMutation", () => {
-	it("sends the cached ETag and updates the cache before the response", async () => {
+	it("sends the cached ETag and keeps the saved delivery status until success", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
+		const response = deferred();
 		let ifMatch: string | null = null;
 		server.use(
 			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async ({ request }) => {
 				ifMatch = request.headers.get("If-Match");
-				await delay("infinite");
+				await response.promise;
+				return HttpResponse.json({ ...settings, etag: '"v2"', deliveryStatus: "PAUSED" });
 			}),
 		);
 		const { result } = renderMutation(client);
 
 		pause(result);
 
-		await waitFor(() => expect(ifMatch).toBe('"v1"'));
+		try {
+			await waitFor(() => expect(ifMatch).toBe('"v1"'));
+			expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+		} finally {
+			response.resolve();
+		}
+		await waitFor(() => expect(result.current.isSuccess).toBe(true));
 		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("PAUSED");
 	});
 
-	it("restores the cached settings when the update fails", async () => {
+	it("keeps the saved delivery status when the update fails", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		server.use(

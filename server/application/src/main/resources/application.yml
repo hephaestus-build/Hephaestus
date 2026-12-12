@@ -340,6 +340,10 @@ hephaestus:
         # Names the organisation running optional research. Unset means this deployment runs none,
         # and first-login setup and account settings then omit the question entirely.
         research-organization: ${HEPHAESTUS_RESEARCH_ORGANIZATION:}
+    research:
+        # The smallest research dataset that an export may hold (ADR 0141 decision 2). The server does not
+        # start below 20.
+        min-people: ${HEPHAESTUS_RESEARCH_MIN_PEOPLE:20}
     auth:
         issuer: ${HEPHAESTUS_AUTH_ISSUER:http://localhost:${SERVER_PORT:8080}}
         audience: ${HEPHAESTUS_AUTH_AUDIENCE:hephaestus-spa}
@@ -450,6 +454,14 @@ hephaestus:
             browser-reports:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_BROWSER_REPORTS_CAPACITY:30}
                 period: ${HEPHAESTUS_RATE_LIMIT_BROWSER_REPORTS_PERIOD:1m}
+            # POST /host/pairings — an editor host's pairing request, keyed by client IP, IPv6 by its /64 (ADR 0166)
+            host-pairing:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_PAIRING_CAPACITY:10}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_PAIRING_PERIOD:1m}
+            # A member's pairing page (read, approval, refusal) — keyed by account, IP fallback (ADR 0175)
+            host-code-entry:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_CAPACITY:30}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_PERIOD:1m}
 
     host-url: ${APPLICATION_HOST_URL:http://localhost:${WEBAPP_PORT:4200}}
 
@@ -638,15 +650,17 @@ hephaestus:
     # The pending-event reaper: what happens to an event the review gate refused. The blockers are
     # operator actions (re-activate a workspace, re-point a binding, wait for a budget month to roll
     # over), so the retry interval is a human timescale — retrying fast only multiplies the refusal.
-    # An event still refused after pending-lapse-after expires. The quiet window holds an item's events
-    # until quiet-window after the newest, and at most quiet-window-cap after the first, so one review
-    # covers a burst of pushes.
+    # An event still refused after pending-lapse-after expires. An item's quiet window closes at the
+    # earlier of the wait after the newest event and the cap from the first. Pull and merge requests
+    # use a longer window so one review can cover pushes that arrive minutes apart.
     item-event-ledger:
         pending-retry-after: ${ITEM_EVENT_LEDGER_PENDING_RETRY_AFTER:1h}
         pending-lapse-after: ${ITEM_EVENT_LEDGER_PENDING_LAPSE_AFTER:7d}
         sweep-batch-size: ${ITEM_EVENT_LEDGER_SWEEP_BATCH_SIZE:200}
         quiet-window: ${ITEM_EVENT_LEDGER_QUIET_WINDOW:2m}
         quiet-window-cap: ${ITEM_EVENT_LEDGER_QUIET_WINDOW_CAP:10m}
+        pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
+        pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
 
     sandbox:
@@ -667,11 +681,12 @@ hephaestus:
     # The erasure is irreversible. docs/admin/data-retention.mdx.
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
 
-    # How long after a course ends its project teams' submitted work is kept: each version ends at the start of the day
-    # after the course end plus this period (UTC), and never later than 365 days after its submission.
+    # How long after the default project end its project teams' submitted work is kept: each version ends at the start
+    # of the day after the default project end plus this period (UTC), and never later than 365 days after its
+    # submission.
     # docs/admin/data-retention.mdx.
     team-work:
-        keep-after-course-end: ${HEPHAESTUS_TEAM_WORK_KEEP_AFTER_COURSE_END:P6M}
+        keep-after-project-end: ${HEPHAESTUS_TEAM_WORK_KEEP_AFTER_PROJECT_END:P6M}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # REVIEW JOB QUEUE (PostgreSQL-backed)

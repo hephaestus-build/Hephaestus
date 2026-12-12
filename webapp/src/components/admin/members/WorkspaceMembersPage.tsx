@@ -18,11 +18,12 @@ interface WorkspaceMembersPageProps {
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	teams: TeamInfo[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The rows shown are the previous search's while this one loads. */
 	updating?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	retryPending: boolean;
 	onToggleHidden?: (accountId: string, hidden: boolean) => void;
 	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
@@ -35,7 +36,7 @@ interface WorkspaceMembersPageProps {
 	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
 	readerAccountId?: string;
 	teamsError?: unknown;
-	teamsRetrying?: boolean;
+	teamsRetrying: boolean;
 	onRetryTeams?: () => void;
 	view: WorkspaceMembersTableView;
 	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
@@ -47,12 +48,13 @@ export function WorkspaceMembersPage({
 	members,
 	rowCount,
 	teams,
-	isLoading,
+	loading,
 	updating,
 	error,
 	onRetry,
+	retryPending,
 	teamsError,
-	teamsRetrying = false,
+	teamsRetrying,
 	onRetryTeams,
 	onToggleHidden,
 	onRoleChange,
@@ -104,7 +106,7 @@ export function WorkspaceMembersPage({
 						members={members}
 						rowCount={rowCount}
 						teams={teams}
-						isLoading={isLoading}
+						loading={loading}
 						updating={updating}
 						onToggleHidden={onToggleHidden}
 						onRoleChange={onRoleChange}
@@ -123,7 +125,12 @@ export function WorkspaceMembersPage({
 					/>
 				</div>
 			) : (
-				<QueryErrorAlert error={error} title="We could not load members" onRetry={onRetry} />
+				<QueryErrorAlert
+					error={error}
+					title="We could not load members"
+					pending={retryPending}
+					onRetry={onRetry}
+				/>
 			)}
 		</PageLayout>
 	);

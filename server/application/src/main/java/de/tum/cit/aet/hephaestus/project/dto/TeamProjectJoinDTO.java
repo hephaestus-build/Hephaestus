@@ -10,6 +10,7 @@ import org.jspecify.annotations.NonNull;
 public record TeamProjectJoinDTO(
         @NonNull UUID teamId,
         @NonNull String name,
+        @NonNull TeamProjectJoinWorkspaceDTO workspace,
 
         @Schema(description = "When this membership began; the same on every repeat of the join") @NonNull
         Instant joinedAt,

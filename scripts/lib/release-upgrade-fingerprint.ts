@@ -20,9 +20,7 @@ export function preservationSql(preserved: PreservedPeopleIds): string {
      UNION ALL SELECT 'identity', concat_ws('|', id, account_id, provider_id, provider_user_key,
       team_key, linked_at, last_login_at, disabled_at, linked_via) FROM identity${identities}
      UNION ALL SELECT 'user', concat_ws('|', id, provider_id, native_id, login, type) FROM "user"
-     UNION ALL SELECT 'workspace', concat_ws('|', w.id,
-      coalesce(to_jsonb(w)->>'workspace_slug',to_jsonb(w)->>'slug'),
-      w.display_name,w.account_login,w.account_type,w.status) FROM workspace w
+     UNION ALL SELECT 'workspace', concat_ws('|', w.id, w.slug, w.display_name,w.account_login,w.account_type,w.status) FROM workspace w
      UNION ALL SELECT DISTINCT 'membership', concat_ws('|', m.workspace_id, u.provider_id, u.native_id,
       m.role, m.hidden, 'ACTIVE')
       FROM membership m JOIN identity i ON i.account_id=m.account_id AND i.team_key=''

@@ -68,14 +68,6 @@ class LlmProxyService {
     private static final Logger log = LoggerFactory.getLogger(LlmProxyService.class);
     /** Past the idle bound on a response, so that the idle bound answers and this one only stops a stuck call. */
     private static final Duration BLOCK_TIMEOUT = LlmProxyWebClientConfig.IDLE.plusSeconds(10);
-    /**
-     * A conversation call's own bound, a minute past its turn's ceiling. The dispatcher checks the deadline every few
-     * seconds, stops the turn and cancels the call; it gives the host 30 seconds to end the turn. A bound at the ceiling
-     * could cut the call first, as a plain timeout that Pi retries, instead of a deadline.
-     */
-    static final Duration CONVERSATION_CALL_CEILING = Duration.ofSeconds(
-                    ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS)
-            .plusMinutes(1);
 
     private static final String PROXY_PATH_PREFIX = "/internal/llm";
 
@@ -492,7 +484,7 @@ class LlmProxyService {
         if (accounting.refuseForBudget(routing)) {
             return refusal(
                     spendingRefusal,
-                    ProxyRefusal.BUDGET,
+                    accounting.budgetRefusal(routing),
                     ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
         }
 
@@ -564,7 +556,7 @@ class LlmProxyService {
             if (accounting.refuseForBudget(routing)) {
                 return refusal(
                         spendingRefusal,
-                        ProxyRefusal.BUDGET,
+                        accounting.budgetRefusal(routing),
                         ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
             }
             LlmConnectionHealth.Permit permit = health.acquire(routing.connectionScope(), routing.connectionId());
@@ -590,7 +582,9 @@ class LlmProxyService {
                     transports,
                     routing.conversationTurn()
                             ? handoff -> routingService.sendConversationRequest(routing, handoff)
-                            : null,
+                            : attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT
+                                    ? handoff -> routingService.sendMentorRequest(routing, handoff)
+                                    : null,
                     headers -> callPermits.learning().served(poolPermit, headers, instanceCredential));
             ProxyStreamUsageTap tap = new ProxyStreamUsageTap(objectMapper, protocol);
             tap.onFirstContent(waited -> callPermits.learning().firstToken(poolPermit, waited, instanceCredential));
@@ -1086,7 +1080,7 @@ class LlmProxyService {
      * that and the proxy's own ceiling.
      */
     static Duration exchangeWait(@Nullable Instant deadline, boolean reviewStream, Instant now) {
-        if (deadline == null) return CONVERSATION_CALL_CEILING;
+        if (deadline == null) return ModelAssignmentLimits.CONVERSATION_CALL_CEILING;
         Duration ceiling = BLOCK_TIMEOUT.plus(ProxyStreamingUtils.DEFAULT_SSE_TIMEOUT);
         Duration remaining = ProxyStreamingUtils.remainingUntil(deadline, now);
         return reviewStream || remaining.compareTo(ceiling) < 0 ? remaining : ceiling;

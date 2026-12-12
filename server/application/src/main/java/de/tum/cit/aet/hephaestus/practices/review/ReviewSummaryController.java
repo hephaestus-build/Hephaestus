@@ -4,10 +4,13 @@ import de.tum.cit.aet.hephaestus.core.AuditExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTabCountsDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -51,6 +54,8 @@ public class ReviewSummaryController {
     private final ReviewSummaryQueryService queryService;
     private final ReviewService reviews;
     private final ReviewFileCoverageService coverage;
+    private final ReviewResultQueryService results;
+    private final FeedbackReadService feedback;
 
     @PostMapping("/{reviewId}/cancel")
     @Operation(operationId = "cancelReview", summary = "Cancel a practice review")
@@ -59,7 +64,8 @@ public class ReviewSummaryController {
     @ApiResponse(responseCode = "202", description = "Accepted")
     public ResponseEntity<ReviewDTO> cancelReview(WorkspaceContext context, @PathVariable UUID reviewId) {
         // A team review that the guard does not let the reader read reads as an unknown review (ADR 0167 decision 3).
-        queryService.requireShown(context.id(), reviewId);
+        queryService.requireShown(
+                context.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
         reviews.cancel(context.id(), reviewId);
         var review = queryService.view(context.id(), reviewId);
         return ResponseEntity.status(
@@ -90,14 +96,34 @@ public class ReviewSummaryController {
         // The native query orders the rows; the sort here keeps the page's sort metadata truthful.
         Sort.Direction direction = filter.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         PageRequest pageable = PageRequest.of(page, size, Sort.by(direction, "createdAt", "id"));
-        return ResponseEntity.ok(
-                OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), pageable)));
+        return ResponseEntity.ok(OffsetPageDTO.from(queryService.list(
+                workspaceContext.id(),
+                filter.validated(),
+                null,
+                SecurityUtils.getCurrentAccountId().orElseThrow(),
+                pageable)));
+    }
+
+    @GetMapping("/tab-counts")
+    @Operation(operationId = "getReviewTabCounts", summary = "Count the rows in each Practice reviews tab")
+    public ReviewTabCountsDTO tabCounts(
+            WorkspaceContext ws, @Valid @ParameterObject ReviewTabCountFilterParams filter) {
+        var problems = filter.problems();
+        return new ReviewTabCountsDTO(
+                queryService.count(
+                        ws.id(),
+                        filter.reviews(),
+                        SecurityUtils.getCurrentAccountId().orElseThrow()),
+                results.countResults(ws.id(), filter.results()),
+                results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
+                feedback.count(ws.id(), filter.feedback()));
     }
 
     @GetMapping("/{reviewId}")
     @Operation(operationId = "getReview", summary = "Get a review")
     public ReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {
-        return queryService.detail(ws.id(), reviewId);
+        return queryService.detailForRequester(
+                ws.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/{reviewId}/coverage")
@@ -106,9 +132,8 @@ public class ReviewSummaryController {
             summary = "Get which files a review covered",
             description = "Each practice with its counts, and each file with what became of each of its practices,"
                     + " sorted by path. Only the workspace's owner and admins read this route; any other reader gets"
-                    + " 403. A team review that the content audience guard does not let the reader read, such as one"
-                    + " of a removed team, reads as an unknown review. A team's members read their reviews through"
-                    + " getTeamReviewFileCoverage.")
+                    + " 403. Coverage for a team review requires current team membership. Other administrators get a"
+                    + " 404 for the coverage. Team members can use getTeamReviewFileCoverage.")
     @ApiResponse(responseCode = "200", description = "The review's coverage by file")
     @ApiResponse(
             responseCode = "404",

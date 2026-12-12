@@ -406,6 +406,19 @@ The generator reads those copies from the same commit.
 New captures declare `sourceSbom: 1` in the signed manifest.
 Verification requires all three source files when that declaration is present.
 Archived releases that predate it keep their original contract.
+
+New captures also declare `platformEvidence: 1`.
+They evidence the installer's platform images in `platformSubjects`, apart from `subjects`.
+The joint lock and the chart read only `subjects`, and the verifier of an earlier release ignores the new keys.
+
+The bundle carries `platform-images.json`. It gives each platform image's index digest, and the tag that a k3s-bundled image resolved from.
+An image that a chart image already covers is listed once, under the chart.
+Verification requires the platform subjects, the inventory and the files of each subject when the declaration is present.
+
+The `tag-images` job installs no packages, so it cannot read the YAML pins.
+The `platform-plan` job writes the platform subjects from the pins with `scan-platform-images.ts --plan`.
+`tag-images` reads that plan only if its sha256 equals the output of `platform-plan`.
+
 Verification checks the repository and commit labels, catalogers, ecosystem coverage, buildscript-lock coverage and remote Action pins.
 It requires both standard formats to preserve every native package identity.
 
@@ -569,9 +582,12 @@ The `tag-images` job does these steps in this order:
 
 The `publish-release` job then runs `scripts/check-previous-verifier.ts` against the signed draft.
 It runs the verifiers of the nearest published release and the latest stable release, from a tree with no installed packages.
-Only an immutable published release from 1.0.0-rc.5 on counts, so a pushed tag runs no code in this job.
-Older tooling follows the [manual steps](../admin/upgrade-to-1-0#hosts-with-reconciler-tooling-from-before-100-rc4).
-Those steps end with 1.0.0-rc.5.
+Only an immutable published release counts, so a pushed tag runs no code in this job.
+For a release above the [upgrade floor](../admin/compatibility-policy#upgrade-path), only a verifier from the floor on counts.
+Before a stable release exists, the verifier of the floor then replaces the latest stable release.
+For a release at or below the floor, the older verifiers still count.
+
+A host below the upgrade floor must upgrade to the floor release first, so its tooling never verifies a later release.
 A host adopts new tooling only after it applies a release, so an older verifier decides.
 The job stops before publication if one refuses.
 
@@ -591,8 +607,7 @@ These changes still show only at publication: the asset names, the signing ident
 
 A digest or tag change in the same image set does not trip this check.
 An added, removed, or renamed chart image does not trip it either.
-The verifiers from 1.0.0-rc.5 on read the images from the signed lock.
-Only tooling up to 1.0.0-rc.4 refuses such a change, and the manual steps move a host off that tooling.
+Each verifier from the upgrade floor on reads the images from the signed lock.
 A change to the lock schema, the evidence manifest, the asset names, or the signing identity does, for any older verifier.
 
 To release a planned break, add entries to `security/accepted-verifier-breaks.json` in a reviewed pull request, before the Version PR:
@@ -820,7 +835,7 @@ They protect the public API, vocabulary, and portable download format.
 | `release-evaluation` | The candidate's release evaluation cases ([#4961](https://github.com/hephaestus-build/Hephaestus/issues/4961)) pass on the pinned reference local model. Include the required-problem case ([#4983](https://github.com/hephaestus-build/Hephaestus/issues/4983)). Record the human spot-check results, including disagreements with the judge. |
 | `contact-simulation` | One contact simulation from the candidate source shows zero hard-rule breaches. The exact contact timing and frequency counts show no regression ([#4959](https://github.com/hephaestus-build/Hephaestus/issues/4959)). |
 | `restore-and-recovery` | Passing [isolated restore](/admin/backup-restore#isolated-restore-drill) and journal replay drills on the candidate ([#4968](https://github.com/hephaestus-build/Hephaestus/issues/4968), [#5012](https://github.com/hephaestus-build/Hephaestus/issues/5012)). Run the stopped-migration drill with background provider access verification ([#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023)). Run the external-effect restore and failover drill on the packaged candidate ([#5026](https://github.com/hephaestus-build/Hephaestus/issues/5026)). Run the packaged Slack recovery check ([#4975](https://github.com/hephaestus-build/Hephaestus/issues/4975)). |
-| `upgrade` | The passing cutover rehearsal from seeded 1.0.0-rc.1 to the candidate. A maintainer follows the [upgrade guide](/admin/upgrade-to-1-0) step by step. Record every deviation and include the guide completeness check for all 1.0 changesets ([#5024](https://github.com/hephaestus-build/Hephaestus/issues/5024)). |
+| `upgrade` | The passing cutover rehearsal from a seeded database on the [upgrade floor](/admin/compatibility-policy#upgrade-path) to the candidate. A maintainer follows the [upgrade guide](/admin/upgrade-to-1-0) step by step. Record every deviation and include the guide completeness check for all 1.0 changesets ([#5024](https://github.com/hephaestus-build/Hephaestus/issues/5024)). |
 | `red-team` | A red-team run on the packaged candidate by someone who did not design the boundaries. Use the canary detectors ([#4897](https://github.com/hephaestus-build/Hephaestus/issues/4897)). Try to read another person's data, leak private content into a comment on the work, hide a Major problem, and inject instructions through repository content. No canary escapes. |
 | `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)), try an agreed check-in ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)), and test Slack direct messages and channel threads ([#5010](https://github.com/hephaestus-build/Hephaestus/issues/5010)). Include the channel-reader and reverse-state checks ([#5017](https://github.com/hephaestus-build/Hephaestus/issues/5017)). Leave a workspace, download portable data, and import it ([#4997](https://github.com/hephaestus-build/Hephaestus/issues/4997), [#4973](https://github.com/hephaestus-build/Hephaestus/issues/4973), [#4987](https://github.com/hephaestus-build/Hephaestus/issues/4987)). |
 | `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. Verify that the same mentoring relationship continues in a verified Slack DM after opt-in. Record the candidate build and publishable evidence of the review, citations, opt-in, verified route, and continuation ([#4879](https://github.com/hephaestus-build/Hephaestus/issues/4879), [#4885](https://github.com/hephaestus-build/Hephaestus/issues/4885), [#4888](https://github.com/hephaestus-build/Hephaestus/issues/4888)). This is the M7 path. Run the full mentor acceptance gate after it passes. |

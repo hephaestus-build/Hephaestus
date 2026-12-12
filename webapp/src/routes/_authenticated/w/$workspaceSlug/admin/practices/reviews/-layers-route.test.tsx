@@ -104,6 +104,9 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", () =>
 			HttpResponse.json(wholeReview),
 		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
+			HttpResponse.json({ reviews: 1, results: 1, problems: 0, feedback: 1 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			page([{ ...fixtureReview, id: REVIEW }]),
 		),
@@ -543,6 +546,7 @@ describe("the trace and a record over it", () => {
 		const OTHER = "/workspaces/other";
 		const held = deferred<undefined>();
 		server.use(
+			http.get(`*${OTHER}/practices/reviews/tab-counts`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews/results`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews/feedback`, heldWorkspaceRead(held.promise)),
@@ -560,7 +564,7 @@ describe("the trace and a record over it", () => {
 			await waitFor(() => {
 				expect(otherReads().some((url) => url.pathname.endsWith("/lineage"))).toBe(true);
 				expect(
-					otherReads().filter((url) => apiPathOf(url) === `${OTHER}/practices/reviews`),
+					otherReads().filter((url) => apiPathOf(url) === `${OTHER}/practices/reviews/tab-counts`),
 				).not.toHaveLength(0);
 			}, ROUTE_RENDER_WAIT);
 			const tabs = document.querySelector('nav[aria-label="Practice review sections"]');

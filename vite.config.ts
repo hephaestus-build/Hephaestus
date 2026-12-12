@@ -112,7 +112,7 @@ if (nodeTestShard !== "" && !/^[1-9]\d*\/[1-9]\d*$/u.test(nodeTestShard)) {
 	throw new Error(`HEPHAESTUS_NODE_TEST_SHARD must be <index>/<total>, not '${nodeTestShard}'`);
 }
 const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard === "" ? "" : ` --test-shard=${nodeTestShard}`}`;
-// The web app's unit tests take the same shard with Vitest's own sharding. Each shard writes a blob
+// The web app's unit tests take the same shard with Vitest's own sharding, and the story plays theirs. Each shard writes a blob
 // report without the coverage floors; ci:webapp-test-report merges them and checks the floors on the
 // whole suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
@@ -136,6 +136,7 @@ const policyGates = [
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
 ];
@@ -327,6 +328,9 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:architecture-debt": run(
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
+			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
 				`${gradlew} :application:test :application:jacocoTestCoverageVerification`,
@@ -505,6 +509,10 @@ export default defineConfig({
 				"verification:extension-tests",
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
+			// One quarter of the built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
+			"ci:webapp-story-plays": run(
+				`node scripts/check-story-plays.ts webapp/storybook-static --shard ${webappTestShard}`,
+			),
 			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
@@ -527,6 +535,7 @@ export default defineConfig({
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
@@ -565,7 +574,7 @@ export default defineConfig({
 			"generate:api:specs": run("node scripts/generate-openapi-spec.ts"),
 			"generate:configuration-reference": run("node scripts/generate-configuration-reference.ts"),
 			"generate:api:client": run(
-				"node scripts/rm.ts webapp/src/api extension/src/api && vp run --filter webapp generate:api && vp run --filter extension generate:api",
+				"node scripts/rm.ts webapp/src/api extension/src/api figma-plugin/src/api && vp run --filter webapp generate:api && vp run --filter extension generate:api && vp run --filter figma-plugin generate:api",
 			),
 			"db:draft-changelog": run("node scripts/db-utils.ts draft-changelog"),
 			"db:check-drift": run("node scripts/db-utils.ts check-drift"),

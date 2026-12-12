@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { rendersContent } from "@/lib/react-node";
 
 export interface PageHeaderProps {
+	back?: ReactNode;
 	icon?: ReactNode;
 	title: string;
 	description?: ReactNode;
@@ -18,6 +19,7 @@ export interface PageHeaderProps {
 }
 
 export function PageHeader({
+	back,
 	icon,
 	title,
 	description,
@@ -27,6 +29,7 @@ export function PageHeader({
 }: PageHeaderProps) {
 	return (
 		<header className={cn("flex flex-wrap items-start justify-between gap-4", className)}>
+			{rendersContent(back) && <div className="w-full">{back}</div>}
 			<div className="flex min-w-0 flex-1 items-start gap-3">
 				{rendersContent(icon) && (
 					<div className="mt-1 shrink-0 text-muted-foreground [&_svg]:size-6" aria-hidden="true">

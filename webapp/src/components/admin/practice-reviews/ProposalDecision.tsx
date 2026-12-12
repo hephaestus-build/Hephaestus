@@ -178,7 +178,6 @@ function RejectFeedbackPopover({
 	const [reason, setReason] = useState<FeedbackDecisionReason | "">("");
 	const [note, setNote] = useState("");
 	const rejectionId = useId();
-	const noteId = useId();
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger render={<Button variant="outline" disabled={disabled} />}>
@@ -214,9 +213,8 @@ function RejectFeedbackPopover({
 					))}
 				</RadioGroup>
 				<Field>
-					<FieldLabel htmlFor={noteId}>Note</FieldLabel>
+					<FieldLabel>Note</FieldLabel>
 					<Textarea
-						id={noteId}
 						name="feedback-rejection-note"
 						autoComplete="off"
 						value={note}

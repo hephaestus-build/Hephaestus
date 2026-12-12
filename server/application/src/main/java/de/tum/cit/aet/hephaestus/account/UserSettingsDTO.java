@@ -13,8 +13,8 @@ public record UserSettingsDTO(
         @NonNull
         @NotNull(message = "practiceFeedbackDeliveryEnabled must not be null")
         @Schema(
-                description = "Whether new practice-feedback comments may be delivered on issues,"
-                        + " pull requests, and merge requests authored by the user,"
+                description = "Whether new practice-feedback comments may be delivered on pull requests"
+                        + " and merge requests authored by the user,"
                         + " together with related Slack reminders")
         Boolean practiceFeedbackDeliveryEnabled,
 
@@ -22,6 +22,6 @@ public record UserSettingsDTO(
         @Size(max = 64)
         @IanaTimeZone
         @Schema(
-                description = "The account's IANA time zone, such as Europe/Berlin. The weekly digest follows the"
-                        + " developer's week in it. Absent means UTC.")
+                description = "The account's IANA time zone, such as Europe/Berlin. Hephaestus reads the dates in"
+                        + " your conversation in it. Absent means UTC.")
         String timeZone) {}

@@ -157,10 +157,12 @@ The rules below have no other owner.
 
 These are the names that UI SDK and HTML use: a state is an adjective, as in `disabled`.
 A product component uses the names of the primitive that it renders, so a route passes `pending={mutation.isPending}`.
-Today, the first meaning has five names: `pending`, `isPending`, `isSubmitting`, `isSaving` and `saving`.
-A reader of one component cannot predict the name in the next one.
 
-Check: a review question until the rename lands. After the rename, `check-story-states` reads only `loading`.
+Run this search to check component prop declarations.
+
+```sh
+git grep -nE '^[[:space:]]+(isPending|isSubmitting|isSaving|saving|isLoading)[?]?:' -- webapp/src/components
+```
 
 **A wrapper keeps the shape of the part that it wraps.**
 § Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.
@@ -203,7 +205,7 @@ Thus, they add no specificity.
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
 
 **A `*.module.css` is only for what a utility cannot express.**
-The tree has three: `HephaestusMark`, the landing scene and the fade of a streaming answer.
+The modules cover `HephaestusMark`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
 Each holds one or more of these:
 
 - `@keyframes`.
@@ -211,6 +213,7 @@ Each holds one or more of these:
 - A `clip-path`.
 - A grid whose descendants override their `grid-row` or `grid-column` at a breakpoint.
 - `HephaestusMark`'s size, which a container's `[&_svg]:size-4` would outrank as a utility.
+- Toast stack positions and exit motion, calculated from the UI SDK layout and swipe variables.
 
 Anything that a utility can express stays a utility.
 A module rule for one `letter-spacing` or `margin` is a utility in the wrong file.
@@ -354,6 +357,7 @@ It never puts one on a toast, a menu, a dialog or a loader.
   Take a row count from the caller instead. See `PracticeSkeletons.tsx`.
 - `role="status"` on a container that mounts with its text already inside.
   [ARIA22](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22) needs the role to exist *before* the message.
+  Render the message conditionally inside an `AlertRegion` instead. An `Alert` is `role="alert"` only when it is urgent: a `destructive` one, or one that reports a failed request whatever its tone (`QueryErrorAlert` passes `urgent`). Inside an `AlertRegion`, the region speaks for it.
 - `role` or `aria-label` on a `<Spinner>` inside a control.
   A live region corrupts the button's own accessible name.
 
@@ -525,7 +529,7 @@ A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@u
 - **Changes come with details.** `onValueChange(value, details)` gives `details.reason`, `details.source` (`keyboard`, `mouse`, `agent`…) and `details.cancel()`. Pass them through. Do not flatten a callback to a boolean.
 - **A component that UI SDK does not ship is a primitive.** Write it with `definePrimitive` and render it with `createParts` from `@ui-sdk/react/primitive`. Do not hand-roll `role="toolbar"`, `"listbox"`, `"tree"`, `"radiogroup"` or `"dialog"` in markup.
 
-`src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
+`src/styles.css` imports `@ui-sdk/core/layer.css` first, so our styles win over the CSS that UI SDK adds.
 Our classes style every part today.
 ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.

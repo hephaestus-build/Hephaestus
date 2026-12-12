@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Instance LLM settings singleton is global (app_admin-owned), not tenant-scoped")
 public class InstanceLlmSettingsService {
 
-    static final short SINGLETON_ID = 1;
+    public static final short SINGLETON_ID = 1;
 
     private final InstanceLlmSettingsRepository settingsRepository;
     private final ObjectProvider<LlmSettingsAudit> llmSettingsAuditProvider;

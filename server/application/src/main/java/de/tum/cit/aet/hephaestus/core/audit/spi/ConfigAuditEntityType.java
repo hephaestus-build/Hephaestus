@@ -27,7 +27,7 @@ public enum ConfigAuditEntityType {
      * offered or withdrew.
      */
     TEAM_PROJECT,
-    /** A workspace's course end, which ends the time its project teams' submitted work is kept. */
+    /** A workspace's default project end, which ends the time its project teams' submitted work is kept. */
     TEAM_WORK_RETENTION,
     WORKSPACE_STATUS,
     /** The workspace's stored SCM access token (rotation only — the value is never recorded). */

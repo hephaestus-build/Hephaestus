@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { PersonDataRequest } from "@/api/types.gen";
 import { Stateful } from "@/stories/stateful";
@@ -83,6 +84,7 @@ export const Loading = meta.story({
 export const LoadError = meta.story({
 	args: {
 		state: {
+			pending: false,
 			status: "error",
 			error: {
 				status: 409,
@@ -91,8 +93,26 @@ export const LoadError = meta.story({
 			onRetry: fn(),
 		},
 	},
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => (
+				<InstancePersonDataPage {...args} state={updated ? args.state : { status: "empty" }} />
+			)}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("different accounts");
+		await expectAlertUpdate(canvas, /different accounts/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
+	},
+});
+
+export const ServerError = meta.story({
+	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
+	play: async ({ canvas }) => {
+		const alert = canvas.getByRole("alert");
+		await expect(alert).toHaveTextContent("We could not complete the request");
+		await expect(alert.closest('[role="status"]')).toBeNull();
 	},
 });
 
@@ -202,6 +222,32 @@ export const WaitingForSlack = meta.story({
 	},
 });
 
+/** The erasure waits for the mentor to remove the person's own Slack posts. */
+export const WaitingForMentorPosts = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "ERASING",
+				waitingFor: "MENTOR_RETRACT",
+				completed: { practice_result: 4 },
+				externalDeliveries: [
+					{ workspaceId: 7, locator: "slack:T1/D1/1700000001.000200", handler: "HEPHAESTUS" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Waiting for Slack to confirm deletion", {
+				selector: "[data-slot=card-title]",
+			}),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
+	},
+});
+
 /** Hephaestus could not delete a reply, so the erasure stopped for the administrator. */
 export const ReplyNotDeleted = meta.story({
 	args: {
@@ -233,8 +279,15 @@ export const ActionRejected = meta.story({
 			actionError: { status: 409, detail: "The preview scope changed." },
 		},
 	},
+	render: (args) => (
+		<ApplyAlertUpdate>
+			{(updated) => <InstancePersonDataPage {...args} state={updated ? args.state : ready} />}
+		</ApplyAlertUpdate>
+	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("The preview scope changed.");
+		await expectAlertUpdate(canvas, /The preview scope changed/u, async () =>
+			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
+		);
 		await expect(canvas.getByRole("cell", { name: "practice_result" })).toBeVisible();
 	},
 });
@@ -379,7 +432,8 @@ export const DeliveryRefused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("does not hold");
+		const refusal = canvas.getByText(/does not hold/u);
+		await expect(refusal.closest('[role="status"]')).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Deliver to the person" })).toBeEnabled();
 	},
 });

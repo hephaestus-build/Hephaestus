@@ -102,6 +102,37 @@ export const AddFigure = meta.story({
 	},
 });
 
+/**
+ * The caret moved to the end of the first paragraph without typing, then focus left the text: the
+ * figure still goes at the caret, not at the end of the guide.
+ */
+export const AddFigureAtTheCaret = meta.story({
+	args: {
+		value: {
+			markdown: "Split the work in this order.\n\nThen review each part.",
+			figures: { "split-order": figureSvg },
+		},
+	},
+	play: async ({ canvas }) => {
+		const text = canvas.getByRole<HTMLTextAreaElement>("textbox", { name: "Guide text" });
+		await userEvent.click(text);
+		// A click there: user-event's End moves to the end of the whole text, not of the line.
+		const end = "Split the work in this order.".length;
+		text.setSelectionRange(end, end);
+		await userEvent.tab();
+		await expect(text).not.toHaveFocus();
+
+		const file = new File([figureSvg], "Split order.svg", { type: "image/svg+xml" });
+		await userEvent.upload(canvas.getByLabelText("SVG file for a figure"), file);
+
+		await waitFor(async () => {
+			await expect(text).toHaveValue(
+				"Split the work in this order.\n\n![Describe the figure](figures/split-order-2.svg)\n\nThen review each part.",
+			);
+		});
+	},
+});
+
 /** Removing a figure takes the lines that show it out of the text too. */
 export const RemoveFigure = meta.story({
 	args: { value: bundledGuidance.guide },

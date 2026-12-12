@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-trace-opens-from-the-review-or-its-output) (accepted, Felix 12-05 call).
 
 **Builds on:** [ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) (the conversation), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (admitted and sealed observations), [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (private practice feedback has one reader)
 
@@ -84,3 +85,27 @@ Not enforced. The implementing issues add the checks below, and review of each i
 ## Sources
 
 - Ji et al., [Survey of Hallucination in Natural Language Generation](https://doi.org/10.1145/3571730), ACM Computing Surveys 55(12), 2023. Generation "is prone to hallucinate unintended text". So a result is never left to the model's words, and decision 4 renders it from rows.
+
+## Amendment of 2026-12-06: the trace opens from the review or its output
+
+**Status of this amendment:** Accepted (Felix, 12-05 call): W4.2.
+
+This amendment extends the same rows to both directions of the Practice Review trace.
+
+1. Build the trace from the recorded occasion, version, review and Result or Problem.
+   Include validation, the mentor's decision and delivery facts when those records exist.
+   Keep the same record identity across surfaces.
+2. A reader can start at any record that they can read.
+   Show what happened, what needs attention and what the reader can open. Show recorded checks and attempts on request.
+3. Show review completion separately from a recorded review failure, no send, a copy that policy withheld or a failed delivery.
+   Show partial or unconfirmed delivery where it occurred.
+   Show that a person saw the output only when an event records that person's view.
+4. Link a flag, a usefulness reaction, a correction or a superseding record if the reader can read it.
+   A reaction is never evidence of correctness or of learning.
+   Link an explicit follow-up or later evidence only when a record states the relationship.
+   Check access to each record and check again when the reader opens it.
+
+5. **Addressed is one record.** A person or a team marks a Problem addressed once. Every view of it shows the same state.
+
+**Planned check.** Open the same authorized trace from a Problem and from its feedback.
+Remove access to one source. The trace no longer shows its record, labels or links.

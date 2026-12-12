@@ -1,31 +1,25 @@
 import type { ReactNode } from "react";
 
-import { HOST_KIND_LABELS, type HostKind } from "@/components/auth/host-kind";
+import type { HostGrant } from "@/api/types.gen";
+import { HOST_KIND_LABELS } from "@/components/auth/host-kind";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime, formatTime } from "@/lib/dates";
 
-/** One editor that acts for one of the member's team projects (ADR 0166). */
-export interface HostGrantView {
-	grantId: string;
-	hostKind: HostKind;
-	teamName: string;
-	workspaceName: string;
-	issuedAt: Date;
-	expiresAt: Date;
-}
-
 export type HostGrantsState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
-			grants: HostGrantView[];
-			/** The grant being revoked, which shows a spinner and blocks a repeat click. */
-			revokingId: string | null;
+			/** Each is one editor that acts for one of the member's team projects. */
+			grants: HostGrant[];
+			/** The grants being revoked: each shows a spinner and blocks a repeat click. */
+			revokingIds: ReadonlySet<string>;
 			onRevoke: (grantId: string) => void;
+			/** A later read failed: the list shown is the last one that loaded, and it may be out of date. */
+			refreshError?: { error: unknown; pending: boolean; onRetry: () => void };
 	  };
 
 export interface HostGrantsSectionProps {
@@ -75,6 +69,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load your connected editors"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -82,9 +77,9 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 		body = <p className="text-sm text-muted-foreground">No editor is connected.</p>;
 	} else {
 		body = (
-			<div className="space-y-3" role="list">
+			<div className="space-y-3" role="list" aria-labelledby={HEADING_ID}>
 				{state.grants.map((grant) => {
-					const label = `${HOST_KIND_LABELS[grant.hostKind]} for ${grant.teamName}`;
+					const label = `${HOST_KIND_LABELS[grant.hostKind]} for ${grant.team.name}`;
 					// The list holds open grants only, but one can end while the page stays open.
 					const ended = now >= grant.expiresAt.getTime();
 					return (
@@ -97,8 +92,8 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 							<div className="min-w-0">
 								<p className="truncate text-sm font-medium">{label}</p>
 								<p className="text-xs text-muted-foreground">
-									{grant.workspaceName} · connected {formatDayTime(grant.issuedAt, new Date(now))} ·{" "}
-									{ended ? "ended" : "ends"} at {formatTime(grant.expiresAt)}
+									{grant.workspace.name} · connected {formatDayTime(grant.issuedAt, new Date(now))}{" "}
+									· {ended ? "ended" : "ends"} at {formatTime(grant.expiresAt)}
 								</p>
 							</div>
 							{!ended && (
@@ -106,7 +101,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 									ref={keepFocusInSection}
 									variant="outline"
 									size="sm"
-									pending={state.revokingId === grant.grantId}
+									pending={state.revokingIds.has(grant.grantId)}
 									onClick={() => {
 										state.onRevoke(grant.grantId);
 									}}
@@ -122,6 +117,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 		);
 	}
 
+	const refreshError = state.status === "ready" ? state.refreshError : undefined;
 	return (
 		<section className="space-y-4" aria-labelledby={HEADING_ID}>
 			<div className="space-y-1">
@@ -134,6 +130,14 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 					show its reviews. Each connection ends after 60 minutes. Revoke ends it now.
 				</p>
 			</div>
+			{refreshError && (
+				<QueryErrorAlert
+					error={refreshError.error}
+					title="We could not refresh your connected editors"
+					pending={refreshError.pending}
+					onRetry={refreshError.onRetry}
+				/>
+			)}
 			{body}
 		</section>
 	);

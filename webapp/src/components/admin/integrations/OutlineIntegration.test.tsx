@@ -20,7 +20,7 @@ import { WorkspaceSyncResourcesTable } from "./WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
 vi.mock("@/lib/toast", () => ({
-	toast: { success: vi.fn(), message: vi.fn(), error: vi.fn() },
+	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
 function renderContainer({ livePushUnavailable = false } = {}) {
@@ -47,7 +47,7 @@ function OutlineIntegrationTestContainer() {
 			<QueryErrorAlert
 				error={outline.connectionsError}
 				title="We could not load the Outline connection"
-				onRetry={outline.retryConnections}
+				{...outline.connectionsRetry}
 			/>
 		);
 	}
@@ -57,7 +57,7 @@ function OutlineIntegrationTestContainer() {
 				<QueryErrorAlert
 					error={outline.tokenStatusError}
 					title="We could not verify the Outline key"
-					onRetry={outline.retryTokenStatus}
+					{...outline.tokenStatusRetry}
 				/>
 			)}
 			{outline.hasConnection && !outline.isConnectionActive && (
@@ -379,7 +379,7 @@ describe("Outline integration — sync now", () => {
 		fireEvent.click(syncButton);
 
 		await waitFor(() => expect(syncRequestBody).toStrictEqual({ type: "RECONCILIATION" }));
-		await waitFor(() => expect(toast.message).toHaveBeenCalledWith("Sync in progress"));
+		await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Sync in progress"));
 	});
 });
 

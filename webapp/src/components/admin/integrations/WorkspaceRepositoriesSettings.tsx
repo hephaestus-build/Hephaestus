@@ -139,7 +139,7 @@ interface WorkspaceRepositoriesSettingsProps {
 	repositories: RepositoryItem[];
 	provider?: ScmProvider;
 	providerLabel?: string;
-	isLoading: boolean;
+	loading: boolean;
 	error: unknown;
 	/** Reading the repositories again failed; the repositories last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
@@ -150,13 +150,14 @@ interface WorkspaceRepositoriesSettingsProps {
 	onAddRepository: (nameWithOwner: string) => Promise<boolean>;
 	onRemoveRepository: (nameWithOwner: string) => void;
 	onRetry?: () => void;
+	pending: boolean;
 }
 
 export function WorkspaceRepositoriesSettings({
 	repositories,
 	provider,
 	providerLabel = "GitHub or GitLab",
-	isLoading,
+	loading,
 	error,
 	refreshFailure,
 	addRepositoryError,
@@ -165,6 +166,7 @@ export function WorkspaceRepositoriesSettings({
 	onAddRepository,
 	onRemoveRepository,
 	onRetry,
+	pending,
 }: WorkspaceRepositoriesSettingsProps) {
 	const [repositoryInput, setRepositoryInput] = useState("");
 	const isValidInput = repositoryInput.includes("/");
@@ -184,10 +186,10 @@ export function WorkspaceRepositoriesSettings({
 	const failed = error != null;
 	// Add is offered beside a list that reads, even an empty one. The path typed into it stays while
 	// the list cannot be read, for when it reads again.
-	const canAdd = !isLoading && !failed;
+	const canAdd = !loading && !failed;
 
 	let list: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		list = (
 			<ItemGroup>
 				{Array.from({ length: 3 }, (_, index) => (
@@ -207,6 +209,7 @@ export function WorkspaceRepositoriesSettings({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the monitored repositories"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);
@@ -264,16 +267,14 @@ export function WorkspaceRepositoriesSettings({
 					{list}
 
 					{canAdd && (
-						<Field data-invalid={Boolean(addRepositoryError)}>
-							<FieldLabel htmlFor="add-repository">Add a repository</FieldLabel>
+						<Field invalid={Boolean(addRepositoryError)}>
+							<FieldLabel>Add a repository</FieldLabel>
 							<InputGroup>
 								<InputGroupInput
-									id="add-repository"
 									value={repositoryInput}
 									onChange={(e) => setRepositoryInput(e.target.value)}
 									disabled={isAddingRepository}
 									autoComplete="off"
-									aria-invalid={Boolean(addRepositoryError)}
 								/>
 								<InputGroupAddon align="inline-end">
 									<InputGroupButton
@@ -291,7 +292,7 @@ export function WorkspaceRepositoriesSettings({
 								Enter the repository as <code>owner/name</code>.
 							</FieldDescription>
 							{addRepositoryError != null && (
-								<FieldError>{problemDetailOf(addRepositoryError)}</FieldError>
+								<FieldError match>{problemDetailOf(addRepositoryError)}</FieldError>
 							)}
 						</Field>
 					)}

@@ -1884,6 +1884,8 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 					severity: problem.severity,
 					summary: problem.summary,
 				})),
+		// The fixtures review repository work, whose citations name no team element.
+		anchors: [],
 		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
 	};
 }
@@ -2079,6 +2081,7 @@ function sendsOf(spec: FeedbackSpec, copies: readonly FeedbackCopy[]): FeedbackS
 		feedbackId: spec.id,
 		createdAt,
 		nextAttemptAt: new Date(createdAt.getTime() + 10 * MINUTE),
+		awaitingWriteProof: false,
 		lastError: null,
 	};
 	const has = (state: FeedbackCopy["state"]) => copies.some((copy) => copy.state === state);
@@ -2550,20 +2553,66 @@ function toReview(review: ReviewSpec): ReviewSummary {
 	};
 }
 
+/** The start of the UTC day of {@code at}, as a HIDDEN read carries each time (ADR 0125 decision 14). */
+export function utcDayOf(time: Date): Date {
+	return new Date(Date.UTC(time.getUTCFullYear(), time.getUTCMonth(), time.getUTCDate()));
+}
+
+function utcDayOrNull(time: Date | null): Date | null {
+	return time === null ? null : utcDayOf(time);
+}
+
+function isDetail(review: ReviewSummary): review is ReviewDetail {
+	return "runtime" in review;
+}
+
+function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"] {
+	return (
+		runtime && {
+			...runtime,
+			jobs: runtime.jobs.map((job) => ({
+				...job,
+				availableAt: utcDayOf(job.availableAt),
+				startedAt: utcDayOrNull(job.startedAt),
+				completedAt: utcDayOrNull(job.completedAt),
+			})),
+		}
+	);
+}
+
 /**
  * {@link review} as a read that does not show its content (ADR 0167 decision 3): a team review on an
  * admin route, or a review whose submitted version ended. It names the work by its kind only, and a
- * hidden review keeps its coverage.
+ * hidden review keeps its coverage. A hidden review's times are UTC days, and it names no batch.
  */
 export function withheldReview<T extends ReviewSummary>(
 	review: T,
 	contentState: "HIDDEN" | "UNAVAILABLE",
 ): T {
 	const { id, kind, provider, removedAt } = review.item;
+	const hidden = contentState === "HIDDEN";
+	const times = hidden
+		? {
+				createdAt: utcDayOf(review.createdAt),
+				orderedAt: utcDayOf(review.orderedAt),
+				completedAt: utcDayOrNull(review.completedAt),
+				sealedAt: utcDayOrNull(review.sealedAt ?? null),
+				batchId: null,
+			}
+		: {};
+	const runtime = hidden && isDetail(review) ? { runtime: hiddenRuntime(review.runtime) } : {};
 	return {
 		...review,
+		...times,
+		...runtime,
 		contentState,
-		item: { id, kind, provider, removedAt, label: "Team work" },
+		item: {
+			id,
+			kind,
+			provider,
+			removedAt: hidden && removedAt ? utcDayOf(removedAt) : removedAt,
+			label: "Team work",
+		},
 		itemVersion: null,
 		startedBy: null,
 		practices: [],

@@ -5,9 +5,10 @@ import { TeamProjectJoinPage, type TeamProjectJoinView } from "./TeamProjectJoin
 
 const team: TeamProjectJoinView = {
 	name: "Team Lighthouse",
+	workspace: { name: "Practice Lab", slug: "practice-lab" },
 	disclosures: [
+		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"STAFF_CAN_READ_TEAM_WORK",
 		"COURSE_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
@@ -20,10 +21,17 @@ const meta = preview.meta({
 	args: { state: { status: "preview", team, onJoin: fn() } },
 });
 
-/** The link leads to a team. Nothing changes until the person selects Join. */
+/**
+ * The link leads to a team in a workspace that the person may not be a member of yet. The page names
+ * both, and says that joining makes the person a member of the workspace. Nothing changes until the
+ * person selects Join.
+ */
 export const Preview = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("Team Lighthouse")).toBeVisible();
+		await expect(canvas.getByText("Practice Lab")).toBeVisible();
+		await expect(canvas.getByText(/member of the workspace as well/u)).toBeVisible();
+		await expect(canvas.getByText(/The team AI rule sets the AI/u)).toBeVisible();
 		await expect(canvas.getByText(/applies to your own conversations only/u)).toBeVisible();
 		await expect(canvas.getByText(/stays in the team’s reviews/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
@@ -63,16 +71,28 @@ export const JoinFailed = meta.story({
 	},
 });
 
-export const Joined = meta.story({
+/** A person who is a workspace member already: the server sends no membership fact, and the page shows none. */
+export const WorkspaceMemberAlready = meta.story({
 	args: {
 		state: {
-			status: "joined",
-			team,
-			workspaceSlug: "practice-lab",
+			status: "preview",
+			team: { ...team, disclosures: team.disclosures.slice(1) },
+			onJoin: fn(),
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Practice Lab")).toBeVisible();
+		await expect(canvas.queryByText(/member of the workspace as well/u)).toBeNull();
+	},
+});
+
+export const Joined = meta.story({
+	args: {
+		state: { status: "joined", team },
+	},
+	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "You joined the team" })).toBeVisible();
+		await expect(canvas.getByText("Practice Lab")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Open the workspace" })).toHaveAttribute(
 			"href",
 			"/w/practice-lab",

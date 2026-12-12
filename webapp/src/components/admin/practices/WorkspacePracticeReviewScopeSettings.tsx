@@ -45,7 +45,7 @@ import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 type ScopeOptionState<TOption> =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: TOption[] };
 
 /** A repository item of this workspace, as the item directory records it — current or retained. */
@@ -64,7 +64,7 @@ export interface RepositoryOption {
  */
 export type RepositoryScopeOptions =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "ready"; options: RepositoryOption[]; total?: number; more?: MorePages };
 
 export function isRemoved(option: Pick<RepositoryOption, "removedAt">): boolean {
@@ -264,7 +264,7 @@ export function WorkspacePracticeReviewScopeSettings({
 				</Alert>
 			) : null}
 
-			<Field>
+			<div className="flex flex-col gap-2">
 				<ScopeLabel
 					id={`${repositoryScopeId}-label`}
 					label="Repositories"
@@ -293,6 +293,7 @@ export function WorkspacePracticeReviewScopeSettings({
 							<QueryErrorAlert
 								error={repositories.error}
 								title="We could not load repositories"
+								pending={repositories.pending}
 								onRetry={repositories.onRetry}
 							/>
 						) : null}
@@ -352,20 +353,21 @@ export function WorkspacePracticeReviewScopeSettings({
 						)}
 					</div>
 				) : null}
-			</Field>
+			</div>
 
-			<Field>
+			<div className="flex flex-col gap-2">
 				<ScopeLabel
 					id={`${personScopeId}-label`}
 					label="People"
 					summary={`${String(selectedPeople)} of ${String(settings.scopeSummary.eligiblePeople)} eligible people`}
 				/>
-				<FieldDescription>
+				<FieldDescription id={`${personScopeId}-description`}>
 					Only eligible human members can be selected, including members who have not signed in yet.
 					Outside contributors, unlinked reviewers, and bots stay out of scope.
 				</FieldDescription>
 				<RadioGroup
 					aria-labelledby={`${personScopeId}-label`}
+					aria-describedby={`${personScopeId}-description`}
 					value={draft.people}
 					disabled={busy}
 					onValueChange={(mode) => setDraft({ ...draft, people: mode })}
@@ -385,6 +387,7 @@ export function WorkspacePracticeReviewScopeSettings({
 							<QueryErrorAlert
 								error={people.error}
 								title="We could not load eligible members"
+								pending={people.pending}
 								onRetry={people.onRetry}
 							/>
 						) : null}
@@ -426,7 +429,7 @@ export function WorkspacePracticeReviewScopeSettings({
 						)}
 					</div>
 				) : null}
-			</Field>
+			</div>
 
 			<div className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-t pt-4">
 				<ScopeWorkflowStatus workflow={workflow} dirty={dirty} />
@@ -695,8 +698,6 @@ function BaseBranchEditor({
 	const [draft, setDraft] = useState("");
 	const trimmed = draft.trim();
 	const duplicate = trimmed.length > 0 && values.includes(trimmed);
-	const descriptionId = `${id}-description`;
-	const errorId = `${id}-error`;
 	const add = () => {
 		if (trimmed.length === 0 || duplicate) {
 			return;
@@ -705,11 +706,11 @@ function BaseBranchEditor({
 		setDraft("");
 	};
 	return (
-		<Field data-invalid={duplicate || undefined} className="border-t pt-3">
-			<FieldLabel htmlFor={id}>
+		<Field invalid={duplicate} className="border-t pt-3">
+			<FieldLabel>
 				Base branch limits<span className="sr-only"> for {repositoryName}</span>
 			</FieldLabel>
-			<FieldDescription id={descriptionId}>
+			<FieldDescription>
 				Leave empty to cover every base branch. Otherwise enter exact branch names.
 			</FieldDescription>
 			<InputGroup data-invalid={duplicate || undefined}>
@@ -721,8 +722,6 @@ function BaseBranchEditor({
 					spellCheck={false}
 					placeholder="main"
 					disabled={disabled}
-					aria-invalid={duplicate || undefined}
-					aria-describedby={duplicate ? `${descriptionId} ${errorId}` : descriptionId}
 					onChange={(event) => setDraft(event.target.value)}
 					onKeyDown={(event) => {
 						if (event.key === "Enter" && !isComposing(event.nativeEvent)) {
@@ -741,7 +740,7 @@ function BaseBranchEditor({
 					</InputGroupButton>
 				</InputGroupAddon>
 			</InputGroup>
-			{duplicate ? <FieldError id={errorId}>{trimmed} is already listed.</FieldError> : null}
+			{duplicate ? <FieldError match>{trimmed} is already listed.</FieldError> : null}
 			{values.length > 0 ? (
 				<ul className="flex flex-wrap gap-2">
 					{values.map((value) => (

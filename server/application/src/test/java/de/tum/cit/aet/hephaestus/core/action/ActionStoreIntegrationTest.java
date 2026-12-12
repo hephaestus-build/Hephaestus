@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
+import static de.tum.cit.aet.hephaestus.core.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -83,22 +84,22 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(second).isEqualTo(first);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, key))
                 .isEqualTo(1);
+        assertThat(store.claim(first, LEASE, ActionTestSupport.untyped()))
+                .hasValueSatisfying(claim ->
+                        assertThat(claim.deliveryKey()).isEqualTo(DeliveryKeys.fromIdempotencyKey("email", null, key)));
     }
 
     @Test
     void shouldQueueOneMentorEffectByItsStableKey() {
         String key = "request:" + UUID.randomUUID() + ":terminal";
         String effectId = UUID.randomUUID().toString();
-        var request = new ActionRequest(
+        var request = ActionRequest.keyedByIdempotency(
                 ActionKind.MENTOR_EFFECT,
                 workspace(),
                 key,
                 key,
                 JsonNodeFactory.instance.objectNode().put("effectId", effectId),
-                null,
-                3,
-                null,
-                null);
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
 
         UUID id = actions.enqueue(request);
         assertThat(actions.enqueue(request)).isEqualTo(id);
@@ -211,9 +212,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                             id))
                     .hasMessageContaining("takes no new lease");
             assertThatThrownBy(() -> jdbc.update("""
-                            INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, max_attempts,
+                            INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                               next_attempt_at, created_at, updated_at, lease_epoch, attempts, leased_until)
-                            VALUES (?, 'EMAIL', ?, ?, 'EXECUTING', '{}', 3, now(), now(), now(), 1, 1,
+                            VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, now(), now(), now(), 1, 1,
                               now() + interval '1 minute')
                             """, UUID.randomUUID(), lane + ":other", lane + ":inserted"))
                     .hasMessageContaining("takes no new lease");
@@ -377,9 +378,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         boolean inserted;
         try {
             inserted = jdbc.update("""
-                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, max_attempts, attempts,
+                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts, attempts,
                   lease_epoch, leased_until, write_started_at, next_attempt_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'EXECUTING', '{}', 3, 1, 1, now() - interval '1 second', now(), now(), now(), now())
+                VALUES (?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', '{}', 3, 1, 1, now() - interval '1 second', now(), now(), now(), now())
                 """, id, kind.name(), key, key) == 1;
         } catch (DataAccessException refused) {
             assertThat(sqlState(refused)).isEqualTo("23514");
@@ -410,9 +411,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         // An earlier id that commits after a later one was claimed, as from another process.
         UUID earlier = new UUID(later.getMostSignificantBits() - 1, later.getLeastSignificantBits());
         jdbc.update("""
-                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, max_attempts,
+                INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                   next_attempt_at, created_at, updated_at)
-                VALUES (?, 'EMAIL', ?, ?, 'ADMITTED', '{}', 3, now(), now(), now())
+                VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', '{}', 3, now(), now(), now())
                 """, earlier, lane, lane + ":earlier");
 
         assertThat(claimOwn(List.of(earlier))).as("the lane is busy").isEmpty();
@@ -534,16 +535,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private ActionStore.Claim startedBy(Instant expiresAt) {
         String key = "expiry:" + UUID.randomUUID();
         return store.start(
-                        new ActionRequest(
+                        ActionRequest.keyedByIdempotency(
                                 ActionKind.FILE_ISSUE,
                                 null,
                                 key,
                                 key,
                                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                                null,
-                                3,
-                                expiresAt,
-                                null),
+                                new ActionRequest.Options(
+                                        null, 3, expiresAt, null, new RestoreScope.SourceTime(Instant.EPOCH))),
                         LEASE)
                 .orElseThrow();
     }
@@ -551,16 +550,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCancelAnActionThatExpiredBeforeItStarted() {
         String key = "key:" + UUID.randomUUID();
-        UUID id = actions.enqueue(new ActionRequest(
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 null,
                 key,
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                null,
-                3,
-                Instant.now().minusSeconds(1),
-                null));
+                new ActionRequest.Options(
+                        null, 3, Instant.now().minusSeconds(1), null, RestoreScope.NotNeeded.INSTANCE)));
 
         assertThat(endStale(ActionStoreIntegrationTest::ignore))
                 .filteredOn(settled -> settled.id().equals(id))
@@ -695,8 +692,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             String key = "role-erasure:" + UUID.randomUUID();
             var payload = JsonNodeFactory.instance.objectNode().put("kind", "ROLE_CHANGED");
             payload.putObject("event").putObject("change").put(field, accountId);
-            mentioned.add(actions.enqueue(
-                    new ActionRequest(ActionKind.EMAIL, null, key, key, payload, recipient, 3, null, null)));
+            mentioned.add(actions.enqueue(ActionRequest.keyedByIdempotency(
+                    ActionKind.EMAIL,
+                    null,
+                    key,
+                    key,
+                    payload,
+                    new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE))));
         }
         UUID unrelated =
                 actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), recipient, 3));
@@ -740,8 +742,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .putObject("change")
                 .put("actorAccountId", actor);
         String otherKey = "role-export:" + UUID.randomUUID();
-        UUID other = actions.enqueue(
-                new ActionRequest(ActionKind.EMAIL, null, otherKey, otherKey, payload, recipient, 3, null, null));
+        UUID other = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.EMAIL,
+                null,
+                otherKey,
+                otherKey,
+                payload,
+                new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         String ownKey = "own-export:" + UUID.randomUUID();
         UUID own = actions.enqueue(request(ownKey, ownKey, actor, 3));
         var scope = new PersonScope(actor, List.of(), List.of());
@@ -777,8 +784,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .put("accountId", recipient)
                 .put("role", "ADMIN");
         String key = "role-immutable:" + UUID.randomUUID();
-        UUID id =
-                actions.enqueue(new ActionRequest(ActionKind.EMAIL, null, key, key, payload, recipient, 3, null, null));
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.EMAIL,
+                null,
+                key,
+                key,
+                payload,
+                new ActionRequest.Options(recipient, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
 
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,role}', '\"OWNER\"'::jsonb) WHERE id = ?",
@@ -885,9 +897,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             // No server path proposes yet, so the walk inserts its own proposal.
             UUID id = UUID.randomUUID();
             jdbc.update("""
-                    INSERT INTO agent_action (id, kind, lane_key, idempotency_key, state, payload, max_attempts,
+                    INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                       next_attempt_at, created_at, updated_at)
-                    VALUES (?, 'EMAIL', ?, ?, 'PROPOSED', '{}', 3, now(), now(), now())
+                    VALUES (?, 'EMAIL', ?, ?, 'v0:' || gen_random_uuid(), 'PROPOSED', '{}', 3, now(), now(), now())
                     """, id, key, key);
             return id;
         }
@@ -959,16 +971,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private UUID lostLease(ActionKind kind, Instant expires, boolean writeStarted, int maxAttempts) {
         String key = "lost:" + UUID.randomUUID();
         var claim = store.start(
-                        new ActionRequest(
+                        ActionRequest.keyedByIdempotency(
                                 kind,
                                 kind.instanceLevel() ? null : workspace(),
                                 key,
                                 key,
                                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                                null,
-                                maxAttempts,
-                                expires,
-                                null),
+                                new ActionRequest.Options(null, maxAttempts, expires, null, fixtureScope(kind))),
                         LEASE)
                 .orElseThrow();
         if (writeStarted)
@@ -1006,28 +1015,22 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private static ActionRequest fileIssue(String key, int maxAttempts) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 key,
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                null,
-                maxAttempts,
-                null,
-                null);
+                new ActionRequest.Options(null, maxAttempts, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
     }
 
     private static ActionRequest request(String lane, String key, @Nullable Long subject, int maxAttempts) {
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 null,
                 lane,
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", 1),
-                subject,
-                maxAttempts,
-                null,
-                null);
+                new ActionRequest.Options(subject, maxAttempts, null, null, RestoreScope.NotNeeded.INSTANCE));
     }
 }

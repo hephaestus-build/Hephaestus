@@ -258,6 +258,7 @@ export const LoadFailed = meta.story({
 		groups: [],
 		state: {
 			status: "error",
+			pending: false,
 			error: new Error("Practice standings are unavailable right now"),
 			onRetry: fn(),
 		},

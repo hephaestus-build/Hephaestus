@@ -2,7 +2,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { RssIcon, WifiOffIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { useLivePushUnavailable } from "@/hooks/use-sync-liveness";
 
 function useIsOnline(): boolean {
@@ -13,32 +13,33 @@ function useIsOnline(): boolean {
 	);
 }
 
+/**
+ * The region stays mounted, so the change that brings a message is announced. A region that mounts
+ * with its text inside is not (ARIA22).
+ */
 export function WorkspaceSyncFreshnessBanner() {
 	const isOnline = useIsOnline();
 	const livePushUnavailable = useLivePushUnavailable();
 
-	if (!isOnline) {
-		return (
-			<Alert variant="warning" role="status" aria-live="polite" className="mx-auto max-w-5xl">
-				<WifiOffIcon />
-				<AlertTitle>You’re offline</AlertTitle>
-				<AlertDescription>
-					Everything below is a snapshot. Sync status stopped updating when the connection dropped.
-					It will catch up once you’re back online.
-				</AlertDescription>
-			</Alert>
-		);
-	}
-
-	if (livePushUnavailable) {
-		return (
-			<Alert role="status" aria-live="polite" className="mx-auto max-w-5xl">
-				<RssIcon />
-				<AlertTitle>Live updates are unavailable</AlertTitle>
-				<AlertDescription>This section refreshes on a timer instead.</AlertDescription>
-			</Alert>
-		);
-	}
-
-	return null;
+	return (
+		<AlertRegion className="mx-auto max-w-5xl">
+			{!isOnline && (
+				<Alert variant="warning">
+					<WifiOffIcon />
+					<AlertTitle>You’re offline</AlertTitle>
+					<AlertDescription>
+						Everything below is a snapshot. Sync status stopped updating when the connection
+						dropped. It will catch up once you’re back online.
+					</AlertDescription>
+				</Alert>
+			)}
+			{isOnline && livePushUnavailable && (
+				<Alert>
+					<RssIcon />
+					<AlertTitle>Live updates are unavailable</AlertTitle>
+					<AlertDescription>This section refreshes on a timer instead.</AlertDescription>
+				</Alert>
+			)}
+		</AlertRegion>
+	);
 }

@@ -1,0 +1,3 @@
+# #6175: a session keeps one id while its tokens rotate. The session list names a session by that id,
+# not by the current token's jti, so sign-out ends the session with every token it renewed through.
+in API GET /user/sessions removed the required property `items/jti` from the response with the `200` status

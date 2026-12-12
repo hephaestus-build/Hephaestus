@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -137,7 +138,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(Set.of(permitted.getId()));
         var query = query(policy);
 
-        var measured = reads.measure(() -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), "{}"));
+        var measured = reads.measure(
+                () -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), TeamContent.NONE));
 
         var byId = measured.value().getContent().stream().collect(Collectors.toMap(row -> row.id(), row -> row));
         var visible = Objects.requireNonNull(byId.get(visibleId));
@@ -171,7 +173,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         when(policy.permitsHistory(eq(ws), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.of(result.getId()));
 
-        var byId = query(policy).list(ws, ALL, PageRequest.of(0, 32), "{}").getContent().stream()
+        var byId = query(policy).list(ws, ALL, PageRequest.of(0, 32), TeamContent.NONE).getContent().stream()
                 .collect(Collectors.toMap(row -> row.id(), row -> row));
 
         assertThat(Objects.requireNonNull(byId.get(onWork)).person())
@@ -200,7 +202,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                     return rows.stream().map(ResultFacts::id).collect(Collectors.toSet());
                 });
         var query = query(policy);
-        var small = reads.measure(() -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), "{}"));
+        var small = reads.measure(
+                () -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), TeamContent.NONE));
         for (int index = 2; index < 8; index++) {
             var work = data.onOtherWork(scenario);
             var developer = data.member(scenario.workspace().getId());
@@ -214,7 +217,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                     "Visible feedback");
         }
 
-        var larger = reads.measure(() -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), "{}"));
+        var larger = reads.measure(
+                () -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), TeamContent.NONE));
 
         assertThat(small.value().getContent()).hasSize(2);
         assertThat(larger.value().getContent()).hasSize(8).allSatisfy(row -> {

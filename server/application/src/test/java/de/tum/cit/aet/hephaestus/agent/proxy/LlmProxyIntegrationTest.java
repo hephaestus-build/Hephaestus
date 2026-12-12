@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,7 +42,7 @@ import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
@@ -79,6 +80,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -110,6 +112,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -131,7 +134,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -478,7 +480,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "",
                                 new LlmProperties.Egress(true, List.of(), false),
                                 new LlmProperties.Fx(LlmProperties.ECB_DAILY_URL))),
-                mock(DigestAdmission.class),
                 jobRepository,
                 turnAccess,
                 reviewAi,
@@ -486,7 +487,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 // A probe has no review, so it never asks the team AI rule, nor whose mentor attempt it is.
                 mock(TeamAiReviewCheck.class),
                 mock(ReviewJobLifecycleService.class),
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorCallSources.class));
+                mock(MentorCallSources.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
@@ -528,6 +529,102 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEmpty();
             assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
                     .isEqualTo(cap == 0 ? LlmBudgetBlockReason.EXHAUSTED : LlmBudgetBlockReason.NONE);
+        }
+    }
+
+    /**
+     * An admitted mentor call leaves only inside the attempt's dispatch fence, on the real routing service and ledger,
+     * and its ledger row names the attempt, its lease epoch and the review it answers, with a recovery deadline. A fence
+     * that ends the attempt keeps the request from leaving, and a write fence that refuses the owner, as an erasure's
+     * does, opens no row at all.
+     */
+    @Test
+    void shouldSendAMentorCallOnlyInsideItsFenceAndBillItToTheAttemptAndItsReview() throws Exception {
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            upstream.enqueue(new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body(ONE_DOLLAR_ANSWER)
+                    .build());
+            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, true);
+            jdbc.update("UPDATE workspace_llm_connection SET enabled=true WHERE id=?", ref.connectionId());
+            jdbc.update(
+                    "UPDATE workspace_llm_model SET enabled=true,pricing_mode='PRICED',per_1m_input_usd=2,"
+                            + "per_1m_output_usd=8 WHERE id=? AND workspace_id=?",
+                    ref.modelId(),
+                    workspace.getId());
+            UUID review = reviewJob(upstream.url("/").toString()).getReviewId();
+            UUID attempt = UUID.randomUUID();
+            long model = Objects.requireNonNull(ref.modelId());
+            long connection = Objects.requireNonNull(ref.connectionId());
+            var sources = mock(MentorCallSources.class);
+            when(sources.source(attempt, 2))
+                    .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
+            when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
+            var fence = mock(MentorDispatchFence.class);
+            when(fence.send(eq(attempt), eq(2L), eq(model), eq(connection), any()))
+                    .thenAnswer(call -> {
+                        call.<Runnable>getArgument(4).run();
+                        return MentorDispatchFence.Admission.SENT;
+                    })
+                    .thenReturn(MentorDispatchFence.Admission.ENDED);
+            ProxyRequestPolicy policy = mock(ProxyRequestPolicy.class);
+            when(policy.refusal(any())).thenReturn(null);
+            var service = proxyService(
+                    guardedClient(),
+                    liveBudgetService,
+                    new ProxyParts(
+                            admittingPermits(),
+                            new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
+                            policy,
+                            new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults())),
+                    sources,
+                    fence);
+            var routing = new ProxyRouting(
+                    "mentor-attempt:" + attempt,
+                    LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                    "",
+                    UsageFundingSource.WORKSPACE,
+                    connection,
+                    model,
+                    workspace.getId(),
+                    new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
+                    Instant.now().plusSeconds(60),
+                    64L);
+            byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
+                    .getBytes(StandardCharsets.UTF_8);
+
+            var sent = Objects.requireNonNull(
+                    service.serve(routing, LlmApiProtocol.OPENAI_COMPLETIONS, null, new HttpHeaders(), body, null));
+            assertThat(sent.getStatusCode().value()).isEqualTo(200);
+            assertThat(upstream.getRequestCount()).isOne();
+            var row = jdbc.queryForMap(
+                    "SELECT * FROM llm_usage_event WHERE source_type='MENTOR_ATTEMPT' AND source_id=?", attempt);
+            assertThat(row)
+                    .containsEntry("review_id", review)
+                    .containsEntry("source_attempt", 2)
+                    .containsEntry("workspace_id", workspace.getId())
+                    .containsEntry("run_id", null);
+            assertThat(row.get("settle_after")).isNotNull();
+            assertThat((BigDecimal) row.get("cost_bound_usd")).isPositive();
+
+            var ended = Objects.requireNonNull(
+                    service.serve(routing, LlmApiProtocol.OPENAI_COMPLETIONS, null, new HttpHeaders(), body, null));
+            assertThat(ended.getStatusCode().value()).isEqualTo(409);
+            assertThat(upstream.getRequestCount())
+                    .as("a fence that ended the attempt sends nothing")
+                    .isOne();
+
+            var refused = Objects.requireNonNull(
+                    service.serve(routing, LlmApiProtocol.OPENAI_COMPLETIONS, null, new HttpHeaders(), body, null));
+            assertThat(refused.getStatusCode().value()).isEqualTo(409);
+            assertThat(upstream.getRequestCount()).isOne();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM llm_usage_event WHERE source_type='MENTOR_ATTEMPT' AND source_id=?",
+                            Integer.class,
+                            attempt))
+                    .as("the refused hold opened no third row")
+                    .isEqualTo(2);
         }
     }
 
@@ -680,6 +777,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 var proxy = proxyService(guardedClient(), mock(LlmBudgetService.class), admittingPermits());
                 var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
                 request.setRemoteAddr("127.0.0.1");
+                request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
                 var response = new MockHttpServletResponse();
                 var sandboxOwner = SandboxOwnerFixtures.owner(beans, jwtIssuer);
                 var sandbox =
@@ -1497,7 +1595,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new ProxyBudgetGate(mock(LlmBudgetService.class)),
                 objectMapper,
                 meterRegistry,
-                transactionManager);
+                transactionManager,
+                mock(MentorCallSources.class));
         var routing = new ProxyRouting(
                 "job",
                 "openai-completions",
@@ -1781,6 +1880,31 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             ConversationCallProperties silence,
             ProxyRequestPolicy policy,
             LlmConnectionHealth health) {
+        return proxyService(
+                client,
+                budgetService,
+                new ProxyParts(capacity, silence, policy, health),
+                mock(MentorCallSources.class),
+                mock(MentorDispatchFence.class));
+    }
+
+    /** What a proxy needs beside its client and budget, grouped so that the mentor ports fit in one constructor call. */
+    private record ProxyParts(
+            LlmCallPermits capacity,
+            ConversationCallProperties silence,
+            ProxyRequestPolicy policy,
+            LlmConnectionHealth health) {}
+
+    private LlmProxyService proxyService(
+            WebClient client,
+            LlmBudgetService budgetService,
+            ProxyParts parts,
+            MentorCallSources mentorCalls,
+            MentorDispatchFence mentorFence) {
+        var capacity = parts.capacity();
+        var silence = parts.silence();
+        var policy = parts.policy();
+        var health = parts.health();
         var gate = new ProxyBudgetGate(budgetService);
         var ledger = new ProxyCallLedger(
                 modelAdmission,
@@ -1792,7 +1916,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 gate,
                 objectMapper,
                 meterRegistry,
-                transactionManager);
+                transactionManager,
+                mentorCalls);
         return new LlmProxyService(
                 Tracer.NOOP,
                 client,
@@ -1811,7 +1936,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         draftCalls,
                         modelResolver,
                         runAuthority,
-                        sandboxRevocations),
+                        sandboxRevocations,
+                        mentorCalls,
+                        mentorFence),
                 new ProxyCallsInFlight(12),
                 health,
                 capacity,
@@ -1890,7 +2017,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         draftCalls,
                         modelResolver,
                         runAuthority,
-                        sandboxRevocations)
+                        sandboxRevocations,
+                        mock(MentorCallSources.class),
+                        mock(MentorDispatchFence.class))
                 .resolve((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal()));
     }
 

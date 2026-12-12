@@ -59,7 +59,7 @@ export const Hidden = meta.story({
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const ReadFailed = meta.story({
-	args: { state: { status: "error", onRetry: fn() } },
+	args: { state: { pending: false, status: "error", onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
 	},

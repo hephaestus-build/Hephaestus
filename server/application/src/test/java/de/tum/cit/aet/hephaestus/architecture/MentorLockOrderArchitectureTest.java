@@ -48,9 +48,34 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern WRITE =
             Pattern.compile("\\b(?:UPDATE|DELETE\\s+FROM)\\s+(mentor_\\w+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ATTEMPT_INSERT =
+            Pattern.compile("\\bINSERT\\s+INTO\\s+mentor_attempt\\s*\\(", Pattern.CASE_INSENSITIVE);
+    // The inserted values come from a SELECT that reads the request's deadline, alone or inside LEAST(...).
+    private static final Pattern ATTEMPT_DEADLINE =
+            Pattern.compile("\\bdeadline\\b.*\\bSELECT\\b.*\\br\\.deadline\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern TABLE = Pattern.compile(
             "\\b(FROM|JOIN)\\s+(mentor_\\w+)(?:\\s+(?:AS\\s+)?(?!(?:WHERE|ON|JOIN|FOR|ORDER|LIMIT|GROUP)\\b)(\\w+))?",
             Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Follow-up 7: every statement that inserts an attempt takes its work deadline from its request, never later, so a
+     * held lease never sees an expired request, which the commit relies on. A CHECK on {@code mentor_attempt} can
+     * replace this guard with the next migration that touches the table.
+     */
+    @Test
+    void shouldTakeEveryAttemptsDeadlineFromItsRequest() {
+        var inserts = classes.stream()
+                .flatMap(type -> type.getMethods().stream())
+                .flatMap(method -> SourceSql.annotationSql(method, true).stream())
+                .filter(sql -> ATTEMPT_INSERT.matcher(sql).find())
+                .toList();
+        assertThat(inserts)
+                .as("the statements that insert an attempt")
+                .hasSizeGreaterThanOrEqualTo(2)
+                .allSatisfy(sql -> assertThat(ATTEMPT_DEADLINE.matcher(sql).find())
+                        .as("its deadline is the request's, or earlier: %s", sql)
+                        .isTrue());
+    }
 
     @Test
     void shouldLockNoMentorRequestAndAttemptInOneStatement() {
@@ -85,7 +110,14 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
         var teamAttempts = classes.get(MentorTeamAttempts.class);
         assertThat(both)
                 .contains(
-                        attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class)
+                        // Both claims share this body.
+                        attempts.getMethod(
+                                        "claimOf",
+                                        long.class,
+                                        MentorRequest.Kind.class,
+                                        WorkClass.class,
+                                        int.class,
+                                        Duration.class)
                                 .getFullName(),
                         attempts.getMethod("renew", AttemptLease.class, Duration.class)
                                 .getFullName(),
@@ -94,7 +126,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         attempts.getMethod("prepare", AttemptLease.class).getFullName(),
                         attempts.getMethod("commit", AttemptLease.class, Outcome.class)
                                 .getFullName(),
-                        attempts.getMethod("current", AttemptCredential.class).getFullName(),
+                        // The dispatch fence's locks, which current and currentReview share.
+                        attempts.getMethod("dispatchable", AttemptCredential.class)
+                                .getFullName(),
                         teamAttempts
                                 .getMethod("claim", ReviewScope.Team.class, WorkClass.class, int.class, Duration.class)
                                 .getFullName(),

@@ -25,8 +25,6 @@ const preferences = {
 	workspaceAlerts: false,
 	emailAvailable: true,
 	deliveryConfigured: true,
-	weeklyDigest: false,
-	weeklyDigestAvailable: false,
 	etag: '"0-0-0"',
 };
 
@@ -75,7 +73,6 @@ describe("account email choices", () => {
 			productFeedback: false,
 			productFeedbackUpdates: false,
 			workspaceAlerts: true,
-			weeklyDigest: false,
 		});
 		expect(product.getAttribute("aria-checked")).toBe("false");
 		expect(product.getAttribute("aria-disabled")).toBe("true");
@@ -236,7 +233,6 @@ describe("account email choices", () => {
 					productFeedback: false,
 					productFeedbackUpdates: false,
 					workspaceAlerts: false,
-					weeklyDigest: false,
 				},
 			]);
 		},
@@ -281,7 +277,6 @@ describe("account email choices", () => {
 				productFeedback: false,
 				productFeedbackUpdates: false,
 				workspaceAlerts: false,
-				weeklyDigest: false,
 			},
 		]);
 	});
@@ -314,13 +309,11 @@ describe("account email choices", () => {
 			{
 				productFeedback: false,
 				workspaceAlerts: false,
-				weeklyDigest: false,
 				productFeedbackUpdates: false,
 			},
 			{
 				productFeedback: false,
 				workspaceAlerts: false,
-				weeklyDigest: false,
 				productFeedbackUpdates: true,
 			},
 		]);
@@ -328,29 +321,36 @@ describe("account email choices", () => {
 
 	it("reloads a conflicting choice instead of overwriting it or displaying the rejected toggle", async () => {
 		const user = userEvent.setup();
+		const response = deferred();
 		let reads = 0;
 		server.use(
 			http.get("*/user/notification-preferences", () => {
 				reads += 1;
 				return HttpResponse.json({ ...preferences, etag: `"${reads}"` });
 			}),
-			http.put("*/user/notification-preferences", () =>
-				HttpResponse.json({ status: 412 }, { status: 412 }),
-			),
+			http.put("*/user/notification-preferences", async () => {
+				await response.promise;
+				return HttpResponse.json({ status: 412 }, { status: 412 });
+			}),
 		);
 		renderRouteAt("/settings");
-		await user.click(
-			await screen.findByRole("switch", { name: "Workspace connection alerts" }, ROUTE_RENDER_WAIT),
+		const toggle = await screen.findByRole(
+			"switch",
+			{ name: "Workspace connection alerts" },
+			ROUTE_RENDER_WAIT,
 		);
+		try {
+			await user.click(toggle);
+			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBe("true"));
+			expect(toggle.getAttribute("aria-checked")).toBe("false");
+		} finally {
+			response.resolve();
+		}
 		await screen.findByText(
 			"Your choices changed elsewhere. Review the updated choices and try again.",
 		);
 		expect(reads).toBe(2);
-		expect(
-			screen
-				.getByRole("switch", { name: "Workspace connection alerts" })
-				.getAttribute("aria-checked"),
-		).toBe("false");
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
 	});
 
 	it.each(["MEMBER", "ADMIN"] as const)(

@@ -110,11 +110,17 @@ export function PracticeVisualEditor({
 				/>
 			</div>
 			{hasText(uploadError) && (
-				<FieldError id="practice-visual-upload-error">{uploadError}</FieldError>
+				<div
+					role="alert"
+					className="text-sm font-normal text-destructive"
+					id="practice-visual-upload-error"
+				>
+					{uploadError}
+				</div>
 			)}
 
-			<Field data-invalid={hasText(svgError) ? "true" : undefined}>
-				<FieldLabel htmlFor="practice-visual-svg">SVG markup</FieldLabel>
+			<Field invalid={hasText(svgError)}>
+				<FieldLabel>SVG markup</FieldLabel>
 				<Textarea
 					id="practice-visual-svg"
 					value={value.svg}
@@ -122,21 +128,17 @@ export function PracticeVisualEditor({
 					placeholder='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">…</svg>'
 					className={cn("max-h-48", present ? "min-h-24" : "min-h-12")}
 					spellCheck={false}
-					aria-invalid={hasText(svgError)}
-					aria-describedby={`practice-visual-svg-description${
-						hasText(svgError) ? " practice-visual-svg-error" : ""
-					}`}
 				/>
-				<FieldDescription id="practice-visual-svg-description">
+				<FieldDescription>
 					Upload a file or paste its markup. Use shapes and text only, in {MAX_SVG_SIZE} or less.
 				</FieldDescription>
-				{hasText(svgError) && <FieldError id="practice-visual-svg-error">{svgError}</FieldError>}
+				{hasText(svgError) && <FieldError match>{svgError}</FieldError>}
 			</Field>
 
 			{present && (
 				<>
-					<Field data-invalid={hasText(altError) ? "true" : undefined}>
-						<FieldLabel htmlFor="practice-visual-alt">Description *</FieldLabel>
+					<Field invalid={hasText(altError)}>
+						<FieldLabel>Description *</FieldLabel>
 						<Textarea
 							id="practice-visual-alt"
 							value={value.alt}
@@ -145,18 +147,12 @@ export function PracticeVisualEditor({
 							className="min-h-16"
 							required
 							maxLength={MAX_VISUAL_ALT_LENGTH}
-							aria-invalid={hasText(altError)}
-							aria-describedby={`practice-visual-alt-description${
-								hasText(altError) ? " practice-visual-alt-error" : ""
-							}`}
 						/>
-						<FieldDescription id="practice-visual-alt-description">
+						<FieldDescription>
 							Say what the picture shows, for people who cannot see it. Up to{" "}
 							{MAX_VISUAL_ALT_LENGTH} characters.
 						</FieldDescription>
-						{hasText(altError) && (
-							<FieldError id="practice-visual-alt-error">{altError}</FieldError>
-						)}
+						{hasText(altError) && <FieldError match>{altError}</FieldError>}
 					</Field>
 					<PracticeVisualThemePreview visual={value} />
 				</>

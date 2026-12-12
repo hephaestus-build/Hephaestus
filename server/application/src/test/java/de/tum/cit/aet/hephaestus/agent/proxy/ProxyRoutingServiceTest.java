@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
@@ -70,6 +72,8 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     private final AgentRunAuthority authority = mock(AgentRunAuthority.class);
+    private final MentorCallSources mentorCalls = mock(MentorCallSources.class);
+    private final MentorDispatchFence mentorFence = mock(MentorDispatchFence.class);
     private final ProxyRoutingService routing = new ProxyRoutingService(
             jobs,
             turns,
@@ -80,7 +84,9 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
             Mockito.mock(ProductFeedbackDraftCalls.class),
             Mockito.mock(LlmModelResolver.class),
             authority,
-            mock(ConversationSandboxRevocations.class));
+            mock(ConversationSandboxRevocations.class),
+            mentorCalls,
+            mentorFence);
     private final ReviewJob job = new ReviewJob();
     private final Instant workDeadline = Instant.now().plusSeconds(30);
     private ProxyIdentity identity;
@@ -320,7 +326,9 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 Mockito.mock(ProductFeedbackDraftCalls.class),
                 Mockito.mock(LlmModelResolver.class),
                 authority,
-                mock(ConversationSandboxRevocations.class));
+                mock(ConversationSandboxRevocations.class),
+                mentorCalls,
+                mentorFence);
         when(turns.runningScope(anyLong(), any(), anyInt(), any()))
                 .thenReturn(Optional.of(new ConversationScopeFence.Scope(7L, 8L, 0L)));
         when(fence.admit(any(), any(), any())).thenThrow(new CannotAcquireLockException("lock timeout"));
@@ -337,6 +345,49 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 null);
 
         assertThatThrownBy(() -> service.sendConversationRequest(turn, () -> {}))
+                .isInstanceOfSatisfying(
+                        ProxyRoutingService.ModelRequestRefused.class,
+                        refused -> assertThat(refused.busy()).isTrue());
+    }
+
+    /**
+     * Follow-up 13: a mentor attempt has no run, so its live lease at the call's epoch owns it, read through the definer
+     * source, and its pool band is background.
+     */
+    @Test
+    void shouldOwnAMentorAttemptOnlyWhileItsLeaseHoldsIt() {
+        UUID attempt = UUID.randomUUID();
+        var call = routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L));
+        when(mentorCalls.source(attempt, 4))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, 1L, UUID.randomUUID())))
+                .thenReturn(Optional.empty());
+
+        assertThat(routing.ownsAttempt(call)).isTrue();
+        assertThat(routing.ownsAttempt(call)).isFalse();
+        assertThat(routing.band(call)).isEqualTo(AgentRunBand.BACKGROUND);
+        verifyNoInteractions(runs, turns);
+    }
+
+    /**
+     * A mentor call's request leaves only inside the attempt's dispatch fence: a fence that no longer holds the attempt
+     * ends the call, and a held lock asks the call to try again.
+     */
+    @Test
+    void shouldSendAMentorRequestOnlyInsideItsDispatchFence() {
+        UUID attempt = UUID.randomUUID();
+        var call = routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L));
+        Runnable handoff = () -> {};
+        when(mentorFence.send(attempt, 4, 1L, 1L, handoff))
+                .thenReturn(MentorDispatchFence.Admission.SENT)
+                .thenReturn(MentorDispatchFence.Admission.ENDED)
+                .thenReturn(MentorDispatchFence.Admission.BUSY);
+
+        routing.sendMentorRequest(call, handoff);
+        assertThatThrownBy(() -> routing.sendMentorRequest(call, handoff))
+                .isInstanceOfSatisfying(
+                        ProxyRoutingService.ModelRequestRefused.class,
+                        refused -> assertThat(refused.busy()).isFalse());
+        assertThatThrownBy(() -> routing.sendMentorRequest(call, handoff))
                 .isInstanceOfSatisfying(
                         ProxyRoutingService.ModelRequestRefused.class,
                         refused -> assertThat(refused.busy()).isTrue());

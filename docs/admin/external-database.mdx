@@ -106,6 +106,73 @@ Helm does not check the connection limit of your server.
 A connection pooler between the release and the database must use session pooling.
 The server holds `LISTEN` sessions, session advisory locks and server-side prepared statements, and transaction pooling cannot keep them.
 
+## Supported topology
+
+Hephaestus supports one primary with one synchronous standby.
+Set `synchronous_commit = on` and name the standby in `synchronous_standby_names`.
+Then a commit that the server saw is also on the standby, and survives a failover.
+
+While the database is unavailable, the server fails closed:
+
+- A provider event that the server cannot store gets HTTP 503.
+  Slack delivers it again, and Hephaestus asks GitHub to deliver it again.
+  For GitLab and Outline, see [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again).
+- No new outbox write starts, because its record cannot commit.
+  A write that may have reached a provider before the loss is not simply sent again.
+  It is read back, repeated only where a repeat changes nothing, or ends uncertain.
+  The outbox rules name each kind's outcome: see [Read back or send at most once](/contributor/outbox#read-back-or-send-at-most-once).
+- The leases of outbox writes and agent runs run out on the database clock.
+  Then another server takes the work, and a late result of the first server changes nothing.
+- When the connection comes back, each server looks at the queued work again. A lost notification does not delay it.
+
+These limits apply:
+
+- Do not cancel the server's queries while the standby is behind.
+  For example, do not use `pg_cancel_backend`, or a pooler that cancels slow queries.
+  A cancel ends a commit's wait for the standby. The commit then stays on the primary, and the standby may not have it.
+- While the standby is down, commits wait, so no new outbox write starts.
+  A write whose record committed earlier can still reach the provider.
+- An asynchronous replica can lose commits in a failover. If you promote one, follow [Recover the live installation](./backup-restore#recover-the-live-installation) from step 1.
+  Skip step 4, which restores the volume and replays the WAL.
+  That procedure and the pages it links run SQL in the bundled PostgreSQL Pod.
+  Run that SQL with your own database client, against the promoted primary.
+  The server cannot detect this case.
+  Provider writes between the promotion and the stop can repeat.
+
+The bundled PostgreSQL of the chart runs one server without a standby.
+
+## Use a hybrid key exchange [#hybrid-key-exchange]
+
+Optional: do these steps to protect recorded database traffic against a future quantum computer.
+[Post-quantum key exchange](./threat-model#post-quantum-key-exchange) states which connections use a hybrid key exchange.
+
+1. Check that your PostgreSQL server uses OpenSSL 3.5 or later.
+   An earlier OpenSSL does not know the hybrid group, and PostgreSQL refuses the setting.
+   For a managed service, ask the provider.
+2. Set `ssl_groups` on your PostgreSQL server:
+
+   ```ini title="postgresql.conf"
+   ssl_groups = 'X25519MLKEM768:X25519:prime256v1'
+   ```
+
+   The classical groups stay for clients that do not offer the hybrid group.
+
+3. Reload the configuration:
+
+   ```sql
+   SELECT pg_reload_conf();
+   ```
+
+4. Check the endpoint from a computer with OpenSSL 3.5 or later:
+
+   ```bash
+   openssl s_client -starttls postgres -connect <host>:5432 -groups X25519MLKEM768 -brief </dev/null
+   ```
+
+   A hybrid server prints `Negotiated TLS1.3 group: X25519MLKEM768`.
+
+The server of the release offers the hybrid group without a chart setting.
+
 ## Check that it worked
 
 1. Read the log of the migration Job of the revision. It logs `Database migration completed`.

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
+import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackCompositionInputs;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -7,11 +8,14 @@ import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +43,8 @@ public class CompositionPlans {
     private final ItemDescriptorRegistry items;
     private final ObjectMapper mapper;
     private final CompositionToolTrace toolTrace;
+    private final ReviewAttemptCustody custody;
+    private final Timer inputReads;
 
     public CompositionPlans(
             ResultAdmissionService admission,
@@ -46,13 +52,20 @@ public class CompositionPlans {
             ReviewJobAssignments assignments,
             ItemDescriptorRegistry items,
             ObjectMapper mapper,
-            CompositionToolTrace toolTrace) {
+            CompositionToolTrace toolTrace,
+            ReviewAttemptCustody custody,
+            MeterRegistry meters) {
         this.admission = admission;
         this.continuation = continuation;
         this.assignments = assignments;
         this.items = items;
         this.mapper = mapper;
         this.toolTrace = toolTrace;
+        this.custody = custody;
+        this.inputReads = Timer.builder(AgentMetrics.AGENT_JOB_COMPOSITION_INPUTS_READ)
+                .description("Reads of a composition's retained inputs from the database, which decode and verify every"
+                        + " retained file")
+                .register(meters);
     }
 
     /** What one attempt composes: its identity, the request it composes for and the admitted results. */
@@ -120,8 +133,20 @@ public class CompositionPlans {
             List<String> practiceSlugs,
             List<String> notReached) {}
 
+    /**
+     * The basis of the plan's attempt. Custody is checked on every call, so an erasure or an expiry stops the next
+     * call; the retained files are read once for the attempt while they stay the same, because a composition renders
+     * from them on every route and each read decodes and verifies every retained file. Inputs released while they were
+     * read are not used: an erasure then answers as erased, and any other release as a claim that ended.
+     */
     Basis basis(ReviewJob job, Plan plan) {
-        var files = ComposerTurns.workspace(continuation.retainedInputs(job), plan.requestBytes(), plan.state());
+        String digest = continuation.requireRetained(job);
+        var inputs = custody.retained(plan.identity(), digest, () -> read(job));
+        if (inputs == null) {
+            continuation.requireRetained(job);
+            throw new ResultAdmissionService.StaleAttemptException();
+        }
+        var files = ComposerTurns.workspace(inputs, plan.requestBytes(), plan.state());
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, mapper).orElse(JSON.missingNode());
         JsonNode practiceIndex =
                 files.json(ComposerFiles.PRACTICE_INDEX, mapper).orElse(JSON.arrayNode());
@@ -132,6 +157,15 @@ public class CompositionPlans {
                 practiceIndex,
                 ComposerTurns.practiceSlugs(practiceIndex),
                 ComposerTurns.notReached(practiceIndex, plan.state()));
+    }
+
+    private ReviewCompositionContinuation.Retained read(ReviewJob job) {
+        var sample = Timer.start();
+        try {
+            return continuation.retained(job);
+        } finally {
+            sample.stop(inputReads);
+        }
     }
 
     /** The admitted results with the private feedback each destination's prepared pieces already decide. */

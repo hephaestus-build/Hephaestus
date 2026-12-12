@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.agent.job;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.catalog.ModelBindingSource;
+import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -19,7 +21,16 @@ public class ReviewMethodVerifier {
     private final PracticeReviewProperties properties;
 
     public FrozenModel freeze(ModelBindingSource binding) {
-        var model = models.resolve(binding);
+        return freeze(binding, models.resolve(binding));
+    }
+
+    @Nullable
+    FrozenModel freezeIfAvailable(ModelBindingSource binding) {
+        var model = models.resolveIfAvailable(binding);
+        return model == null ? null : freeze(binding, model);
+    }
+
+    private FrozenModel freeze(ModelBindingSource binding, ResolvedLlmModel model) {
         var ref = models.connectionRef(binding);
         if (ref.scope() == null || ref.modelId() == null)
             throw new IllegalStateException("The selected model has no durable identity");

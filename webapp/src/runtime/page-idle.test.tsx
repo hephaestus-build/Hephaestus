@@ -58,7 +58,8 @@ it("marks the page idle only after its first load answers, and only after the ho
 	install(client);
 	const answer = deferred<string>();
 	const unobserve = observe(client, FIRST_KEY, async () => answer.promise);
-	expect(mark(), "the fetch takes the mark at once").toBeUndefined();
+	await Promise.resolve();
+	expect(mark(), "the fetch takes the mark before paint").toBeUndefined();
 	await vi.advanceTimersByTimeAsync(PAGE_IDLE_SETTLE_MS * 4);
 	expect(mark()).toBeUndefined();
 	answer.resolve("ready");
@@ -66,6 +67,26 @@ it("marks the page idle only after its first load answers, and only after the ho
 	expect(mark(), "not before the hold").toBeUndefined();
 	await vi.advanceTimersByTimeAsync(20);
 	expect(mark()).toMatch(/^[\d.]+:\d+$/u);
+	unobserve();
+});
+
+it("checks a burst of cache events once and clears the idle mark before paint", async () => {
+	const client = new QueryClient();
+	const isFetching = vi.spyOn(client, "isFetching");
+	install(client);
+	await vi.advanceTimersByTimeAsync(PAGE_IDLE_SETTLE_MS);
+	expect(mark()).toBeDefined();
+	isFetching.mockClear();
+
+	client.setQueryData(POLLED_KEY, "shown");
+	client.setQueryData(POLLED_KEY, "updated");
+	client.setQueryData(OTHER_PAGE_KEY, "cached");
+	const answer = deferred<string>();
+	const unobserve = observe(client, FIRST_KEY, async () => answer.promise);
+	await Promise.resolve();
+
+	expect(isFetching).toHaveBeenCalledOnce();
+	expect(mark()).toBeUndefined();
 	unobserve();
 });
 
@@ -106,7 +127,8 @@ it("is not idle while a route loads or a write is pending, and starts a new idle
 		.getMutationCache()
 		.build(client, { mutationFn: async () => write.promise })
 		.execute(undefined);
-	expect(mark(), "the write takes the mark at once").toBeUndefined();
+	await Promise.resolve();
+	expect(mark(), "the write takes the mark before paint").toBeUndefined();
 	write.resolve(undefined);
 	await mutation;
 	await vi.advanceTimersByTimeAsync(PAGE_IDLE_SETTLE_MS * 2);
@@ -115,9 +137,12 @@ it("is not idle while a route loads or a write is pending, and starts a new idle
 });
 
 it("takes the mark away when it stops", async () => {
-	install(new QueryClient());
+	const client = new QueryClient();
+	install(client);
 	await vi.advanceTimersByTimeAsync(PAGE_IDLE_SETTLE_MS * 2);
 	expect(mark()).toMatch(/^[\d.]+:\d+$/u);
+	client.setQueryData(POLLED_KEY, "shown");
 	stop();
+	await vi.advanceTimersByTimeAsync(PAGE_IDLE_SETTLE_MS * 2);
 	expect(mark()).toBeUndefined();
 });

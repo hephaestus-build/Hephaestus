@@ -16,11 +16,13 @@ import {
 	type ContextApi,
 	type ContextEnvironment,
 	type DetailsApi,
+	type ReportApi,
 	workFeedback,
 	resultPage,
 	resolveContext,
 	WorkspaceDirectory,
 } from "~/background/context";
+import { stale } from "~/background/errors";
 
 const MR = "https://gitlab.example.test/team/app/-/merge_requests/4";
 const ISSUE = "https://gitlab.example.test/team/app/-/issues/4";
@@ -124,11 +126,11 @@ interface Setup {
 
 function environment(setup: Setup) {
 	let { url } = setup;
-	const trace = vi.fn<ContextApi["trace"]>().mockResolvedValue(TRACE);
+	const trace = vi.fn<ReportApi["trace"]>().mockResolvedValue(TRACE);
 	const resolve = vi
 		.fn<ContextApi["resolve"]>()
 		.mockImplementation(async (slug) => setup.resolved?.[slug]);
-	const api: ContextApi = {
+	const api: ReportApi = {
 		generation: 1,
 		assertCurrent: async () => undefined,
 		workspaces: async () => setup.workspaces ?? [listItem("team", "GITLAB")],
@@ -138,7 +140,7 @@ function environment(setup: Setup) {
 
 		trace,
 	};
-	const env: ContextEnvironment = {
+	const env: ContextEnvironment<ReportApi> = {
 		instance: {
 			origin: "https://hephaestus.example.test",
 			apiBase: "https://hephaestus.example.test/api",
@@ -380,18 +382,18 @@ function detailsEnvironment() {
 	};
 	const api = {
 		generation: 1,
-		assertCurrent: async () => undefined,
+		assertCurrent: vi.fn<ContextApi["assertCurrent"]>(async () => undefined),
 		workspaces: async () => [listItem("team", "GITLAB")],
 		workspace: async (slug: string) => workspace(slug, "https://gitlab.example.test"),
 		resolve: vi.fn<ContextApi["resolve"]>(async (_slug, page) => byPage[page]),
 
-		trace: vi.fn<ContextApi["trace"]>(async (_slug, itemId) => ownTrace(itemId)),
+		trace: vi.fn<ReportApi["trace"]>(async (_slug, itemId) => ownTrace(itemId)),
 		ownResults: vi.fn<DetailsApi["ownResults"]>(async () => resultResponse([ownRow()])),
 		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({
 			item: ITEM,
 			feedback: [],
 		})),
-	} satisfies DetailsApi;
+	} satisfies DetailsApi & ReportApi;
 	const env: ContextEnvironment<typeof api> = {
 		instance: {
 			origin: "https://hephaestus.example.test",
@@ -411,6 +413,30 @@ function detailsEnvironment() {
 		},
 	};
 }
+
+it("drops comments and observations when the session changes while they load", async () => {
+	const { env, api } = detailsEnvironment();
+	const release = Promise.withResolvers<undefined>();
+	api.workFeedback.mockImplementationOnce(async () => {
+		await release.promise;
+		return { item: ITEM, feedback: [] };
+	});
+	api.ownResults.mockImplementationOnce(async () => {
+		await release.promise;
+		return resultResponse([ownRow()]);
+	});
+	const pending = Promise.allSettled([workFeedback(env, 10, "team"), resultPage(env, 10, "team")]);
+	await vi.waitFor(() => {
+		expect(api.workFeedback).toHaveBeenCalledOnce();
+		expect(api.ownResults).toHaveBeenCalledOnce();
+	});
+	api.assertCurrent.mockRejectedValue(stale());
+	release.resolve(undefined);
+	await expect(pending).resolves.toMatchObject([
+		{ status: "rejected", reason: { code: "stale" } },
+		{ status: "rejected", reason: { code: "stale" } },
+	]);
+});
 
 describe("the reader's own results on the tab's item", () => {
 	it.each([false, true])(
@@ -874,7 +900,6 @@ function directoryApi(...lists: WorkspaceListItem[][]) {
 		workspaces: list,
 		workspace: detail,
 		resolve: async () => undefined,
-		trace: async () => null,
 	} satisfies ContextApi;
 	return { api, list, detail };
 }

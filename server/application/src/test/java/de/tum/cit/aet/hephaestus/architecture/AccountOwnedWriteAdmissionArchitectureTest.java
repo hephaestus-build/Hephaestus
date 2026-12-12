@@ -29,8 +29,10 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.spi.AttemptBasisWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
+import de.tum.cit.aet.hephaestus.mentor.spi.PersonalCommitments;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
@@ -103,8 +105,10 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         PERSONAL_GOAL_TABLE,
                         "mentor_check_in",
                         "mentor_check_in_occurrence",
+                        "mentor_answer_vote",
                         "mentor_message",
                         "mentor_place",
+                        "mentor_contact_settings",
                         "mentor_attempt",
                         "mentor_attempt_basis",
                         "mentor_attempt_basis_edge",
@@ -275,7 +279,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .map(call -> call.getDescription()))
                 .as("Write the mentor's effects through MentorEffects")
                 .isEmpty();
-        // Intake writes a question's receipt and notice; the commit, through the question's rules, its terminal effect.
+        // Intake writes a question's receipt and notice, the commit its terminal effect, a person's erasure
+        // retracts, and a coverage restore withdraws an answer that another post makes redundant.
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
@@ -283,14 +288,22 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class)
                                 && !call.getOriginOwner()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MessageKindRules"))
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MessageKindRules")
+                                && !call.getOriginOwner()
+                                        .getName()
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectErasure")
+                                && !call.getOriginOwner()
+                                        .getName()
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.ReplyCoverageRestorer"))
                         .map(call -> call.getDescription()))
-                .as("Write effect intents only inside intake's and the commit's fenced transactions")
+                .as("Write effect intents only in intake, the commit, a person's erasure and a coverage restore")
                 .isEmpty();
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
         fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));
-        fenced(attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class));
+        // Both claims share this body.
+        fenced(attempts.getMethod(
+                "claimOf", long.class, MentorRequest.Kind.class, WorkClass.class, int.class, Duration.class));
         fenced(attempts.getMethod("renew", AttemptLease.class, Duration.class));
         fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
@@ -298,12 +311,28 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", MentorReviewIntake.SealedReview.class));
     }
 
+    /**
+     * What a personal attempt read is recorded only by the personal commitments reader, which the attempt's prepare
+     * calls after it locked the caller's own lease. A second caller would record on whatever lease the attempt names.
+     */
+    @Test
+    void shouldRecordWhatAnAttemptReadOnlyFromThePersonalCommitmentsReader() {
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(AttemptBasisWrites.class)
+                                && call.getName().equals("record"))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class))
+                        .map(call -> call.getDescription()))
+                .as("Record an attempt's basis only from PersonalCommitments.forTurn, inside the attempt's prepare")
+                .isEmpty();
+    }
+
     /** A team's transaction holds its workspace before it binds the team, and it never binds an account. */
     private static void teamBound(JavaMethod method) {
         assertThat(method.getMethodCallsFromSelf())
                 .as(method.getFullName())
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(WorkspaceLocks.class)
-                        && call.getName().matches("(try)?[hH]oldActive"))
+                        && call.getName().matches("holdActive|tryHold"))
                 .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
                         && call.getName().equals("ofTeamJob"))
                 .noneMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)

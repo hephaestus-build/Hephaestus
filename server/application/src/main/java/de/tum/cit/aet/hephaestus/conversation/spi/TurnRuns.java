@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.conversation.spi;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
-import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -20,9 +19,6 @@ public interface TurnRuns {
      * @throws de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException when the owner is no longer a member
      */
     UUID enqueue(long workspaceId, UUID conversationId, long ownerAccountId);
-
-    /** Queues proactive digest work in the background band until its contact cutoff. */
-    UUID enqueueDigest(long workspaceId, UUID conversationId, Instant startBy);
 
     /**
      * Holds the run under {@code epoch} until the caller's transaction ends.

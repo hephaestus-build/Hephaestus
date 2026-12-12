@@ -13,7 +13,7 @@ import type { AuditSearch } from "@/components/admin/audit/audit-search";
 import { authAuditFilters } from "@/components/admin/audit/auth-audit-filters";
 import { saveTextFile } from "@/lib/download";
 import { formatNumber } from "@/lib/numbers";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -60,7 +60,11 @@ export function useAuthAuditRead(
 		onError: () => toast.error("We could not export the audit log. Try again."),
 	});
 	return {
-		list: infiniteListState(listQuery, auditRows),
+		list: infiniteListState(
+			listQuery,
+			auditRows,
+			usePausedNextPage(listOptions.queryKey, listQuery.fetchStatus),
+		),
 		total: countQuery.data?.total,
 		read: hashKey(listOptions.queryKey),
 		exporting: exportCsv.isPending,

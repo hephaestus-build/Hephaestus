@@ -23,8 +23,6 @@ final class WorkPlaceComposer {
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    static final String CHECK_PACKAGE = "check_package";
-
     /** The legacy prompt names the publication tools; a shadow session has none, and says so. */
     static final String SHADOW_NOTE =
             "\nThis is a shadow composition. Only check_package exists. Check the complete draft"
@@ -81,7 +79,7 @@ final class WorkPlaceComposer {
         return new Session(
                 ComposerPrompts.reviewSystem(),
                 turn.text() + SHADOW_NOTE,
-                List.of(new Tool(CHECK_PACKAGE, ReviewOnWork.TOOL_DESCRIPTION, turn.toolParameters())),
+                List.of(new Tool(PlaceTools.CHECK_PACKAGE, ReviewOnWork.TOOL_DESCRIPTION, turn.toolParameters())),
                 turn,
                 WorkPlaceScope.quotes(handoff));
     }

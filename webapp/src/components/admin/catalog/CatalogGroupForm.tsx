@@ -5,7 +5,7 @@ import type { CatalogGroup, CatalogGroupInput } from "@/api/types.gen";
 import { generateSlug, isValidSlug } from "@/components/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/components/admin/practice-editor/GroupVisualPicker";
 import { type FormError, FormErrorSummary } from "@/components/common/FormErrorSummary";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { equalDraftValues } from "@/lib/equal-draft-values";
@@ -40,7 +41,7 @@ interface FormState {
 }
 
 interface CatalogGroupFormBaseProps {
-	isPending: boolean;
+	pending: boolean;
 	conflict?: boolean;
 	onContinueWithDraft?: () => void;
 	isResetPending?: boolean;
@@ -75,7 +76,7 @@ function initialState(group?: CatalogGroup): FormState {
 export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const {
 		mode,
-		isPending,
+		pending,
 		conflict,
 		onContinueWithDraft,
 		isResetPending = false,
@@ -90,7 +91,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const [resetOpen, setResetOpen] = useState(false);
 	const [form, setForm] = useState<FormState>(() => initialState(group));
 	const [refusals, setRefusals] = useState(0);
-	const formDisabled = isPending || isResetPending || isKeepPending;
+	const formDisabled = pending || isResetPending || isKeepPending;
 	// Compare values independent of object key order.
 	const unsavedChanges = useUnsavedChanges({
 		isDirty: !equalDraftValues(form, initialState(group)),
@@ -128,7 +129,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const updateAvailable = mode === "edit" && group.state === "UPDATE_WAITING";
 	const resetLabel = updateAvailable ? "Apply Hephaestus update" : "Restore Hephaestus default";
 	const resetPendingLabel = updateAvailable ? "Applying update…" : "Restoring default…";
-	const submitLabel = SUBMIT_LABELS[mode][isPending ? "pending" : "idle"];
+	const submitLabel = SUBMIT_LABELS[mode][pending ? "pending" : "idle"];
 
 	const submit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -200,23 +201,25 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 						/>
 					)}
 
-					{conflict === true && (
-						<div className="space-y-2">
-							<Alert variant="warning">
-								<RotateCcw />
-								<AlertTitle>This group changed while you were editing</AlertTitle>
-								<AlertDescription>
-									Your draft is safe. Continue with it and save to replace the latest changes, or
-									leave this page and reopen the group to see them.
-								</AlertDescription>
-							</Alert>
-							{onContinueWithDraft && (
-								<Button type="button" variant="outline" size="sm" onClick={onContinueWithDraft}>
-									Continue with your draft
-								</Button>
-							)}
-						</div>
-					)}
+					<AlertRegion>
+						{conflict === true && (
+							<div className="space-y-2">
+								<Alert variant="warning">
+									<RotateCcw />
+									<AlertTitle>This group changed while you were editing</AlertTitle>
+									<AlertDescription>
+										Your draft is safe. Continue with it and save to replace the latest changes, or
+										leave this page and reopen the group to see them.
+									</AlertDescription>
+								</Alert>
+								{onContinueWithDraft && (
+									<Button type="button" variant="outline" size="sm" onClick={onContinueWithDraft}>
+										Continue with your draft
+									</Button>
+								)}
+							</div>
+						)}
+					</AlertRegion>
 
 					<fieldset disabled={formDisabled} className="contents">
 						{/* See `PracticeDefinitionForm`: the panel is the measure, prose keeps its own. */}
@@ -229,8 +232,8 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 							<section className="space-y-4">
 								<h2 className="text-lg font-semibold">General</h2>
 								<FieldGroup className="gap-4">
-									<Field data-invalid={nameError ? "true" : undefined}>
-										<FieldLabel htmlFor="group-name">Name *</FieldLabel>
+									<Field invalid={Boolean(nameError)}>
+										<FieldLabel>Name *</FieldLabel>
 										<Input
 											id="group-name"
 											value={form.name}
@@ -239,16 +242,12 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 											required
 											minLength={3}
 											maxLength={128}
-											aria-invalid={Boolean(nameError)}
-											aria-describedby={nameError ? "group-name-error" : undefined}
 										/>
-										{nameError && <FieldError id="group-name-error">{nameError}</FieldError>}
+										{nameError && <FieldError match>{nameError}</FieldError>}
 									</Field>
 
-									<Field data-invalid={slugError ? "true" : undefined}>
-										<FieldLabel htmlFor="group-slug">
-											Identifier {mode === "create" && "*"}
-										</FieldLabel>
+									<Field invalid={Boolean(slugError)}>
+										<FieldLabel>Identifier {mode === "create" && "*"}</FieldLabel>
 										<div className="flex items-center gap-2">
 											<Input
 												id="group-slug"
@@ -260,12 +259,6 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 												required={mode === "create"}
 												minLength={3}
 												maxLength={64}
-												aria-invalid={Boolean(slugError)}
-												aria-describedby={
-													["group-slug-description", slugError ? "group-slug-error" : undefined]
-														.filter(Boolean)
-														.join(" ") || undefined
-												}
 											/>
 											{slugWasEdited && (
 												<Button
@@ -284,16 +277,15 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 												</Button>
 											)}
 										</div>
-										<FieldDescription id="group-slug-description">
+										<FieldDescription>
 											Used in URLs and integrations. It cannot be changed later.
 										</FieldDescription>
-										{slugError && <FieldError id="group-slug-error">{slugError}</FieldError>}
+										{slugError && <FieldError match>{slugError}</FieldError>}
 									</Field>
 
 									<Field>
-										<FieldLabel htmlFor="group-description">Description</FieldLabel>
+										<FieldLabel>Description</FieldLabel>
 										<Textarea
-											id="group-description"
 											value={form.description}
 											rows={3}
 											onChange={(event) =>
@@ -301,9 +293,8 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 											}
 											placeholder="e.g. Reviewing a change so problems surface early"
 											maxLength={500}
-											aria-describedby="group-description-help"
 										/>
-										<FieldDescription id="group-description-help">
+										<FieldDescription>
 											What this group develops, in the words a developer would use.
 										</FieldDescription>
 									</Field>
@@ -313,8 +304,8 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 							<section className="space-y-4">
 								<h2 className="text-lg font-semibold">Presentation</h2>
 								<FieldGroup className="gap-4">
-									<Field>
-										<FieldLabel htmlFor="group-appearance">Appearance</FieldLabel>
+									<div className="flex flex-col gap-2">
+										<Label htmlFor="group-appearance">Appearance</Label>
 										<GroupVisualPicker
 											id="group-appearance"
 											describedBy="group-appearance-help"
@@ -333,7 +324,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 										<FieldDescription id="group-appearance-help">
 											New workspace copies use this icon and color.
 										</FieldDescription>
-									</Field>
+									</div>
 								</FieldGroup>
 							</section>
 						</div>
@@ -342,7 +333,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 
 				<DrawerFooter>
 					{cancel}
-					<Button pending={isPending} type="submit" disabled={formDisabled || conflict}>
+					<Button pending={pending} type="submit" disabled={formDisabled || conflict}>
 						{submitLabel}
 					</Button>
 				</DrawerFooter>

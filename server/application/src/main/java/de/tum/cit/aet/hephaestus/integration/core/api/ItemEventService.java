@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Duration;
@@ -61,7 +62,8 @@ public class ItemEventService {
         String version = input.itemVersion();
         String evidence = input.evidence();
         // Frozen at observation: no later decision, review or retry extends how long the record may be used.
-        Instant evidenceExpiresAt = evidence == null ? null : clock.instant().plus(properties.retainFor());
+        Instant now = clock.instant();
+        Instant evidenceExpiresAt = evidence == null ? null : now.plus(properties.retainFor());
         if (version == null) {
             var fence = Objects.requireNonNull(input.pendingFence());
             // No unique key covers a row with no version, so the item lock serializes the existence check.
@@ -76,7 +78,8 @@ public class ItemEventService {
                             input.occurredAt(),
                             input.foundBy().name(),
                             input.actorUserId(),
-                            clock.instant(),
+                            now,
+                            now.plus(properties.pendingRetryAfter()),
                             evidence,
                             evidenceExpiresAt)
                     == 1) {
@@ -101,7 +104,7 @@ public class ItemEventService {
                 input.foundBy().name(),
                 input.actorUserId(),
                 input.requestedById(),
-                clock.instant(),
+                now,
                 evidence,
                 evidenceExpiresAt);
         // A redelivered occasion keeps the evidence of its first record.
@@ -187,7 +190,7 @@ public class ItemEventService {
      * the first joined. An occasion joins when it first waits in the window; one recorded or waiting for another reason
      * joins now.
      */
-    public Instant windowCloses(List<Open> window) {
+    public Instant windowCloses(ItemKind kind, List<Open> window) {
         Instant now = clock.instant();
         Instant first = now;
         Instant last = null;
@@ -197,8 +200,8 @@ public class ItemEventService {
             if (last == null || joined.isAfter(last)) last = joined;
         }
         if (last == null) return now;
-        var closes = last.plus(properties.quietWindow());
-        var cap = first.plus(properties.quietWindowCap());
+        var closes = last.plus(quietWindow(kind));
+        var cap = first.plus(quietWindowCap(kind));
         return closes.isBefore(cap) ? closes : cap;
     }
 
@@ -227,13 +230,13 @@ public class ItemEventService {
     }
 
     /** How long a quiet window stays open after its newest occasion. */
-    public Duration quietWindow() {
-        return properties.quietWindow();
+    public Duration quietWindow(ItemKind kind) {
+        return properties.quietWindowFor(kind);
     }
 
     /** The longest an item's quiet window stays open, counted from its first occasion. */
-    public Duration quietWindowCap() {
-        return properties.quietWindowCap();
+    public Duration quietWindowCap(ItemKind kind) {
+        return properties.quietWindowCapFor(kind);
     }
 
     /**
@@ -280,7 +283,13 @@ public class ItemEventService {
             observeSource(workspaceId, itemId, event.name());
             return false;
         }
-        if (repository.pin(workspaceId, event.id(), itemVersion, evidence) != 1) return false;
+        if (repository.pin(
+                        workspaceId,
+                        event.id(),
+                        itemVersion,
+                        evidence,
+                        clock.instant().minus(properties.pendingLapseAfter()))
+                != 1) return false;
         publisher.publishEvent(new ItemEventRecorded(workspaceId, event.id(), itemId));
         return true;
     }

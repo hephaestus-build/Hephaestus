@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.outline.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -55,22 +53,16 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setUpdatedBySubject("editor");
         document.setUpdatedByName("Grace");
         document.setCollaboratorSubjects(List.of("creator", "editor", "unknown-profile"));
-        new OutlineRosterIdentityResolver(
-                        connections,
-                        providers,
-                        people,
-                        memberships,
-                        mock(PersonDataWriteFence.class),
-                        mock(PersonProcessingSuppression.class))
+        new OutlineRosterIdentityResolver(connections, providers, people, memberships, mock(PersonDataWriteFence.class))
                 .recordAuthors(document);
         verify(memberships).ensureMember(7L, 55L);
         verify(memberships).ensureMember(7L, 56L);
         verify(people, never()).ensureHuman(new PersonIdentity(3L, "unknown-profile", "team-a"), "unknown-profile");
     }
 
-    /** #5774 A8: the write holds the fence for every subject and strips exactly the refused ones, with the words. */
+    /** #5774 A8: the write holds the fence for every subject and strips exactly the refused ones. The words stay. */
     @Test
-    void shouldStripOnlyTheRefusedPeopleAndTheWordsWhenAWriteAdmitsADocument() {
+    void shouldStripOnlyTheRefusedPeopleAndKeepTheWordsWhenAWriteAdmitsADocument() {
         var connections = mock(ConnectionService.class);
         var providers = mock(GitProviderRegistry.class);
         var fence = mock(PersonDataWriteFence.class);
@@ -110,22 +102,18 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setCollaboratorSubjects(List.of("editor", "colleague"));
 
         new OutlineRosterIdentityResolver(
-                        connections,
-                        providers,
-                        mock(PeopleRegistry.class),
-                        mock(MembershipRoster.class),
-                        fence,
-                        mock(PersonProcessingSuppression.class))
+                        connections, providers, mock(PeopleRegistry.class), mock(MembershipRoster.class), fence)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
         assertThat(document.getUpdatedBySubject()).isNull();
         assertThat(document.getUpdatedByName()).isNull();
         assertThat(document.getCollaboratorSubjects()).containsExactly("colleague");
-        assertThat(document.getTitle()).isNull();
-        assertThat(document.getSlug()).isNull();
-        assertThat(document.getBodyMarkdown()).isNull();
-        assertThat(document.getContentHash()).isNull();
+        // The document is the team's: only the refused person's fields go, and the words stay.
+        assertThat(document.getTitle()).isEqualTo("Release guide");
+        assertThat(document.getSlug()).isEqualTo("release-guide");
+        assertThat(document.getBodyMarkdown()).isEqualTo("Tag, then publish.");
+        assertThat(document.getContentHash()).isEqualTo("hash");
     }
 
     /** A5: a document whose people are all admitted is written as it came. */
@@ -156,53 +144,12 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         document.setCollaboratorSubjects(List.of("colleague"));
 
         new OutlineRosterIdentityResolver(
-                        connections,
-                        providers,
-                        mock(PeopleRegistry.class),
-                        mock(MembershipRoster.class),
-                        fence,
-                        mock(PersonProcessingSuppression.class))
+                        connections, providers, mock(PeopleRegistry.class), mock(MembershipRoster.class), fence)
                 .admitAuthors(document);
 
         assertThat(document.getCreatedBySubject()).isEqualTo("creator");
         assertThat(document.getCollaboratorSubjects()).containsExactly("colleague");
         assertThat(document.getTitle()).isEqualTo("Release guide");
         assertThat(document.getBodyMarkdown()).isEqualTo("Tag, then publish.");
-    }
-
-    /** The read before an export: a restricted subject withholds the document; an unknown instance withholds nothing. */
-    @Test
-    void shouldWithholdADocumentOfARestrictedPersonWithoutRegisteringAProvider() {
-        var connections = mock(ConnectionService.class);
-        var providers = mock(GitProviderRegistry.class);
-        var suppression = mock(PersonProcessingSuppression.class);
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-a",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", 21L);
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
-        when(providers.findProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(Optional.of(3L));
-        when(suppression.isSuppressed(3L, "creator", "team-a")).thenReturn(false);
-        when(suppression.isSuppressed(3L, "editor", "team-a")).thenReturn(false);
-        when(suppression.isSuppressed(3L, "erased", "team-a")).thenReturn(true);
-        var resolver = new OutlineRosterIdentityResolver(
-                connections,
-                providers,
-                mock(PeopleRegistry.class),
-                mock(MembershipRoster.class),
-                mock(PersonDataWriteFence.class),
-                suppression);
-
-        assertThat(resolver.withheld(7L, 21L, "creator", null, List.of("erased")))
-                .isTrue();
-        assertThat(resolver.withheld(7L, 21L, "creator", "editor", List.of())).isFalse();
-        when(providers.findProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(Optional.empty());
-        assertThat(resolver.withheld(7L, 21L, "creator", null, List.of("erased")))
-                .isFalse();
-        verify(providers, never()).resolveProviderId(any(), any());
     }
 }

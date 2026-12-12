@@ -66,7 +66,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		channel,
-		history: { events, isLoading: false, onRetry: fn() },
+		history: { pending: false, events, loading: false, onRetry: fn() },
 		onOpenChange: fn(),
 	},
 });
@@ -86,7 +86,7 @@ export const Populated = meta.story({
 });
 
 export const EmptyHistory = meta.story({
-	args: { history: { events: [], isLoading: false, onRetry: fn() } },
+	args: { history: { pending: false, events: [], loading: false, onRetry: fn() } },
 	play: async () => {
 		const sheet = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(await sheet.findByText(/no consent changes recorded yet/iu));
@@ -94,13 +94,13 @@ export const EmptyHistory = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { history: { isLoading: true, onRetry: fn() } },
+	args: { history: { pending: false, loading: true, onRetry: fn() } },
 });
 
 /** The read failed: Retry asks the route to read again. */
 export const LoadError = meta.story({
 	args: {
-		history: { isLoading: false, error: { status: 500 }, onRetry: fn() },
+		history: { pending: false, loading: false, error: { status: 500 }, onRetry: fn() },
 	},
 	play: async ({ args, userEvent }) => {
 		const sheet = within(await screen.findByRole("dialog"));

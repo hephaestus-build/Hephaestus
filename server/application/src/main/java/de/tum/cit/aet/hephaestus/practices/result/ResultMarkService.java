@@ -7,12 +7,11 @@ import de.tum.cit.aet.hephaestus.practices.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultMark;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import java.time.Clock;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -34,13 +33,22 @@ public class ResultMarkService {
     private final PracticeTrustMeters trust;
 
     /**
-     * The marks of a result that a reader of {@code readableTeams} may read (ADR 0167 decision 3). Only a read takes
-     * the teams: a mark changes the team's trust signals, so a write keeps refusing a team review's result.
+     * The marks of a result that a reader of the teams in {@code content} may read (ADR 0167 decision 3). Only a read
+     * takes the teams: a mark changes the team's trust signals, so a write keeps refusing a team review's result.
+     * The marks of a result of an ended submitted version read as gone (410).
      */
     @Transactional(readOnly = true)
-    public List<ResultMark> list(long workspaceId, UUID resultId, Set<UUID> readableTeams) {
-        if (results.findReadable(resultId, workspaceId, TeamReaders.parameter(readableTeams))
-                .isEmpty()) throw new EntityNotFoundException("Result", resultId.toString());
+    public List<ResultMark> list(long workspaceId, UUID resultId, TeamContent content) {
+        content.require(
+                ended -> results.findReadable(resultId, workspaceId, content.teamsParameter(), ended),
+                "Result",
+                resultId);
+        return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
+    }
+
+    /** The caller already checked that the reader can read the result. */
+    @Transactional(readOnly = true)
+    public List<ResultMark> listOfReadableResult(long workspaceId, UUID resultId) {
         return marks.findByWorkspaceIdAndResultIdOrderByCreatedAtDescIdDesc(workspaceId, resultId);
     }
 

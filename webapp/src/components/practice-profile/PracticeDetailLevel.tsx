@@ -44,6 +44,7 @@ import {
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
+	type WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { PracticeTitlePill } from "@/components/practice-vocabulary/PracticePill";
 import { StandingBadge, TrendNote } from "@/components/practice-vocabulary/StandingBadge";
@@ -151,13 +152,16 @@ export interface PracticeDetailLevelProps {
 	 * rated.
 	 */
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
+	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** How many rows the feed draws while its first page loads. */
 	skeletonRows: number;
 	/** The reader's responses to their feedback, from the route; without them none can be given. */
 	responses?: FeedbackResponseControls;
-	isLoading: boolean;
+	loading: boolean;
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Every review so far found that the practice did not apply; the level says so. */
 	neverApplied?: boolean;
 }
@@ -213,11 +217,13 @@ export function PracticeDetailLevel({
 	selectedObservation,
 	feedbackCards = NO_CARDS,
 	ratingProps,
+	onOpenObservation,
 	skeletonRows,
 	responses,
-	isLoading,
+	loading,
 	error,
 	onRetry,
+	pending,
 	neverApplied = false,
 }: PracticeDetailLevelProps) {
 	const reviews =
@@ -264,7 +270,7 @@ export function PracticeDetailLevel({
 	const shownTab = tabs.includes(tab) ? tab : DEFAULT_PRACTICE_TAB;
 
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body = (
 			// The tabs and the one they open on, as they will be laid out.
 			<div className="flex flex-col gap-4">
@@ -288,6 +294,7 @@ export function PracticeDetailLevel({
 						? `We could not load your standing for ${practice.name}`
 						: "We could not load this practice"
 				}
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);
@@ -337,6 +344,7 @@ export function PracticeDetailLevel({
 						feedback={feedback}
 						onShowAllTime={showAllTimeOf(feedback, observationFilter, onObservationFilterChange)}
 						ratingProps={ratingProps}
+						onOpenObservation={onOpenObservation}
 						onOpenGroup={onOpenGroup}
 						markedFeedbackId={markedFeedbackId}
 						onFeedbackArrivalShown={onFeedbackArrivalShown}
@@ -397,6 +405,7 @@ export function PracticeDetailLevel({
 			<QueryErrorAlert
 				error={guidance.error}
 				title="We could not load this practice"
+				pending={guidance.pending}
 				onRetry={guidance.onRetry}
 			/>
 		);
@@ -527,6 +536,7 @@ function TitleWithReadTime({ title, words }: { title: string; words: number }) {
 function PracticeFeedbackSection({
 	feedback,
 	ratingProps,
+	onOpenObservation,
 	onOpenGroup,
 	markedFeedbackId,
 	onFeedbackArrivalShown,
@@ -536,6 +546,7 @@ function PracticeFeedbackSection({
 	/** Set when the timeframe hid every card: the empty tab then offers all time. */
 	onShowAllTime?: () => void;
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	onOpenGroup?: () => void;
 	markedFeedbackId?: string;
 	onFeedbackArrivalShown?: () => void;
@@ -568,6 +579,9 @@ function PracticeFeedbackSection({
 				card={card}
 				{...ratingProps?.(card.feedbackId)}
 				onOpenGroup={onOpenGroup && (() => onOpenGroup())}
+				onOpenObservation={
+					onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
+				}
 			/>
 		);
 		return card.feedbackId === marked ? (
@@ -755,6 +769,7 @@ function ObservationHistory({
 				<QueryErrorAlert
 					error={pending.error}
 					title="We could not load this observation"
+					pending={pending.pending}
 					onRetry={pending.onRetry}
 				/>
 			)}

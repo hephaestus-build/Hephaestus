@@ -37,12 +37,11 @@ export function ReviewSortSelect<T extends string>({
 	value,
 	onChange,
 }: ReviewSortSelectProps<T>) {
-	const sortId = useId();
 	const sortLabelId = useId();
 	const [byDefault] = items;
 	return (
 		<Field orientation="horizontal" className="w-auto max-w-full flex-wrap text-sm">
-			<FieldLabel id={sortLabelId} htmlFor={sortId} className="text-muted-foreground">
+			<FieldLabel id={sortLabelId} className="text-muted-foreground">
 				Sort
 			</FieldLabel>
 			<Select
@@ -52,7 +51,7 @@ export function ReviewSortSelect<T extends string>({
 					onChange(items.find((item) => item.value === next && item !== byDefault)?.value)
 				}
 			>
-				<SelectTrigger id={sortId} size="sm" className="w-52 max-w-full">
+				<SelectTrigger size="sm" className="w-52 max-w-full">
 					<ArrowDownWideNarrowIcon aria-hidden className="text-muted-foreground" />
 					<SelectValue />
 				</SelectTrigger>

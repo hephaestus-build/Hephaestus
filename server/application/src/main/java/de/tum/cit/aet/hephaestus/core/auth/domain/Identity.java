@@ -45,6 +45,9 @@ public class Identity {
     @ColumnDefault("''")
     private String teamKey = "";
 
+    @Column(name = "identifier", length = 64)
+    private @Nullable String identifier;
+
     @CreationTimestamp
     @Column(name = "linked_at", nullable = false, updatable = false)
     private Instant linkedAt;

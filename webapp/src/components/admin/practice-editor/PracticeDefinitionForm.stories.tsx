@@ -35,7 +35,7 @@ const meta = preview.meta({
 	args: {
 		groups,
 		definitionOptions: mockDefinitionOptions,
-		isPending: false,
+		pending: false,
 		cancelAction: (
 			<Button type="button" variant="outline">
 				Cancel
@@ -61,6 +61,11 @@ export const Create = meta.story({
 		await expect(strip.getByRole("checkbox", { name: /^Opened/u })).toBeChecked();
 		await expect(strip.getByRole("checkbox", { name: /^Merged/u })).not.toBeChecked();
 		await expect(canvas.getByRole("radio", { name: /^Hephaestus/u })).toBeChecked();
+		// The submit writes, so page tools leave it to the person (ADR 0170 decision 3).
+		await expect(canvas.getByRole("button", { name: "Create practice" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Creates this practice.",
+		);
 	},
 });
 
@@ -72,6 +77,10 @@ export const Edit = meta.story({
 		await expect(canvas.getByRole("combobox", { name: /^About/u })).toHaveTextContent("Author");
 		await expect(canvas.getByRole("button", { name: "Add condition" })).toBeVisible();
 		await expect(canvas.queryByRole("textbox", { name: "File paths 1" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Save changes" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Saves your changes to this practice.",
+		);
 	},
 });
 
@@ -204,7 +213,7 @@ export const SavedScan = meta.story({
 });
 
 export const SavePending = meta.story({
-	args: { ...editing(), isPending: true },
+	args: { ...editing(), pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-disabled",

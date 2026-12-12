@@ -188,6 +188,7 @@ function BreakdownTable<T>({
 			<QueryErrorAlert
 				error={state.error}
 				title={`We could not load ${what}`}
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);
@@ -289,6 +290,7 @@ function RateLine({
 					error={state.error}
 					title={`We could not load ${rate.what}`}
 					onRetry={state.onRetry}
+					pending={state.pending}
 				/>
 			</div>
 		);

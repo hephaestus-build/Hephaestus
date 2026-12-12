@@ -73,7 +73,7 @@ const meta = preview.meta({
 		definitionOptions: mockPracticeDefinitionOptions,
 		cancel: <LevelCancel />,
 		groups,
-		isPending: false,
+		pending: false,
 		onSubmit: fn(),
 	},
 	argTypes: { cancel: { control: false } },
@@ -278,7 +278,7 @@ export const HephaestusUpdateAvailable = meta.story({
 });
 
 export const Submitting = meta.story({
-	args: { mode: "edit", practice, isPending: true },
+	args: { mode: "edit", practice, pending: true },
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -293,6 +293,7 @@ export const RefreshFailed = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not refresh the practice editor"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),

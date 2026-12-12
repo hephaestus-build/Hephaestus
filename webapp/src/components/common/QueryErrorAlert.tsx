@@ -13,18 +13,20 @@ import {
 	problemStatusOf,
 } from "@/lib/problem-detail";
 
-export interface QueryErrorAlertProps {
+export type ReadRetry =
+	| { onRetry?: undefined; pending?: undefined }
+	| { onRetry?: () => void; pending: boolean };
+
+export type QueryErrorAlertProps = ReadRetry & {
 	error: unknown;
 	title: string;
-	onRetry?: () => void;
-	pending?: boolean;
 	/**
 	 * A `useFocusOnLeave` ref for Retry. Bound for the button's whole life: unbinding a focused
 	 * button reads as the button leaving and moves focus.
 	 */
 	retryRef?: React.Ref<HTMLButtonElement>;
 	className?: string;
-}
+};
 
 interface ErrorLook {
 	icon: React.ReactNode;
@@ -90,12 +92,12 @@ export function QueryErrorAlert({
 	const raw = ignoreDetail === true ? "" : problemDetailOf(error, "").trim();
 	const detail =
 		(status === 404 && GENERIC_NOT_FOUND.test(raw)) || INTERNAL_DETAIL.test(raw) ? "" : raw;
-	const showRetry = onRetry != null && problemIsRetryable(error);
+	const showRetry = onRetry != null && (pending || problemIsRetryable(error));
 	const what = LOAD_TITLE.exec(title)?.groups?.what;
 	const shownTitle = what != null && retitle != null ? retitle(what) : title;
 
 	return (
-		<Alert variant={variant} className={className}>
+		<Alert variant={variant} urgent className={className}>
 			{icon}
 			<AlertTitle className="min-w-0 break-words">{shownTitle}</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">

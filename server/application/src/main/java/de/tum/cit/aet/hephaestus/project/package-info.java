@@ -7,6 +7,7 @@
         allowedDependencies = {
             "core",
             "core::auth-dto",
+            "core::auth-ratelimit",
             "core::auth-reference",
             "core::auth-spi",
             "core::config-audit-spi",

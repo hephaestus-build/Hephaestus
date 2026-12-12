@@ -127,6 +127,7 @@ const meta = preview.meta({
 		teams: { control: false },
 	},
 	args: {
+		retryPending: false,
 		teams,
 		onHideTeam: fn(),
 		onToggleRepositoryVisibility: fn(),
@@ -152,7 +153,7 @@ export const Default = meta.story({
 		await expect(args.onHideTeam).toHaveBeenCalledWith(3, false);
 	},
 });
-export const Loading = meta.story({ args: { isLoading: true, teams: [] } });
+export const Loading = meta.story({ args: { loading: true, teams: [] } });
 
 export const Empty = meta.story({
 	args: { teams: [] },
@@ -168,6 +169,16 @@ export const Failed = meta.story({
 		await expect(canvas.getByText("We could not load teams")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No teams found")).toBeNull();
+	},
+});
+
+export const RetryPending = meta.story({
+	args: { ...Failed.input.args, retryPending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

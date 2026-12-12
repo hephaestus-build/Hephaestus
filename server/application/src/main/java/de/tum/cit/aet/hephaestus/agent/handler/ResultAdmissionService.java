@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
@@ -206,14 +205,14 @@ public class ResultAdmissionService {
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
      * holds for its team.
      */
-    private record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
+    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
 
     /**
      * The first step of every transaction that stores results: the copy fence, then a seal's team, then the submitted
      * version, then the attempt. The version is held first, so no read or write of the attempt happens before it is
      * known to stand. A team's members are held before the version, as a removal and a leave lock them.
      */
-    private Opened open(AdmissionIdentity identity, boolean seals) {
+    Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
         var team = seals
@@ -302,20 +301,18 @@ public class ResultAdmissionService {
         return new Sealed(owned, tookStaged);
     }
 
-    /** A retry with every practice ended seals without capturing or starting a sandbox. */
+    /**
+     * A retry with every practice ended seals without capturing or starting a sandbox. An ended version is sealed at
+     * once: its sources are not read, and its practices end with that cause. A practice still open stays open for the
+     * next attempt, whose start withholds it if its own sources moved. If that attempt cannot read the reviewed version,
+     * it seals what this attempt staged and owes the rest. The review's combined sources would not do: they include the
+     * discussion, so one new comment would stop practices whose own sources never changed.
+     */
     public boolean sealIfComplete(AdmissionIdentity identity) {
         return withAttemptFolder(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return false;
-            // An ended version is sealed at once: its sources are not read, and its practices end with that
-            // cause.
-            if (!open.ended()) {
-                var currentness = staging.currentness(job);
-                // A practice that no attempt measured is owed, whatever moved since: it runs again.
-                if (currentness != Currentness.CURRENT) {
-                    staging.failOpen(job, ReviewStopReason.NOT_RUN);
-                } else if (!assignments.open(job).isEmpty()) return false;
-            }
+            if (!open.ended() && !assignments.open(job).isEmpty()) return false;
             seal(open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
             return true;
         });
@@ -631,7 +628,7 @@ public class ResultAdmissionService {
         return job;
     }
 
-    private static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
+    static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
         if (!job.getReviewId().equals(reviewId) || !job.getId().equals(jobId) || job.getAttempt() != attempt)
             throw new StaleAttemptException();
     }

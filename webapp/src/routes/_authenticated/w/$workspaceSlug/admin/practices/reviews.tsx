@@ -23,6 +23,7 @@ import {
 import { ReviewSelectionBar } from "@/components/admin/practice-reviews/ReviewSelectionBar";
 import { detailStackKey, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
 import { useReviewSelection } from "@/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/hooks/use-review-tab-counts";
 import { useSearchState } from "@/lib/search-params";
@@ -91,6 +92,7 @@ function ReviewsLayoutRoute() {
 		<>
 			<PracticeReviewsLayout
 				workspaceSlug={workspaceSlug}
+				back={<PageBack parent={workspaceSettingsBackParent(workspaceSlug)} />}
 				counts={counts}
 				selection={
 					selected.picked &&

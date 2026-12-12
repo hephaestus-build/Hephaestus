@@ -72,7 +72,7 @@ public class ConversationEntry implements Persistable<UUID> {
         SYSTEM,
         /** A Pi compaction entry. */
         SUMMARY,
-        /** A weekly digest that the server wrote. */
+        /** A weekly digest that the server wrote before the digest was retired; history only. */
         DIGEST;
 
         /** The developer's messages, Hephaestus's messages and weekly digests: what the app and search show. */

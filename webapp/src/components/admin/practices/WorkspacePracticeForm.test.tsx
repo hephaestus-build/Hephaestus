@@ -20,7 +20,7 @@ async function renderEdit(onSubmit: EditSubmit) {
 			groups={mockGroups}
 			definitionOptions={mockDefinitionOptions}
 			initialData={mockPractice}
-			isPending={false}
+			pending={false}
 			cancel={<Link to="/">Cancel</Link>}
 			onSubmit={onSubmit}
 		/>,

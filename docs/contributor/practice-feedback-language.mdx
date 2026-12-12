@@ -167,6 +167,36 @@ Use these names only on a page that says that they are gone.
 [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) owns that decision.
 Use Position when Workspace activity sorts a count.
 
+### Words for one setting
+
+A product term holds in every setting that Hephaestus serves:
+
+- A university course
+- A company engineering team
+- An open-source project
+- A bootcamp or an apprenticeship
+- A research group
+- One person in a personal space
+
+Test each new term against all six before it ships. A word that fits only one setting appears only as an example, such as “a workspace for a course or a project team”.
+Accepted decision records and released records keep their words. This table maps them.
+
+| Instead of | Write |
+| --- | --- |
+| course end | **project end** on a team project, and **default project end** on the workspace |
+| course rule (for team AI) | **team AI rule** |
+| course owner | **workspace owner** |
+| staff (as a role) | **workspace owners and admins**, and **instance admins** where they apply too |
+| tutor, instructor or teacher (as a role) | a **member** of the team, or the person who sets something up |
+| student | **member**, or **the person** |
+| course workspace | **workspace** |
+| graded work | **Fixed wording** |
+
+**Project end** and **default project end** ship with the rename of the team work end.
+Until then, its released API, configuration and column say course end.
+
+### Review terms
+
 The [review glossary](./practice-review-glossary.mdx) defines these review terms.
 This table records only their retired names.
 
@@ -371,10 +401,12 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Member** | An account with membership in a workspace. |  |
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
-| **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members receive that work's reviews. The workspace's staff also read them, to support the team. A provider team is a different thing. |  |
-| **Team project join link** | A link that staff make for one team project. A current member of the workspace who has it joins that team by their own act. It is not the workspace join link that gives a workspace membership. | team invite, team code |
-| **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project and the workspace's staff see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
-| **Team board** | Proposed (ADR 0165): the first kind of work that a team project submits. It is a FigJam board, a Figma design or an Apollon model, in one submitted version. A review reads that version as Hephaestus stored it, never the board in its tool. | team.board |
+| **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
+| **Team project join link** | A link that a workspace admin makes for one team project. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
+| **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
+| **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
+| **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
+| **Team model** | An Apollon class diagram that a team project submits. Hephaestus stores it as a submitted version. | team.model |
 | **Team decision** | Proposed (ADR 0165, ADR 0167): a team project's record about one problem from a review. It is open, acted on or dismissed, and has a note in the member's words. A current member records it by an explicit act, and the record names that member. Hephaestus can propose a decision but never records one. A later record supersedes the earlier one. | team agreement, team goal, team commitment |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
 | **Instance** | One running deployment that hosts workspaces. |  |
@@ -412,6 +444,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Product feedback** | An idea, bug report or feedback about Hephaestus itself. The member action is **Send feedback**, and their history is **Your reports**. Instance administrators configure its destinations. It is never practice feedback. | Feedback (alone), user feedback |
 | **Instance admin** | A person with the admin role for the instance. The place where an instance admin works is **Instance administration**. | Instance admin (for the place) |
 | **Workspace admin** | A person with the admin role in one workspace. |  |
+| **Workspace owner** | A person with the owner role in one workspace. |  |
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). A GitHub App installation follows it too. | creation mode |
 | **Adopt** | What an instance admin does to a GitHub App installation that waits under `ADMIN_ONLY`: Hephaestus creates its workspace, with the admin as the owner. The other decision is **Decline**, which an admin can follow with Adopt later. | approve (in controls), accept, claim |
@@ -434,7 +467,7 @@ Use the research word only when you quote or cite the research.
 | Contribution | Work, or item in contributor docs. **Contributions** on Workspace activity is a separate count. |
 | Assessment | Observation and its outcome |
 | Delivery strategy: in-context, in-app, in-chat | Destination: On the work, On the practice page, In conversation |
-| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode |
+| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode, which ended at the cutover (C8) |
 | Reply: agree, disagree, question, usefulness | Response (resolution and usefulness), Disagreement, or a question in the conversation |
 | Feedback on software engineering practices | Practice feedback |
 | Mentoring (the functions of a mentor) | Only coaching through feedback is an AI mentor's function. See [What the category claims](#what-the-category-claims). |
@@ -450,8 +483,8 @@ A destination matches a delivery strategy only by the place where feedback appea
 | --- | --- | --- |
 | **Conversation** | The exchange of messages between an account and Hephaestus in a workspace. The app shows all of it. A Slack direct message shows the part that the developer asked in Slack. | chat, session, chat history |
 | **Thread** | A conversation that starts at one top-level message of the conversation. It is one level deep. Each message has at most one. A thread started in Slack also appears in Slack. UI and user docs say thread. | fork, branch, sub-chat |
-| **Message** (conversation) | One contribution to a conversation. It can be a question, an answer, or a weekly digest. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
-| **Weekly digest** | A message that Hephaestus writes into a developer's conversation at most once a week, when the developer turned it on. It links to feedback that reached the developer and says what changed on the Practice profile. It is not a destination and delivers no feedback. | summary, report, newsletter, recap |
+| **Message** (conversation) | One contribution to a conversation. It can be a question or an answer. Older conversations can also hold a retired weekly digest. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
+| **Weekly digest** | A message that Hephaestus wrote into a developer's conversation at most once a week, until it retired the digest on 2026-12-09. Older conversations keep the digests as history. It was not a destination and delivered no feedback. | summary, report, newsletter, recap |
 | **What Hephaestus used** | The list under an answer of what it cited, what it read and what it could not check. The server renders it from rows and counts sources without naming a repository or a path. **Shaped by** follows with the typed read of ADR 0157. | sources, citations, context, reasoning |
 | **Support share** | One question of a person's conversation, with Hephaestus's answers and the state of the turn. The person shares it with one instance admin for 7 days. The person sees an exact preview, can revoke the share, and sees each read. The share copies no text, so a deleted message leaves it. UI and user docs say **Share with support** and **Support shares**. | support snapshot, support access, view as user, impersonation |
 
@@ -481,10 +514,12 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private observation, rehearsal result | ADR 0124 |
 | **Self-report** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | self-assessment, claim | ADR 0124 |
 | **Piece of work** | One item, counted once for a person and a practice, however often it is reviewed. Mirrors of one item are one piece of work. Growth counts pieces of work. | contribution, submission | ADR 0130 |
+| **Later work** | A piece of work that is not the item of the earlier feedback. The provider created it after the review behind that feedback sealed. A new version of the same item is a same-work repair. Only later work supports a claim that a practice was applied. | new work, transfer task, unaided work | ADR 0173 |
 | **Check-in** | An agreed contact with a scope: what it is about, where it appears, when it fires and how it stops | reminder | ADR 0133 |
 | **Pause until …** | The person's dated pause of the contact that Hephaestus starts. **Resume** ends it. [Mentoring behaviour](./mentoring-behaviour.mdx#controls-the-person-has) owns its effect on each kind of contact. | snooze, do not disturb | ADR 0139 |
-| **Weekly reflection** | A check-in that names one change in the week's work and asks one question. For a person who turns it on, it replaces the weekly digest. | recap, weekly summary | ADR 0133 |
+| **Weekly reflection** | A check-in that names one change in the week's work and asks one question. The weekly digest ended before it ships, so it replaces nothing. | recap, weekly summary | ADR 0133 |
 | **Goal** | A personal record of what the person wants to get better at, in their own words | objective, target | ADR 0132 |
+| **First agreement** | The choices that the conversation offers once, after the person's first **Helpful** answer, such as a weekly reflection. Only the choices that fit show, each unticked. One save writes every ticked choice and the answer together. **Not now** declines them all. **Our work** opens them again. The UI says **What Hephaestus can do next** and **Choices from Hephaestus**. | onboarding wizard, setup card, first agreement card (in UI text) | ADR 0157 |
 | **Goal follow-up** | A check-in that brings one useful next step about a named goal, at most once a day | goal reminder | ADR 0133 |
 | **Personal record** | A goal, lesson, preference or context of the account owner | memory (for the record), note | ADR 0132 |
 | **Noted record** | A personal record that Hephaestus wrote from the person's own messages. It stays in its workspace and is never evidence. | inferred memory, profile fact | ADR 0132 |
@@ -494,7 +529,7 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Take along** | The person's confirmed act that transfers a person-authored record to their personal space | Keep and take along, export | ADR 0129 |
 | **Help settings** | How the person likes help: answer length, command first, language, form of address and help style. They apply in every workspace. | preferences (alone), persona | ADR 0132 |
 | **Help style** | **Give me a hint first** or **Just tell me** |  | ADR 0132 |
-| **Help mode** | What Hephaestus does now on one practice: explain, hint, ask first, or step back. The UI shows it in words. | level, tier | ADR 0130 |
+| **Help mode** | The person's choice for help on one practice: the default, where Hephaestus picks the form of support in each turn, or stepped back. Only the person's act sets it. The UI shows it in words. | level, tier, ladder | ADR 0130, ADR 0173 |
 | **Our work** | The private page of the person's relationship with Hephaestus, organized around goals: the goals, the check-ins and where help stepped back. Only the account reads it, and its name makes no record readable to the workspace. | mentor page, dashboard | ADR 0121 |
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
 | **Who runs this server** | The Settings entry that names the instance operator and links its statement | data controller (in UI) | ADR 0125 |

@@ -1,0 +1,52 @@
+package de.tum.cit.aet.hephaestus.practices.research;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredResearch;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The research disclosure writes of a removal, a receipt and a closure, again, with no audit row and no journal fact. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class ResearchRecoveryAdapter implements RestoredResearch {
+    private final ResearchDisclosureRepository disclosures;
+    private final ResearchDisclosureSubjectRepository subjects;
+
+    @Override
+    @Transactional
+    public boolean holdsDisclosure(UUID datasetId) {
+        return disclosures.findByIdForUpdate(datasetId).isPresent();
+    }
+
+    @Override
+    @Transactional
+    public void removalOwedAgain(UUID datasetId, String rowKey, String reason, Instant requiredAt) {
+        disclosures
+                .findByIdForUpdate(datasetId)
+                .ifPresent(disclosure -> subjects.requireRemovalAgain(
+                        disclosure.getWorkspaceId(), datasetId, rowKey, reason, requiredAt));
+    }
+
+    @Override
+    @Transactional
+    public void removalRecordedAgain(UUID datasetId, List<String> rowKeys, Instant removedAt) {
+        disclosures
+                .findByIdForUpdate(datasetId)
+                .ifPresent(disclosure -> subjects.recordRemoved(
+                        disclosure.getWorkspaceId(), datasetId, rowKeys.toArray(String[]::new), removedAt));
+    }
+
+    @Override
+    @Transactional
+    public void mappingErasedAgain(UUID datasetId, String closure, Instant closedAt) {
+        disclosures.findByIdForUpdate(datasetId).ifPresent(disclosure -> {
+            if (!disclosure.isClosed()) disclosure.close(ResearchDisclosure.Closure.valueOf(closure), closedAt);
+            subjects.deleteForDisclosure(disclosure.getWorkspaceId(), datasetId);
+        });
+    }
+}

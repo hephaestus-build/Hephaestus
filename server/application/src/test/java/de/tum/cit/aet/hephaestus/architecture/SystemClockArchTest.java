@@ -7,6 +7,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaCodeUnitReference;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,13 +16,12 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.jpa.repository.NativeQuery;
-import org.springframework.data.jpa.repository.Query;
 
 /**
  * The mentoring modules read the time from the injected {@link Clock} (ADR 0138), so a test controls every due time,
@@ -31,31 +31,27 @@ class SystemClockArchTest extends HephaestusArchitectureTest {
     private static final Pattern SQL_CLOCK =
             Pattern.compile("(?i)\\b(?:now|clock_timestamp)\\s*\\(\\s*\\)|\\bcurrent_timestamp\\b");
 
+    /**
+     * Mentoring SQL binds the time as a parameter. The classes that still read the database clock, mostly the leases
+     * and deadlines of the mentor runtime, are listed in {@code mentoring-database-clock.txt}.
+     */
     @Test
     void shouldReadMentoringTimeFromQueryParameters() throws IOException {
+        var readers = new TreeSet<String>();
         for (JavaClass type : classes) {
             if (!MentoringModules.holds(type.getPackageName())) continue;
+            var sql = new ArrayList<String>();
             Path source = Path.of("src/main/java", type.getName().replace('.', '/') + ".java");
-            if (Files.exists(source)) {
-                assertThat(SourceSql.statements(Files.readString(source)))
-                        .as("SQL literals in %s", type.getName())
-                        .noneMatch(SystemClockArchTest::readsDatabaseTime);
-            }
-            for (var method : type.getMethods()) {
-                if (method.isAnnotatedWith(Query.class)) {
-                    var query = method.getAnnotationOfType(Query.class);
-                    assertThat(List.of(query.value(), query.countQuery()))
-                            .as("Query on %s", method.getFullName())
-                            .noneMatch(SystemClockArchTest::readsDatabaseTime);
-                }
-                if (method.isAnnotatedWith(NativeQuery.class)) {
-                    var query = method.getAnnotationOfType(NativeQuery.class);
-                    assertThat(List.of(query.value(), query.countQuery()))
-                            .as("Native query on %s", method.getFullName())
-                            .noneMatch(SystemClockArchTest::readsDatabaseTime);
-                }
-            }
+            if (Files.exists(source))
+                sql.addAll(SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source))));
+            for (JavaMethod method : type.getMethods()) sql.addAll(SourceSql.annotationSql(method, false));
+            if (sql.stream().anyMatch(SystemClockArchTest::readsDatabaseTime)) readers.add(type.getName());
         }
+        LegacyBoundaryBaseline.assertMatches(
+                "mentoring-database-clock",
+                readers,
+                "A mentoring class whose SQL reads the database clock. Bind the time from the injected Clock as a query"
+                        + " parameter, so a test controls it, and remove the line of a class that no longer reads it");
     }
 
     @Test

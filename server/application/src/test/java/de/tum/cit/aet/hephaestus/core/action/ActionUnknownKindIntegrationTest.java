@@ -85,9 +85,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         UUID admitted(String kind, String payload, String lane, String key, String due, String expires) {
             UUID id = TimeOrderedIds.next();
             sql.update("""
-                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                       attempts, max_attempts, next_attempt_at, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'ADMITTED', CAST(? AS jsonb), 0, 3, now() + CAST(? AS interval),
+                    VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED', CAST(? AS jsonb), 0, 3, now() + CAST(? AS interval),
                       now() + CAST(? AS interval), now(), now())
                     """, id, WORKSPACE_ID, kind, lane, key, payload, due, expires);
             return id;
@@ -96,9 +96,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         UUID executing(String kind, String payload, String lane, String lease, int attempts) {
             UUID id = TimeOrderedIds.next();
             sql.update("""
-                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, payload,
+                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                       attempts, max_attempts, lease_epoch, leased_until, next_attempt_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'EXECUTING', CAST(? AS jsonb), ?, 3, ?, now() + CAST(? AS interval),
+                    VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'EXECUTING', CAST(? AS jsonb), ?, 3, ?, now() + CAST(? AS interval),
                       now(), now(), now())
                     """, id, WORKSPACE_ID, kind, lane, "key:" + id, payload, attempts, attempts, lease);
             return id;
@@ -107,9 +107,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         UUID done(String kind, String lane, String endedAgo) {
             UUID id = TimeOrderedIds.next();
             sql.update("""
-                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, state, stop_reason,
+                    INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, stop_reason,
                       attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'DONE', 'COMPLETED', 1, 3, now(), now() - CAST(? AS interval),
+                    VALUES (?, ?, ?, ?, ?, 'v0:' || gen_random_uuid(), 'DONE', 'COMPLETED', 1, 3, now(), now() - CAST(? AS interval),
                       now() - CAST(? AS interval), now() - CAST(? AS interval))
                     """, id, WORKSPACE_ID, kind, lane, "key:" + id, endedAgo, endedAgo, endedAgo);
             return id;
@@ -177,7 +177,8 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             List<String> before = unknown.stream().map(outbox::snapshot).toList();
 
             var meters = new SimpleMeterRegistry();
-            sampler = new ActionBacklogSampler(outbox.repository(), adapters, meters);
+            sampler = new ActionBacklogSampler(
+                    outbox.repository(), new ActionUncertainty(outbox.repository()), adapters, meters);
             sampler.sample();
             assertThat(meters.get(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                             .counter()
@@ -257,7 +258,8 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             List<String> before = unknown.stream().map(outbox::snapshot).toList();
 
             var meters = new SimpleMeterRegistry();
-            sampler = new ActionBacklogSampler(outbox.repository(), adapters, meters);
+            sampler = new ActionBacklogSampler(
+                    outbox.repository(), new ActionUncertainty(outbox.repository()), adapters, meters);
             sampler.sample();
             assertThat(meters.get(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                             .counter()
@@ -392,7 +394,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                                 sql,
                                 repository,
                                 barrier,
-                                new ActionStore(repository, barrier, mapper),
+                                new ActionStore(repository, mapper),
                                 ActionAdmission.of(adapters)));
                     }
                 } finally {

@@ -38,7 +38,7 @@ import { ProductFeedbackButton } from "@/components/product-feedback/ProductFeed
 import type { ProductFeedbackComposerView } from "@/components/product-feedback/ProductFeedbackDialog";
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -134,20 +134,20 @@ function RootLayout() {
 		},
 	});
 
-	if (surface === "auth") {
-		return (
-			<>
-				<HeadContent />
-				<SkipToContent />
+	return (
+		<>
+			<HeadContent />
+			<SkipToContent />
+			{surface === "auth" ? (
 				<main id="main-content" tabIndex={-1}>
 					<Outlet />
 				</main>
-				<Toaster />
-			</>
-		);
-	}
-
-	return <AppLayout surface={surface} pathname={pathname} />;
+			) : (
+				<AppLayout surface={surface} pathname={pathname} />
+			)}
+			<ToastHost />
+		</>
+	);
 }
 
 /** The app around a page: sidebar, header, footer, and Get started. Sign-in pages have none of it. */
@@ -163,8 +163,6 @@ function AppLayout({
 
 	return (
 		<>
-			<HeadContent />
-			<SkipToContent />
 			<ProviderColors />
 			<GetStartedPageContext value={getStarted.available}>
 				<WorkProviderScope>
@@ -217,7 +215,6 @@ function AppLayout({
 					</SidebarProvider>
 				</WorkProviderScope>
 			</GetStartedPageContext>
-			<Toaster />
 			<PublicLoginOverlay />
 			<FeatureFlagDevTools />
 		</>
@@ -328,7 +325,7 @@ function FeedbackComposerUnavailable() {
 
 function showFeedbackUnavailable() {
 	toast.error("We could not open the feedback form.", {
-		action: { label: "Reload page", onClick: () => window.location.reload() },
+		action: { label: "Reload page", onAction: () => window.location.reload() },
 	});
 }
 
@@ -433,7 +430,7 @@ function ChunkUnavailable() {
 
 function showUnavailable(what: string) {
 	toast.error(`We could not open ${what}.`, {
-		action: { label: "Reload page", onClick: () => window.location.reload() },
+		action: { label: "Reload page", onAction: () => window.location.reload() },
 	});
 }
 
@@ -554,6 +551,7 @@ function HeaderContainer() {
 		isAuthenticated,
 		isLoading,
 		session,
+		sessionRetryPending,
 		retrySession,
 		userProfile,
 		logout,
@@ -596,6 +594,7 @@ function HeaderContainer() {
 			environmentName={environment.deployment.name}
 			isProduction={environment.deployment.isProduction}
 			session={session}
+			sessionRetryPending={sessionRetryPending}
 			name={effectiveName}
 			username={selfLogin}
 			avatarUrl={getUserProfilePictureUrl()}
@@ -786,7 +785,11 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			administrationWorkspaceSlug={administrationWorkspaceSlug}
 			administrationWorkspaceError={
 				administrationWorkspaceSlug !== undefined && workspaceAccess.error !== undefined
-					? { error: workspaceAccess.error, onRetry: workspaceAccess.refetch }
+					? {
+							error: workspaceAccess.error,
+							onRetry: workspaceAccess.refetch,
+							pending: workspaceAccess.retryPending,
+						}
 					: undefined
 			}
 			onWorkspaceChange={handleWorkspaceChange}

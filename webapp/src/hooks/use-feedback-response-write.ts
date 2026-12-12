@@ -44,6 +44,7 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"listOwnResults",
 	"getOwnResult",
 	"listReviewFeedback",
+	"getReviewTabCounts",
 	"getReviewFeedback",
 	"listReviewResults",
 	"getReviewResult",

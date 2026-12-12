@@ -8,10 +8,9 @@ import type { ActivityKind } from "@/components/activity/activity-kind-defs";
 import { type ActivityPeriod, periodQuery } from "@/components/activity/activity-period";
 import type { ActivityWorkLogState } from "@/components/activity/ActivityWorkLog";
 import type { PublicPersonActivityState } from "@/components/activity/public-person-activity";
-import { panelState } from "@/components/common/panel-state";
+import { panelState, readRetry } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
-import { loadedPages } from "@/runtime/tanstack-query/list-pages";
+import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface PublicPersonScope {
@@ -64,24 +63,19 @@ export function usePublicPersonWork({
 		gcTime: 0,
 	});
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const pausedNextPage = usePausedNextPage(options.queryKey, query.fetchStatus);
 	if (!enabled || login === undefined) {
 		return { status: "loading" };
 	}
-	if (query.isFetchNextPageError && queryErrorIsRetryable(query.error)) {
-		return infiniteListState(query, (pages) => ({
+	if (query.isError && (!query.isFetchNextPageError || !queryErrorIsRetryable(query.error))) {
+		return { status: "error", error: query.error, ...readRetry(query) };
+	}
+	return infiniteListState(
+		query,
+		(pages) => ({
 			items: pages.flatMap((page) => page.content),
 			stale: false,
-		}));
-	}
-	return panelState(query, () => ({
-		status: "ready" as const,
-		items: loadedPages(query.data).flatMap((page) => page.content),
-		stale: false,
-		hasMore: query.hasNextPage,
-		isLoadingMore: query.isFetchingNextPage,
-		isRefreshing: query.isFetching && !query.isFetchingNextPage,
-		onLoadMore: () => {
-			void query.fetchNextPage({ cancelRefetch: false });
-		},
-	}));
+		}),
+		pausedNextPage,
+	);
 }

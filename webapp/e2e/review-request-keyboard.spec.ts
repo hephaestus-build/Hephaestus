@@ -206,11 +206,11 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 
 	await test.step("the answer is announced, and the way to the new review stays on the page", async () => {
 		const notifications = page.getByRole("region", { name: /^Notifications/u });
-		await expect(notifications.locator("[aria-live='polite']").or(notifications)).toHaveAttribute(
-			"aria-live",
-			"polite",
-		);
 		await expect(notifications).toContainText("Review requested");
+		// UI SDK announces a toast from its own polite live region, outside the list of notifications.
+		await expect(page.locator("[aria-live='polite']", { hasText: "Review requested" })).toHaveCount(
+			1,
+		);
 		await expect(page.getByRole("note")).toContainText("Review requested");
 	});
 

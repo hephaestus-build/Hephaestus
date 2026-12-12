@@ -209,6 +209,7 @@ function Button({
 					onClick(event as MouseEvent<HTMLButtonElement>);
 				})
 			}
+			data-variant={variant}
 			{...props}
 			aria-pressed={ariaPressed}
 			data-pressed={ariaPressed === true || ariaPressed === "true" ? "" : undefined}

@@ -88,6 +88,23 @@ class JSpecifyRequiredModelConverterTest {
                 .anySatisfy(key -> assertThat(key.asText()).isEqualTo("detail"));
     }
 
+    @Test
+    void shouldLeaveAnAlwaysPresentKeyOptionalWhenItsSchemaSaysNotRequired() {
+        Schema<?> schema = Objects.requireNonNull(resolve(PartialRequest.class).get("PartialRequest"));
+
+        // An older client sends only the mode: its request must still match the contract.
+        assertThat(schema.getRequired()).containsExactly("mode");
+        Schema<?> mode = Objects.requireNonNull(schema.getProperties().get("mode"));
+        assertThat(mode.getTypes()).containsExactlyInAnyOrder("string", "null");
+    }
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    record PartialRequest(
+            @Nullable String mode,
+
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = RequiredMode.NOT_REQUIRED) @Nullable
+            Boolean enabled) {}
+
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record CompleteResponse(
             @io.swagger.v3.oas.annotations.media.Schema(allowableValues = "REPAIRED") @Nullable

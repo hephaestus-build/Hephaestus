@@ -1,5 +1,5 @@
 import { UserRoundCog } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -18,6 +18,7 @@ import {
 	hasEmailPreferences,
 	type EmailPreferencesSectionProps,
 } from "./EmailPreferencesSection";
+import { HostGrantsSection, type HostGrantsSectionProps } from "./HostGrantsSection";
 import { LeaveWorkspaceSection, type LeaveWorkspaceSectionProps } from "./LeaveWorkspaceSection";
 import { LinkedAccountsSection, type LinkedAccountsSectionProps } from "./LinkedAccountsSection";
 import {
@@ -44,17 +45,14 @@ import {
 	type SlackPreferencesSectionProps,
 } from "./SlackPreferencesSection";
 import { SupportSharesSection, type SupportSharesSectionProps } from "./SupportSharesSection";
-import {
-	hasWeeklyDigest,
-	WeeklyDigestSection,
-	type WeeklyDigestSectionProps,
-} from "./WeeklyDigestSection";
+import { TimeZoneSection, type TimeZoneSectionProps } from "./TimeZoneSection";
 
 export interface SettingsPageProps {
+	back?: ReactNode;
 	passkeys?: ReactNode;
 	emailPreferencesProps: EmailPreferencesSectionProps;
-	weeklyDigestProps: WeeklyDigestSectionProps;
 	practiceFeedbackProps: PracticeFeedbackSectionProps;
+	timeZoneProps: TimeZoneSectionProps;
 	researchProps: ResearchParticipationSectionProps;
 	showResearchSection: boolean;
 	aiChoiceProps: AiChoiceSectionProps;
@@ -67,20 +65,22 @@ export interface SettingsPageProps {
 	slackPreferencesProps: SlackPreferencesSectionProps;
 	showSlackPreferencesSection?: boolean;
 	sessionsProps: SessionsSectionProps;
+	hostGrantsProps: HostGrantsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
 	supportSharesProps: SupportSharesSectionProps;
 	operatorStatementProps: OperatorStatementSectionProps;
 	dangerZoneProps: DangerZoneSectionProps;
-	isLoading?: boolean;
+	loading?: boolean;
 	settingsError?: boolean;
 	onRetrySettings?: () => void;
 }
 
 export function SettingsPage({
+	back,
 	passkeys,
 	emailPreferencesProps,
-	weeklyDigestProps,
 	practiceFeedbackProps,
+	timeZoneProps,
 	researchProps,
 	showResearchSection,
 	aiChoiceProps,
@@ -91,31 +91,23 @@ export function SettingsPage({
 	slackPreferencesProps,
 	showSlackPreferencesSection = true,
 	sessionsProps,
+	hostGrantsProps,
 	leaveWorkspaceProps,
 	supportSharesProps,
 	operatorStatementProps,
 	dangerZoneProps,
-	isLoading = false,
+	loading = false,
 	settingsError = false,
 	onRetrySettings,
 }: SettingsPageProps) {
 	const { isLoading: practiceFeedbackLoading = false, ...practiceFeedbackRest } =
 		practiceFeedbackProps;
 	const { isLoading: researchLoading = false, ...researchRest } = researchProps;
-	const { isLoading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
-	const { isLoading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
-	const { isLoading: slackLoading = false, ...slackRest } = slackPreferencesProps;
+	const { loading: aiChoiceLoading = false, ...aiChoiceRest } = aiChoiceProps;
+	const { loading: linkedLoading = false, ...linkedRest } = linkedAccountsProps;
+	const { loading: slackLoading = false, ...slackRest } = slackPreferencesProps;
 
-	const practiceFeedbackPending = isLoading || practiceFeedbackLoading;
-
-	// Once shown with its switch, the weekly digest stays for this visit: turning it off where none
-	// is written would otherwise remove the switch the reader just used.
-	const digestState = weeklyDigestProps.state;
-	const [keepWeeklyDigest, setKeepWeeklyDigest] = useState(false);
-	if (digestState.status === "ready" && hasWeeklyDigest(digestState) && !keepWeeklyDigest) {
-		setKeepWeeklyDigest(true);
-	}
-	const showWeeklyDigest = keepWeeklyDigest || hasWeeklyDigest(digestState);
+	const practiceFeedbackPending = loading || practiceFeedbackLoading;
 
 	const destinations = [
 		{ id: "connected-accounts", label: "Connected accounts" },
@@ -131,6 +123,7 @@ export function SettingsPage({
 	return (
 		<PageLayout>
 			<PageHeader
+				back={back}
 				icon={<UserRoundCog />}
 				title="User settings"
 				description="Manage your preferences, connected accounts, passkeys, and sessions."
@@ -149,10 +142,10 @@ export function SettingsPage({
 				</nav>
 
 				{/* The account group, under the link to its first heading: how you sign in, your passkeys,
-				    and where you are signed in. */}
+				    where you are signed in, and the editors that act for your team projects. */}
 				<Separator />
 				<div id="connected-accounts" className="scroll-mt-20 space-y-8">
-					<LinkedAccountsSection {...linkedRest} isLoading={linkedLoading} />
+					<LinkedAccountsSection {...linkedRest} loading={linkedLoading} />
 					{passkeys !== undefined && (
 						<>
 							<Separator />
@@ -163,6 +156,10 @@ export function SettingsPage({
 					)}
 					<Separator />
 					<SessionsSection {...sessionsProps} />
+					<Separator />
+					<div id="connected-editors" className="scroll-mt-20">
+						<HostGrantsSection {...hostGrantsProps} />
+					</div>
 				</div>
 
 				<Separator />
@@ -189,8 +186,15 @@ export function SettingsPage({
 						/>
 					)}
 
+					{!settingsError && (
+						<>
+							<Separator />
+							<TimeZoneSection {...timeZoneProps} />
+						</>
+					)}
+
 					<Separator />
-					<AiChoiceSection {...aiChoiceRest} isLoading={aiChoiceLoading} />
+					<AiChoiceSection {...aiChoiceRest} loading={aiChoiceLoading} />
 
 					{browserAssistantProps !== undefined && (
 						<>
@@ -210,13 +214,6 @@ export function SettingsPage({
 							</>
 						)}
 
-					{showWeeklyDigest && (
-						<>
-							<Separator />
-							<WeeklyDigestSection {...weeklyDigestProps} />
-						</>
-					)}
-
 					{hasEmailPreferences(emailPreferencesProps.state) && (
 						<>
 							<Separator />
@@ -227,7 +224,7 @@ export function SettingsPage({
 					{showSlackPreferencesSection && (
 						<>
 							<Separator />
-							<SlackPreferencesSection {...slackRest} isLoading={slackLoading} />
+							<SlackPreferencesSection {...slackRest} loading={slackLoading} />
 						</>
 					)}
 				</div>

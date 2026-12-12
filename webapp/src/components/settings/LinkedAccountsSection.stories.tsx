@@ -93,10 +93,11 @@ const meta = preview.meta({
 			control: "number",
 			description: "Identity currently being disconnected (shows a spinner, blocks repeat clicks)",
 		},
-		isLoading: { control: "boolean" },
+		loading: { control: "boolean" },
 		isError: { control: "boolean" },
 	},
 	args: {
+		pending: false,
 		onLink: fn(),
 		onUnlink: fn(),
 		onRetry: fn(),
@@ -116,6 +117,9 @@ export const Default = meta.story({
 			throw new Error("No linked account rendered a disconnect control");
 		}
 		await expect(firstTrigger).toBeEnabled();
+		// A linked account is a grant to sign in or to attribute work, so page tools never see its
+		// Disconnect (ADR 0170 decision 4).
+		await expect(firstTrigger).toHaveAttribute("data-agent-hidden");
 
 		// Drive the confirm flow: open the dialog, then confirm. The dialog renders in a portal,
 		// so query the whole document for its destructive "Disconnect" action.
@@ -336,7 +340,7 @@ export const Empty = meta.story({
 
 /** The rows hold their place while the accounts load, and nothing claims there are none. */
 export const Loading = meta.story({
-	args: { isLoading: true },
+	args: { loading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Loading connected accounts…" })).toBeVisible();
 		await expect(canvas.queryByText(/no connected accounts yet/iu)).toBeNull();

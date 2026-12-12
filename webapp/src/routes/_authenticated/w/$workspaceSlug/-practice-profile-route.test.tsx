@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getOwnPracticeStandingsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	PracticeProfileOverview,
 	PracticeGuidanceDto,
@@ -46,6 +47,7 @@ import {
 import { STORY_NOW } from "@/stories/story-clock";
 import { nextFrame } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole app shell and its lazy modules.
@@ -231,6 +233,52 @@ const OPEN_REVIEW_PAGE = `${PAGE}?detail=${encodeURIComponent(
 	JSON.stringify(["reviews:all", `review:${openProfileReview.review.id}`]),
 )}`;
 
+it("keeps Retry focused while Practice profile loads standings again", async () => {
+	const read = holdReadRetry("*/workspaces/acme/practices/standings", () =>
+		HttpResponse.json(practiceStandings),
+	);
+	renderRouteAtWithRouter(PAGE);
+	const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(main).findByRole("button", { name: "Retry" });
+	try {
+		await expectPendingRetry(retry, read.readCount);
+	} finally {
+		read.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
+
+it("keeps the combined Retry focused when one read is refused", async () => {
+	const refusal = holdReadRetry("*/workspaces/acme/practices/reviewed", () =>
+		HttpResponse.json({ status: 403 }, { status: 403 }),
+	);
+	const slow = holdReadRetry("*/workspaces/acme/practices/standings", () =>
+		HttpResponse.json({ status: 503 }, { status: 503 }),
+	);
+	const { queryClient } = renderRouteAtWithRouter(PAGE);
+	const slowKey = getOwnPracticeStandingsQueryKey({ path: { workspaceSlug: "acme" } });
+	const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(main).findByRole("button", { name: "Retry" });
+	try {
+		await waitFor(() => expect(queryClient.getQueryState(slowKey)?.status).toBe("error"));
+		retry.focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(() => expect(refusal.readCount()).toBe(2));
+		await waitFor(() => expect(slow.readCount()).toBe(2));
+		refusal.finish();
+		await within(main).findByText("You do not have access to your practices");
+		expect(retry.isConnected).toBe(true);
+		expect(document.activeElement).toBe(retry);
+		expect(within(main).getByRole("button", { name: "Retrying…" })).toBe(retry);
+		expect(retry.getAttribute("aria-disabled")).toBe("true");
+	} finally {
+		refusal.finish();
+		slow.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+	expect(within(main).queryByRole("button", { name: /retry/iu })).toBeNull();
+});
+
 const openReviewRowName = `See the reviewed practices for ${openProfileReview.review.item.label}, ${formatDayTime(
 	openProfileReview.review.completedAt ?? openProfileReview.review.createdAt,
 	new Date(STORY_NOW),
@@ -252,7 +300,7 @@ function appendModalDialog(side?: "right") {
 	return button;
 }
 
-/** Presses search (⌘K) and send feedback (⌘⇧F); each is `false` when the app took the key. */
+/** Presses search (⌘K) and send feedback (⇧⌘F); each is `false` when the app took the key. */
 async function pressGlobalShortcuts(target: HTMLElement) {
 	let keys: boolean[] = [];
 	await act(async () => {
@@ -276,6 +324,21 @@ const openReviewsChip = async () =>
 
 const group = `practice-group:${packagingGroup.slug}`;
 const practiceEntry = `practice:${practice.slug}`;
+
+it("keeps the practice detail Retry focused while standings load again", async () => {
+	const read = holdReadRetry("*/workspaces/acme/practices/standings", () =>
+		HttpResponse.json(practiceStandings),
+	);
+	renderRouteAtWithRouter(`${PAGE}?detail=${encodeURIComponent(JSON.stringify([practiceEntry]))}`);
+	const dialog = await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT);
+	const retry = await within(dialog).findByRole("button", { name: "Retry" });
+	try {
+		await expectPendingRetry(retry, read.readCount);
+	} finally {
+		read.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
 
 const emptyGroup = { ...packagingGroup, slug: "empty-group", name: "Nothing in here" };
 
@@ -1514,6 +1577,91 @@ describe("the feedback an observation gave", () => {
 		const back = await screen.findByRole("list", { name: "Reviews" }, SETTLE_WAIT);
 		assert(completeObservation.explanation !== null);
 		await within(back).findByText(completeObservation.explanation, undefined, SETTLE_WAIT);
+	});
+
+	it("opens the observation behind a card's clean work, and keeps its refusal", async () => {
+		const refused = "00000000-0000-4000-8000-000000000301";
+		const reads: string[] = [];
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
+				HttpResponse.json([
+					{
+						...pageCard,
+						cleanWork: [
+							{
+								resultId: refused,
+								reviewId: "00000000-0000-4000-8000-000000000302",
+								item: completeObservation.item,
+								recordedAt: new Date("2026-09-10T09:00:00Z"),
+							},
+						],
+					},
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", ({ params }) => {
+				reads.push(String(params.resultId));
+				return notFound();
+			}),
+		);
+		const { router } = renderRouteAtWithRouter(PAGE);
+		const open = await screen.findByRole(
+			"button",
+			{ name: /^Open the observation on /u },
+			ROUTE_RENDER_WAIT,
+		);
+		fireEvent.click(open);
+		// The own read refuses it as not found, and the level says so rather than showing anything of it.
+		await screen.findByText("We could not find this observation", undefined, SETTLE_WAIT);
+		expect(router.state.location.search.observation).toBe(refused);
+		expect(router.state.location.search.practiceTab).toBe("results");
+		expect(reads).toContain(refused);
+		assert(completeObservation.explanation !== null);
+		expect(screen.queryByText(completeObservation.explanation)).toBeNull();
+	});
+
+	it("shows the linked observation when the practice filters would hide it", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
+				HttpResponse.json([{ ...practice, groupSlug: null, groupName: null }]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
+				HttpResponse.json([
+					{
+						...pageCard,
+						evidence: [
+							{
+								resultId: completeObservation.id,
+								reviewId: completeObservation.reviewId,
+								item: completeObservation.item,
+								recordedAt: completeObservation.recordedAt,
+								summary: completeObservation.summary,
+							},
+						],
+					},
+				]),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", () =>
+				HttpResponse.json(completeObservation),
+			),
+		);
+		const { router } = renderRouteAtWithRouter(
+			`${PAGE}?detail=${practiceEntry}&practiceTab=results&observationOutcome=MET&observationSince=30d`,
+		);
+		await screen.findByText("No observations match your filters", undefined, ROUTE_RENDER_WAIT);
+		fireEvent.click(screen.getByRole("tab", { name: /^Feedback/u }));
+		const feedbackPanel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
+		const open = await within(feedbackPanel).findByRole("button", {
+			name: /^Open the observation on /u,
+		});
+		fireEvent.click(open);
+
+		const observations = await screen.findByRole("tabpanel", { name: /^Observations/u });
+		const reviews = await within(observations).findByRole("list", { name: "Reviews" }, SETTLE_WAIT);
+		assert(completeObservation.explanation !== null);
+		await within(reviews).findByText(completeObservation.explanation);
+		expect(router.state.location.search.observation).toBe(completeObservation.id);
+		expect(router.state.location.searchStr).not.toContain("observationOutcome");
+		expect(router.state.location.searchStr).not.toContain("observationSince");
 	});
 
 	it("links feedback raised in conversation to the conversation with Hephaestus", async () => {

@@ -6,9 +6,14 @@ import { DotSeparator } from "@/components/common/DotSeparator";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import type { TableSkeletonColumn } from "@/components/common/TableRowsSkeleton";
-import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
+import {
+	showsTimes,
+	UTC_DAY_TITLE,
+	withheldContentWords,
+} from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { formatUtcShortDay } from "@/lib/dates";
 
 import {
 	countedNothing,
@@ -68,7 +73,7 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 	return (
 		<TableBody>
 			{scans.map((scan) => {
-				const { counts } = scan;
+				const { counts, ref, itemVersion } = scan;
 				const nothing = counts === undefined || countedNothing(scan);
 				const withheld = withheldContentWords(scan.contentState);
 				return (
@@ -98,12 +103,18 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 							)}
 						</TableCell>
 						<TableCell className="text-sm whitespace-nowrap">
-							{scan.ref}
-							<span className="font-mono text-xs text-muted-foreground">
-								{/* Monospace spaces are wider, so the gap around the dot is too. */}
-								<DotSeparator inline className="mx-[0.8em]" />
-								{shortVersion(scan.itemVersion)}
-							</span>
+							{withheld === undefined &&
+								typeof ref === "string" &&
+								typeof itemVersion === "string" && (
+									<>
+										{ref}
+										<span className="font-mono text-xs text-muted-foreground">
+											{/* Monospace spaces are wider, so the gap around the dot is too. */}
+											<DotSeparator inline className="mx-[0.8em]" />
+											{shortVersion(itemVersion)}
+										</span>
+									</>
+								)}
 						</TableCell>
 						<TableCell className="text-sm">{scanStartedBy(scan)}</TableCell>
 						<TableCell>
@@ -119,7 +130,16 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 							{nothing ? <NotCounted /> : counts.problems}
 						</TableCell>
 						<TableCell className="text-sm text-muted-foreground">
-							<RelativeTime value={scan.startedAt ?? scan.createdAt} />
+							{showsTimes(scan.contentState) ? (
+								<RelativeTime value={scan.startedAt ?? scan.createdAt} />
+							) : (
+								<time
+									dateTime={(scan.startedAt ?? scan.createdAt).toISOString().slice(0, 10)}
+									title={UTC_DAY_TITLE}
+								>
+									{formatUtcShortDay(scan.startedAt ?? scan.createdAt)}
+								</time>
+							)}
 						</TableCell>
 					</TableRow>
 				);

@@ -1,21 +1,18 @@
+import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-export type ScanListState<TEntry> =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
-	| {
-			status: "ready";
-			entries: readonly TEntry[];
-			refreshFailure?: RefreshFailure;
-			hasNext: boolean;
-			loadingMore: boolean;
-			/** Why the last "Show more" read failed. The rows already shown stay. */
-			loadMoreError?: unknown;
-			onLoadMore: () => void;
-	  };
+export type ScanListState<TEntry> = PanelState<{
+	entries: readonly TEntry[];
+	refreshFailure?: RefreshFailure;
+	hasNext: boolean;
+	loadingMore: boolean;
+	/** Why the last "Show more" read failed. The rows already shown stay. */
+	loadMoreError?: unknown;
+	onLoadMore: () => void;
+}>;
 
 export function ScanListMore({
 	hasNext,

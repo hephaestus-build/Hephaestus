@@ -46,10 +46,11 @@ function CollectionsTableHeader() {
 
 export interface OutlineCollectionsSectionProps {
 	collections: OutlineCollection[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The collection-list query's error, if it failed — surfaced with a retry instead of the empty state. */
 	error?: unknown;
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the collections again failed; the collections last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	/** Register a collection for mirroring (lands ENABLED + PENDING). Resolves on success,
@@ -126,9 +127,10 @@ function MirroredCollection({
  */
 export function OutlineCollectionsSection({
 	collections,
-	isLoading,
+	loading,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	onRegisterCollection,
 	onUpdateCollectionState,
@@ -144,7 +146,7 @@ export function OutlineCollectionsSection({
 	);
 
 	let content: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		content = (
 			<Table aria-label="Outline collections">
 				<CollectionsTableHeader />
@@ -156,6 +158,7 @@ export function OutlineCollectionsSection({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the mirrored collections"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

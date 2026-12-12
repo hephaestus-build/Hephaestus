@@ -190,7 +190,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
                     var current = subscriptions.get(accountId(reporter));
                     subscriptions.update(
                             accountId(reporter),
-                            new UpdateNotificationPreferencesDTO(false, false, null, true),
+                            new UpdateNotificationPreferencesDTO(false, false, true),
                             EntityTagPrecondition.parse(current.etag()),
                             false);
                 }
@@ -233,7 +233,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
     private UUID report(Account reporter) {
         return feedback.add(
                         new FeedbackRequestDTO(
-                                ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null, null),
+                                ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null),
                         accountId(reporter),
                         null,
                         false)

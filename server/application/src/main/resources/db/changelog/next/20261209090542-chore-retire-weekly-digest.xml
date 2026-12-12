@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796767610000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="notification_subscription" columnName="kind"/>
+        </preConditions>
+        <comment>Wrong rows: the release retires the weekly digest, so no code reads or writes a WEEKLY_DIGEST subscription, and the next change set removes the value from the check. The rows with that kind hold only the choice to receive a digest. They go. Their unsubscribe links stop working, and an invalid link changes nothing. The other kinds stay.</comment>
+        <sql>DELETE FROM notification_subscription WHERE kind = 'WEEKLY_DIGEST'</sql>
+        <rollback><stop>This step deleted the weekly digest subscriptions, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1796767610000-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">SELECT count(*) FROM pg_constraint WHERE conrelid = 'notification_subscription'::regclass AND conname = 'ck_notification_subscription_kind' AND pg_get_constraintdef(oid) LIKE '%WEEKLY_DIGEST%'</sqlCheck>
+        </preConditions>
+        <comment>The kind of a notification subscription accepts only the values that the server writes. The check drops WEEKLY_DIGEST, which the server no longer writes or reads. NOT VALID adds it without a table scan, so the table is locked only for a moment. The lock timeout fails the step fast behind a long transaction, so that it can run again. Liquibase can commit this change set before it records it, so a rerun finds the new check and marks it ran.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE notification_subscription DROP CONSTRAINT ck_notification_subscription_kind, ADD CONSTRAINT ck_notification_subscription_kind CHECK (kind IN ('PRODUCT_FEEDBACK', 'PRODUCT_FEEDBACK_UPDATES', 'WORKSPACE_ALERTS')) NOT VALID</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE notification_subscription DROP CONSTRAINT IF EXISTS ck_notification_subscription_kind, ADD CONSTRAINT ck_notification_subscription_kind CHECK (kind IN ('PRODUCT_FEEDBACK', 'PRODUCT_FEEDBACK_UPDATES', 'WEEKLY_DIGEST', 'WORKSPACE_ALERTS')) NOT VALID</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796767610000-3" author="hephaestus">
+        <comment>First, count in one scan the rows of notification_subscription that hold a value the server does not write. If there are any, stop the upgrade with the column and its count, before validation. Validation then reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+        <sql splitStatements="false"><![CDATA[DO $$
+DECLARE
+  found text := '';
+  counted record;
+BEGIN
+  SELECT count(*) FILTER (WHERE NOT (kind IN ('PRODUCT_FEEDBACK', 'PRODUCT_FEEDBACK_UPDATES', 'WORKSPACE_ALERTS'))) AS n1
+  INTO counted FROM notification_subscription;
+  IF counted.n1 > 0 THEN found := found || format(E'\n  %s.%s: %s', 'notification_subscription', 'kind', counted.n1); END IF;
+  IF found <> '' THEN
+    RAISE EXCEPTION E'The upgrade stopped before it checks the stored rows of notification_subscription. Each column below holds rows with a value that the server cannot read, followed by their number:%\nCorrect or delete these rows, then start the upgrade again. The upgrade notes for this release give the query that lists them.', found;
+  END IF;
+END $$]]></sql>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE notification_subscription VALIDATE CONSTRAINT ck_notification_subscription_kind</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE notification_subscription DROP CONSTRAINT ck_notification_subscription_kind, ADD CONSTRAINT ck_notification_subscription_kind CHECK (kind IN ('PRODUCT_FEEDBACK', 'PRODUCT_FEEDBACK_UPDATES', 'WORKSPACE_ALERTS')) NOT VALID</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796767610000-4" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="agent_action" columnName="kind"/>
+            <columnExists tableName="agent_action" columnName="state"/>
+            <columnExists tableName="agent_action" columnName="payload"/>
+            <columnExists tableName="agent_action" columnName="idempotency_key"/>
+            <columnExists tableName="agent_action" columnName="write_started_at"/>
+            <columnExists tableName="agent_action" columnName="restore_outcome"/>
+            <columnExists tableName="agent_run" columnName="kind"/>
+            <columnExists tableName="agent_run" columnName="state"/>
+            <columnExists tableName="agent_run" columnName="stop_reason"/>
+            <columnExists tableName="conversation_turn" columnName="status"/>
+            <columnExists tableName="conversation_turn" columnName="surface"/>
+            <columnExists tableName="conversation_turn" columnName="run_id"/>
+        </preConditions>
+        <comment>Wrong rows: queued work of the retired weekly digest that this release cannot run. A digest email and a digest note in Slack that did not end are withdrawn: the outbox kind of the email is gone and no server posts the note. A request that waits for the restore barrier ends as the barrier ends an action that no provider can prove. An email or note whose write may have started ends UNCERTAIN, as a lost lease after a write does. A digest run that is queued or leased ends CANCELLED, and its system turn ends STOPPED, as an erased digest does. The digest entries and every finished row stay as history.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE agent_action
+   SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', restore_outcome = 'UNPROVEN',
+       restore_reason = 'The weekly digest is retired, so no provider check can prove this action.',
+       check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,
+       leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+ WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') AND restore_outcome = 'PENDING'
+   AND ((kind = 'EMAIL' AND payload ->> 'kind' = 'WEEKLY_DIGEST')
+     OR (kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_digest:')));
+UPDATE agent_action
+   SET state = 'UNCERTAIN', stop_reason = 'LEASE_LOST_AFTER_WRITE', payload = NULL,
+       leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+ WHERE state = 'EXECUTING' AND write_started_at IS NOT NULL
+   AND ((kind = 'EMAIL' AND payload ->> 'kind' = 'WEEKLY_DIGEST')
+     OR (kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_digest:')));
+UPDATE agent_action
+   SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+       leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+ WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+   AND ((kind = 'EMAIL' AND payload ->> 'kind' = 'WEEKLY_DIGEST')
+     OR (kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_digest:')));
+UPDATE conversation_turn t
+   SET status = 'STOPPED', finished_at = clock_timestamp()
+  FROM agent_run r
+ WHERE r.id = t.run_id AND r.workspace_id = t.workspace_id
+   AND r.kind = 'DIGEST' AND r.state IN ('QUEUED', 'LEASED')
+   AND t.surface = 'SYSTEM' AND t.status IN ('QUEUED', 'RUNNING');
+UPDATE agent_run
+   SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL,
+       stop_reason = 'CANCELLED', ended_at = clock_timestamp()
+ WHERE kind = 'DIGEST' AND state IN ('QUEUED', 'LEASED');
+        ]]></sql>
+        <rollback><stop>This step ended the queued weekly digest work, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

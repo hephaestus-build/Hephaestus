@@ -54,7 +54,7 @@ Workflow lint
 Security / Dependencies, secrets and policy
 Image advisories
 Pinned upstream images
-Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories
+Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories, Webapp story plays (1) … Webapp story plays (4)
 Server package
 Build / Generated API, Database migrations, PostgreSQL drills
 Server tests / Unit, Architecture, Integration (review), Integration (1 of 8) … Integration (8 of 8)
@@ -102,6 +102,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Webapp                                                        | `vp check`, presentational components, story prose, docs color tokens, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
 | Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build, Chromatic                                                                                                                             | `vp run test:webapp:stories`                                             |
+| Quality → Webapp story plays (1) to (4) | Every story of the built Storybook in a plain frame, as the Storybook interface and Chromatic open it, one quarter of the stories per shard. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
 | Quality → Extension                                                     | `vp check` for `extension/`, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Windows                                                       | Every gate that needs neither Gradle, Docker nor the agent sandbox, on `windows-latest`, uncached                                                                                                         | `vp run --no-cache ci:windows`                                           |
 | Quality → Client generators | The [client generator round trip](#client-generator-round-trip) when the spec, the templates or the script change | `vp run gate:client-generators` |
@@ -200,6 +201,29 @@ The `ci:full` label also runs it on the pull request.
 An unreadable label or a missing selection output runs it too.
 A Windows failure first found in the merge group removes the entry from the queue.
 
+### Story plays in a plain frame
+
+The story tests run each play in Vitest, inside React's `act`.
+The Storybook interface and Chromatic open the same story in a plain frame of the built Storybook, without `act`.
+A play can pass in the tests and fail there (#5911).
+Only the Storybook setup can make the two disagree, so the setup has one home: `webapp/.storybook/preview.tsx`.
+The story tests take the preview's annotations through the Vitest plugin and have no setup file of their own.
+`scripts/ci-contract-story-plays.test.ts` pins that.
+
+`Webapp story plays` runs when the [`story-plays` filter](#path-filters) selects it, in a pull request or a merge group.
+A change outside the filter, such as a component or a dependency, can still break a play in a plain frame.
+`CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure opens or updates its [scheduled-failure issue](#scheduled-failures).
+
+Each shard builds Storybook, then opens its quarter of the stories at their own viewport, or at 1440 × 900.
+The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s. This leaves room above the slowest shard and stays under the job limit of 20 minutes.
+
+A story that names a viewport which the preview does not define fails: the story tests would render it at another width than it claims.
+A play fails when it throws, or when an error escapes it, such as a rejected promise or a timer callback that throws.
+A story that fails once fails the job. It opens once more alone, only to label the failure intermittent or consistent.
+A shard that selects no story fails too.
+
+To check one story, build Storybook and run `node scripts/ci-browser.ts node scripts/check-story-plays.ts webapp/storybook-static --only <story-id>`.
+
 ### Public contract gate
 
 `vp run gate:public-contract` protects what the [compatibility policy](/admin/compatibility-policy#the-public-contract) promises outside the REST API.
@@ -232,7 +256,7 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 ### Generated API drift
 
-`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/` and `extension/src/api/` from the packaged JAR.
+`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
@@ -250,8 +274,8 @@ The job keeps a Git patch and a record of the original generated paths in the `o
    The third check verifies that Git can apply the patch.
 
    ```sh
-   node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api &&
-     git ls-tree HEAD -- server/openapi.yaml webapp/src/api extension/src/api |
+   node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api &&
+     git ls-tree HEAD -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api |
        diff -u .context/openapi-generated/openapi-base.txt - &&
      git apply --check .context/openapi-generated/openapi.patch &&
      git apply .context/openapi-generated/openapi.patch
@@ -1300,9 +1324,10 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Extension        | `extension/**`. Webapp files imported by path: vocabulary registries, trace formatting, status definitions, sign-in providers, text helpers, and their imports. Webapp lint plugin and stylesheet. Root oxlint and oxfmt configs, `scripts/ci-browser.ts`, `.github/playwright-image.json`, and root package files                                                                                                                                       |
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
 | Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
+| Quality → Webapp story plays | `webapp/.storybook/**`, `webapp/vite.config.ts`, `scripts/check-story-plays.ts`, `.github/playwright-image.json`, `ci-quality-gates.yml`. Never on a push to `main`: its merge group ran the plays, and `CI / Story plays nightly` repeats them ([Story plays in a plain frame](#story-plays-in-a-plain-frame)) |
 | Feedback eval gate | `server/application/src/main/resources/agent/*.md`, `agent/conversation/**`, `agent/review-composer*.ts`, the composer package `agent/composer/**`, `practices/**`, the `CompositionEval*` tests, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/feedback-eval/**`, `docker/agents/practice-scripts/**` |
 | Every quality leg          | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions: the task graph, the hooks and the JDK decide every leg's verdict, so a change to one runs all of them                                                                                                                                                                                        |
-| Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or either generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
+| Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
@@ -1675,11 +1700,13 @@ A contract test checks the code against a file that ships beside it, or bounds t
 A test opts in by its name:
 
 - `de.tum.cit.aet.hephaestus.Schema*IntegrationTest` checks the migrated schema, for example its foreign-key indexes and column types.
+- The integration tests in the `architecture` package check the [personal-data map](./database-migration.mdx#personal-data-map) and the security filters.
 - `ScrapeContractIntegrationTest` checks that the server exports every metric that the alert rules read.
 - `*CostIntegrationTest` bounds the SQL statements of one read or request.
 - `ScheduledWorkAcrossReplicasIntegrationTest` checks scheduler locks with two server contexts that share a database.
 
-Every pull request that selects the server suites runs them, as it runs the numbered shards.
+Every pull request that selects the server suites runs the `review` shard, including a draft.
+The [draft rules](#two-verification-tiers) can omit the numbered shards.
 Most of their cost is the start of the test contexts that they bring.
 
 `reviewShardTests` in `server/application/build.gradle.kts` lists the names, and the numbered shards leave them out.
@@ -1712,6 +1739,8 @@ When selected, the Architecture check verifies the partition on the pull request
 A merge group with selected server suites runs every shard with the new partition.
 
 `vp run test:server:selection` proves that `review` and the numbered shards hold each integration test exactly once.
+It also checks that `review` includes each integration test in the `architecture` package.
+If a test is missing, restore the package pattern in `reviewShardTests`.
 When server suites are selected, the merge group runs every shard, so a partition never removes a test from that run.
 Each shard's job summary lists its classes and their seconds.
 To repeat a failure locally, run its class with `--tests`, or run the shard with `HEPHAESTUS_INTEGRATION_SHARD=<n>`.
@@ -1807,6 +1836,8 @@ JUnit results appear as `Test Results - …` check runs.
 It executes no upstream source or artifacts and installs no dependencies.
 One issue per workflow notifies the maintainer team. Each later failed attempt adds one comment.
 Replays of an already reported attempt add no notification.
+
+`CI / Story plays nightly` reports this way too. It has no reporter of its own, so all its failed nights go to one issue.
 
 The reporter also opens an issue when the seeded upgrade on a push to `main` fails or times out.
 Later failed attempts of the same run add a comment to that issue.
@@ -1929,6 +1960,8 @@ Dependency and platform findings go to access-controlled code-scanning alerts, w
 Dependency and platform scans run only on the default branch.
 Select that branch for a manual rescan.
 An unavailable scan fails the scheduled job. It does not count as a clean scan.
+A failed dependency and platform scan opens or updates the issue "Scheduled security scan unavailable".
+The next passing scan closes that issue.
 
 The merge queue keeps the full vulnerability policy, including findings against unchanged dependencies.
 A daily rescan reduces the time before maintainers see new advisories. It does not guarantee an advisory arrives before a merge group.

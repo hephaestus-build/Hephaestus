@@ -108,25 +108,26 @@ public class TeamReviewOutputService {
     }
 
     /**
-     * The problem changes between the review and {@code baselineId}. The review must be one that the reader may read;
-     * every other check reads not comparable, never a problem state: the baseline is another review than the review's
-     * own, or one that the reader may not read; either version ended; the review is still open; or it reviewed a
-     * repository, whose comparison waits for the setup-lineage contract.
+     * The problem changes between the review and its baseline. Both reviews must be readable. An open review, a
+     * repository review, an ended version or a baseline with no comparable results yields no problem changes.
      */
     @Transactional(readOnly = true)
-    public ReviewComparisonDTO compare(long workspaceId, UUID reviewId, UUID baselineId, long accountId) {
+    public ReviewComparisonDTO compare(long workspaceId, UUID reviewId, long accountId) {
         var review = teamReviews.readable(workspaceId, reviewId, accountId);
-        var notComparable = new ReviewComparisonDTO(reviewId, baselineId, Comparison.NOT_COMPARABLE, List.of());
+        var noBaseline = new ReviewComparisonDTO(reviewId, null, Comparison.NOT_COMPARABLE, List.of());
         if (!review.getStatus().isTerminal() || review.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION)
-            return notComparable;
-        if (!output.findBaseline(workspaceId, reviewId).map(baselineId::equals).orElse(false)) return notComparable;
+            return noBaseline;
+        var baselineId = output.findBaseline(workspaceId, reviewId).orElse(null);
+        if (baselineId == null) {
+            if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty()) return noBaseline;
+            return new ReviewComparisonDTO(reviewId, null, Comparison.FIRST_REVIEW, List.of());
+        }
         var baseline =
                 teamReviews.findReadable(workspaceId, baselineId, accountId).orElse(null);
+        if (baseline == null) return noBaseline;
+        var notComparable = new ReviewComparisonDTO(reviewId, baselineId, Comparison.NOT_COMPARABLE, List.of());
         // The state comes from the versions, never from missing rows: their results may already be deleted.
-        if (baseline == null
-                || !contentStates
-                        .unavailable(workspaceId, List.of(review, baseline))
-                        .isEmpty()) return notComparable;
+        if (!contentStates.unavailable(workspaceId, List.of(review, baseline)).isEmpty()) return notComparable;
         var current = observations(workspaceId, reviewId);
         var prior = observations(workspaceId, baselineId);
         if (current.isEmpty()) return notComparable;

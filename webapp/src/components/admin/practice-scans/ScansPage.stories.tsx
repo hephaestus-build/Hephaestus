@@ -132,6 +132,7 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: {
 		scans: {
+			pending: false,
 			status: "error",
 			error: { status: 500, title: "Internal Server Error" },
 			onRetry: fn(),

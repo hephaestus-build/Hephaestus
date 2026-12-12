@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -56,7 +57,7 @@ public class LlmCallPermits {
     static final Duration POLL = Duration.ofMillis(250);
     private static final Duration RECOVERY_POLL = Duration.ofSeconds(2);
     /** A call without a work deadline: its exchange and the one retry of it each get their own ceiling. */
-    private static final Duration UNDATED_CALL = LlmProxyService.CONVERSATION_CALL_CEILING.multipliedBy(2);
+    private static final Duration UNDATED_CALL = ModelAssignmentLimits.CONVERSATION_CALL_CEILING.multipliedBy(2);
 
     private final LlmCallPoolRepository pools;
     private final LlmCallPermitRepository rows;
@@ -214,22 +215,24 @@ public class LlmCallPermits {
     /**
      * No provider call starts without a committed grant, or for a caller that has ended.
      *
-     * @param band the call's grant priority: its run's band. A call without a workspace (a product feedback draft or
-     *     an instance model probe) is {@link AgentRunBand#BACKGROUND}
+     * @param band the call's grant priority: its run's band. A call without a workspace is an instance call (a product
+     *     feedback draft or an instance model probe) in {@link AgentRunBand#BACKGROUND}, or a personal AI call in {@link
+     *     AgentRunBand#INTERACTIVE}
      * @param deadline when the caller stops waiting, and when the call must have ended; {@code null} for a call that
      *     its own ceiling ends
      */
     public @Nullable Permit acquire(
             long poolId, AgentRunBand band, Caller caller, BooleanSupplier ended, @Nullable Instant deadline) {
-        if (caller.workspaceId() == null && band != AgentRunBand.BACKGROUND)
+        if (caller.workspaceId() == null && band == AgentRunBand.BATCH)
             throw new IllegalArgumentException(
-                    "A call without a workspace is product feedback, in the background band");
+                    "A call without a workspace is an instance call in the background band, or a personal call");
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Model calls must acquire capacity outside a database transaction");
         if (ended.getAsBoolean() || expired(deadline)) return null;
-        // A pool runs one call without a workspace at a time. Another one does not wait for it: it gets no permit at
-        // once, so its caller is free while the first runs.
-        boolean instanceCall = caller.workspaceId() == null;
+        // A pool runs one instance call at a time. Another one does not wait for it: it gets no permit at once, so its
+        // caller is free while the first runs. A personal call has no workspace either, but a person waits for it: it
+        // queues like a conversation turn.
+        boolean instanceCall = caller.workspaceId() == null && band == AgentRunBand.BACKGROUND;
         UUID id = UUID.randomUUID();
         Enqueued enqueued = Objects.requireNonNull(transactions.execute(status -> {
             var admission = pools.lockAdmission(poolId)

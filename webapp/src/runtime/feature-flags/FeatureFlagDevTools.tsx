@@ -6,11 +6,11 @@ interface FeatureFlagDevToolsPanelProps {
 	/** Feature flags to display. `undefined` means "not authenticated". */
 	flags: Record<FeatureFlagName, boolean> | undefined;
 	/** Whether flags are currently loading. */
-	isLoading: boolean;
+	loading: boolean;
 }
 
-function FlagList({ flags, isLoading }: FeatureFlagDevToolsPanelProps) {
-	if (isLoading) {
+function FlagList({ flags, loading }: FeatureFlagDevToolsPanelProps) {
+	if (loading) {
 		return <div className="px-2 py-3 text-center text-xs text-muted-foreground">Loading…</div>;
 	}
 	if (flags === undefined) {
@@ -45,7 +45,7 @@ function FlagList({ flags, isLoading }: FeatureFlagDevToolsPanelProps) {
  * Pure presentational panel for feature flag state.
  * Exported for Storybook — use {@link FeatureFlagDevTools} in application code.
  */
-export function FeatureFlagDevToolsPanel({ flags, isLoading }: FeatureFlagDevToolsPanelProps) {
+export function FeatureFlagDevToolsPanel({ flags, loading }: FeatureFlagDevToolsPanelProps) {
 	const [isOpen, setIsOpen] = useState(false);
 
 	return (
@@ -63,7 +63,7 @@ export function FeatureFlagDevToolsPanel({ flags, isLoading }: FeatureFlagDevToo
 						</button>
 					</div>
 					<div className="max-h-80 overflow-y-auto p-2">
-						<FlagList flags={flags} isLoading={isLoading} />
+						<FlagList flags={flags} loading={loading} />
 					</div>
 				</div>
 			)}
@@ -107,5 +107,5 @@ export function FeatureFlagDevTools() {
 		return null;
 	}
 
-	return <FeatureFlagDevToolsPanel flags={flags} isLoading={isLoading} />;
+	return <FeatureFlagDevToolsPanel flags={flags} loading={isLoading} />;
 }

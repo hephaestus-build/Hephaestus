@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -227,7 +228,7 @@ public final class ScmReviewFixtures {
                     feedback,
                     Timestamp.from(at),
                     copy.toString(),
-                    FeedbackIds.writeMarker(copy),
+                    FeedbackTestMarkers.copyMarker(copy),
                     ref,
                     url,
                     Timestamp.from(at),

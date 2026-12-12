@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.agent.job.CompositionInputsRelease;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewComposeRunKind;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -66,9 +67,11 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ComposeRunGateway;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
@@ -82,6 +85,9 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonEvidenceErasure;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
@@ -121,6 +127,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
@@ -170,6 +177,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -190,6 +198,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -203,6 +212,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.BrokenBarrierException;
@@ -223,6 +233,7 @@ import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -259,6 +270,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private static final String RECORD = "context/pull-request.md";
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
+    private static final String TREE_SOURCE = "scm.repository.tree";
+    private static final String TREE_HEAD = SandboxLayout.REPO_MOUNT_RELATIVE + ".git/HEAD";
+    private static final String TREE_FILE = "export.txt";
+    private static final String UNCITED_FILE = "uncited.txt";
+    private static final String CHANGE_RECORD = "context/change.json";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -442,6 +458,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MentorWorkspaceErasure workspaceErasure;
 
+    @Autowired
+    private PersonEvidenceErasure evidenceErasure;
+
     @BeforeEach
     void deliverPublicCopies() {
         // A new instance starts silenced, and so does the test database; these tests assert what is posted.
@@ -449,9 +468,171 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         silence(false);
     }
 
+    @Test
+    void shouldReopenACompactSealAndWithholdWhenItsStagedTextIsGone() throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), true)) {
+            var identity = review.identity();
+            var request = request(review);
+            var candidate = (ObjectNode) request.results().getFirst().candidate();
+            var citation = (ObjectNode)
+                    candidate.path("problems").path(0).path("citations").path(0);
+            String head = "a".repeat(40);
+            citation.put("sourceKind", TREE_SOURCE)
+                    .put("sourcePath", TREE_HEAD)
+                    .put("path", TREE_FILE)
+                    .put("commit", head)
+                    .put("startLine", 2)
+                    .put("endLine", 2);
+            admission.stage(identity, request);
+            assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId()))
+                    .hasValueSatisfying(
+                            basis -> assertThat(basis.getPayload().path("files").propertyNames())
+                                    .contains(
+                                            SandboxLayout.REPO_MOUNT_RELATIVE + TREE_FILE,
+                                            SandboxLayout.REPO_MOUNT_RELATIVE + UNCITED_FILE));
+
+            var directory =
+                    files.renderingDirectory(jobs.findById(identity.jobId()).orElseThrow());
+            review.inputs().close();
+            FileUtils.deleteDirectory(directory.toFile());
+            assertThat(admission.sealIfComplete(identity)).isTrue();
+            var job = jobs.findById(identity.jobId()).orElseThrow();
+            var basis = compositionBases
+                    .findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId())
+                    .orElseThrow();
+            assertThat(basis.getBasisVersion()).isEqualTo(2);
+            assertThat(basis.getCopies()).hasSize(1);
+
+            var remaining = new TreeMap<>(continuation.retainedInputs(job));
+            assertThat(remaining.keySet()).contains(RECORD, CHANGE_RECORD).noneMatch(path -> path.startsWith("repos/"));
+            var manifest = mapper.readTree(Objects.requireNonNull(remaining.get(SandboxLayout.MANIFEST_PATH)));
+            String stagedPath =
+                    manifest.path("citableTexts").path(0).path("stagedPath").asString();
+            assertThat(stagedPath).startsWith("context/staged/");
+            var sessions = sessions();
+            assertThat(sessions.next(job, identity, Set.of()))
+                    .hasValueSatisfying(next -> assertThat(next)
+                            .isInstanceOfSatisfying(CompositionSessions.Session.class, session -> {
+                                assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
+                                assertThat(session.input())
+                                        .contains("`" + TREE_FILE + "` at `" + head + "`", "[L2] " + QUOTE)
+                                        .doesNotContain("Uncited checkout text");
+                            }));
+
+            assertThat(remaining.remove(stagedPath)).isNotNull();
+            ((ObjectNode) basis.getPayload().path("files")).remove(stagedPath);
+            basis.setBasisDigest(ReviewCompositionBasis.digest(remaining));
+            transactions.executeWithoutResult(status -> compositionBases.save(basis));
+            assertThatThrownBy(() -> continuation.retainedInputs(job))
+                    .isInstanceOf(ReviewCompositionContinuation.InputsUnavailableException.class)
+                    .hasMessage("The original citable text is unavailable");
+            assertThat(sessions.next(job, identity, Set.of()))
+                    .contains(new CompositionSessions.Unavailable(CompositionStop.INPUTS_GONE));
+        }
+    }
+
     @AfterEach
     void restoreSilentMode() {
         silence(silencedBefore);
+    }
+
+    /**
+     * A stage holds the copy fence in its transaction, then its admission policy reads custody through a lease. If an
+     * erasure queued behind that transaction meanwhile, the read runs under the stage's own hold instead of waiting
+     * behind the erasure for good: the stage completes, and the erasure goes next.
+     */
+    @Test
+    void shouldCompleteAStageThatAnErasureQueuedBehind() throws Exception {
+        String fence = "locktype='advisory' AND classid=2165 AND objid=1 AND objsubid=2"
+                + " AND database=(SELECT oid FROM pg_database WHERE datname=current_database())";
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID jobId = review.identity().jobId();
+            var rowHeld = new CompletableFuture<Integer>();
+            var releaseRow = new CountDownLatch(1);
+            var executor = Executors.newVirtualThreadPerTaskExecutor();
+            try {
+                // The stage takes the fence, then waits for this job row: an erasure then queues behind its hold.
+                var rowLock = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                    jdbc.queryForList("SELECT id FROM review_job WHERE id=? FOR UPDATE", jobId);
+                    rowHeld.complete(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    try {
+                        assertThat(releaseRow.await(20, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                }));
+                int row = rowHeld.get(15, TimeUnit.SECONDS);
+                var staging = executor.submit(() -> admission.stage(review.identity(), request(review)));
+                int stage = await().atMost(8, TimeUnit.SECONDS)
+                        .until(
+                                () -> jdbc
+                                        .queryForList(
+                                                "SELECT pid FROM pg_locks WHERE " + fence
+                                                        + " AND mode='ShareLock' AND granted AND ?=ANY(pg_blocking_pids(pid))",
+                                                Integer.class,
+                                                row)
+                                        .stream()
+                                        .findFirst()
+                                        .orElse(-1),
+                                pid -> pid > 0);
+                // An erasure's exclusive wait, on this test's own session with no lock bound, as the erasure runner's.
+                var erasureBackend = new CompletableFuture<Integer>();
+                var erasure = executor.submit(() -> {
+                    try (var connection =
+                            Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+                        try (var statement = connection.createStatement()) {
+                            try (var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+                                result.next();
+                                erasureBackend.complete(result.getInt(1));
+                            }
+                            statement.execute("SET lock_timeout = 0");
+                            statement.execute("SELECT pg_advisory_lock(2165,1)");
+                            statement.execute("SELECT pg_advisory_unlock(2165,1)");
+                            statement.execute("RESET lock_timeout");
+                        } catch (SQLException | RuntimeException failed) {
+                            // Never return a session in an unknown lock state to the pool.
+                            connection.abort(Runnable::run);
+                            throw failed;
+                        }
+                    }
+                    return null;
+                });
+                int erasing = erasureBackend.get(15, TimeUnit.SECONDS);
+                await().atMost(8, TimeUnit.SECONDS)
+                        .until(() -> Objects.requireNonNull(jdbc.queryForObject(
+                                        "SELECT count(*) FROM pg_locks WHERE " + fence
+                                                + " AND mode='ExclusiveLock' AND NOT granted AND pid=?"
+                                                + " AND ?=ANY(pg_blocking_pids(pid))",
+                                        Integer.class,
+                                        erasing,
+                                        stage))
+                                > 0);
+                releaseRow.countDown();
+                rowLock.get(15, TimeUnit.SECONDS);
+                try {
+                    assertThat(staging.get(15, TimeUnit.SECONDS))
+                            .as("the stage completes; its custody read did not queue behind the erasure")
+                            .isNotNull();
+                    erasure.get(15, TimeUnit.SECONDS);
+                } finally {
+                    // Only this test's own erasure session, if it still waits or holds.
+                    if (!erasure.isDone())
+                        jdbc.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, erasing);
+                }
+            } finally {
+                releaseRow.countDown();
+                executor.shutdownNow();
+            }
+
+            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.practiceId(),
+                            review.item().itemId()))
+                    .hasValueSatisfying(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.STAGED));
+        }
     }
 
     @Test
@@ -552,7 +733,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                             AppliesWhenCheck.Result.NOT_FOUND)))));
             jobs.saveAndFlush(job);
 
-            assertThat(assignments.readyToSeal(job)).isTrue();
+            assertThat(assignments.readyToSeal(job, assignments.load(job))).isTrue();
             if (interrupted) admission.finishInterrupted(review.identity(), ReviewStopReason.EXECUTION_INCOMPLETE);
             else assertThat(admission.sealIfComplete(review.identity())).isTrue();
 
@@ -790,7 +971,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             String.class,
                             review.workspaceId(),
                             review.reviewId()));
-            assertThat(workPlaces.check(sealed, prompt, "{}")).isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{}"))
+                    .isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+            // Follow-up 15: an answer that is not JSON is refused, not thrown.
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{\"summary\": "))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The answer is not JSON")));
             var changed = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),
@@ -800,7 +985,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "0".repeat(64),
                     prompt.publicHistory(),
                     prompt.publicationContext());
-            assertThat(workPlaces.check(sealed, changed, "{}"))
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, changed, "check_package", "{}"))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The review's work place is gone")));
         }
     }
@@ -830,6 +1015,216 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.reviewId());
 
             assertThat(workPlaces.prompt(sealed)).isEmpty();
+        }
+    }
+
+    /**
+     * P2-2: a quiet answer on the real work place withholds every result it must decide. The check then returns only
+     * drafts that the composer withheld, which the mentor's runner records as NOTHING_TO_SAY, not as SUBMITTED.
+     */
+    @Test
+    void shouldReturnOnlyWithheldDraftsForAQuietAnswerOnTheWorkPlace() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var resultIds = mapper.readTree(prompt.toolParameters())
+                    .path("properties")
+                    .path("decisions")
+                    .path("items")
+                    .path("properties")
+                    .path("resultId")
+                    .path("enum");
+            assertThat(resultIds.size()).isPositive();
+            var decisions = mapper.createArrayNode();
+            for (var id : resultIds)
+                decisions.addObject().put("resultId", id.asString()).put("disposition", "BELOW_BAR");
+            var quiet = mapper.createObjectNode();
+            quiet.set("decisions", decisions);
+            quiet.putNull("summary");
+            quiet.putArray("inline");
+
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", quiet.toString()))
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Checked.class,
+                            checked -> assertThat(checked.drafts()).isNotEmpty().allSatisfy(draft -> {
+                                assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
+                                assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+                            }));
+        }
+    }
+
+    /**
+     * The late-read row (decision 4) and follow-up 20: the mentor's prompt carries the work's public history to the
+     * provider, and its read indexes those copies on the sealed job's receipt, as the legacy composer's late reads do.
+     * A person whom only that history names is then on the receipt: an erasure of that person finds the sealed job,
+     * and the send fence's recheck refuses the prompt (follow-up 17).
+     */
+    @Test
+    void shouldIndexThePublicHistoryOfTheMentorsPromptOnTheSealedJobsReceipt() {
+        long reviewerNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        var reviewer = new PersonCopyIdentity("GITHUB", "https://github.com", Long.toString(reviewerNativeId), null);
+        // The earlier review's capture also copied a reviewer, whom the later review's own capture never names.
+        try (var earlier =
+                claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(reviewer))) {
+            var provider = earlier.work().provider();
+            // A contributor without an account, so the capture's custody admits the reviewer.
+            users.save(TestUserFactory.createUser(reviewerNativeId, "reviewer-" + reviewerNativeId, provider));
+            var response = admitStaged(earlier.identity(), request(earlier));
+            var context = admission.publicFeedbackHistory(earlier.identity()).publicationContext();
+            UUID delivered = admission
+                    .publishPackage(earlier.identity(), composition(response, SUMMARY, context))
+                    .pieces()
+                    .getFirst()
+                    .feedbackId();
+            deliveredOnTheWork(earlier.workspaceId(), delivered);
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                var sealed = composerHandoff(review);
+
+                var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+                assertThat(prompt.publicHistory()).contains(SUMMARY);
+                var receipt = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT payload::text FROM person_evidence_copy WHERE job_id = ? AND state = 'READY'",
+                        String.class,
+                        review.identity().jobId())));
+                assertThat(receipt.path("copiedJobs").toString())
+                        .contains(earlier.identity().jobId().toString());
+                assertThat(List.of(mapper.convertValue(receipt.path("identities"), PersonCopyIdentity[].class)))
+                        .contains(reviewer);
+                var person = new PersonScope(
+                        null,
+                        List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), reviewer.subject(), null)),
+                        List.of());
+                Set<UUID> erased =
+                        Objects.requireNonNull(transactions.execute(status -> evidenceErasure.jobsContaining(person)));
+                assertThat(erased).contains(review.identity().jobId());
+                Boolean before = transactions.execute(status -> {
+                    copyFence.holdForCapture();
+                    return workPlaces.vouches(sealed);
+                });
+                assertThat(before).as("before the erasure").isTrue();
+
+                jdbc.update(
+                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                                + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
+                        provider.getId(),
+                        reviewer.subject());
+                Boolean vouched = transactions.execute(status -> {
+                    copyFence.holdForCapture();
+                    return workPlaces.vouches(sealed);
+                });
+                assertThat(vouched).isFalse();
+            }
+        }
+    }
+
+    /** The piece's summary was posted on the work, so its words are public history. */
+    private void deliveredOnTheWork(long workspaceId, UUID feedbackId) {
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = now(), posted_at = now(),"
+                        + " external_ref = 'PRR_earlier' WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0));
+        jdbc.update(
+                "UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                feedbackId);
+    }
+
+    /**
+     * The composer of a work place reads only scoped projections bound to the workspace, the public audience, the place
+     * kind and the place (ADR 0121 decisions 4 to 6). Each case sets up row-level fixtures beside a real sealed handoff.
+     */
+    @Nested
+    class IsolationTest {
+        private static final String PRIVATE_WORDS = "Only the developer reads this sentence.";
+
+        @Test
+        void shouldNotSeeAPrivateRowInAMixedTable() {
+            try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+                // An earlier review of the same work left private feedback and an unposted copy for the same developer.
+                UUID earlier = UUID.randomUUID();
+                jdbc.update(
+                        "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
+                                + "version_kind,audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),"
+                                + "'ITEM_REVISION','PERSONAL')",
+                        earlier,
+                        review.workspaceId(),
+                        review.item().itemId(),
+                        review.itemVersion());
+                var now = Instant.now();
+                var hidden = new ArrayList<UUID>();
+                for (var destination : List.of(
+                        FeedbackDestination.PRACTICE_PAGE,
+                        FeedbackDestination.CONVERSATION,
+                        FeedbackDestination.ON_WORK))
+                    hidden.add(feedback.saveAndFlush(Feedback.builder()
+                                    .id(UUID.randomUUID())
+                                    .workspaceId(review.workspaceId())
+                                    .reviewId(earlier)
+                                    .itemId(review.item().itemId())
+                                    .developerId(review.developerId())
+                                    .destination(destination)
+                                    .state(
+                                            destination == FeedbackDestination.ON_WORK
+                                                    ? FeedbackState.READY
+                                                    : FeedbackState.DELIVERED)
+                                    .body(PRIVATE_WORDS)
+                                    .createdAt(now)
+                                    .deliveredAt(destination == FeedbackDestination.ON_WORK ? null : now)
+                                    .build())
+                            .getId());
+                var sealed = composerHandoff(review);
+
+                var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+                for (var read : List.of(prompt.system(), prompt.input(), prompt.publicHistory()))
+                    assertThat(read).doesNotContain(PRIVATE_WORDS);
+                for (var id : hidden) assertThat(prompt.publicHistory()).doesNotContain(id.toString());
+            }
+        }
+
+        @Test
+        void shouldResolveAForeignIdToNothing() {
+            try (var first = claimedReview(FeedbackMode.AUTOMATIC);
+                    var second = claimedReview(FeedbackMode.AUTOMATIC)) {
+                var own = composerHandoff(first);
+                var foreign = composerHandoff(second);
+                var prompt = workPlaces.prompt(own).orElseThrow();
+                assertThat(own.workspaceId()).isNotEqualTo(foreign.workspaceId());
+
+                // Each mix of a valid ID of the other work place, or of its workspace, with this one's.
+                var mixed = List.of(
+                        new SealedReviewRef(
+                                own.workspaceId(), foreign.reviewId(), foreign.jobId(), foreign.admissionDigest()),
+                        new SealedReviewRef(foreign.workspaceId(), own.reviewId(), own.jobId(), own.admissionDigest()),
+                        new SealedReviewRef(
+                                own.workspaceId(), own.reviewId(), foreign.jobId(), foreign.admissionDigest()),
+                        new SealedReviewRef(own.workspaceId(), own.reviewId(), own.jobId(), foreign.admissionDigest()));
+                for (var ref : mixed) {
+                    assertThat(workPlaces.prompt(ref)).as("%s", ref).isEmpty();
+                    assertThat(workPlaces.call(PlaceKind.WORK_PLACE, ref, prompt, "check_package", "{}"))
+                            .as("%s", ref)
+                            .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                    List.of("The review's work place is gone")));
+                }
+            }
+        }
+
+        @Test
+        void shouldRefuseAToolThatThePlaceKindOrThePromptDoesNotBind() {
+            try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+                var sealed = composerHandoff(review);
+                var prompt = workPlaces.prompt(sealed).orElseThrow();
+
+                assertThat(workPlaces.call(PlaceKind.CHANNEL_THREAD, sealed, prompt, "check_package", "{}"))
+                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                List.of("There is no tool named check_package; this turn has no tools.")));
+                assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "publish_package", "{}"))
+                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of(
+                                "There is no tool named publish_package; the tools of this turn are check_package.")));
+            }
         }
     }
 
@@ -1250,15 +1645,136 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * ADR 0160, amendment of 2026-12-08, confirmation 1: a work place's seal writes one reference to the inbox of the
+     * reviewed item's work place, with no account, and no row that an account owns.
+     */
     @Test
-    void shouldPinTheWorkPlaceWhenTheAuthorMadeNoAiChoice() {
+    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorMadeNoAiChoice() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
             jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
+            withMentorSelected(review, () -> {
+                seal(review);
+                seal(review);
+            });
             assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_NOT_CONSENTING", "WORK_PLACE");
-            assertThat(mentorEvents(review)).isEmpty();
+            assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
+                assertThat(event.get("owner_kind")).isEqualTo("WORK_PLACE");
+                assertThat(event.get("work_place_id")).isEqualTo(review.item().itemId());
+                assertThat(event.get("account_id")).isNull();
+                assertThat(event.get("team_id")).isNull();
+                assertThat(event.get("kind")).isEqualTo("REVIEW_SEALED");
+                assertThat(event.get("disposition")).isEqualTo("PENDING");
+                assertThat(event.get("job_id")).isEqualTo(review.identity().jobId());
+                assertThat(event.get("admission_digest")).isEqualTo(job.getAdmissionDigest());
+            });
+            var otherPlace = transactions.execute(status -> {
+                owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId() + 1);
+                return jdbc.queryForList(
+                        "SELECT id FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                        review.workspaceId(),
+                        review.reviewId());
+            });
+            assertThat(otherPlace).as("another work place's binding").isEmpty();
+            // One transaction binds one owner: a work place never shares it with an account or a team.
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        owners.ofWorkPlaceJob(
+                                review.workspaceId(), review.item().itemId());
+                        owners.ofJob(review.developerId());
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        owners.ofJob(review.developerId());
+                        owners.ofWorkPlaceJob(
+                                review.workspaceId(), review.item().itemId());
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        owners.ofWorkPlaceJob(
+                                review.workspaceId(), review.item().itemId());
+                        owners.ofTeamJob(review.workspaceId(), UUID.randomUUID());
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                            Integer.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .as("one event of the review, for any owner")
+                    .isOne();
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_owner WHERE account_id=?",
+                            Integer.class,
+                            review.developerId()))
+                    .as("no account-owned row")
+                    .isZero();
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_request WHERE workspace_id=? AND review_id=?",
+                            Integer.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .as("the seal opens no request: only the mentor's intake does")
+                    .isZero();
+
+            transactions.executeWithoutResult(status -> lifecycle.purgeAgain(review.workspaceId()));
+            assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                            Integer.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .as("the workspace's purge erases the work place's inbox")
+                    .isZero();
         }
+    }
+
+    /**
+     * Confirmation 5: a refused reference records the stop reason on the job, writes nothing to the work place's inbox,
+     * and starts no composition.
+     */
+    @Test
+    void shouldRecordTheStopReasonAndWriteNoReferenceWhenTheWorkPlacesInboxRefusesIt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            unpinnedAndStaged(review);
+            // Another admission's event of the review already exists, so the work place's insert meets it.
+            assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
+            assertThat(workPlaceEvents(review)).isEmpty();
+            assertThat(mentorEvents(review))
+                    .singleElement()
+                    .satisfies(
+                            event -> assertThat(event.get("admission_digest")).isEqualTo("f".repeat(64)));
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT count(*) FROM mentor_request WHERE workspace_id=? AND review_id=?",
+                                    Integer.class,
+                                    review.workspaceId(),
+                                    review.reviewId()))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM agent_run r JOIN review_job j ON j.run_id = r.id"
+                                    + " WHERE j.review_id = ? AND r.kind = 'REVIEW_COMPOSE'",
+                            Integer.class,
+                            review.reviewId()))
+                    .as("no composition starts")
+                    .isZero();
+        }
+    }
+
+    /** The review's inbox reference, read as its work place: row-level security hides it from everyone else. */
+    private List<Map<String, @Nullable Object>> workPlaceEvents(ClaimedReview review) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
+            return jdbc.queryForList(
+                    "SELECT * FROM mentor_event WHERE workspace_id=? AND review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+        }));
     }
 
     @Test
@@ -2562,7 +3078,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     meters,
                     mock(FeedbackRepair.class),
                     trace,
-                    new CompositionPlans(admission, continuation, assignments, descriptors, mapper, trace));
+                    new CompositionPlans(
+                            admission,
+                            continuation,
+                            assignments,
+                            descriptors,
+                            mapper,
+                            trace,
+                            new ReviewAttemptCustody(agentRuns),
+                            meters));
             // The sandbox's composer loop finds no time left before its first call, so it closes every destination
             // with the deadline; on the last attempt the server withholds them instead of handing them on.
             var identity = new ResultAdmissionService.AdmissionIdentity(
@@ -2667,6 +3191,40 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWithholdThePreparedObservationAsWorkCopyOffWhenTheWorkspaceTurnedTheCopyOffBeforeTheSend() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var response = admitStaged(review.identity(), request(review));
+            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
+            var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
+            jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
+
+            ActionTestSupport.drain(executor, jdbc);
+
+            assertThat(github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber())))
+                    .isEmpty();
+            assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
+                    .hasValueSatisfying(row -> {
+                        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+                        assertThat(row.getDeliveredAt()).isNull();
+                    });
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), feedbackId))
+                    .singleElement()
+                    .satisfies(copy -> {
+                        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                        assertThat(copy.getWriteStartedAt()).isNull();
+                        assertThat(copy.getExternalRef()).isNull();
+                    });
+            // The refusal is the only reason on the review's pieces: never missing evidence, never a capture failure.
+            assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
+                            review.workspaceId(), review.reviewId()))
+                    .extracting(Feedback::getStopReason)
+                    .containsOnly(FeedbackStopReason.WORK_COPY_OFF);
+        }
+    }
+
+    @Test
     void shouldWithholdThePreparedObservationWithoutPostingWhenThePullRequestMovedBeforeTheSend() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
@@ -2752,7 +3310,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.READY));
 
             github.head(review.repository(), review.pullRequestNumber(), "a".repeat(40));
-            ActionTestSupport.due(jdbc, "feedback:" + feedbackId);
+            jdbc.update("""
+                    UPDATE agent_action SET next_attempt_at = now() - interval '1 second'
+                    WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND state = 'ADMITTED'
+                    """, review.workspaceId(), "feedback:" + feedbackId + ":");
             ActionTestSupport.drain(executor, jdbc);
 
             assertThat(github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber())))
@@ -2770,8 +3331,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             github.head(review.repository(), review.pullRequestNumber(), null);
-            jdbc.update(
-                    "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ?", "feedback:" + feedbackId);
+            jdbc.update("""
+                    UPDATE agent_action SET attempts = max_attempts - 1
+                    WHERE workspace_id = ? AND starts_with(idempotency_key, ?)
+                    """, review.workspaceId(), "feedback:" + feedbackId + ":");
 
             ActionTestSupport.drain(executor, jdbc);
 
@@ -2867,7 +3430,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), ended.getId()))
                     .isPresent();
             assertThat(jobs.findById(ended.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
-            Instant resumeFrom = Instant.now();
             decisions.decide(
                     review.workspaceId(),
                     feedbackId,
@@ -2880,15 +3442,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // The approved post's readback resumes the composition.
             ActionTestSupport.drain(executor, jdbc);
             var resumed = jobs.findById(ended.getId()).orElseThrow();
-            assertThat(ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(agentRuns
+            // The resumed composition's window starts at its claim, not while it waits in the queue.
+            assertThat(agentRuns
                             .find(new AgentRunRef(resumed.getRunId(), review.workspaceId()))
                             .orElseThrow()
-                            .getDeadline())))
-                    .isBetween(
-                            resumeFrom
-                                    .plus(reviewProperties.compositionTimeout())
-                                    .minusMillis(1),
-                            Instant.now().plus(reviewProperties.compositionTimeout()));
+                            .getDeadline())
+                    .isNull();
             assertThat(resumed.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(jdbc.queryForObject(
                             "SELECT status FROM review WHERE workspace_id=? AND id=?",
@@ -3280,15 +3839,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             assertThat(retained.getExpiresAt()).isEqualTo(original.getExpiresAt());
             assertThat(retained.getBasisDigest()).isEqualTo(original.getBasisDigest());
-            assertThat(retained.getPayload().path("tools")).hasSize(1);
-            assertThat(retained.getPayload().path("tools").path(0).path("arguments"))
-                    .isEqualTo(arguments);
-            assertThat(retained.getPayload()
-                            .path("tools")
-                            .path(0)
-                            .path("outcome")
-                            .asString())
-                    .isEqualTo("Placement accepted.");
+            assertThat(retained.getTools()).hasSize(1);
+            assertThat(retained.getTools().path(0).path("arguments")).isEqualTo(arguments);
+            assertThat(retained.getTools().path(0).path("outcome").asString()).isEqualTo("Placement accepted.");
         }
     }
 
@@ -3325,7 +3878,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .findByWorkspaceIdAndJobId(
                             review.workspaceId(), review.identity().jobId())
                     .orElseThrow();
-            assertThat(retained.getPayload().path("tools")).hasSize(1);
+            assertThat(retained.getTools()).hasSize(1);
         }
     }
 
@@ -3374,7 +3927,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .side(CitationSide.NEW)
                     .state(FeedbackCopyState.POSTED)
                     .writeKey(copyId.toString())
-                    .writeMarker(FeedbackIds.writeMarker(copyId))
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
                     .writeStartedAt(now)
                     .postedAt(now)
                     .externalRef("PRRC_" + UUID.randomUUID())
@@ -3467,8 +4020,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             compositionBases
                     .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                     .orElseThrow()
-                    .getPayload()
-                    .path("tools")
+                    .getTools()
                     .forEach(entry -> traced.add(entry.path("tool").asString() + ":"
                             + entry.path("published").asBoolean(false)));
             assertThat(traced)
@@ -3561,10 +4113,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var next = agentRuns
                     .find(new AgentRunRef(retry.getRunId(), review.workspaceId()))
                     .orElseThrow();
-            var workEnds = ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(next.getDeadline()));
-            assertThat(workEnds)
-                    .isAfter(next.getAvailableAt()
-                            .plus(reviewProperties.compositionTimeout().dividedBy(2)));
+            // The retry's window starts at its claim, after its backoff and any queue wait.
+            assertThat(next.getDeadline()).isNull();
             assertThat(next.getAvailableAt()).isAfter(next.getCreatedAt());
             assertThat(agentRuns.find(new AgentRunRef(composing, review.workspaceId())))
                     .isEmpty();
@@ -3623,8 +4173,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var next = agentRuns
                         .find(new AgentRunRef(queued.getRunId(), review.workspaceId()))
                         .orElseThrow();
-                assertThat(ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(next.getDeadline())))
-                        .isEqualTo(next.getAvailableAt().plus(reviewProperties.compositionTimeout()));
+                assertThat(next.getDeadline()).isNull();
                 assertThat(next.getAvailableAt()).isAfter(next.getCreatedAt());
                 assertThat(agentRuns.isCurrent(
                                 new AgentRunRef(previous, review.workspaceId()), ReviewRunKind.epoch(previousAttempt)))
@@ -3663,8 +4212,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         calls.incrementAndGet();
                         return mapper.createObjectNode();
                     })) {
-                composing = queuedComposition(
-                        job, ReviewRunKind.compositionRunDeadline(Instant.now().minusSeconds(1)));
+                // Its work deadline passed a second ago; the run's one-minute close window is still open.
+                composing = queuedComposition(job, Instant.now().plusSeconds(59));
                 assertThat(gateway.drive(gateway.sandbox(review.workspaceId(), subjectOf(composing))))
                         .isEqualTo("{\"ended\":204}");
             }
@@ -3680,6 +4229,114 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     });
             assertThat(count(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "withheld"))
                     .isGreaterThan(before);
+        }
+    }
+
+    @Test
+    void shouldContinueACompositionOnAFreshRunWhenItsDeadlinePassesWithAttemptsLeft() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var sealed = resultIds(review);
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            composeRun(job);
+            var current = claimAgain(job);
+            UUID overdue = current.getRunId();
+            double before = count(
+                    AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "overrun_continued");
+            jdbc.update(
+                    "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", overdue);
+
+            reaper.reap();
+
+            // The overdue run is gone, and a fresh run with its own window continues the composition.
+            assertThat(agentRuns.find(new AgentRunRef(overdue, review.workspaceId())))
+                    .isEmpty();
+            var continued = jobs.findById(job.getId()).orElseThrow();
+            assertThat(continued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(continued.getRunId()).isNotEqualTo(overdue);
+            assertThat(continued.spentAttempts()).isEqualTo(current.spentAttempts() + 1);
+            var next = agentRuns
+                    .find(new AgentRunRef(continued.getRunId(), review.workspaceId()))
+                    .orElseThrow();
+            assertThat(next.getKind()).isEqualTo(AgentRunKind.REVIEW_COMPOSE);
+            assertThat(next.getState()).isEqualTo(AgentRunState.QUEUED);
+            assertThat(next.getDeadline()).isNull();
+            // Nothing about the review is settled: its results stay, and it waits for the next attempt.
+            assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
+            assertThat(jdbc.queryForMap(
+                            "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsEntry("status", "QUEUED")
+                    .containsEntry("stop_reason", null);
+            assertThat(count(
+                            AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED,
+                            "cause",
+                            "deadline",
+                            "outcome",
+                            "overrun_continued"))
+                    .isGreaterThanOrEqualTo(before + 1);
+        }
+    }
+
+    @Test
+    void shouldGiveTheSuccessorOfACompositionWithoutAStartWindowTheWindowOfItsInputs() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            // A composition of the previous release: queued with a deadline and no start window.
+            UUID previous = queuedComposition(job, Instant.now().plus(Duration.ofHours(1)));
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, previous))
+                    .isNull();
+            claimAgain(job);
+            jdbc.update(
+                    "UPDATE agent_run SET deadline = clock_timestamp() - interval '1 second' WHERE id = ?", previous);
+
+            reaper.reap();
+
+            var continued = jobs.findById(job.getId()).orElseThrow();
+            assertThat(continued.getRunId()).isNotEqualTo(previous);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?",
+                            Long.class,
+                            continued.getRunId()))
+                    .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+        }
+    }
+
+    @Test
+    void shouldCloseACompositionThatNoSandboxClaimedWithinItsStartWindowAsUnconfirmed() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            var sealed = resultIds(review);
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            UUID queued = composeRun(job);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, queued))
+                    .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+            // No sandbox claimed it while its retained inputs lasted.
+            jdbc.update("UPDATE agent_run SET available_at = now() - interval '25 hours' WHERE id = ?", queued);
+
+            reaper.reap();
+            ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+            completion.tick();
+
+            assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id = ?", queued))
+                    .containsEntry("state", "ENDED")
+                    .containsEntry("stop_reason", "NOT_STARTED");
+            assertThat(Objects.requireNonNull(
+                                    jobs.findById(job.getId()).orElseThrow().getOutput())
+                            .path("outcome")
+                            .asString())
+                    .isEqualTo("COMPOSITION_UNCONFIRMED");
+            assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
+            assertThat(jdbc.queryForMap(
+                            "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsEntry("status", "PARTIAL")
+                    .containsEntry("stop_reason", "COMPOSITION_UNCONFIRMED");
         }
     }
 
@@ -3777,8 +4434,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 compositionBases
                         .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                         .orElseThrow()
-                        .getPayload()
-                        .path("tools")
+                        .getTools()
                         .forEach(entry -> {
                             if (entry.path("destination").asString().equals("ON_WORK"))
                                 traced.add(entry.path("tool").asString());
@@ -3823,8 +4479,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .find(new AgentRunRef(composeRun, review.workspaceId()))
                         .orElseThrow();
                 assertThat(created.getAvailableAt()).isEqualTo(created.getCreatedAt());
+                // The window starts at the composition's claim, so its time in the queue does not count.
                 assertThat(ReviewRunKind.compositionWorkDeadline(Objects.requireNonNull(created.getDeadline())))
-                        .isEqualTo(created.getAvailableAt().plus(reviewProperties.compositionTimeout()));
+                        .isEqualTo(Objects.requireNonNull(created.getStartedAt())
+                                .plus(reviewProperties.compositionTimeout()));
             } finally {
                 model.disposeNow();
             }
@@ -4007,8 +4665,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(compositionBases
                                 .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
                                 .orElseThrow()
-                                .getPayload()
-                                .path("tools")
+                                .getTools()
                                 .valueStream()
                                 .map(entry -> entry.path("tool").asString()))
                         .containsExactly("check_package");
@@ -4106,7 +4763,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     Duration.between(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant(),
-                            deadline));
+                            deadline),
+                    null);
             assertThat(jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), composing.id()))
                     .isOne();
             agentRuns.retire(fence.run());
@@ -4124,8 +4782,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /* A developer who allows AI reviews, or not, bound to the model that the review's job froze. */
     private static ReviewMemberAiPolicy composingPolicy(boolean permits) {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any())).thenReturn(permits);
-        when(policy.binding(any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
+        when(policy.permitsReview(any(), any())).thenReturn(permits);
+        when(policy.binding(any(), any())).thenReturn(Optional.of(new WorkspaceModelAssignment()));
         return policy;
     }
 
@@ -4213,7 +4871,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionPlans plans() {
-        return new CompositionPlans(admission, continuation, assignments, descriptors, mapper, toolTrace);
+        return new CompositionPlans(
+                admission,
+                continuation,
+                assignments,
+                descriptors,
+                mapper,
+                toolTrace,
+                new ReviewAttemptCustody(agentRuns),
+                meters);
     }
 
     private static CompositionSessions.ToolCall toolCall(
@@ -4232,8 +4898,31 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition) {
+        return claimedReview(mode, definition, List.of(), false);
+    }
+
+    private ClaimedReview claimedReview(FeedbackMode mode, PracticeDefinition definition, boolean withCheckout) {
+        return claimedReview(mode, definition, List.of(), withCheckout);
+    }
+
+    /** A claimed review whose capture also copied {@code alsoCopied}, besides the author. */
+    private ClaimedReview claimedReview(
+            FeedbackMode mode, PracticeDefinition definition, List<PersonCopyIdentity> alsoCopied) {
+        return claimedReview(mode, definition, alsoCopied, false);
+    }
+
+    private ClaimedReview claimedReview(
+            FeedbackMode mode,
+            PracticeDefinition definition,
+            List<PersonCopyIdentity> alsoCopied,
+            boolean withCheckout) {
         var scenario = data.scenario(definition);
         var workspace = scenario.workspace();
+        // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
+        // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
+        jdbc.update(
+                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
+                workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),
@@ -4315,10 +5004,30 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 pullItem.getSourceId(),
                 pullItem.getParentId(),
                 null);
-        var version = itemSource.currentVersion(item).orElseThrow();
-
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);
-        long developerId = Objects.requireNonNull(scenario.account().getId());
+        return claim(
+                new ClaimedWork(
+                        reviewed,
+                        item,
+                        provider,
+                        authorNativeId,
+                        Objects.requireNonNull(pull.getId()),
+                        repository.getNameWithOwner(),
+                        pull.getNumber()),
+                alsoCopied,
+                withCheckout);
+    }
+
+    /** A new review of the work, claimed with its own job and capture, as another review of the same item is. */
+    private ClaimedReview claim(ClaimedWork work, List<PersonCopyIdentity> alsoCopied, boolean withCheckout) {
+        var now = Instant.now();
+        var reviewed = work.reviewed();
+        var workspace = reviewed.workspace();
+        var item = work.item();
+        var provider = work.provider();
+        long authorNativeId = work.authorNativeId();
+        var version = itemSource.currentVersion(item).orElseThrow();
+        long developerId = Objects.requireNonNull(reviewed.account().getId());
         var pending = admissions.pending(reviewed, now, developerId, version.value());
         jdbc.update(
                 "UPDATE review SET base_version=? WHERE workspace_id=? AND id=?",
@@ -4330,13 +5039,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         files.beginPersonCapture(job);
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
+        alsoCopied.forEach(recorder::recordIdentity);
         var captured = capture(record);
-        var inputs = files.prepare(
-                job,
-                new PreparedEvidence(
-                        Map.of(RECORD, record, "INDEX.json", mapper.writeValueAsBytes(captured.path("manifest"))),
-                        null),
-                null);
+        var capturedFiles = new TreeMap<String, byte[]>();
+        capturedFiles.put(RECORD, record);
+        if (withCheckout) addRepositoryCapture(captured, capturedFiles);
+        capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
+        var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
         job.setCapture(captured);
         job.setConfigSnapshot(new ConfigSnapshot(
                         ConfigSnapshot.SCHEMA_VERSION,
@@ -4360,17 +5069,28 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return new ClaimedReview(
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), workspace.getId(), 0, job.getRunId()),
                 pending.review().getId(),
-                scenario.practice().getId(),
-                scenario.practice().getSlug(),
+                reviewed.practice().getId(),
+                reviewed.practice().getSlug(),
                 item,
                 version.value(),
                 developerId,
-                pull.getId(),
-                repository.getNameWithOwner(),
-                pull.getNumber(),
+                work.pullRequestId(),
+                work.repository(),
+                work.pullRequestNumber(),
                 inputs,
-                pending);
+                pending,
+                work);
     }
+
+    /** The work that a claimed review reviews, so that a later review can claim the same work. */
+    private record ClaimedWork(
+            ReviewIntegrationData.Scenario reviewed,
+            ItemRef item,
+            IdentityProvider provider,
+            long authorNativeId,
+            long pullRequestId,
+            String repository,
+            int pullRequestNumber) {}
 
     /* What the worker's capture recorded: the pull request record, staged and citable as one text. */
     private ObjectNode capture(byte[] record) {
@@ -4388,6 +5108,45 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .put("stagedPath", RECORD)
                 .put("sha256", sha256);
         return capture;
+    }
+
+    private void addRepositoryCapture(ObjectNode capture, Map<String, byte[]> files) {
+        String head = "a".repeat(40);
+        String base = "b".repeat(40);
+        var source = EvidenceSnapshotFixtures.availableSource(capture, TREE_SOURCE, head + ":" + base);
+        EvidenceSnapshotFixtures.file(capture, source, TREE_HEAD, "0".repeat(64));
+        EvidenceSnapshotFixtures.file(
+                capture, source, SandboxLayout.REPO_MOUNT_RELATIVE + ".git/hephaestus-captured-refs", "1".repeat(64));
+        byte[] change = mapper.writeValueAsBytes(mapper.createObjectNode()
+                .put("base_sha", base)
+                .put("head_sha", head)
+                .put("diff", """
+                    diff --git a/%1$s b/%1$s
+                    new file mode 100644
+                    --- /dev/null
+                    +++ b/%1$s
+                    @@ -0,0 +1,2 @@
+                    +Export handler
+                    +%2$s
+                    """.formatted(TREE_FILE, QUOTE)));
+        var diff = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.diff", base + ":" + head);
+        EvidenceSnapshotFixtures.file(capture, diff, CHANGE_RECORD, ProvenanceDigest.sha256Hex(change))
+                .put("bytes", change.length);
+        files.put(CHANGE_RECORD, change);
+        var texts = capture.withObject("manifest").withArray("citableTexts");
+        Map.of(TREE_FILE, "Export handler\n" + QUOTE + "\n", UNCITED_FILE, "Uncited checkout text\n")
+                .forEach((path, text) -> {
+                    var stagedPath = SandboxLayout.REPO_MOUNT_RELATIVE + path;
+                    var bytes = text.getBytes(StandardCharsets.UTF_8);
+                    files.put(stagedPath, bytes);
+                    texts.addObject()
+                            .put("source", TREE_SOURCE)
+                            .put("path", path)
+                            .put("side", "NEW")
+                            .put("commit", head)
+                            .put("stagedPath", stagedPath)
+                            .put("sha256", ProvenanceDigest.sha256Hex(bytes));
+                });
     }
 
     private AdmissionResponseDTO admitStaged(
@@ -4494,7 +5253,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             String repository,
             int pullRequestNumber,
             PreparedJobInputs inputs,
-            ReviewAdmissionData.Pending pending)
+            ReviewAdmissionData.Pending pending,
+            ClaimedWork work)
             implements AutoCloseable {
         long workspaceId() {
             return identity.workspaceId();

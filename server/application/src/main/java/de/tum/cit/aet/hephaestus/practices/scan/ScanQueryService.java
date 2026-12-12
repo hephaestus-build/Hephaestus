@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
@@ -16,12 +18,14 @@ import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeRefDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanProgressDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportDTO;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.workspace.spi.RepositoryVisibilityConfirmations;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -47,11 +51,19 @@ public class ScanQueryService {
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
     private final ReviewContentStates contentStates;
+    private final StoredRepositoryVisibility storedVisibility;
+    private final RepositoryVisibilityConfirmations confirmations;
+    private final TeamReaders readers;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
         var page = reviews.findScans(
-                ReviewKind.SCAN.name(), workspaceId, repositoryItemId, status == null ? null : status.name(), pageable);
+                ReviewKind.SCAN.name(),
+                workspaceId,
+                repositoryItemId,
+                status == null ? null : status.name(),
+                TeamReaders.parameter(readers.readableTeams(workspaceId)),
+                pageable);
         if (page.isEmpty()) return page.map(this::summary);
         var refs = references.items(
                 workspaceId, page.stream().map(Review::getItemId).distinct().toList());
@@ -76,10 +88,10 @@ public class ScanQueryService {
     }
 
     public ScanSummaryDTO summary(Review review) {
-        return summary(review, reports.currentCounts(review));
+        return summary(review, contentStates.shows(review.getWorkspaceId(), review), reports.currentCounts(review));
     }
 
-    private ScanSummaryDTO summary(Review review, ScanCountsDTO counts) {
+    private ScanSummaryDTO summary(Review review, boolean shown, ScanCountsDTO counts) {
         var frozen = reports.recorded(review);
         var refs = references.items(review.getWorkspaceId(), List.of(review.getItemId()));
         var account = review.getRequestedById() == null
@@ -87,18 +99,12 @@ public class ScanQueryService {
                 : references
                         .accounts(review.getWorkspaceId(), List.of(review.getRequestedById()))
                         .get(review.getRequestedById());
-        return summary(
-                review,
-                contentStates.shows(review.getWorkspaceId(), review),
-                Objects.requireNonNull(refs.get(review.getItemId())),
-                account,
-                frozen,
-                counts);
+        return summary(review, shown, Objects.requireNonNull(refs.get(review.getItemId())), account, frozen, counts);
     }
 
     /**
      * A reader whom the guard does not let read the team reads a team scan's metadata only (ADR 0167 decision 3), and
-     * not who asked for it.
+     * not who asked for it. Its times are UTC days (ADR 0125 decision 14).
      */
     private ScanSummaryDTO summary(
             Review review,
@@ -107,30 +113,31 @@ public class ScanQueryService {
             @Nullable AccountRefDTO account,
             FrozenScanReport frozen,
             ScanCountsDTO counts) {
+        var startedAt = review.getChecks().path("startedAt").isString()
+                ? Instant.parse(review.getChecks().path("startedAt").asString())
+                : null;
         return new ScanSummaryDTO(
                 review.getId(),
                 shown ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN,
-                shown ? repository : ReviewContentStates.withheld(repository),
-                review.getChecks().path("ref").asString(),
-                Objects.requireNonNull(review.getItemVersion()),
+                shown ? repository : ReviewContentStates.withheld(repository, true),
+                shown ? review.getChecks().path("ref").asString() : null,
+                shown ? Objects.requireNonNull(review.getItemVersion()) : null,
                 review.getOrigin(),
                 review.getStatus(),
                 shown ? account : null,
-                review.getCreatedAt(),
-                review.getChecks().path("startedAt").isString()
-                        ? Instant.parse(review.getChecks().path("startedAt").asString())
-                        : null,
-                review.getCompletedAt(),
+                shown ? review.getCreatedAt() : ReviewContentStates.day(review.getCreatedAt()),
+                shown ? startedAt : ReviewContentStates.dayOrNull(startedAt),
+                shown ? review.getCompletedAt() : ReviewContentStates.dayOrNull(review.getCompletedAt()),
                 frozen.practices().size(),
                 shown ? counts : null,
-                frozen.baselineScanId(),
+                shown ? frozen.baselineScanId() : null,
                 review.getStopReason());
     }
 
     public ScanDetailDTO detail(long workspaceId, UUID id) {
         var review = reports.require(workspaceId, id);
         var counts = reports.currentCounts(review);
-        var summary = summary(review, counts);
+        var summary = summary(review, contentStates.shows(workspaceId, review), counts);
         var report = reports.recorded(review);
         var usage = runtime.usage(workspaceId, id);
         var jobs = runtime.jobCounts(workspaceId, List.of(id)).getOrDefault(id, Map.of());
@@ -170,7 +177,9 @@ public class ScanQueryService {
         var expired = reports.expired(review);
         int withheld = expired ? 0 : reports.withheldProofPairs(review, null);
         return new ScanReportDTO(
-                summary(review),
+                // One admission decision per request: requireShown admitted this read, and a second membership read
+                // that disagreed would mark the summary hidden beside the report's content.
+                summary(review, true, reports.currentCounts(review)),
                 review.getStatus() == ReviewStatus.COMPLETE,
                 recorded.listingComplete(),
                 recorded.baselineScanId(),
@@ -193,6 +202,26 @@ public class ScanQueryService {
                                 ? recorded.expiredProofPairs() == 0
                                         ? recorded.recordedCounts().reviewed()
                                         : recorded.expiredProofPairs()
-                                : 0));
+                                : 0,
+                        repositoryVisibility(review)));
+    }
+
+    /**
+     * Whether the scan's repository is public, as Hephaestus last recorded it and a sync or a GitLab system hook confirmed it recently: only such
+     * a scan exports (ADR 0125 decision 7). An item that names no repository is not public.
+     */
+    public ScanRepositoryVisibility repositoryVisibility(Review review) {
+        var item = references
+                .referenced(review.getWorkspaceId(), List.of(review.getItemId()))
+                .get(review.getItemId());
+        Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
+                ? null
+                : item.ref().sourceId();
+        var stored =
+                repository == null ? null : storedVisibility.stored(repository).orElse(null);
+        if (stored == null || !stored.publicOnProvider()) return ScanRepositoryVisibility.NOT_PUBLIC;
+        return confirmations.confirmedPublic(review.getWorkspaceId(), stored.nativeId())
+                ? ScanRepositoryVisibility.PUBLIC
+                : ScanRepositoryVisibility.UNCONFIRMED;
     }
 }

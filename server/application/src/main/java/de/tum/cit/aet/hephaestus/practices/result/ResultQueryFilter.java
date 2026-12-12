@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +24,7 @@ public record ResultQueryFilter(
         @Nullable Boolean disagreed,
         @Nullable Instant from,
         @Nullable Instant to,
-        Set<UUID> readableTeams) {
+        TeamContent teamContent) {
     public static final ResultQueryFilter ALL =
             new ResultQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
@@ -59,11 +59,14 @@ public record ResultQueryFilter(
                 disagreed,
                 from,
                 to,
-                Set.of());
+                TeamContent.NONE);
     }
 
-    /** This filter, also reading the results of the team reviews of {@code teams} (ADR 0167 decision 3). */
-    public ResultQueryFilter readableBy(Set<UUID> teams) {
+    /**
+     * This filter, also reading the results of the team reviews of the teams in {@code content} (ADR 0167 decision 3).
+     * It excludes reviews whose submitted version ended.
+     */
+    public ResultQueryFilter readableBy(TeamContent content) {
         return new ResultQueryFilter(
                 reviewId,
                 itemId,
@@ -79,6 +82,6 @@ public record ResultQueryFilter(
                 disagreed,
                 from,
                 to,
-                Set.copyOf(teams));
+                content);
     }
 }

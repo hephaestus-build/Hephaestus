@@ -45,19 +45,6 @@ export function usePracticeReviewSettingsMutation(
 							}
 						: {}),
 					...(patch.reviewScope ? { reviewScope: patch.reviewScope } : {}),
-					...(patch.deliveryStatus ? { deliveryStatus: patch.deliveryStatus } : {}),
-					...(patch.defaultFeedbackMode
-						? {
-								defaultFeedbackMode: patch.defaultFeedbackMode,
-								defaultFeedbackModeOverride: patch.defaultFeedbackMode,
-							}
-						: {}),
-					...(patch.deliverToMerged === undefined
-						? {}
-						: {
-								deliverToMerged: patch.deliverToMerged,
-								deliverToMergedOverride: patch.deliverToMerged,
-							}),
 					...(patch.cooldownMinutes === undefined
 						? {}
 						: {

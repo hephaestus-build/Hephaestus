@@ -89,7 +89,7 @@ class ConversationContextKeysTest {
     @DisplayName("no item path is also a fixed document")
     void itemPathsAreNotFixedDocuments() {
         assertThat(ConversationContextKeys.ALLOWED_OUTPUT_KEYS)
-                .hasSize(14)
+                .hasSize(13)
                 .noneMatch(key ->
                         key.substring(ContentSource.OUTPUT_PREFIX.length()).contains("/"));
     }

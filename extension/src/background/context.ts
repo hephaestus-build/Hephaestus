@@ -36,6 +36,9 @@ export interface ContextApi {
 	workspaces: () => Promise<WorkspaceListItem[]>;
 	workspace: (slug: string) => Promise<Workspace | undefined>;
 	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
+}
+
+export interface ReportApi extends ContextApi {
 	trace: (slug: string, itemId: string) => Promise<OwnItemTrace | null>;
 }
 
@@ -170,6 +173,8 @@ interface Located {
 	stillThere: () => Promise<void>;
 }
 
+export type ReadyItemContext = Omit<ReadyContext, "trace" | "fetchedAt">;
+
 /**
  * Which work a request is about, from the tab's actual address and nothing the frame says, except
  * which row of the tab's list: a list row counts only when it is exactly a canonical work address of
@@ -203,21 +208,38 @@ async function locate(
  * first.
  */
 export async function resolveContext(
-	env: ContextEnvironment,
+	env: ContextEnvironment<ReportApi>,
 	tabId: number,
 	requestedSlug?: string,
 	subject: WorkSubject = THE_PAGE,
 ): Promise<ReviewContext> {
-	const { context } = await resolveLocated(env, tabId, requestedSlug, subject);
-	return context;
+	const resolved = await resolveLocated(env, tabId, requestedSlug, subject);
+	if (resolved.located === undefined) {
+		return resolved.context;
+	}
+	const { context, located } = resolved;
+	let trace: OwnItemTrace | null | undefined;
+	try {
+		trace = await env.api.trace(context.workspace.slug, context.item.id);
+	} catch (error) {
+		if (!(error instanceof WorkerError) || (error.code !== "network" && error.code !== "server")) {
+			throw error;
+		}
+	}
+	await located.stillThere();
+	return { ...context, trace, fetchedAt: env.now().toISOString() };
 }
+
+type LocatedContext =
+	| { context: Exclude<ReviewContext, ReadyContext>; located?: never }
+	| { context: ReadyItemContext; located: Located };
 
 async function resolveLocated(
 	env: ContextEnvironment,
 	tabId: number,
 	requestedSlug: string | undefined,
 	subject: WorkSubject,
-): Promise<{ context: ReviewContext; located?: Located }> {
+): Promise<LocatedContext> {
 	const located = await locate(env, tabId, subject);
 	if (located === undefined) {
 		return { context: { status: "unsupported-page" } };
@@ -256,8 +278,6 @@ async function resolveLocated(
 		};
 	}
 	const { site, dto, item } = chosen;
-	const trace = await env.api.trace(site.slug, item.id);
-	await located.stillThere();
 	return {
 		located,
 		context: {
@@ -268,18 +288,16 @@ async function resolveLocated(
 			item,
 			requestAllowed: dto.requestAllowed,
 			canInspectReviewDetails: dto.canInspectReviewDetails,
-			trace,
 			links: workLinks(env.instance.webAppOrigin, site.slug, item, dto.canInspectReviewDetails),
 			pageUrl: page.canonicalUrl,
 			view: page.view,
-			fetchedAt: env.now().toISOString(),
 		},
 	};
 }
 
 /** A resolved context, and the check that the tab still shows it — asked again before any reply. */
 export interface ReadyFence {
-	context: ReadyContext;
+	context: ReadyItemContext;
 	stillShowing: () => Promise<void>;
 }
 
@@ -308,7 +326,10 @@ export async function requireReady(
 	return { context, stillShowing: located.stillThere };
 }
 
-export function sameItem(itemId: string | undefined, context: Pick<ReadyContext, "item">): boolean {
+export function sameItem(
+	itemId: string | undefined,
+	context: Pick<ReadyItemContext, "item">,
+): boolean {
 	return itemId === context.item.id;
 }
 
@@ -325,7 +346,7 @@ export const RESULT_PAGE_SIZE = 25;
 // Reject the whole answer if the server returns another item's records.
 function requireOnlyThisItem(
 	itemIds: readonly (string | undefined)[],
-	context: ReadyContext,
+	context: ReadyItemContext,
 ): void {
 	if (!itemIds.every((itemId) => sameItem(itemId, context))) {
 		throw new WorkerError(
@@ -391,7 +412,7 @@ export async function resultPage(
  */
 function verifiedPermalink(
 	permalink: string | undefined,
-	context: ReadyContext,
+	context: ReadyItemContext,
 ): string | undefined {
 	if (permalink == null) {
 		return undefined;

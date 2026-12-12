@@ -164,6 +164,8 @@ spec:
             {{- end }}
             - name: HEPHAESTUS_RESEARCH_ORGANIZATION
               value: {{ $config.researchOrganization | quote }}
+            - name: HEPHAESTUS_RESEARCH_MIN_PEOPLE
+              value: {{ $config.researchMinPeople | quote }}
             - name: HEPHAESTUS_WORKSPACE_CREATIONPOLICY
               value: {{ $config.workspaceCreationPolicy | quote }}
             - name: HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED
@@ -322,8 +324,8 @@ spec:
               value: {{ $config.llmUsageRetention | quote }}
             - name: HEPHAESTUS_FEEDBACK_RETENTION
               value: {{ $config.feedbackRetention | quote }}
-            - name: HEPHAESTUS_TEAM_WORK_KEEP_AFTER_COURSE_END
-              value: {{ $config.teamWorkKeepAfterCourseEnd | quote }}
+            - name: HEPHAESTUS_TEAM_WORK_KEEP_AFTER_PROJECT_END
+              value: {{ $config.teamWorkKeepAfterProjectEnd | quote }}
             - name: HEPHAESTUS_PRIVACY_JOURNAL_RETENTION
               value: {{ .Values.privacyJournal.retention | quote }}
             {{- if and (not .Values.privacyJournal.backupsEnabled) .Values.postgresql.backup.enabled }}

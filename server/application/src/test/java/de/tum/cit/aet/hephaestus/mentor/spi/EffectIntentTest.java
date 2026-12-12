@@ -20,7 +20,7 @@ class EffectIntentTest {
     @ParameterizedTest
     @EnumSource(
             value = EffectKind.class,
-            names = {"RECEIPT", "ANSWER", "CONTINUATION", "TERMINAL_FAILURE", "RETRACT"})
+            names = {"RECEIPT", "ANSWER", "CONTINUATION", "TERMINAL_FAILURE"})
     void shouldRefuseARequestEffectWithoutItsRequest(EffectKind kind) {
         assertThatIllegalArgumentException().isThrownBy(() -> intent(kind, null, BASIS));
         assertThat(intent(kind, REQUEST, BASIS).request()).isEqualTo(REQUEST);
@@ -32,6 +32,13 @@ class EffectIntentTest {
             names = {"RETENTION_NOTICE", "UNPROMPTED_NOTICE"})
     void shouldAdmitANoticeWithoutARequest(EffectKind kind) {
         assertThat(intent(kind, null, null).request()).isNull();
+    }
+
+    /** A retract has its original's request: one when it removes a request's effect, none when it removes a notice. */
+    @Test
+    void shouldAdmitARetractWithItsOriginalsRequestOrNone() {
+        assertThat(intent(EffectKind.RETRACT, REQUEST, null).request()).isEqualTo(REQUEST);
+        assertThat(intent(EffectKind.RETRACT, null, null).request()).isNull();
     }
 
     @Test

@@ -245,8 +245,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
 
     private ProductFeedback submit(Account author) {
         var receipt = feedbackService.add(
-                new FeedbackRequestDTO(
-                        ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null, null),
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null),
                 Objects.requireNonNull(author.getId()),
                 null,
                 false);
@@ -273,7 +272,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
         var current = subscriptions.get(id);
         subscriptions.update(
                 id,
-                new UpdateNotificationPreferencesDTO(enabled, false, false, null),
+                new UpdateNotificationPreferencesDTO(enabled, false, null),
                 EntityTagPrecondition.parse(current.etag()),
                 true);
     }

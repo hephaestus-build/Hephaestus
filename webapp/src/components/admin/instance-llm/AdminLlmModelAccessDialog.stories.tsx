@@ -1,4 +1,4 @@
-import { fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { LlmModel } from "@/api/types.gen";
@@ -28,6 +28,7 @@ const meta = preview.meta({
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: {
+		workspacesRetryPending: false,
 		open: true,
 		onOpenChange: fn(),
 		model,
@@ -35,12 +36,55 @@ const meta = preview.meta({
 			{ id: 10, displayName: "Teaching team", workspaceSlug: "teaching" },
 			{ id: 11, displayName: "Research team", workspaceSlug: "research" },
 		],
-		isSubmitting: false,
+		pending: false,
 		onSave: fn(),
 	},
 });
 
-export const SelectedWorkspaces = meta.story();
+/**
+ * No consequence to show. The empty regions add no space: the last field ends at the body's own
+ * padding, not 16px above it.
+ */
+export const SelectedWorkspaces = meta.story({
+	play: async () => {
+		const dialog = await screen.findByRole("dialog", { name: "Manage access to GPT-5" });
+		for (const region of within(dialog).getAllByRole("status")) {
+			await expect(region).toBeEmptyDOMElement();
+		}
+		const body = within(dialog).getAllByRole("status")[0]?.parentElement;
+		const visible = [...(body?.children ?? [])].filter(
+			(child) => child.getAttribute("role") !== "status",
+		);
+		const last = visible.at(-1);
+		if (body === null || body === undefined || last === undefined) {
+			throw new Error("The dialog body and its last field must render.");
+		}
+		const padding = Number.parseFloat(getComputedStyle(body).paddingBottom);
+		await expect(
+			body.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom,
+		).toBeCloseTo(padding, 0);
+	},
+});
+
+/**
+ * Narrowing a model that every workspace can use. The live region is in the dialog, empty, before
+ * the press, so the consequence that the press brings is announced (ARIA22).
+ */
+export const NarrowingIsAnnounced = meta.story({
+	args: { model: { ...model, visibility: "PUBLIC", grantedWorkspaceIds: [10, 11] } },
+	play: async () => {
+		const dialog = await screen.findByRole("dialog", { name: "Manage access to GPT-5" });
+		const regions = within(dialog).getAllByRole("status");
+		for (const region of regions) {
+			await expect(region).toBeEmptyDOMElement();
+		}
+		await userEvent.click(within(dialog).getByRole("radio", { name: /Selected workspaces/u }));
+		const message = await within(dialog).findByText(
+			"Future workspaces will need an explicit grant",
+		);
+		await expect(regions).toContain(message.closest("[role='status']"));
+	},
+});
 
 export const WorkspaceListError = meta.story({
 	args: {

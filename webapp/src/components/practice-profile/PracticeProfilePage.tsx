@@ -1,5 +1,7 @@
 // The palette this page and its levels share is `webapp/DESIGN.md` § Practice surfaces palette.
 
+import type { ReactNode } from "react";
+
 import type { GroupRef, PracticeStanding, ProfileReviewRef } from "@/api/types.gen";
 import { InfoLines, InfoTip } from "@/components/common/InfoTip";
 import type { LoadState } from "@/components/common/panel-state";
@@ -18,6 +20,7 @@ import {
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
+	type WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { countPracticeStandings } from "@/components/practice-vocabulary/standing-counts";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -33,6 +36,7 @@ import {
 import { firstRunApplies, ProfileFirstRun, type ProfileFirstRunProps } from "./ProfileFirstRun";
 
 export interface PracticeProfilePageProps {
+	back?: ReactNode;
 	/** The review the header's latest-review chip names; absent before the first review. */
 	latestReview?: ProfileReviewRef;
 	/** Every practice with a standing, for the header's overview ring. */
@@ -53,6 +57,8 @@ export interface PracticeProfilePageProps {
 	 * asks for the Guide tab, where the practice is explained.
 	 */
 	onOpenPractice?: (practiceSlug: string, tab?: PracticeTab) => void;
+	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
+	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** The tab over the feedback cards, from the route's `feedback` search param. */
 	feedbackTab: FeedbackTab;
 	onFeedbackTabChange?: (tab: FeedbackTab) => void;
@@ -124,6 +130,7 @@ function feedbackCardsByTab(
 }
 
 export function PracticeProfilePage({
+	back,
 	latestReview,
 	practices,
 	groups,
@@ -131,6 +138,7 @@ export function PracticeProfilePage({
 	ratingProps,
 	onOpenGroup,
 	onOpenPractice,
+	onOpenObservation,
 	feedbackTab,
 	onFeedbackTabChange,
 	firstRun,
@@ -154,10 +162,15 @@ export function PracticeProfilePage({
 	if (state.status === "error") {
 		return (
 			<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-				<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
+				<PageHeader
+					back={back}
+					title={PRACTICE_PROFILE_TITLE}
+					description={PRACTICE_PROFILE_INTRO}
+				/>
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load your practices"
+					pending={state.pending}
 					onRetry={state.onRetry}
 					className="max-w-xl"
 				/>
@@ -168,13 +181,14 @@ export function PracticeProfilePage({
 
 	return (
 		<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+			{back}
 			<PracticeProfilePageHeader
 				latestReview={latestReview}
 				activeReview={firstRun?.activeReview}
 				counts={countPracticeStandings(practices)}
 				practiceCount={practices.length}
 				groupCount={groups.length}
-				isLoading={isLoading}
+				loading={isLoading}
 			/>
 			<Section size="lg" title="Your recurring feedback patterns" info={CARDS_INFO}>
 				<Tabs
@@ -226,6 +240,9 @@ export function PracticeProfilePage({
 										}
 										onOpenPractice={onOpenPractice}
 										onOpenGroup={onOpenGroup && openGroupBySlug}
+										onOpenObservation={
+											onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
+										}
 									/>
 								))}
 						</div>

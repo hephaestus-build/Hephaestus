@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { QUERY_STALE_TIME_MS, retryQuery } from "./query-defaults";
+import { createReadQueryCache } from "./read-failure";
 
 const queryClient = new QueryClient({
+	queryCache: createReadQueryCache(),
 	defaultOptions: {
 		queries: {
 			// A disconnected read must settle as an error, rather than leave its skeleton paused.

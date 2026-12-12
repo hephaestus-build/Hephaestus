@@ -21,6 +21,7 @@ import { ROUTER_SEARCH } from "@/lib/router-search";
 import { loadPracticeRepositorySetting } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-lazy-practice-repository-setting";
 import { routeTree } from "@/routeTree.gen";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
+import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
 
 /**
  * Bounds route-code setup hooks and DOM queries. Load split modules with `loadRouteCode` before the
@@ -98,6 +99,7 @@ export function testQueryClient(queries: DefaultOptions["queries"] = {}): QueryC
 	// the default backoff of 1 s and 2 s between attempts in real time. Without a delay, a test still
 	// sees every retry the app makes, without the wait.
 	return new QueryClient({
+		queryCache: createReadQueryCache(),
 		defaultOptions: {
 			queries: { retry: false, retryDelay: 0, ...queries },
 			mutations: { retry: false, retryDelay: 0 },
@@ -138,13 +140,16 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 }
 
 export function renderRouteAtWithRouter(
-	path: string | string[],
+	path: string | string[] | ReturnType<typeof createMemoryHistory>,
 	queryClient: QueryClient = testQueryClient(),
 ) {
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,
-		history: createMemoryHistory({ initialEntries: Array.isArray(path) ? path : [path] }),
+		history:
+			typeof path === "string" || Array.isArray(path)
+				? createMemoryHistory({ initialEntries: Array.isArray(path) ? path : [path] })
+				: path,
 		context: { queryClient, auth: undefined },
 		// As `main.tsx` sets it, so a test sees what a slow navigation shows.
 		defaultPendingComponent: PageSkeleton,

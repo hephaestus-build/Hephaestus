@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,11 +30,11 @@ export type ContactSettingsSaveProblem = { kind: "stale" } | { kind: "failed"; e
 
 export type ContactSettingsSectionState =
 	| { status: "loading" }
-	| { status: "error"; error: unknown; onRetry: () => void }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| {
 			status: "ready";
 			settings: ContactSettings;
-			isSaving: boolean;
+			pending: boolean;
 			saveProblem?: ContactSettingsSaveProblem;
 			onChange: (name: ContactSettingName, value: string | boolean) => void;
 			/** The setting follows the Hephaestus default again. */
@@ -80,7 +80,7 @@ function withValue(options: readonly Option[], value: string): readonly Option[]
  */
 export function ContactSettingsSection({ state }: ContactSettingsSectionProps) {
 	const id = useId();
-	const showSpinner = usePendingSpinner(state.status === "ready" && state.isSaving);
+	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
 	return (
 		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
 			<div className="space-y-1">
@@ -107,6 +107,7 @@ export function ContactSettingsSection({ state }: ContactSettingsSectionProps) {
 				<QueryErrorAlert
 					title="We could not load your contact settings"
 					error={state.error}
+					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
@@ -122,18 +123,20 @@ function ContactSettingsFields({
 	id: string;
 	state: Extract<ContactSettingsSectionState, { status: "ready" }>;
 }) {
-	const { settings, isSaving, saveProblem, onChange, onReset } = state;
+	const { settings, pending, saveProblem, onChange, onReset } = state;
 	const initiative = settings.initiative.value;
 	return (
 		<FieldGroup>
-			{saveProblem?.kind === "stale" && (
-				<Alert>
-					<AlertTitle>Your contact settings changed somewhere else</AlertTitle>
-					<AlertDescription>
-						These are the current settings. Make your change again.
-					</AlertDescription>
-				</Alert>
-			)}
+			<AlertRegion>
+				{saveProblem?.kind === "stale" && (
+					<Alert>
+						<AlertTitle>Your contact settings changed somewhere else</AlertTitle>
+						<AlertDescription>
+							These are the current settings. Make your change again.
+						</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 			{saveProblem?.kind === "failed" && (
 				<QueryErrorAlert title="Your change was not saved" error={saveProblem.error} />
 			)}
@@ -142,14 +145,14 @@ function ContactSettingsFields({
 				label="Notifications about what Hephaestus noticed"
 				description={`Hephaestus can tell you about something it noticed, such as a new problem. Its messages always wait for you in Hephaestus. ${INITIATIVE_DETAIL[initiative] ?? ""}`}
 				setting={settings.initiative}
-				disabled={isSaving}
+				disabled={pending}
 				onReset={() => onReset("initiative")}
 			>
 				<SettingSelect
 					id={`${id}-initiative`}
 					options={withValue(INITIATIVES, initiative)}
 					value={initiative}
-					disabled={isSaving}
+					disabled={pending}
 					onChange={(value) => onChange("initiative", value)}
 				/>
 			</SettingField>
@@ -158,14 +161,14 @@ function ContactSettingsFields({
 				label="Where Hephaestus reaches you"
 				description="When Slack cannot take a message, it comes in Hephaestus."
 				setting={settings.preferredRoute}
-				disabled={isSaving}
+				disabled={pending}
 				onReset={() => onReset("preferredRoute")}
 			>
 				<SettingSelect
 					id={`${id}-route`}
 					options={withValue(ROUTES, settings.preferredRoute.value)}
 					value={settings.preferredRoute.value}
-					disabled={isSaving}
+					disabled={pending}
 					onChange={(value) => onChange("preferredRoute", value)}
 				/>
 			</SettingField>
@@ -174,13 +177,13 @@ function ContactSettingsFields({
 				label="Pause Hephaestus"
 				description="Hephaestus starts no message and skips your check-ins until you turn this off. A result you asked for still shows in Hephaestus, without a notification."
 				setting={settings.paused}
-				disabled={isSaving}
+				disabled={pending}
 				onReset={() => onReset("paused")}
 			>
 				<SettingSwitch
 					id={`${id}-paused`}
 					checked={settings.paused.value}
-					disabled={isSaving}
+					disabled={pending}
 					onChange={(checked) => onChange("paused", checked)}
 				/>
 			</SettingField>

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -22,6 +23,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -40,19 +42,36 @@ public class FeedbackListReadQuery {
     private final FeedbackVisibilityService visibility;
     private final ObjectMapper mapper;
 
-    /** {@code readableTeams} is {@code TeamReaders.parameter}: the teams whose feedback the reader may read. */
-    public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, String readableTeams) {
-        var page = queries.page(
+    public long count(long workspaceId, FeedbackQueryFilter filter, TeamContent content) {
+        return queries.countMatching(
                 workspaceId,
                 mapper.writeValueAsString(filter),
-                readableTeams,
-                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+                content.teamsParameter(),
+                content.endedReviewsParameter());
+    }
+
+    /**
+     * The {@code :readableTeams} parameter uses {@code TeamReaders.parameter} to name the teams whose feedback the
+     * reader may read. The {@code :endedReviews} parameter excludes feedback that rests on a review of an ended
+     * submitted version. Both come from {@code content}.
+     */
+    public Page<ReviewFeedbackDTO> list(
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, TeamContent content) {
+        var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        var filterJson = mapper.writeValueAsString(filter);
+        var teams = content.teamsParameter();
+        var ended = content.endedReviewsParameter();
+        var page = PageableExecutionUtils.getPage(
+                queries.page(workspaceId, filterJson, teams, ended, request),
+                request,
+                () -> queries.countMatching(workspaceId, filterJson, teams, ended));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
         var ids = page.getContent().stream().map(Feedback::getId).toList();
-        var locations = queries.locations(workspaceId, ids, readableTeams).stream()
-                .collect(Collectors.toMap(
-                        FeedbackQueryRepository.LocationRow::getId, FeedbackQueryRepository.LocationRow::getLocation));
+        var locations =
+                queries.locations(workspaceId, ids, content.teamsParameter(), content.endedReviewsParameter()).stream()
+                        .collect(Collectors.toMap(
+                                FeedbackQueryRepository.LocationRow::getId,
+                                FeedbackQueryRepository.LocationRow::getLocation));
         var facts = facts(workspaceId, page.getContent());
         return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
     }

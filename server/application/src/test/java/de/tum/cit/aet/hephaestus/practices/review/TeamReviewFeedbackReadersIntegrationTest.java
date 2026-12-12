@@ -38,7 +38,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * that the content audience guard lets read the team, and to no one else: once the team is removed, lists and counts
  * leave it out, and a read by id answers as for an unknown id (ADR 0167 decision 3). A write stays refused: only the team
  * decides on its feedback. The person routes and the histories that a review job or a conversation reads still serve no
- * team feedback. The reader is a workspace owner outside the team (staff) and the feedback's addressee.
+ * team feedback. The tests use a workspace owner before and after joining the team.
  */
 class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
@@ -115,7 +115,21 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAndCountATeamReviewsFeedbackForStaff() {
+    void shouldListAndCountATeamReviewsFeedbackOnlyForTeamMembers() {
+        assertThat(body("/practices/reviews/feedback?size=100"))
+                .contains(shownOnWork.toString())
+                .doesNotContain(teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
+        get("/practices/reviews/feedback?reviewId=" + ofTeam.getReviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(0);
+        assertThat(body("/practices/reviews/feedback/reasons"))
+                .contains("WORKSPACE_DELIVERY_PAUSED")
+                .doesNotContain("VOLUME_CAPPED");
+
+        rows.join(ws, team, developer);
         assertThat(body("/practices/reviews/feedback?size=100"))
                 .contains(shownOnWork.toString(), teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
         get("/practices/reviews/feedback?reviewId=" + ofTeam.getReviewId())
@@ -145,7 +159,13 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowStaffATeamReviewsFeedbackByIdButNotOnThePersonsRoute() {
+    void shouldShowATeamReviewsFeedbackByIdOnlyToTeamMembers() {
+        readsAsUnknown("/practices/reviews/feedback/%s", teamOnWork);
+        readsAsUnknown("/practices/reviews/feedback/%s", restsOnTeam);
+        readsAsUnknown("/practices/reviews/feedback/%s/decisions", teamOnWork);
+        readsAsUnknown("/practices/reviews/%s/feedback-checks", ofTeam.getReviewId());
+
+        rows.join(ws, team, developer);
         for (var path : List.of(
                 "/practices/reviews/feedback/" + teamOnWork,
                 "/practices/reviews/feedback/" + restsOnTeam,
@@ -172,6 +192,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWriteNothingForFeedbackOfATeamReview() {
+        rows.join(ws, team, developer);
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/decisions", Map.of("action", "WITHDRAW"));
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/retry", Map.of());
         writesAsUnknown(HttpMethod.POST, "/practices/reviews/feedback/%s/recheck", Map.of());
@@ -220,9 +241,9 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveAJobOrAConversationNoFeedbackOrResultOfATeamReview() {
-        assertThat(feedbackHistory.forItem(ws, teamWork.item().getId(), developer, 50))
+        assertThat(feedbackHistory.deliveredOnWork(ws, teamWork.item().getId(), developer, UUID.randomUUID(), 50))
                 .isEmpty();
-        assertThat(feedbackHistory.forItem(ws, scm.item().getId(), developer, 50))
+        assertThat(feedbackHistory.deliveredOnWork(ws, scm.item().getId(), developer, UUID.randomUUID(), 50))
                 .extracting(FeedbackHistoryEntry::feedbackId)
                 .contains(shownOnWork)
                 .doesNotContain(restsOnTeam);

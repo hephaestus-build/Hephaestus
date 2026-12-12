@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.notification.email;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +46,7 @@ public class Emails {
     <E> ActionRequest request(EmailNotice<E> notice, E event, int maxAttempts) {
         EmailNotice.Address address = notice.address(event);
         String idempotencyKey = "email:" + notice.kind().tag() + ":" + address.key();
-        return new ActionRequest(
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
                 address.workspaceId(),
                 idempotencyKey,
@@ -53,9 +54,11 @@ public class Emails {
                 mapper.createObjectNode()
                         .put(EmailAdapter.PAYLOAD_KIND, notice.kind().name())
                         .set(EmailAdapter.PAYLOAD_EVENT, mapper.valueToTree(event)),
-                address.recipientAccountId(),
-                maxAttempts,
-                address.expiresAt(),
-                null);
+                new ActionRequest.Options(
+                        address.recipientAccountId(),
+                        maxAttempts,
+                        address.expiresAt(),
+                        null,
+                        RestoreScope.NotNeeded.INSTANCE));
     }
 }

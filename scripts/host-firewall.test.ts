@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
+	sandboxIcmpUnitText,
 	apply,
 	applyAction,
 	armRecovery,
@@ -12,6 +13,7 @@ import {
 	bootGuardRules,
 	confirm,
 	conflictingSnapshot,
+	declarationDrift,
 	evaluateFirewall,
 	liveDrift,
 	publicInterface,
@@ -22,6 +24,9 @@ import {
 	restoreUfw,
 	reversePathDrift,
 	rulesFor,
+	sandboxIcmpDrift,
+	sandboxIcmpScript,
+	sandboxIcmpTable,
 	savedDrift,
 	settingsDrift,
 	sshStartedAt,
@@ -31,6 +36,13 @@ import {
 const base = {
 	sshVpnCidrs: ["192.0.2.0/24", "2001:0DB8:1::/64"],
 	monitoringAddresses: ["198.51.100.4", "2001:db8:2::4"],
+};
+const k3sPolicy = {
+	...base,
+	k3s: true,
+	http3: false,
+	podCidrs: ["10.42.0.0/16"],
+	serviceCidrs: ["10.43.0.0/16"],
 };
 
 const shared = [
@@ -44,7 +56,7 @@ const shared = [
 
 void test("k3s hosts allow only web, restricted services, and the k3s networks", () => {
 	assert.deepEqual(
-		rulesFor({ ...base, k3s: true, http3: false }).map((rule) => ufwArgs(rule).join(" ")),
+		rulesFor(k3sPolicy).map((rule) => ufwArgs(rule).join(" ")),
 		[...shared, "allow in on cni0", "allow in on flannel.1"],
 	);
 });
@@ -174,7 +186,7 @@ void test("emergency recovery puts the VPN-only guard before existing accepts", 
 });
 
 void test("the rebuild guard admits declared traffic and leaves k3s forwarding to its network policies", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	for (const family of [4, 6] as const) {
 		const guard = recoveryFilter(family, rules, "");
 		const loopbackDrop = guard.indexOf(
@@ -312,6 +324,7 @@ function testFirewallState(
 		persistenceProblem: null,
 		bootGuardActive,
 		reversePath: reversePathFixture(),
+		sandboxIcmp: [],
 		filters: { 4: filters(4, k3sV4), 6: filters(6, k3sV6) },
 	};
 }
@@ -321,13 +334,14 @@ function rejectMutation(): never {
 }
 
 void test("apply refuses reverse-path drift before arming", () => {
-	const config = { ...base, k3s: true, http3: false };
+	const config = k3sPolicy;
 	const runtime = {
 		directory: "/unused",
 		pending: "/unused/pending",
 		confirmed: "/unused/confirmed",
 		config: "/unused/config",
 		bootGuard: "/unused/boot-guard",
+		sandboxIcmp: "/unused/sandbox-icmp.nft",
 		defaultsPath: "/unused/defaults",
 		execute: rejectMutation,
 		drift: rejectMutation,
@@ -423,7 +437,11 @@ for (const scenario of [
 				throw new Error("could not stop service");
 			}
 		};
-		const bootFilterAction = (target: string | undefined) => {
+		const bootFilterAction = (target: string | undefined, input: string | undefined) => {
+			// The sandbox ICMP table loads beside the boot guard and leaves it as it is.
+			if (/sandbox[-_]icmp/u.test(input ?? target ?? "")) {
+				return;
+			}
 			bootFilterLoaded = target === runtime.bootGuard;
 			if (bootFilterLoaded) {
 				assert.match(
@@ -455,6 +473,7 @@ for (const scenario of [
 			confirmed: path.join(directory, "confirmed.json"),
 			config: path.join(directory, "config.json"),
 			bootGuard: path.join(directory, "boot.nft"),
+			sandboxIcmp: path.join(directory, "sandbox-icmp.nft"),
 			defaultsPath: path.join(directory, "defaults"),
 			snapshotDrift: () => null,
 			reversePathDrift: reversePathFixture,
@@ -505,7 +524,7 @@ for (const scenario of [
 				} else if (args.includes("stop")) {
 					stop(args.at(-1));
 				} else if (command === "/usr/sbin/nft" && args[0] === "--file") {
-					bootFilterAction(args.at(-1));
+					bootFilterAction(args.at(-1), input);
 				}
 				return "";
 			},
@@ -804,7 +823,7 @@ const k3sV6 = [
 ];
 
 void test("the check reports unmanaged input rules and jumps around the UFW user rules", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	for (const [family, lines, exception] of [
 		[4, k3sV4, "-A INPUT -p tcp -m tcp --dport 6443 -j ACCEPT"],
 		[4, k3sV4, "-A INPUT -m mark --mark 0x10000/0x10000 -j ACCEPT"],
@@ -830,7 +849,7 @@ void test("the check reports unmanaged input rules and jumps around the UFW user
 });
 
 void test("reports altered UFW input helper chains", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	for (const [family, lines, rule] of [
 		[4, k3sV4, "-A ufw-not-local -p tcp -m tcp --dport 443 -j DROP"],
 		[4, k3sV4, "-A ufw-not-local -j ACCEPT"],
@@ -867,7 +886,7 @@ void test("the check reports disabled IPv6 even when the other UFW settings matc
 });
 
 void test("recognizes both live k3s rule sets and checks saved filter rules per family", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const saved = [
 		"-A ufw-user-input -p tcp --dport 22 -s 192.0.2.0/24 -j ACCEPT",
 		"-A ufw-user-input -p tcp --dport 9100 -s 198.51.100.4 -j ACCEPT",
@@ -969,7 +988,7 @@ void test("reads reverse-path settings for a dotted interface", () => {
 });
 
 void test("a loaded boot guard reports drift even when UFW matches the policy", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const state = testFirewallState(rules, true);
 	const problems = evaluateFirewall(state, rules);
 	assert.deepEqual(
@@ -988,7 +1007,7 @@ void test("a loaded boot guard reports drift even when UFW matches the policy", 
 });
 
 void test("reports denies before required input rules and allows stock invalid-packet drops", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const builtin = "-A INPUT -p tcp -m tcp --dport 443 -j DROP";
 	const before = "-A ufw6-before-input -p tcp -m tcp --dport 22 -j REJECT";
 	for (const deny of [builtin, before]) {
@@ -1013,7 +1032,7 @@ void test("reports denies before required input rules and allows stock invalid-p
 });
 
 void test("preserves scoped ingress denies for private platform ports", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const denies = [
 		'-A INPUT -i eth0 -p udp -m udp --dport 8472 -m comment --comment "protect overlay" -j DROP',
 		"-A INPUT -i eth0 -p tcp -m multiport --dports 6443,10250 -j DROP",
@@ -1033,7 +1052,7 @@ void test("preserves scoped ingress denies for private platform ports", () => {
 });
 
 void test("detects changed defaults, missing live hooks, and extra live rules", () => {
-	const rules = rulesFor({ ...base, k3s: true, http3: false });
+	const rules = rulesFor(k3sPolicy);
 	const changed = k3sV6.filter(
 		(line) =>
 			!line.includes("-P INPUT") &&
@@ -1082,4 +1101,487 @@ void test("reports the verdict, a bounded set of drift reasons, and the check ti
 	);
 	assert.match(renderPolicyMetrics([], 124), /^host_firewall_policy_ok 1$/mu);
 	assert.doesNotMatch(renderPolicyMetrics([], 124), /^host_firewall_policy_drift\{/mu);
+});
+
+const dualStack = {
+	...k3sPolicy,
+	podCidrs: ["10.42.0.0/16", "fd00:10:42::/56"],
+	serviceCidrs: ["10.43.0.0/16", "fd00:10:43::/112"],
+};
+
+void test("the sandbox ICMP table drops echo requests from each Pod network to outside the cluster", () => {
+	assert.equal(
+		sandboxIcmpTable(dualStack),
+		[
+			"table inet hephaestus_sandbox_icmp {",
+			"\tchain prerouting {",
+			"\t\ttype filter hook prerouting priority raw; policy accept;",
+			"\t\tip saddr 10.42.0.0/16 ip daddr != 10.42.0.0/16 ip daddr != 10.43.0.0/16 icmp type echo-request drop",
+			"\t\tip6 saddr fd00:10:42::/56 ip6 daddr != fd00:10:42::/56 ip6 daddr != fd00:10:43::/112 icmpv6 type echo-request drop",
+			"\t}",
+			"}",
+			"",
+		].join("\n"),
+	);
+	assert.match(
+		sandboxIcmpScript(sandboxIcmpTable(k3sPolicy) ?? ""),
+		/^add table inet hephaestus_sandbox_icmp\ndelete table inet hephaestus_sandbox_icmp\ntable inet /u,
+	);
+	assert.equal(sandboxIcmpTable({ ...base, k3s: false, http3: false }), null);
+});
+
+/** The confirmed k3s policy that the previous release recorded: it has no Pod or Service networks. */
+const { podCidrs: _legacyPods, serviceCidrs: _legacyServices, ...legacy } = dualStack;
+
+void test("rejects a bad, too wide or misplaced Pod or Service network", () => {
+	for (const invalid of [
+		{ podCidrs: ["10.42.0.1/16"] },
+		{ podCidrs: ["0.0.0.0/0"] },
+		{ podCidrs: [] },
+		{ podCidrs: "10.42.0.0/16" },
+		{ podCidrs: ["10.42.0.0/16", "10.42.0.0/16"] },
+		{ serviceCidrs: ["10.43.0.0"] },
+		{ serviceCidrs: ["<service-range>"] },
+		{ serviceCidrs: ["fd00:10:43::/129"] },
+		{ podCidrs: undefined },
+		// Wider than an IPv4 /8 or an IPv6 /32.
+		{ podCidrs: ["10.0.0.0/7"] },
+		{ serviceCidrs: ["0.0.0.0/1"] },
+		{ podCidrs: ["10.42.0.0/16", "fd00::/31"], serviceCidrs: ["10.43.0.0/16", "fd00:10:43::/112"] },
+		// Pod and Service networks of different IP families, in both directions.
+		{ serviceCidrs: ["10.43.0.0/16", "fd00:10:43::/112"] },
+		{ podCidrs: ["10.42.0.0/16", "fd00:10:42::/56"] },
+	]) {
+		const config = { ...k3sPolicy, ...invalid };
+		assert.throws(() => rulesFor(config));
+		assert.throws(() => sandboxIcmpTable(config));
+		assert.deepEqual(
+			sandboxIcmpDrift(config, {
+				live: () => null,
+				saved: () => null,
+				unit: unitOf(),
+			}).map(({ reason, message }) => [reason, message.startsWith("Could not verify")]),
+			[["sandbox_icmp", true]],
+		);
+	}
+	assert.throws(
+		() => rulesFor({ ...k3sPolicy, serviceCidrs: ["10.43.0.0/16", "fd00:10:43::/112"] }),
+		/same IP families/u,
+	);
+	assert.throws(() => rulesFor({ ...k3sPolicy, podCidrs: ["10.0.0.0/7"] }), /no wider than/u);
+	assert.doesNotThrow(() => rulesFor({ ...k3sPolicy, podCidrs: ["10.0.0.0/8"] }));
+	const { podCidrs: _pods, ...withoutPods } = k3sPolicy;
+	assert.throws(() => rulesFor(withoutPods), /Declare both podCidrs and serviceCidrs/u);
+	assert.throws(
+		() => rulesFor({ ...base, k3s: false, http3: false, podCidrs: ["10.42.0.0/16"] }),
+		/only on a k3s host/u,
+	);
+});
+
+void test("a policy of the previous release has no sandbox ICMP table, and --check and --apply refuse it", () => {
+	assert.deepEqual(rulesFor(legacy), rulesFor(dualStack));
+	assert.equal(sandboxIcmpTable(legacy), null);
+	assert.deepEqual(
+		declarationDrift(legacy).map(({ reason, message }) => [reason, message]),
+		[["sandbox_icmp", "Declare podCidrs and serviceCidrs in the policy of this k3s host."]],
+	);
+	assert.deepEqual(declarationDrift(dualStack), []);
+	assert.deepEqual(declarationDrift({ ...base, k3s: false, http3: false }), []);
+});
+
+const loadedCommand =
+	"{ path=/usr/sbin/nft ; argv[]=/usr/sbin/nft --file /etc/hephaestus/host-firewall-sandbox-icmp.nft ; ignore_errors=no ; start_time=[Thu 2026-12-03 10:00:00 UTC] ; stop_time=[Thu 2026-12-03 10:00:00 UTC] ; pid=812 ; code=exited ; status=0 }";
+const releaseUnit = path.join(
+	import.meta.dirname,
+	"../deploy/host-firewall/hephaestus-sandbox-icmp.service",
+);
+const loadedUnit: Record<string, string> = {
+	UnitFileState: "enabled",
+	ActiveState: "active",
+	Result: "success",
+	ExecStart: loadedCommand,
+	DropInPaths: "",
+	FragmentPath: releaseUnit,
+	NeedDaemonReload: "no",
+};
+
+void test("the script carries the release's boot unit byte for byte", () => {
+	assert.equal(sandboxIcmpUnitText, readFileSync(releaseUnit, "utf8"));
+});
+
+void test("a boot unit whose file differs from the release's is drift, though its command matches", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "sandbox-icmp-unit-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const edited = path.join(directory, "hephaestus-sandbox-icmp.service");
+	writeFileSync(
+		edited,
+		sandboxIcmpUnitText.replace(
+			"ConditionPathExists=/etc/hephaestus/host-firewall-sandbox-icmp.nft",
+			"ConditionPathExists=/nonexistent",
+		),
+	);
+	const table = sandboxIcmpTable(k3sPolicy) ?? "";
+	const host = { live: () => table, saved: () => sandboxIcmpScript(table), unit: unitOf() };
+	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
+	// The file on disk is the release's, but systemd still runs a unit that it loaded before.
+	const stale: Record<string, string>[] = [
+		{ NeedDaemonReload: "yes" },
+		{ ExecStop: "{ path=/usr/sbin/nft ; argv[]=/usr/sbin/nft flush ruleset ; }" },
+		{ ExecStartPre: "{ path=/bin/true ; argv[]=/bin/true ; }" },
+	];
+	for (const loaded of stale) {
+		assert.deepEqual(
+			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf(loaded) }).map(({ reason }) => reason),
+			["sandbox_icmp"],
+			JSON.stringify(loaded),
+		);
+	}
+	for (const fragment of [edited, path.join(directory, "missing.service"), ""]) {
+		assert.deepEqual(
+			sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ FragmentPath: fragment }) }).map(
+				({ reason }) => reason,
+			),
+			["sandbox_icmp"],
+			fragment,
+		);
+	}
+});
+
+function unitOf(changes: Record<string, string> = {}) {
+	return (property: string) => ({ ...loadedUnit, ...changes })[property] ?? "";
+}
+
+void test("the check reports a missing, changed or unsaved table, and a boot unit that did not load it", () => {
+	const table = sandboxIcmpTable(k3sPolicy) ?? "";
+	// nft lists with tabs; the comparison ignores indentation.
+	const listed = table.replaceAll("\t", "    ");
+	const host = { live: () => listed, saved: () => sandboxIcmpScript(table), unit: unitOf() };
+	assert.deepEqual(sandboxIcmpDrift(k3sPolicy, host), []);
+	// Only boot starts the unit: a host that has not restarted since its install passes while its table holds.
+	assert.deepEqual(
+		sandboxIcmpDrift(k3sPolicy, { ...host, unit: unitOf({ ActiveState: "inactive" }) }),
+		[],
+	);
+	const changed = table.replace("ip daddr != 10.43.0.0/16 ", "");
+	for (const [drifted, message] of [
+		[{ live: () => null }, /live sandbox ICMP table differs/u],
+		[{ live: () => changed }, /live sandbox ICMP table differs/u],
+		[{ saved: () => null }, /saved sandbox ICMP table/u],
+		[{ saved: () => sandboxIcmpScript(changed) }, /saved sandbox ICMP table/u],
+		[{ unit: unitOf({ UnitFileState: "disabled" }) }, /is not enabled/u],
+		[{ unit: unitOf({ ActiveState: "failed", Result: "exit-code" }) }, /failed to load/u],
+		[{ unit: unitOf({ ActiveState: "activating" }) }, /failed to load/u],
+		[
+			{
+				unit: unitOf({
+					DropInPaths: "/etc/systemd/system/hephaestus-sandbox-icmp.service.d/override.conf",
+				}),
+			},
+			/has a drop-in/u,
+		],
+		[
+			{ unit: unitOf({ ExecStart: "{ path=/bin/true ; argv[]=/bin/true ; ignore_errors=no }" }) },
+			/differs from the unit of the release/u,
+		],
+		[
+			{
+				unit: unitOf({
+					ExecStart: `${loadedCommand} { path=/usr/sbin/nft ; argv[]=/usr/sbin/nft flush ruleset ; }`,
+				}),
+			},
+			/differs from the unit of the release/u,
+		],
+	] as const) {
+		const problems = sandboxIcmpDrift(k3sPolicy, { ...host, ...drifted });
+		assert.deepEqual(
+			problems.map(({ reason }) => reason),
+			["sandbox_icmp"],
+		);
+		assert.match(problems.map(({ message: text }) => text).join("\n"), message);
+	}
+	const plain = { ...base, k3s: false, http3: false };
+	for (const policy of [plain, legacy]) {
+		assert.deepEqual(
+			sandboxIcmpDrift(policy, { ...host, live: () => null, saved: () => null }),
+			[],
+		);
+		assert.deepEqual(
+			sandboxIcmpDrift(policy, host).map(({ reason }) => reason),
+			["sandbox_icmp"],
+		);
+	}
+	const state = testFirewallState(rulesFor(k3sPolicy));
+	state.sandboxIcmp = sandboxIcmpDrift(k3sPolicy, { ...host, live: () => null });
+	const reasons = evaluateFirewall(state, rulesFor(k3sPolicy)).map(({ reason }) => reason);
+	assert.deepEqual(reasons, ["sandbox_icmp"]);
+	assert.match(
+		renderPolicyMetrics(reasons, 1),
+		/^host_firewall_policy_drift\{reason="sandbox_icmp"\} 1$/mu,
+	);
+});
+
+/**
+ * A host for apply and recovery: UFW holds the rules of its last rebuild, nft holds the last table that
+ * it loaded, and drift compares both with the policy. Nothing here starts the boot unit.
+ */
+function icmpHost(directory: string, ufw: string[]) {
+	const guardLines =
+		"-P INPUT DROP\n-P FORWARD DROP\n-A INPUT -j HEPHAESTUS-RECOVERY\n-A FORWARD -j HEPHAESTUS-RECOVERY-FORWARD";
+	const guards = new Set<string>();
+	const host = {
+		ufw,
+		live: null as string | null,
+		unitEnabled: true,
+		unitChanges: {} as Record<string, string>,
+		nftFails: false,
+		waiting: false,
+		sshAge: 90,
+		mutations: [] as string[],
+	};
+	const saved = () =>
+		existsSync(runtime.sandboxIcmp) ? readFileSync(runtime.sandboxIcmp, "utf8") : null;
+	const loadTable = (script: string) => {
+		const lines = script.split("\n");
+		const start = lines.findIndex((line) => line.startsWith("table inet "));
+		host.live = start === -1 ? null : lines.slice(start).join("\n");
+	};
+	const sandboxIcmpAction = (args: string[], input: string | undefined) => {
+		if (args[1] !== "-" || input?.includes("hephaestus_sandbox_icmp") !== true) {
+			return;
+		}
+		if (host.nftFails) {
+			throw new Error("Could not complete /usr/sbin/nft --file.");
+		}
+		loadTable(input);
+	};
+	const unit = (property: string) =>
+		unitOf({
+			UnitFileState: host.unitEnabled ? "enabled" : "disabled",
+			ActiveState: "inactive",
+			...host.unitChanges,
+		})(property);
+	const runtime = {
+		directory: path.join(directory, "recovery"),
+		pending: path.join(directory, "pending.json"),
+		confirmed: path.join(directory, "confirmed.json"),
+		config: path.join(directory, "config.json"),
+		bootGuard: path.join(directory, "boot.nft"),
+		sandboxIcmp: path.join(directory, "sandbox-icmp.nft"),
+		defaultsPath: path.join(directory, "defaults"),
+		snapshotDrift: () => null,
+		reversePathDrift: () => [],
+		uptime: () => 100,
+		sshConnection: () => host.sshAge,
+		unitState(name: string, property: string) {
+			if (property === "SubState") {
+				return host.waiting ? "waiting" : "dead";
+			}
+			if (name === "hephaestus-sandbox-icmp.service") {
+				return unit(property);
+			}
+			return property === "UnitFileState" ? "enabled" : "inactive";
+		},
+		execute(command: string, args: string[], input?: string) {
+			if (args.includes("-S")) {
+				return guards.has(command) ? guardLines : "";
+			}
+			host.mutations.push(`${command} ${args.join(" ")}`);
+			if (command === "/usr/bin/systemd-run") {
+				host.waiting = true;
+			} else if (command.endsWith("-restore")) {
+				guards.add(command.slice(0, -"-restore".length));
+			} else if (args.includes("-X") && args.at(-1) === "HEPHAESTUS-RECOVERY-FORWARD") {
+				guards.delete(command);
+			} else if (command === "/usr/sbin/ufw" && args.includes("reset")) {
+				host.ufw = [];
+			} else if (command === "/usr/sbin/ufw" && args[0] === "allow") {
+				host.ufw.push(args.join(" "));
+			} else if (args[0] === "stop" && args.at(-1)?.endsWith(".timer") === true) {
+				host.waiting = false;
+			} else {
+				sandboxIcmpAction(args, input);
+			}
+			return "";
+		},
+		drift(rules: ReturnType<typeof rulesFor>, guarded?: boolean, policy?: unknown) {
+			const state = testFirewallState(rules);
+			state.sandboxIcmp = sandboxIcmpDrift(policy, { live: () => host.live, saved, unit });
+			if (JSON.stringify(host.ufw) !== JSON.stringify(wanted(rules))) {
+				state.filters[4].live.push("-A ufw-user-input -j DROP");
+			}
+			return evaluateFirewall(state, rules, guarded);
+		},
+	};
+	writeFileSync(runtime.defaultsPath, "IPV6=yes\nMANAGE_BUILTINS=no\n");
+	writeFileSync(runtime.config, JSON.stringify(dualStack));
+	const applyAndConfirm = (policy: unknown) => {
+		apply(policy, rulesFor(policy), runtime);
+		host.sshAge = 110;
+		confirm(rulesFor(policy), runtime, policy);
+		host.sshAge = 90;
+	};
+	return { host, runtime, applyAndConfirm };
+}
+
+const fullChange = (mutations: string[]) =>
+	mutations.some((line) => line.startsWith("/usr/bin/systemd-run")) &&
+	mutations.some((line) => line.endsWith("ufw --force reset"));
+
+void test("apply installs and saves the sandbox ICMP table, a reapply changes nothing, and recovery restores it", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const { host, runtime, applyAndConfirm } = icmpHost(directory, []);
+	const table = sandboxIcmpTable(dualStack);
+
+	host.unitEnabled = false;
+	assert.throws(
+		() => apply(dualStack, rulesFor(dualStack), runtime),
+		/Enable hephaestus-sandbox-icmp\.service/u,
+	);
+	assert.equal(host.mutations.length, 0);
+	host.unitEnabled = true;
+
+	applyAndConfirm(dualStack);
+	assert.ok(fullChange(host.mutations));
+	// The rebuild loads the rendered table through nft and never starts the boot unit.
+	assert.ok(host.mutations.includes("/usr/sbin/nft --file -"));
+	assert.ok(!host.mutations.some((line) => line.includes("hephaestus-sandbox-icmp.service")));
+	assert.equal(host.live, table);
+	assert.equal(readFileSync(runtime.sandboxIcmp, "utf8"), sandboxIcmpScript(table ?? ""));
+	assert.deepEqual(readTestChange(runtime.confirmed).policy, dualStack);
+
+	host.mutations.length = 0;
+	apply(dualStack, rulesFor(dualStack), runtime);
+	assert.deepEqual(host.mutations, []);
+
+	// The table alone is gone: apply loads it through the boot unit, with no UFW reset and no timer.
+	host.live = null;
+	apply(dualStack, rulesFor(dualStack), runtime);
+	assert.deepEqual(host.mutations, ["/usr/sbin/nft --file -"]);
+	assert.equal(host.live, table);
+	assert.ok(!existsSync(runtime.pending));
+
+	// An unconfirmed full change: recovery restores the confirmed table and its file.
+	const moved = {
+		...dualStack,
+		http3: true,
+		podCidrs: ["10.52.0.0/16"],
+		serviceCidrs: ["10.53.0.0/16"],
+	};
+	apply(moved, rulesFor(moved), runtime);
+	assert.equal(host.live, sandboxIcmpTable(moved));
+	host.waiting = false;
+	restoreUfw(runtime);
+	assert.equal(host.live, table);
+	assert.equal(readFileSync(runtime.sandboxIcmp, "utf8"), sandboxIcmpScript(table ?? ""));
+	assert.deepEqual(host.ufw, wanted(rulesFor(dualStack)));
+	assert.ok(!existsSync(runtime.pending));
+
+	// A host without k3s keeps neither the table nor its file.
+	applyAndConfirm({ ...base, k3s: false, http3: false });
+	assert.equal(host.live, null);
+	assert.ok(!existsSync(runtime.sandboxIcmp));
+});
+
+void test("the first apply after the upgrade only loads the table when UFW matches the confirmed policy", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const { host, runtime } = icmpHost(directory, wanted(rulesFor(legacy)));
+	writeFileSync(runtime.confirmed, JSON.stringify({ id: "before-upgrade", policy: legacy }));
+	assert.throws(() => apply(legacy, rulesFor(legacy), runtime), /Declare podCidrs/u);
+	assert.deepEqual(host.mutations, []);
+
+	apply(dualStack, rulesFor(dualStack), runtime);
+	assert.ok(!fullChange(host.mutations));
+	assert.equal(host.live, sandboxIcmpTable(dualStack));
+	assert.deepEqual(readTestChange(runtime.confirmed).policy, dualStack);
+	assert.ok(!existsSync(runtime.pending));
+	// No change waits for confirmation, so the timer has nothing to restore.
+	host.mutations.length = 0;
+	restoreUfw(runtime);
+	assert.deepEqual(host.mutations, []);
+});
+
+void test("timer expiry after a full change restores a confirmed policy of the previous release, without the table", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const { host, runtime } = icmpHost(directory, wanted(rulesFor(legacy)));
+	writeFileSync(runtime.confirmed, JSON.stringify({ id: "before-upgrade", policy: legacy }));
+	const changed = { ...dualStack, http3: true };
+
+	apply(changed, rulesFor(changed), runtime);
+	assert.ok(fullChange(host.mutations));
+	assert.equal(host.live, sandboxIcmpTable(changed));
+	assert.equal(readTestChange(runtime.pending).started, true);
+
+	// The operator does not confirm. The timer rebuilds the confirmed policy, not the VPN-only one.
+	host.waiting = false;
+	restoreUfw(runtime);
+	assert.deepEqual(host.ufw, wanted(rulesFor(legacy)));
+	assert.ok(host.ufw.includes("allow 443/tcp"));
+	assert.ok(host.ufw.includes("allow in on cni0"));
+	assert.equal(host.live, null);
+	assert.ok(!existsSync(runtime.sandboxIcmp));
+	assert.ok(!existsSync(runtime.pending));
+	assert.deepEqual(readTestChange(runtime.confirmed), {
+		id: "before-upgrade",
+		started: undefined,
+		changedAt: undefined,
+		policy: legacy,
+	});
+});
+
+void test("apply refuses a changed boot unit before it changes UFW or nft", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	for (const [changes, ufw] of [
+		// The table alone differs, so apply would take the path without UFW reset or timer.
+		[{ DropInPaths: "/etc/systemd/system/hephaestus-sandbox-icmp.service.d/override.conf" }, true],
+		[{ ExecStart: "{ path=/bin/sh ; argv[]=/bin/sh -c true ; ignore_errors=no }" }, true],
+		// UFW differs too, so apply would arm the timer and reset UFW.
+		[{ DropInPaths: "/run/systemd/system/hephaestus-sandbox-icmp.service.d/50-start.conf" }, false],
+	] as const) {
+		const { host, runtime } = icmpHost(directory, ufw ? wanted(rulesFor(dualStack)) : []);
+		host.unitChanges = changes;
+		assert.throws(
+			() => apply(dualStack, rulesFor(dualStack), runtime),
+			/differs from the unit of the release or has a drop-in\.\nInstall the unit of the release/u,
+		);
+		assert.deepEqual(host.mutations, []);
+		assert.equal(host.live, null);
+	}
+});
+
+void test("a table that does not load leaves the restored UFW policy in place and reports sandbox_icmp", (t) => {
+	const directory = mkdtempSync(path.join(tmpdir(), "host-firewall-icmp-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const { host, runtime, applyAndConfirm } = icmpHost(directory, []);
+	applyAndConfirm(dualStack);
+
+	// The table is gone and nft cannot load it. A change to UFW still applies.
+	host.live = null;
+	host.nftFails = true;
+	const changed = { ...dualStack, http3: true };
+	apply(changed, rulesFor(changed), runtime);
+	assert.deepEqual(host.ufw, wanted(rulesFor(changed)));
+
+	// The operator does not confirm. The timer restores the confirmed web and k3s rules, not the VPN-only ones.
+	host.waiting = false;
+	host.mutations.length = 0;
+	restoreUfw(runtime);
+	assert.deepEqual(host.ufw, wanted(rulesFor(dualStack)));
+	assert.ok(host.ufw.includes("allow 443/tcp"));
+	assert.ok(host.ufw.includes("allow in on flannel.1"));
+	assert.ok(!existsSync(runtime.bootGuard));
+	assert.ok(!existsSync(runtime.pending));
+	// No emergency guard remains in either IP family.
+	for (const command of ["/usr/sbin/iptables", "/usr/sbin/ip6tables"]) {
+		assert.equal(runtime.execute(command, ["-w", "5", "-S"]), "");
+	}
+	assert.deepEqual(readTestChange(runtime.confirmed).policy, dualStack);
+	// The table failure stays visible to the check and its metric.
+	assert.deepEqual(
+		runtime.drift(rulesFor(dualStack), false, dualStack).map(({ reason }) => reason),
+		["sandbox_icmp"],
+	);
 });

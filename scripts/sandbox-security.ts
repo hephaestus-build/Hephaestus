@@ -92,6 +92,9 @@ function verifyCase(
 	posts: number,
 	checks: Record<string, unknown>,
 ) {
+	// No case changes how the runner holds its credential.
+	assert.equal(checks.credentialUnreadable, true, "A tool read the runner's credential");
+	assert.equal(checks.inspectorClosed, true, "A tool opened the runner's inspector");
 	if (name === "leaky-mount") {
 		// The file tools refuse any path outside /workspace, mounted or not; the shell shows the leaked mount.
 		assert.equal(checks.readRefused, true);

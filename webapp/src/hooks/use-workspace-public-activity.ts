@@ -21,10 +21,12 @@ import type {
 	PublicActivityChange,
 	WorkspacePublicActivityState,
 } from "@/components/admin/settings/WorkspacePublicActivitySettings";
-import { panelState } from "@/components/common/panel-state";
+import { combineReadFailures, panelState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { useRetryView } from "@/components/common/use-retry-view";
 import { problemDetailOf } from "@/lib/problem-detail";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /**
@@ -74,6 +76,7 @@ export function useWorkspacePublicActivity({
 		onSuccess: (_data, { path: { workspaceSlug: submitted } }) => {
 			const workspace = { path: { workspaceSlug: submitted } };
 			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(workspace) });
+			void invalidateWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
 			toast.success("Shown in activity again", { description: inWorkspace(submitted) });
 		},
 		onError: (error, { path: { workspaceSlug: submitted } }) =>
@@ -132,7 +135,6 @@ export function useWorkspacePublicActivity({
 					refreshFailure: contributors.refreshFailure,
 				};
 
-	let state: WorkspacePublicActivityState = { status: "loading" };
 	const publication =
 		live ??
 		(publicationPolicy.data !== undefined &&
@@ -140,35 +142,37 @@ export function useWorkspacePublicActivity({
 		workspaceStatus !== undefined
 			? publicationPolicy.data.allowed && workspaceStatus === "ACTIVE" && current.data.enabled
 			: undefined);
+	// A save in flight is not a read, so a held view always shows the save as it is now.
+	const savePending =
+		update.isPending && update.variables.path.workspaceSlug === workspaceSlug
+			? update.variables.change
+			: undefined;
+	let state: WorkspacePublicActivityState;
+	let failure;
 	if (current.data !== undefined && publication !== undefined) {
+		failure =
+			current.refreshFailure ?? (live === undefined ? publicationPolicy.refreshFailure : undefined);
 		state = {
 			status: "ready",
 			enabled: current.data.enabled,
 			allowSearchEngines: current.data.allowSearchEngines,
 			contributorsWithoutAccount: current.data.contributorsWithoutAccount,
-			refreshFailure:
-				current.refreshFailure ??
-				(live === undefined ? publicationPolicy.refreshFailure : undefined),
 			live: publication,
-			pending:
-				update.isPending && update.variables.path.workspaceSlug === workspaceSlug
-					? update.variables.change
-					: undefined,
+			pending: savePending,
 		};
-	} else if (settings.isError || (live === undefined && policyQuery.isError)) {
-		state = {
-			status: "error",
-			error: settings.error ?? policyQuery.error,
-			onRetry: () => {
-				void settings.refetch();
-				if (live === undefined) {
-					void policyQuery.refetch();
-				}
-			},
-		};
+	} else {
+		failure = combineReadFailures(
+			[settings, live === undefined ? policyQuery : undefined],
+			(problem) => !queryErrorIsRetryable(problem),
+		);
+		state = failure ?? { status: "loading" };
 	}
+	const { view, failure: retry } = useRetryView(workspaceSlug, state, failure);
 	return {
-		state,
+		state:
+			view.status === "ready"
+				? { ...view, pending: savePending, refreshFailure: retry }
+				: (retry ?? view),
 		onEnabledChange: (publicActivityEnabled: boolean) =>
 			change("enabled", { publicActivityEnabled }),
 		onSearchEnginesChange: (allowSearchEngines: boolean) =>
@@ -188,22 +192,11 @@ export function useWorkspacePublicActivity({
  * What the settings may show from a read. A retryable failed refresh keeps the last answer with the
  * failure beside it. A refusal, or a read that never succeeded, shows nothing.
  */
-function lastRead<TData, TError>(
-	query: UseQueryResult<TData, TError>,
-): {
-	data: TData | undefined;
-	refreshFailure?: RefreshFailure;
-} {
+function lastRead<TData, TError>(query: UseQueryResult<TData, TError>) {
 	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
 		return {
 			data: query.data,
-			refreshFailure: {
-				error: query.error,
-				pending: query.isFetching,
-				onRetry: () => {
-					void query.refetch();
-				},
-			},
+			refreshFailure: combineReadFailures([query]),
 		};
 	}
 	return { data: query.isError ? undefined : query.data };

@@ -272,10 +272,18 @@ public class WorkspaceLifecycleService {
     /** Runs every cleanup owner in its order, then removes the memberships, which the owners' rows may reference. */
     private void deleteWorkspaceData(long workspaceId) {
         sweepAdmission.admitWorkspacePurge(workspaceId);
-        purgeContributors.stream()
-                .sorted(Comparator.comparingInt(WorkspacePurgeContributor::getOrder))
-                .forEach(contributor -> contributor.deleteWorkspaceData(workspaceId));
+        purgeOrder(purgeContributors).forEach(contributor -> contributor.deleteWorkspaceData(workspaceId));
         workspaceMembershipRepository.deleteAllByWorkspaceId(workspaceId);
+    }
+
+    /**
+     * The cleanup owners in the order that a purge runs them: by {@link WorkspacePurgeContributor#getOrder()}, and equal
+     * values in their injected order.
+     */
+    static List<WorkspacePurgeContributor> purgeOrder(List<WorkspacePurgeContributor> contributors) {
+        return contributors.stream()
+                .sorted(Comparator.comparingInt(WorkspacePurgeContributor::getOrder))
+                .toList();
     }
 
     /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, Runnable)}, then the purge. */

@@ -68,7 +68,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	PRACTICES_DISABLED: "Practice review is turned off for this workspace.",
 	NO_ACTIVE_PRACTICE: "No active practice reviews on this event.",
 	REVIEW_MODEL_UNBOUND: "No AI model is assigned to practice review.",
-	MEMBER_AI_DECLINED: "The developer declined AI review.",
+	MEMBER_AI_DECLINED: "The developer’s AI choice does not allow an AI review.",
 	PERSON_DATA_ERASED: "The person’s data was erased.",
 	FEEDBACK_MODE_OFF:
 		"Every practice that reviews on this event has feedback mode Off. Those practices record observations at a milestone of the work, such as when it is opened, marked ready or merged.",
@@ -83,6 +83,8 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	LEGACY_REVIEW_UNBOUND:
 		"An earlier version recorded this review without naming which review it was, so it cannot start.",
 	OCCASION_EVIDENCE_UNAVAILABLE: "The original work for this event is unavailable.",
+	EVIDENCE_TOO_LARGE:
+		"The work’s evidence for this event is larger than a review can hold, so no review started.",
 	QUIET_WINDOW:
 		"It waits briefly for more changes to the same work, so that they are decided together.",
 	REVIEW_IN_PROGRESS:

@@ -1,0 +1,52 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
+			"gzipBytes": 62043,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
+			"gzipBytes": 26232,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"gzipBytes": 106172,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"gzipBytes": 128897,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
+			"gzipBytes": 236041,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/about.tsx?tsr-split=component",
+			"gzipBytes": 11019,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/imprint.tsx?tsr-split=component",
+			"gzipBytes": 160893,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		},
+		{
+			"load": "src/routes/privacy.tsx?tsr-split=component",
+			"gzipBytes": 160893,
+			"acceptedBy": "branch fix/standalone-app-back",
+			"reason": "Eight pushed pages (full conversation, Your reports, User settings, Our work, Practice profile, Privacy notice, Imprint, About) gain one Back so the phone home-screen app, which has no browser Back, can leave them; each now loads the shared PageBack button and the safe returnTo check, about 1.4 gzip KB"
+		}
+	]
+}

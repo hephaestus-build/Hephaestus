@@ -53,6 +53,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
@@ -217,7 +218,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         Issue inHiddenRepository = issue(hidden, 13, student, "Hidden work.");
 
         JsonNode found = issueDetail
-                .read(workspace.getId(), accountId(student), IssueDetailSource.resourceOf(assigned.getId()))
+                .read(
+                        workspace.getId(),
+                        accountId(student),
+                        IssueDetailSource.resourceOf(assigned.getId()),
+                        ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
 
         JsonNode issue = found.path("issue");
@@ -447,7 +452,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .read(
                         workspace.getId(),
                         accountId(student),
-                        MergeReadinessContentSource.resourceOf(inHiddenRepository.getId()))
+                        MergeReadinessContentSource.resourceOf(inHiddenRepository.getId()),
+                        ConversationContextRequest.Sources.NONE)
                 .orElseThrow();
 
         assertThat(payload.path("pullRequests")
@@ -459,12 +465,81 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(detail.path("status").asString()).isEqualTo("NOT_FOUND");
     }
 
+    /**
+     * #5277: an issue's document names related work of other repositories, so it reports the repository of every item
+     * whose words it holds. A document that names no item the developer can read reports nothing.
+     */
+    @Test
+    void shouldReportTheRepositoryOfEveryItemThatAnIssueDocumentNames() {
+        Repository planning = monitored("context/planning");
+        Issue parent = issue(planning, 61, tutor, "Plan the course.");
+        Issue authored = issue(course, 62, student, "Write the parser.");
+        authored.setParentIssue(parent);
+        authored = issueRepository.save(authored);
+        Issue unreadable = issue(course, 63, tutor, "Someone else's task.");
+        Set<Long> heard = new TreeSet<>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void outlineDocument(long documentId, String file) {
+                throw new AssertionError("An issue holds no Outline document");
+            }
+
+            @Override
+            public void repository(long repositoryId, String file) {
+                heard.add(repositoryId);
+            }
+        };
+
+        JsonNode found = issueDetail
+                .read(workspace.getId(), accountId(student), IssueDetailSource.resourceOf(authored.getId()), sources)
+                .orElseThrow();
+
+        assertThat(found.path("issue").path("parentIssue").path("number").asInt())
+                .isEqualTo(61);
+        assertThat(heard).containsExactlyInAnyOrder(course.getId(), planning.getId());
+
+        heard.clear();
+        issueDetail.read(
+                workspace.getId(), accountId(student), IssueDetailSource.resourceOf(unreadable.getId()), sources);
+        assertThat(heard).isEmpty();
+    }
+
+    /** #5277: a pull request's merge readiness document reports the pull request's repository. */
+    @Test
+    void shouldReportThePullRequestsRepositoryForItsMergeReadiness() {
+        PullRequest authored = pullRequest(course, 64, student);
+        Set<Long> heard = new TreeSet<>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void outlineDocument(long documentId, String file) {
+                throw new AssertionError("A merge readiness holds no Outline document");
+            }
+
+            @Override
+            public void repository(long repositoryId, String file) {
+                heard.add(repositoryId);
+            }
+        };
+
+        assertThat(mergeReadiness.read(
+                        workspace.getId(),
+                        accountId(student),
+                        MergeReadinessContentSource.resourceOf(authored.getId()),
+                        sources))
+                .isPresent();
+
+        assertThat(heard).containsExactly(course.getId());
+    }
+
     @Test
     void shouldAnswerOnlyItsOwnItemPaths() {
         Issue authored = issue(course, 51, student, "My own task.");
 
         assertThat(issueDetail.read(
-                        workspace.getId(), accountId(student), ConversationContextPaths.issue(authored.getId())))
+                        workspace.getId(),
+                        accountId(student),
+                        ConversationContextPaths.issue(authored.getId()),
+                        ConversationContextRequest.Sources.NONE))
                 .get()
                 .extracting(found ->
                         found.path("issue").path("developerRelation").get(0).asString())
@@ -472,10 +547,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(issueDetail.read(
                         workspace.getId(),
                         accountId(student),
-                        ConversationContextPaths.mergeReadiness(authored.getId())))
+                        ConversationContextPaths.mergeReadiness(authored.getId()),
+                        ConversationContextRequest.Sources.NONE))
                 .isEmpty();
         assertThat(mergeReadiness.read(
-                        workspace.getId(), accountId(student), ConversationContextPaths.issue(authored.getId())))
+                        workspace.getId(),
+                        accountId(student),
+                        ConversationContextPaths.issue(authored.getId()),
+                        ConversationContextRequest.Sources.NONE))
                 .isEmpty();
         assertThat(issueDetail.supports(
                         new ConversationContextRequest(workspace.getId(), accountId(student), UUID.randomUUID(), null)))

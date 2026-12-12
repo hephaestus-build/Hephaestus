@@ -75,12 +75,10 @@ export function WorkspacePasskeyPolicySection({
 						<FieldGroup>
 							<Field orientation="horizontal">
 								<FieldContent>
-									<FieldLabel htmlFor={`${id}-required`}>Require admin passkeys</FieldLabel>
-									<FieldDescription id={`${id}-description`}>{description}</FieldDescription>
+									<FieldLabel>Require admin passkeys</FieldLabel>
+									<FieldDescription>{description}</FieldDescription>
 								</FieldContent>
 								<Switch
-									id={`${id}-required`}
-									aria-describedby={`${id}-description`}
 									aria-busy={pending}
 									checked={required || instanceEnforced}
 									disabled={pending || !owner || instanceEnforced}

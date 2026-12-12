@@ -30,7 +30,7 @@ import {
 } from "./ReviewFilters";
 import { loadingMoreRows, ReviewListEnd } from "./ReviewListEnd";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
-import { REVIEW_SUMMARY_COLUMNS, ReviewSummaryRow } from "./ReviewSummaryRow";
+import { REVIEW_SUMMARY_COLUMNS, ReviewSummaryRow, reviewListedDate } from "./ReviewSummaryRow";
 import { ReviewTabIntro } from "./ReviewTabIntro";
 
 export interface ReviewRequestActions {
@@ -109,6 +109,7 @@ export function ReviewsPage({
 			<QueryErrorAlert
 				error={reviews.error}
 				title="We could not load reviews"
+				pending={reviews.pending}
 				onRetry={reviews.onRetry}
 			/>
 		);
@@ -130,7 +131,7 @@ export function ReviewsPage({
 					timeLabel={TIME_LABEL}
 					columns={REVIEW_SUMMARY_COLUMNS}
 					reviews={rows}
-					dateOf={(review) => review.createdAt}
+					dateOf={reviewListedDate}
 					reviewKey={(review) => review.id}
 					loadingMore={loadingMoreRows(reviews)}
 					renderRow={(review) => (

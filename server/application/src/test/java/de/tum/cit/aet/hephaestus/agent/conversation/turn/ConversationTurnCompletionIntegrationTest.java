@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.conversation.turn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
+import de.tum.cit.aet.hephaestus.practices.spi.ConversationCopyOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -40,6 +43,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -704,5 +708,150 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(ledger(first))
                 .extracting(Billed::attempt, Billed::inputTokens)
                 .containsExactly(tuple(1, 30_000L), tuple(2, 70_000L));
+    }
+
+    /** The cost of every attempt billed so far, as the cost metric records it: how many, and their sum in USD. */
+    private record Costs(long count, double totalUsd) {}
+
+    private Costs costs() {
+        DistributionSummary summary =
+                metrics.find(AgentMetrics.CONVERSATION_TURN_COST).summary();
+        return summary == null ? new Costs(0, 0) : new Costs(summary.count(), summary.totalAmount());
+    }
+
+    private ConversationLedgerEvents.AttemptTakenBack takenBack(ConversationTurn turn) {
+        Instant now = Instant.now();
+        return new ConversationLedgerEvents.AttemptTakenBack(
+                turn.getWorkspaceId(), turn.getId(), turn.getAttempt(), null, now.minusSeconds(60), now);
+    }
+
+    /** Deletes only the turn row: entries and copies that name it are unlinked, its usage rows stay. */
+    private void deleteTurnRow(ConversationTurn turn) {
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(schemaOwner.update("DELETE FROM conversation_turn WHERE id = ?", turn.getId()))
+                .isEqualTo(1);
+    }
+
+    /** Deletes the turn as a person's erasure does, which also re-points its usage rows (AgentPersonDataCatalog). */
+    private void erase(ConversationTurn turn) {
+        deleteTurnRow(turn);
+        schemaOwner.update(
+                "UPDATE llm_usage_event SET source_id = gen_random_uuid(), review_id = NULL WHERE source_id = ?",
+                turn.getId());
+    }
+
+    @Test
+    void shouldBillATakenBackAttemptWhoseTurnIsStillThere() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        proxyCall(turn, 30_000);
+        ConversationReceipts.awaitSettled(jdbc);
+        Costs before = costs();
+
+        completion.billTakenBack(takenBack(turn));
+
+        Costs after = costs();
+        assertThat(after.count() - before.count()).isEqualTo(1);
+        assertThat(after.totalUsd() - before.totalUsd()).isCloseTo(0.30, within(1e-9));
+    }
+
+    @Test
+    void shouldRecordTheCostOfATakenBackAttemptWhoseTurnIsGoneWhileItsUsageRowsStillNameIt() {
+        // Only the turn row goes; its usage rows keep naming it, so their cost is still recorded.
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        proxyCall(turn, 30_000);
+        deleteTurnRow(turn);
+        Costs before = costs();
+
+        completion.billTakenBack(takenBack(turn));
+
+        Costs after = costs();
+        assertThat(after.count() - before.count()).as("the call is still owed").isEqualTo(1);
+        assertThat(after.totalUsd() - before.totalUsd()).isCloseTo(0.30, within(1e-9));
+        assertThat(ledger(turn))
+                .extracting(Billed::attempt, Billed::inputTokens)
+                .containsExactly(tuple(1, 30_000L));
+        assertThat(turnRepository.findById(turn.getId()))
+                .as("the turn is not re-created")
+                .isEmpty();
+        assertThat(ConversationReceipts.failed(jdbc)).isZero();
+    }
+
+    @Test
+    void shouldRecordNothingForATakenBackAttemptWhoseTurnWasErasedBeforeItMadeACall() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        erase(turn);
+        Costs before = costs();
+
+        completion.billTakenBack(takenBack(turn));
+
+        assertThat(costs()).isEqualTo(before);
+        assertThat(ledger(turn)).isEmpty();
+    }
+
+    @Test
+    void shouldCompleteWithoutRecordingCostWhenAPersonsErasureDetachedTheUsageRowsOfTheTurn() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        proxyCall(turn, 30_000);
+        erase(turn);
+        Costs before = costs();
+
+        completion.billTakenBack(takenBack(turn));
+
+        assertThat(costs()).as("no row is linked to the erased turn").isEqualTo(before);
+        assertThat(ledger(turn)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM llm_usage_event WHERE workspace_id = ?"
+                                + " AND source_type = 'CONVERSATION_TURN' AND input_tokens = 30000 AND source_id <> ?",
+                        Integer.class,
+                        turn.getWorkspaceId(),
+                        turn.getId()))
+                .as("the rows stay, detached from the turn")
+                .isPositive();
+        assertThat(turnRepository.findById(turn.getId())).isEmpty();
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(ConversationReceipts.failed(jdbc)).isZero();
+    }
+
+    @Test
+    void shouldLeaveTheClaimUnlinkedAndWriteNoReceiptWhenSettlingForAnErasedTurn() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        UUID called = claimed(turn);
+        // No read finds the unlinked claim, so this proves the early return; the unit test covers the answer read.
+        deleteTurnRow(turn);
+        Instant now = Instant.now();
+
+        completion.settle(new ConversationReceiptsDue(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                now.minusSeconds(60),
+                now,
+                Set.of(),
+                Set.of(),
+                ConversationCopyOutcome.UNCONFIRMED,
+                "unconfirmed",
+                "failed"));
+
+        assertThat(settled(called))
+                .as("no receipt names the erased turn")
+                .isEqualTo("UNCONFIRMED/WRITE_STARTED/false/-");
+        assertThat(jdbc.queryForObject(
+                        "SELECT conversation_turn_id IS NULL FROM feedback_copy WHERE feedback_id = ?",
+                        Boolean.class,
+                        called))
+                .isTrue();
+        assertThat(ConversationReceipts.failed(jdbc)).isZero();
+    }
+
+    @Test
+    void shouldReadNoAnswerOfAnErasedTurnInsteadOfFailing() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        UUID called = claimed(turn);
+        end(turn, ConversationTurn.Status.DONE, showing(called, "mea1b2c3"));
+        assertThat(turns.findAnswer(turn.getWorkspaceId(), turn.getId()))
+                .hasValueSatisfying(answer -> assertThat(answer.shownIn()).containsKey(called));
+        erase(turn);
+
+        assertThat(turns.findAnswer(turn.getWorkspaceId(), turn.getId())).isEmpty();
+        assertThat(turns.find(turn.getWorkspaceId(), turn.getId())).isEmpty();
     }
 }

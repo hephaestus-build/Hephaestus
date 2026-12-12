@@ -25,7 +25,7 @@ const meta = preview.meta({
 			ownProviderInUse: false,
 			instancePaused: false,
 		},
-		isPending: false,
+		pending: false,
 		onOpenChange: fn(),
 		onSubmit: fn(),
 	},
@@ -53,7 +53,7 @@ export const Uncapped = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { isPending: true },
+	args: { pending: true },
 });
 
 /** The server refused the amount; its reason sits at the field. */
@@ -61,7 +61,6 @@ export const ServerRejectionSitsAtTheField = meta.story({
 	args: { serverError: "Monthly budget must not exceed 99999999.99." },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await expect(dialog.getByRole("alert")).toHaveTextContent(/must not exceed/iu);
 		const field = dialog.getByRole("spinbutton", { name: "Monthly budget (USD)" });
 		await expect(field).toHaveAttribute("aria-invalid", "true");
 		await expect(field).toHaveAccessibleDescription(/must not exceed/iu);

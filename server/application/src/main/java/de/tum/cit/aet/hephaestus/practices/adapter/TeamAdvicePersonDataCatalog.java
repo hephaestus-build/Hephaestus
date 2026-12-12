@@ -27,8 +27,8 @@ import tools.jackson.databind.ObjectMapper;
  * versions, so the store asks it for the person's version ids at each step.
  *
  * <p>The store is live and keeps the row: a revision that still holds text and has a source on one of the person's
- * versions loses its text and reads as stale, also when it was written after the preview. The team and the workspace's
- * staff read its guidance, not the person, so the records hold no text. The store runs before the version store, which
+ * versions loses its text and reads as stale, including revisions written after the preview. The guidance belongs to
+ * the team, so the person's records hold no text. The store runs before the version store, which
  * removes the submitter that names the person's versions. The database also removes a revision's text when a version
  * that it rests on ends.
  */

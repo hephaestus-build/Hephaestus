@@ -19,10 +19,8 @@ const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "read
 		workspaceAlerts: false,
 		emailAvailable: true,
 		deliveryConfigured: true,
-		weeklyDigest: false,
-		weeklyDigestAvailable: true,
 	},
-	isPending: false,
+	pending: false,
 	onChange: fn(),
 };
 
@@ -30,27 +28,18 @@ const meta = preview.meta({
 	component: SettingsPage,
 	args: {
 		emailPreferencesProps: { isAppAdmin: false, state: emailReady },
-		weeklyDigestProps: {
-			state: {
-				status: "ready",
-				enabled: true,
-				available: true,
-				timeZone: "Europe/Berlin",
-				zones: TIME_ZONES,
-				isPending: false,
-				onToggle: fn(),
-				onChangeTimeZone: fn(),
-			},
-		},
 		sessionsProps: {
 			state: {
 				status: "ready",
 				sessions: storySessions,
-				revokingJti: null,
+				revokingSessionIds: new Set<string>(),
 				revokingOthers: false,
 				onRevoke: fn(),
 				onRevokeOthers: fn(),
 			},
+		},
+		hostGrantsProps: {
+			state: { status: "ready", grants: [], revokingIds: new Set<string>(), onRevoke: fn() },
 		},
 		leaveWorkspaceProps: {
 			workspaces: [{ slug: "hephaestustest", name: "Hephaestus Test" }],
@@ -73,6 +62,7 @@ const meta = preview.meta({
 });
 
 const defaultLinkedAccountsProps = {
+	pending: false,
 	identities: [
 		{
 			id: 1,
@@ -98,6 +88,8 @@ const defaultPublicActivityProps = {
 } as const;
 
 const defaultAiChoiceProps = {
+	pending: false,
+	retryPending: false,
 	choice: "CLOUD",
 	onSave: fn(),
 } satisfies AiChoiceSectionProps;
@@ -122,6 +114,7 @@ const dangerZoneProps = {
 			loading: false,
 			error: false,
 			onSignIn: fn(),
+			retrying: false,
 			onRetry: fn(),
 		},
 	},
@@ -137,6 +130,7 @@ const operatorStatementProps = {
 } satisfies SettingsPageProps["operatorStatementProps"];
 
 const defaultSlackPreferencesProps = {
+	pending: false,
 	workspaces: [
 		{
 			workspaceSlug: "hephaestustest",
@@ -145,12 +139,23 @@ const defaultSlackPreferencesProps = {
 			slackTeamName: "hephaestus-test",
 			channelMessagesAllowed: true,
 			activeMonitoredChannelCount: 2,
+			personalContext: { granted: false, termsVersion: 1 },
+			paused: false,
 		},
 	],
 	isSlackLinked: true,
 	canConnectSlack: true,
 	onConnectSlack: fn(),
 	onToggleChannelMessages: fn(),
+	onGrantPersonalContext: fn(),
+	onRevokePersonalContext: fn(),
+};
+
+const timeZoneProps = {
+	timeZone: "Europe/Berlin",
+	suggestedTimeZone: "Europe/Berlin",
+	zones: TIME_ZONES,
+	onChangeTimeZone: fn(),
 };
 
 export const Default = meta.story({
@@ -159,8 +164,10 @@ export const Default = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -172,7 +179,7 @@ export const Default = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		isLoading: false,
+		loading: false,
 	},
 	play: async ({ canvas }) => {
 		// Each link leads to a group that is on the page; no passkeys are passed here, so none is listed.
@@ -220,8 +227,10 @@ export const AllTogglesDisabled = meta.story({
 			practiceFeedbackDeliveryEnabled: false,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: false,
 			onToggleResearch: fn(),
@@ -233,7 +242,7 @@ export const AllTogglesDisabled = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		isLoading: false,
+		loading: false,
 	},
 });
 
@@ -243,8 +252,10 @@ export const Loading = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -256,7 +267,7 @@ export const Loading = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		isLoading: true,
+		loading: true,
 	},
 	play: async ({ canvas }) => {
 		// Only the setting the preferences read holds waits on it: every other section has its read.
@@ -302,8 +313,10 @@ export const ResearchHidden = meta.story({
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
 		},
+		timeZoneProps,
 		showResearchSection: false,
 		researchProps: {
+			pending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -315,7 +328,7 @@ export const ResearchHidden = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		isLoading: false,
+		loading: false,
 	},
 	play: async ({ canvas }) => {
 		// No research on this instance: neither the section nor a link to it.

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ProductFeedbackIssues;
 import java.time.Instant;
@@ -65,17 +66,20 @@ class FileIssueAdapter implements ActionAdapter {
     }
 
     /** The action of one hand-over. Hand-overs of one report run in order, in one lane. */
-    static ActionRequest request(ObjectMapper mapper, Payload payload, @Nullable Long accountId) {
-        return new ActionRequest(
+    static ActionRequest request(
+            ObjectMapper mapper, Payload payload, @Nullable Long accountId, Instant reportCreatedAt) {
+        return ActionRequest.keyedByIdempotency(
                 ActionKind.FILE_ISSUE,
                 null,
                 lane(payload.feedbackId()),
                 KEY_PREFIX + payload.feedbackId() + ":" + payload.generation(),
                 mapper.valueToTree(payload),
-                accountId,
-                FilingService.MAX_ATTEMPTS,
-                null,
-                null);
+                new ActionRequest.Options(
+                        accountId,
+                        FilingService.MAX_ATTEMPTS,
+                        null,
+                        null,
+                        new RestoreScope.SourceTime(reportCreatedAt)));
     }
 
     @Override
@@ -109,8 +113,8 @@ class FileIssueAdapter implements ActionAdapter {
             // An erasure, a purge or a newer hand-over may have taken the report since this action was enqueued.
             if (!filing.current(payload.feedbackId(), payload.generation()))
                 return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            // The body was rendered at the hand-over. Nothing is on GitHub here, so the report is rendered again.
-            if (filing.mentionWithdrawn(payload.feedbackId()))
+            // Rendered and addressed at the hand-over. Nothing is on GitHub here, so the report is routed again.
+            if (filing.publicChoiceWithdrawn(payload.feedbackId()))
                 return new ActionResult.Cancelled(ActionStopReason.ABSENT);
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             fenced = true;

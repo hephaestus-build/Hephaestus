@@ -168,7 +168,7 @@ export const RefreshFailedWhileEmpty = meta.story({
 });
 
 export const Failed = meta.story({
-	args: { feed: { status: "error", error: new Error("network"), onRetry: fn() } },
+	args: { feed: { status: "error", pending: false, error: new Error("network"), onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load reviews")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation.Retained;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
@@ -25,6 +26,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,6 +53,71 @@ class ReviewAttemptCustodyTest extends BaseUnitTest {
     private PreparedJobInputs inputs() {
         prepared.incrementAndGet();
         return new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null);
+    }
+
+    @Test
+    void shouldReadAHeldAttemptsRetainedInputsOnceUntilTheirDigestChanges() {
+        var reads = new AtomicInteger();
+        Supplier<Retained> sealed = () -> {
+            reads.incrementAndGet();
+            return new Retained("sealed", Map.of("context/work.md", new byte[] {1}));
+        };
+        custody.hold(attempt, this::inputs);
+
+        var first = custody.retained(attempt, "sealed", sealed);
+        assertThat(custody.retained(attempt, "sealed", sealed)).isSameAs(first);
+        assertThat(reads).hasValue(1);
+
+        // A new admission retained other inputs: they are read again, and kept under the digest the read verified.
+        Supplier<Retained> admittedAgain = () -> {
+            reads.incrementAndGet();
+            return new Retained("admitted again", Map.of());
+        };
+        custody.retained(attempt, "admitted again", admittedAgain);
+        custody.retained(attempt, "admitted again", admittedAgain);
+        assertThat(reads).hasValue(2);
+    }
+
+    @Test
+    void shouldServeTheInputsThatItsRestoreVerifiedWithoutReadingThemAgain() {
+        custody.hold(attempt, this::inputs);
+        var restored = new Retained("sealed", Map.of("context/work.md", new byte[] {1}));
+
+        custody.retain(attempt, restored);
+
+        assertThat(custody.retained(attempt, "sealed", () -> {
+                    throw new AssertionError("the restore already read the inputs");
+                }))
+                .isSameAs(restored.files());
+    }
+
+    @Test
+    void shouldRefuseInputsThatAReleaseOvertookWhileTheyWereRead() {
+        custody.hold(attempt, this::inputs);
+
+        // An erasure releases the attempt while a read of its inputs is still running.
+        var read = custody.retained(attempt, "sealed", () -> {
+            custody.releaseJob(attempt.jobId());
+            return new Retained("sealed", Map.of("context/work.md", new byte[] {1}));
+        });
+
+        assertThat(read).isNull();
+    }
+
+    @Test
+    void shouldReadTheRetainedInputsOfAnAttemptItDoesNotHoldOnEveryCall() {
+        var reads = new AtomicInteger();
+        Supplier<Retained> read = () -> {
+            reads.incrementAndGet();
+            return new Retained("sealed", Map.of());
+        };
+
+        custody.retained(attempt, "sealed", read);
+        custody.retained(attempt, "sealed", read);
+        custody.retain(attempt, new Retained("sealed", Map.of()));
+        custody.retained(attempt, "sealed", read);
+
+        assertThat(reads).hasValue(3);
     }
 
     @Test

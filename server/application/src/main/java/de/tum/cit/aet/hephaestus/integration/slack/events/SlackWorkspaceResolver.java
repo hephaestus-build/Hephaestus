@@ -31,7 +31,15 @@ public class SlackWorkspaceResolver {
      * means the one-active-per-team index was bypassed; picking either would route events to an arbitrary tenant.
      */
     public Optional<Long> resolveWorkspaceId(String teamId) {
-        return connectionRepository.findUniqueActiveWorkspaceId(IntegrationKind.SLACK, teamId);
+        return connectionRepository.findOwningWorkspaceId(IntegrationKind.SLACK, teamId, false);
+    }
+
+    /**
+     * The workspace of the ACTIVE or SUSPENDED Slack connection for {@code teamId}, for an uninstall: a suspended
+     * connection can return to ACTIVE, so it must not keep what the person granted or Slack mirrored.
+     */
+    public Optional<Long> resolveWorkspaceIdForUninstall(String teamId) {
+        return connectionRepository.findOwningWorkspaceId(IntegrationKind.SLACK, teamId, true);
     }
 
     /**

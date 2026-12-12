@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestSubscriptions;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
@@ -205,8 +204,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 mock(PersonDataCopyFence.class),
                 event -> {},
                 mock(SlackInteractiveReplyAdapter.class),
-                mock(SlackConversationService.class),
-                mock(WeeklyDigestSubscriptions.class));
+                mock(SlackConversationService.class));
     }
 
     @Test

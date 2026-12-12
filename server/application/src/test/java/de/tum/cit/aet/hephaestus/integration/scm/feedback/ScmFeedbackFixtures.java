@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.LineNote;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -111,20 +112,18 @@ public final class ScmFeedbackFixtures {
         return new OnWorkPackage(
                 summary,
                 List.of(
-                        line(
+                        workNote(
                                 anchor(path, line),
                                 "This line reads `SECRET_TOKEN` from <env>; " + label + ".",
-                                marker(run + "-line"),
-                                copyId(run + "-line").toString()),
-                        line(
+                                run + "-line"),
+                        workNote(
                                 new FeedbackAnchor(path, null, null, null),
                                 "This file has no test; " + label + ".",
-                                marker(run + "-file"),
-                                copyId(run + "-file").toString())));
+                                run + "-file")));
     }
 
     private static String marker(String key) {
-        return "<!-- hephaestus-feedback-copy:" + copyId(key) + " -->";
+        return FeedbackTestMarkers.marker(key, "summary");
     }
 
     public static UUID copyId(String key) {
@@ -138,6 +137,12 @@ public final class ScmFeedbackFixtures {
 
     public static LineNote line(FeedbackAnchor anchor, String body, String marker, String key) {
         return new LineNote(copyId(key), anchor, body, key, marker);
+    }
+
+    public static LineNote workNote(FeedbackAnchor anchor, String body, String label) {
+        String part = anchor.endLine() == null ? "file-1" : "line-1";
+        String key = FeedbackTestMarkers.key(label);
+        return new LineNote(copyId(label), anchor, body, key + ":" + part, FeedbackTestMarkers.marker(label, part));
     }
 
     public static FeedbackAnchor anchor(String path, int line) {

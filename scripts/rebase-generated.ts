@@ -11,6 +11,7 @@ const generated = (file: string) =>
 	file === "server/openapi.yaml" ||
 	file.startsWith("webapp/src/api/") ||
 	file.startsWith("extension/src/api/") ||
+	file.startsWith("figma-plugin/src/api/") ||
 	file === "docs/admin/configuration-reference.mdx" ||
 	file.startsWith("docs/admin/_configuration-reference/");
 

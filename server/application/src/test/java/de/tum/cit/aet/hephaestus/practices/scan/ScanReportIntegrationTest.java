@@ -93,6 +93,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -105,6 +107,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,6 +136,9 @@ import tools.jackson.databind.node.ObjectNode;
 class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ScanReportTestData data;
+
+    @Autowired
+    RepositoryToMonitorRepository monitors;
 
     @Autowired
     ReviewIntegrationData members;
@@ -305,24 +311,33 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0167 decision 3: staff read a team scan as its team does. Once the guard no longer lets them read the team,
-     * here because the team was removed, the scan shows its metadata only, and its report and cancel read as an unknown
-     * scan's.
+     * Scan setup and progress are visible to workspace administrators. Reading its report requires team membership.
      */
     @Test
-    void shouldShowATeamScanToStaffAndOnlyItsMetadataWithAnUnknownReportOnceTheTeamIsRemoved() {
+    void shouldShowTeamScanMetadataToAdministratorsAndTheReportToTeamMembers() {
+        var baseline = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(180));
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        data.result(scenario, scan);
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
         var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
-        for (var ofTeam : List.of(scan.getId(), running.getId()))
+        for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        data.result(scenario, scan);
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+
+        var outsideDetail = scanJson(root + scan.getId());
+        assertThat(outsideDetail.path("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
+            assertThat(outsideDetail.hasNonNull(field)).as(field).isFalse();
+        assertThat(outsideDetail.path("practices")).isEmpty();
+        assertThat(outsideDetail.path("progress").path("terminalPairs").asInt()).isOne();
+        for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
+            ownerGet(root + scan.getId() + path).expectStatus().isNotFound().expectBody(Void.class);
+        rows.join(ws, team, scenarioAccountId);
 
         var staffDetail = scanJson(root + scan.getId());
         assertThat(staffDetail.get("contentState").asString()).isEqualTo("SHOWN");
@@ -338,6 +353,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(staffRow.get("contentState").asString()).isEqualTo("SHOWN");
         assertThat(staffRow.get("requestedBy").isNull()).isFalse();
+        for (var shown : List.of(staffDetail, staffRow)) {
+            assertThat(shown.path("ref").asString()).isEqualTo("main");
+            assertThat(shown.path("itemVersion").asString()).isEqualTo(scan.getItemVersion());
+            assertThat(shown.path("baselineScanId").asString())
+                    .isEqualTo(baseline.getId().toString());
+        }
         assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
                 .as("the team scan's items")
                 .isNotEmpty();
@@ -360,6 +381,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(row.get("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("ref", "itemVersion", "baselineScanId"))
+            assertThat(row.hasNonNull(field)).as(field).isFalse();
         assertThat(row.path("counts").isMissingNode() || row.get("counts").isNull())
                 .isTrue();
         assertThat(row.get("repository").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
@@ -408,11 +431,75 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Staff export a team scan whose repository has a source as its team does: the SARIF names the repository, the
-     * pinned commit and each problem. Once the team is removed, the export reads as an unknown scan's.
+     * R9, R10 and the scan list's order: an administrator outside the team reads each time of a team scan as its UTC
+     * day, and the list sorts the scan by that day (ADR 0125 decision 14). A team member reads the exact times.
      */
     @Test
-    void shouldExportATeamScanAsSarifToStaffWhileTheGuardLetsThemReadTheTeam() {
+    void shouldShowATeamScansTimesAsUtcDaysAndSortItByThatDayOutsideTheTeam() {
+        var day = Instant.parse("2026-11-20T00:00:00Z");
+        var hiddenAt = day.plusSeconds(10 * 3600 + 30);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(12 * 3600));
+        var ofTeam = data.scan(scenario, ReviewStatus.COMPLETE, hiddenAt);
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, day.plusSeconds(8 * 3600));
+        long ws = ofTeam.getWorkspaceId();
+        var rows = new TeamReviewRows(jdbc);
+        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
+        rows.audience(ofTeam.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        when(runtime.usage(anyLong(), any()))
+                .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans";
+        var ofDay = List.of(
+                later.getId().toString(),
+                ofTeam.getId().toString(),
+                earlier.getId().toString());
+
+        var outside = scanJson(root + "?size=100");
+        assertThat(scanIds(outside, ofDay))
+                .containsExactly(
+                        later.getId().toString(),
+                        earlier.getId().toString(),
+                        ofTeam.getId().toString());
+        var row = scanRow(outside, ofTeam.getId());
+        var detail = scanJson(root + "/" + ofTeam.getId());
+        for (var hidden : List.of(row, detail)) {
+            assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
+            for (var field : List.of("createdAt", "startedAt", "completedAt"))
+                assertThat(Instant.parse(hidden.get(field).asString()))
+                        .as(field)
+                        .isEqualTo(day);
+        }
+        assertThat(Instant.parse(
+                        scanRow(outside, later.getId()).get("createdAt").asString()))
+                .isEqualTo(day.plusSeconds(12 * 3600));
+
+        rows.join(ws, team, scenarioAccountId);
+        var member = scanJson(root + "?size=100");
+        assertThat(scanIds(member, ofDay)).containsExactly(ofDay.toArray(String[]::new));
+        for (var shown : List.of(scanRow(member, ofTeam.getId()), scanJson(root + "/" + ofTeam.getId())))
+            for (var field : List.of("createdAt", "startedAt", "completedAt"))
+                assertThat(Instant.parse(shown.get(field).asString())).as(field).isEqualTo(hiddenAt);
+    }
+
+    private static List<String> scanIds(JsonNode page, List<String> of) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .map(scan -> scan.get("id").asString())
+                .filter(of::contains)
+                .toList();
+    }
+
+    private static JsonNode scanRow(JsonNode page, UUID id) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .filter(scan -> scan.get("id").asString().equals(id.toString()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /**
+     * The team's administrators can export a scan while they are current members.
+     */
+    @Test
+    void shouldExportATeamScanAsSarifToAdministratorsOnlyAsTeamMembers() {
         scenario = data.scenarioWithSource("course-org/scanned");
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
@@ -422,6 +509,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
                 + scan.getId() + "/report/sarif";
+
+        ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
+        rows.join(ws, team, Objects.requireNonNull(scenario.owner().account().getId()));
 
         var run = scanJson(sarif).path("runs").path(0);
         var provenance = run.path("versionControlProvenance").path(0);
@@ -447,6 +537,107 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("team", team)
                 .update();
         ownerGet(sarif).expectStatus().isNotFound().expectBody(Void.class);
+    }
+
+    enum NotPublic {
+        PRIVATE,
+        INTERNAL
+    }
+
+    /**
+     * ADR 0125 decision 7: the scan export covers only repositories that are public on the provider. The scan finished
+     * while its repository was public; the repository is private or internal when the export is asked for, so the
+     * export refuses and names why. An internal repository is seen by some people only ({@code
+     * Repository#isPublicOnProvider}).
+     */
+    @ParameterizedTest
+    @EnumSource(NotPublic.class)
+    void shouldRefuseTheSarifExportOfARepositoryThatIsNotPublicOnTheProvider(NotPublic visibility) {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report";
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
+                .as("the report tells the export button that the repository is public")
+                .isEqualTo("PUBLIC");
+        jdbc.sql("UPDATE repository SET visibility=:visibility, is_private=:private"
+                        + " WHERE name_with_owner='course-org/scanned'")
+                .param("visibility", visibility.name())
+                .param("private", visibility == NotPublic.PRIVATE)
+                .update();
+
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
+                .isEqualTo("NOT_PUBLIC");
+        ownerGet(root + "/sarif")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("The export covers public repositories only.");
+    }
+
+    /**
+     * ADR 0093 decision 13 and ADR 0125 decision 7: a repository counts as public only while a sync confirms it. Its
+     * stored visibility is still public, but its last confirmation is older than the maximum age, so the export refuses
+     * and says that it is not confirmed, not that the repository is private.
+     */
+    @Test
+    void shouldRefuseTheSarifExportWhileNoRecentSyncConfirmedTheRepositoryPublic() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report";
+        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now() - interval '3 days',"
+                        + " public_observation_at=now() - interval '3 days' WHERE name_with_owner='course-org/scanned'")
+                .update();
+
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
+                .isEqualTo("UNCONFIRMED");
+        ownerGet(root + "/sarif")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Hephaestus has not confirmed recently that this repository is public. The export covers"
+                        + " public repositories only.");
+    }
+
+    /**
+     * A rename on the provider keeps the confirmation of the same repository. The repository moved to a path that another
+     * monitor of the workspace still holds, so its own monitor keeps the old name; the check follows the provider-stable id.
+     */
+    @Test
+    void shouldExportARenamedRepositoryWhoseOwnMonitorConfirmedItPublic() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                + scan.getId() + "/report";
+        jdbc.sql(
+                        "UPDATE repository SET name_with_owner='course-org/renamed' WHERE name_with_owner='course-org/scanned'")
+                .update();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                scenario.owner().workspace(),
+                "course-org/renamed",
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+
+        assertThat(scanJson(root)
+                        .path("availability")
+                        .path("repositoryVisibility")
+                        .asString())
+                .isEqualTo("PUBLIC");
+        ownerGet(root + "/sarif").expectStatus().isOk();
     }
 
     private WebTestClient.ResponseSpec ownerGet(String uri) {

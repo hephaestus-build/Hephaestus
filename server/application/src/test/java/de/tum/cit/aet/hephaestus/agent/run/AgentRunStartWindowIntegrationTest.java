@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
@@ -14,8 +13,6 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,7 +27,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Checks the dispatch, wake, lease and reap decisions for the same rows on PostgreSQL. */
 class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -115,7 +111,7 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
             }
 
             assertStartPaths(turn, AgentRunKind.TURN, queueState == QueueState.DUE, excluded);
-            var overdue = runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read(false));
+            var overdue = runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read());
             if (queueState == QueueState.PAST_START_WINDOW || queueState == QueueState.PAST_DEADLINE) {
                 assertThat(overdue).hasValueSatisfying(row -> {
                     assertThat(row.getId()).isEqualTo(run.id());
@@ -153,11 +149,11 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
             try (var migration = RunningMigration.start(dataSource)) {
                 assertStartPaths(expiring, AgentRunKind.TURN, false, List.of(controlRun.id()));
                 assertStartPaths(control, AgentRunKind.TURN, false, List.of(expiredRun.id()));
-                assertThat(runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read(false)))
+                assertThat(runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read()))
                         .isEmpty();
                 // Move the due time on the migration session so the window elapses while the barrier is up.
                 migration.update(ELAPSE_WINDOW, expiredRun.id());
-                assertThat(runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read(false)))
+                assertThat(runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read()))
                         .map(AgentRunRepository.ExpiredRow::getId)
                         .contains(expiredRun.id());
             }
@@ -173,51 +169,6 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(turnRows.findById(control.getId()).orElseThrow().getAttempt())
                 .isOne();
         assertEndsWithoutStarting(expiring);
-    }
-
-    @Test
-    void shouldRefuseADigestPastItsContactWindowEvenIfItsDueTimeMoved() throws SQLException {
-        var cutoff = runRows.databaseClock().plusSeconds(3);
-        var digest = enqueueDigest(cutoff);
-        try (var _ = lockTurnForReaper(digest)) {
-            awaitDigestCutoff(cutoff);
-            jdbc.update(
-                    "UPDATE agent_run SET available_at = clock_timestamp() WHERE id = ?",
-                    runOf(digest).id());
-
-            assertStartPaths(digest, AgentRunKind.DIGEST, false, List.of());
-        }
-        assertEndsWithoutStarting(digest);
-    }
-
-    @Test
-    void shouldEndAnExpiredDigestWhenALaterQuestionIsQueued() throws SQLException {
-        var cutoff = runRows.databaseClock().plusSeconds(3);
-        var digest = enqueueDigest(cutoff);
-        ConversationTurn question;
-        try (var _ = lockTurnForReaper(digest)) {
-            question = ask(conversation).turn();
-            awaitDigestCutoff(cutoff);
-        }
-
-        assertEndsWithoutStarting(digest);
-        assertStartPaths(question, AgentRunKind.TURN, true, List.of());
-    }
-
-    private ConversationTurn enqueueDigest(Instant cutoff) {
-        String requestId = UUID.randomUUID().toString();
-        assertThat(turns.submitDigest(
-                        workspace,
-                        conversation.getId(),
-                        new ConversationTurnService.DigestRequest(
-                                requestId, "Weekly recap", JsonNodeFactory.instance.objectNode(), cutoff)))
-                .isTrue();
-        return turnRows.findByWorkspaceIdAndRequestId(workspace, requestId).orElseThrow();
-    }
-
-    private void awaitDigestCutoff(Instant cutoff) {
-        await().atMost(Duration.ofSeconds(10))
-                .until(() -> !runRows.databaseClock().isBefore(cutoff));
     }
 
     /** The scheduled reaper must take this lock before it ends the turn. The run's claim stays free to proceed. */

@@ -4,7 +4,11 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { getReviewOverviewQueryKey, listReviewsQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getReviewOverviewQueryKey,
+	getReviewTabCountsQueryKey,
+	listReviewsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
 import { reviewDetailCompleted } from "@/components/admin/practice-reviews/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/review-search";
@@ -52,6 +56,14 @@ describe("a review whose results are still processed", () => {
 			path: { workspaceSlug: "demo" },
 			query: { reviewId, size: 1 },
 		});
+		const countKey = getReviewTabCountsQueryKey({
+			path: { workspaceSlug: "demo" },
+			query: { reviewId },
+		});
+		const otherCountKey = getReviewTabCountsQueryKey({
+			path: { workspaceSlug: "other" },
+			query: { reviewId },
+		});
 		const workKey = activeOf(reviewDetailCompleted.item.id);
 		const otherWorkKey = activeOf(`${reviewDetailCompleted.item.id}0`);
 		let reviewReads = 0;
@@ -83,13 +95,15 @@ describe("a review whose results are still processed", () => {
 			);
 			await waitFor(() => expect(processingOf(result.current)).toBe("PENDING"));
 			const before = checksRead;
-			for (const key of [rowKey, workKey, otherWorkKey]) {
+			for (const key of [rowKey, workKey, otherWorkKey, countKey, otherCountKey]) {
 				client.setQueryData(key, { content: [] });
 			}
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await waitFor(() => expect(processingOf(result.current)).toBe("DONE"));
 			await waitFor(() => expect(checksRead).toBeGreaterThan(before));
 			expect(client.getQueryState(rowKey)?.isInvalidated).toBe(true);
+			expect(client.getQueryState(countKey)?.isInvalidated).toBe(true);
+			expect(client.getQueryState(otherCountKey)?.isInvalidated).toBe(false);
 			// Whether a review of the same work is still active is asked again; other work is not.
 			expect(client.getQueryState(workKey)?.isInvalidated).toBe(true);
 			expect(client.getQueryState(otherWorkKey)?.isInvalidated).toBe(false);

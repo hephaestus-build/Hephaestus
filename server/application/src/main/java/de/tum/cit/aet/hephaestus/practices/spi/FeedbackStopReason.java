@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum FeedbackStopReason {
     VOLUME_CAPPED,
     COMPOSER_WITHHELD,
@@ -34,6 +38,13 @@ public enum FeedbackStopReason {
     OUTSIDE_CURRENT_SCOPE,
     APPROVAL_STALE,
     PRACTICE_REQUIRES_APPROVAL,
+    /**
+     * Approve first ended at the cutover before this draft was sent, so it was never posted. Its Results and private
+     * feedback stay.
+     */
+    APPROVAL_RETIRED,
+    /** A copy on the work is turned off for this scope. Its Results and private feedback stay. */
+    WORK_COPY_OFF,
     BACKFILL_QUIET,
     RESULT_MARKED_INCORRECT,
     REVIEWED_VERSION_CHANGED,
@@ -54,5 +65,15 @@ public enum FeedbackStopReason {
     /**
      * The review's seal sent the copy on its own, and its first write had not started by {@link OnWorkCopyDeadline}.
      */
-    DEADLINE_PASSED;
+    DEADLINE_PASSED,
+    /** A restore check held the copy past its deadline. */
+    RESTORE_HELD;
+
+    /**
+     * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is
+     * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: system outcomes that the person's own command repairs, not a
+     * decision of an admin or a policy. The person's card of the copy shows them; every other reason stays hidden.
+     */
+    public static final Set<FeedbackStopReason> PERSON_ACTIONABLE = Collections.unmodifiableSet(EnumSet.of(
+            DEADLINE_PASSED, NOT_COMPOSED, COMPOSER_WITHHELD, PUBLIC_HISTORY_CHANGED, PUBLIC_DELIVERY_UNRESOLVED));
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.dto.FeedbackModeRollupDTO;
+import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import lombok.RequiredArgsConstructor;
@@ -21,15 +22,30 @@ public class FeedbackModeRollupService {
         int onRequest = 0;
         int approval = 0;
         int automatic = 0;
+        int automaticWorkCopyOff = 0;
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         for (var practice : practices.findByWorkspaceId(workspaceId)) {
             switch (FeedbackModeResolver.effectiveModeOf(practice, workspace)) {
                 case OFF -> off++;
                 case ON_REQUEST -> onRequest++;
                 case APPROVE_FIRST -> approval++;
-                case AUTOMATIC -> automatic++;
+                case AUTOMATIC -> {
+                    if (FeedbackModeResolver.workCopyOn(practice, workspace, workspaceWorkCopy)) {
+                        automatic++;
+                    } else {
+                        automaticWorkCopyOff++;
+                    }
+                }
             }
         }
         return new FeedbackModeRollupDTO(
-                off, onRequest, approval, automatic, workspace == null ? FeedbackMode.APPROVE_FIRST : workspace);
+                off,
+                onRequest,
+                approval,
+                automatic,
+                automaticWorkCopyOff,
+                workspace == null ? WorkspaceReviewDefaults.UNSET.defaultFeedbackMode() : workspace,
+                workspace != null,
+                workspace != null && workspaceWorkCopy);
     }
 }

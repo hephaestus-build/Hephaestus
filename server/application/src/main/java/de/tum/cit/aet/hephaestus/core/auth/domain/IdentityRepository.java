@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.domain;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityAttributes;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -21,6 +22,69 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
+    @Query("SELECT DISTINCT i.providerId FROM Identity i WHERE i.account.id = :accountId")
+    List<Long> findProviderIds(@Param("accountId") long accountId);
+
+    /** Read identifiers and registrations in one statement, including in a read-committed erasure. */
+    @Query(value = """
+        SELECT l.registration_id, i.identifier
+        FROM identity i
+        JOIN unnest(CAST(:providers AS bigint[]), CAST(:issuers AS text[])) AS issuer(provider_id, url)
+            ON issuer.provider_id = i.provider_id
+        JOIN login_provider l ON l.type = 'OIDC' AND l.base_url = issuer.url
+        WHERE i.account_id = :accountId AND i.identifier IS NOT NULL
+        """, nativeQuery = true)
+    List<IdentityAttributes.StoredIdentifier> findStoredIdentifiers(
+            @Param("accountId") long accountId,
+            @Param("providers") Long[] providers,
+            @Param("issuers") String[] issuers);
+
+    // Both identifier reads check the caller's login provider row in the same statement. Deleting a provider clears
+    // its identifiers in the transaction that deletes the row, and (type, base_url) is unique, so a replacement for
+    // the same issuer exists only after that commit. One statement snapshot therefore sees the row with no
+    // replacement's value, or no row, whatever isolation the caller's transaction runs at.
+    @Query(value = """
+        SELECT identifier FROM identity
+         WHERE provider_id = :providerId AND account_id = :accountId
+           AND team_key = '' AND disabled_at IS NULL AND identifier IS NOT NULL
+           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
+        """, nativeQuery = true)
+    Optional<String> findIdentifier(
+            @Param("accountId") long accountId,
+            @Param("providerId") long providerId,
+            @Param("loginProviderId") long loginProviderId);
+
+    @Query(value = """
+        SELECT account_id FROM identity
+         WHERE provider_id = :providerId AND identifier = :identifier AND team_key = '' AND disabled_at IS NULL
+           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
+         LIMIT :limit
+        """, nativeQuery = true)
+    List<Long> findIdentifierHolders(
+            @Param("providerId") long providerId,
+            @Param("loginProviderId") long loginProviderId,
+            @Param("identifier") String identifier,
+            @Param("limit") int limit);
+
+    @Modifying
+    @Query("""
+        UPDATE Identity i SET i.identifier = NULL
+         WHERE i.providerId = :providerId AND i.identifier IS NOT NULL
+        """)
+    void clearOidcIdentifiers(@Param("providerId") long providerId);
+
+    @Modifying
+    @Query("""
+        UPDATE Identity i SET i.identifier = :identifier
+         WHERE i.providerId = :providerId AND i.providerUserKey = :subject
+           AND i.teamKey = '' AND i.disabledAt IS NULL AND i.account.id = :accountId
+        """)
+    void updateOidcIdentifier(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("accountId") long accountId,
+            @Param("identifier") @Nullable String identifier);
+
     @Query(value = "SELECT account_id FROM identity WHERE id=:identityId", nativeQuery = true)
     Optional<Long> findOwnerId(@Param("identityId") long identityId);
 

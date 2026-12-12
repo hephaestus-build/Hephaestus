@@ -52,6 +52,7 @@ export interface WorkspaceOnboardingPageProps {
 		| {
 				status: "error";
 				error: unknown;
+				pending: boolean;
 				onRetry: () => void;
 				/** Plain navigation: with nothing loaded there is nothing to record. */
 				onLeave: () => void;
@@ -61,7 +62,7 @@ export interface WorkspaceOnboardingPageProps {
 				data: WorkspaceOnboarding;
 				submission: OnboardingSubmission;
 				/** A background refetch that failed. A pending refetch shows nothing (the < 1 s rule). */
-				refresh?: { status: "error"; error: unknown; onRetry: () => void };
+				refresh?: { status: "error"; error: unknown; pending: boolean; onRetry: () => void };
 				/** Saves `choice` if it differs from `data.aiChoice`; on a first visit then finishes setup and leaves. */
 				onSubmit: (choice: MemberAiChoice) => void;
 				/** Persists `draft` before the OAuth redirect so the round-trip never loses an answer. */
@@ -193,6 +194,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load your setup"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					)}
@@ -331,6 +333,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 						<QueryErrorAlert
 							error={ready.refresh.error}
 							title="We could not refresh your setup"
+							pending={ready.refresh.pending}
 							onRetry={ready.refresh.onRetry}
 						/>
 					)}
@@ -362,6 +365,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 											type="submit"
 											disabled={saving || !canSubmit}
 											aria-describedby={hasText(hint) ? `${id}-hint` : undefined}
+											data-agent-hidden
 										>
 											{saveLabel}
 										</Button>

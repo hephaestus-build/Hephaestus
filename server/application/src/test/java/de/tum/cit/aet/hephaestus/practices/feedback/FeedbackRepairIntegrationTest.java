@@ -233,7 +233,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         .getFirst()
                         .getState())
                 .isEqualTo(FeedbackCopyState.WRITE_STARTED);
-        ActionTestSupport.due(jdbc, "feedback:" + revision);
+        ActionTestSupport.due(jdbc, executionLane(revision));
         provider.updateFailure = Failure.NONE;
         transport.sender().send(workspace.getId(), revision);
         var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
@@ -373,7 +373,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         var sender = new FeedbackSendService(
                 transactions,
                 targets,
-                List.of(provider),
                 List.of(provider),
                 new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions),
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),

@@ -10,6 +10,8 @@ Read it first if you review the design or build a part of it.
 [Conversation core](./conversation-core.mdx) gives the mechanics that enforce these rules.
 [Mentoring behavior](./mentoring-behaviour.mdx) and [mentoring evaluation](./mentoring-evaluation.mdx) give the detail of contact, tone and quality.
 
+The loop serves a person, a team and a project. [Person, team and project](#person-team-and-project) says what each one owns.
+
 :::note
 This page describes a design. [What works today](#what-works-today) says which parts you can use now.
 Most of its decisions are accepted ADRs. The [decision map](#decision-map) gives the status of each one.
@@ -31,12 +33,12 @@ Look at the revisit, which has two cases.
 ```mermaid
 flowchart LR
   accTitle: The loop of mentoring
-  accDescr: Work leads to a criterion with its evidence, then to a human decision, then to a revisit. A revisit is either a repair of the same work or independent later work.
+  accDescr: Work leads to a criterion with its evidence, then to a human decision, then to a revisit. A revisit is either a repair of the same work or later work.
   W[Work] -->|one version| C[Criterion and evidence]
   C -->|feedback| D[Human decision]
   D -->|later review| R{Revisit}
   R -->|new version| S[Same-work repair]
-  R -->|different item| I[Independent later work]
+  R -->|different item| I[Later work]
 ```
 
 1. **Work.** A review reads one version of a piece of work.
@@ -47,7 +49,10 @@ flowchart LR
 | Revisit | What it is | What Hephaestus can say |
 | --- | --- | --- |
 | Same-work repair | A new version of the same item | What changed: the version, the evidence or the criteria |
-| Independent later work | A later, different item | What that item shows. It never says that the earlier feedback caused it. |
+| Later work | A different item that starts after the feedback | What that item shows, and whether Hephaestus helped on it before its review. It never says that the earlier feedback caused it. |
+
+A new version of the same item is never later work.
+Hephaestus claims that a practice was applied only on later work that it can see ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md)).
 
 ## Who may do what
 
@@ -77,10 +82,9 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | Practice reviews that record observations with cited evidence | Exists |
 | Feedback on the work, on the Practice profile and in conversation | Exists. One composition run writes all three destinations. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
-| The weekly digest | Exists |
 | The mentor runtime that takes over a sealed review (ADR 0158, ADR 0160) | Built in part, off. Every review of work in a connected source keeps the one composition run. |
 | Lasting advice on the Practice profile (ADR 0160) | Built, off. Nothing writes it or shows it. |
-| A personal goal (ADR 0157) | Built, off. The API saves one goal for each account. No page shows it, and no review or answer reads it. |
+| A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Our work](/user/our-work). No review or answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for a team's submitted versions, review discussions and decisions. Nothing writes them, and no page shows them. |
@@ -156,7 +160,7 @@ Each concept links to the one entry that defines it.
 | [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
 | [Item card](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. One personal goal is built, off. |
+| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. One personal goal exists on **Our work**. |
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Built, off |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
@@ -171,7 +175,7 @@ The trust commitments hold the design. Each one names the boundary where harm is
 | Trust commitment | Boundary |
 | --- | --- |
 | Learning travels with the person, and evidence stays where it was made | Another workspace |
-| Never a performance instrument | Staff access |
+| Never a performance instrument | Admin access |
 | Private never shows in public | Another person who reads the work or a channel |
 | Authority is never inherited | Another person, and stale permissions |
 | Feedback earns trust or it is not sent | A claim about someone's work |
@@ -228,6 +232,8 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0167 | A project has one Reviews workflow. | P | Proposed |
 | 0168 | A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly. | B | Proposed |
 | 0169 | An MCP client drafts a mentoring plan under its own scopes, and only the browser publishes it. | P | Proposed |
+| 0172 | An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent. | B | Proposed |
+| 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Accepted |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0.
 In this table, ADR 0168 and ADR 0169, both proposed, build on ADR 0148.
@@ -280,10 +286,11 @@ These principles come from the research above. The design keeps each one with a 
 | Goals belong to the person. | Only the person's act writes a goal or lets a record travel. |
 | Evidence before opinion. | Observations, private check outcomes and self-reports are separate records. Admission checks every candidate observation. |
 | Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. |
-| Scaffold, then fade. | A help mode for each practice. Help fades after independent pieces of work. |
+| Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173). |
+| What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173). |
 | Grow the person's own judgment. | "Give me a hint first" is one choice away. |
 | Hold on evidence, yield on evidence. | Repetition and seniority never move a correct point. A fact moves it at once. |
-| A private, safe space, never a monitoring tool. | Concrete readers on every record. No staff view of one person. |
+| A private, safe space, never a monitoring tool. | Concrete readers on every record. No admin view of one person. |
 | One node in a network of people. | Hephaestus points to people and never seeks exclusive use. |
 | Clearly an AI. Never manipulate. | An "AI" label. No emotion inference. No simulated feelings. |
 | Remember and come back. | Memory, goal follow-up, check-ins and the periodic review |
@@ -329,7 +336,7 @@ An offer comes from Hephaestus, so it shows on a card, and Sam's acceptance save
 ### Month six and year three
 
 **Month six.** Sam's pull requests are small, and each one says how to verify it.
-The practice holds in a third independent reviewed piece of work, so Hephaestus offers once to step back, and Sam accepts.
+The practice holds in a third later piece of work with no help from Hephaestus recorded on it. So Hephaestus offers once to step back, and Sam accepts.
 The periodic review asks what Sam wants to learn next.
 
 In June, Sam moves to the Acme Data team. The lessons that Sam moved to the personal space and the help settings come along.
@@ -403,11 +410,11 @@ Needs you stays as it is: the review requests and pull requests that wait for th
 | Withheld or rejected, other reasons | "Not posted on the work", with the reason |
 
 A message from Hephaestus never says "posted" unless the copy was delivered when the message was stored.
-The [practice pages](/user/practice-profile) exist. The design adds the item cards of the practice, its check-ins, and its help mode in words, such as "I give a hint first".
+The [practice pages](/user/practice-profile) exist. The design adds the item cards of the practice, its check-ins, and its help mode in words, such as "I stepped back on this practice".
 
 ### Check-ins, goals and help settings
 
-Check-ins and help settings are planned. One personal goal is built, off: the API saves one for each account (ADR 0157).
+Check-ins and help settings are planned. One personal goal exists: a person saves, edits and forgets it on **Our work** (ADR 0157). No review or answer reads it yet.
 
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in**, the **goal** and the **help settings**.
 Only the person creates a check-in: in the rhythm choice at first sign-in, in the app, or by accepting an offer.
@@ -462,7 +469,7 @@ Each one is the mechanism of one trust commitment.
 
 | Rule | What it prevents | How | Trust commitment | Decided in |
 | --- | --- | --- | --- | --- |
-| Staff get no path to one person. | A manager reads one person's results | No person-level view, export or impersonation for staff | Never a performance instrument | ADR 0125 |
+| Admins get no path to one person. | A manager reads one person's results | No person-level view, export or impersonation for admins | Never a performance instrument | ADR 0125 |
 | Every record has concrete readers. | The wrong person reads a record | Each record and route resolves to its readers. Unknown readers refuse. A guessed ID returns 404. | Private never shows in public | ADR 0127 |
 | A shared place reads no private data. | A personal record appears on the work | The composer reads only the data of its place. Isolation tests prove it. | Private never shows in public | ADR 0121 |
 | Only the person's act bridges private and public. | Hephaestus discloses a private reason in public | A [typed command](./practice-review-glossary.mdx#mentoring-terms-planned) crosses only after the person confirms a preview | Private never shows in public | ADR 0121 |
@@ -525,13 +532,15 @@ The feedback mode is Automatic, and the producer is the mentor runtime.
 The composer's guardrails check each tool call and the commit. They apply the destination rules and check that each cited problem is in the eligible set.
 The copy holds every Critical and Major problem first, and its Markdown is sanitized.
 
-In 1.0, only the author of an item gets a copy on the work. On a graded workspace, a fixed renderer writes every copy, with no model.
-ADR 0121 owns the guardrails. ADR 0149 decides how graded work and a delivery experiment exclude each other.
+In 1.0, only the author of an item gets a copy on the work. With **Fixed wording**, a fixed renderer writes every copy, with no model.
+ADR 0121 owns the guardrails. ADR 0149 decides how Fixed wording and a delivery experiment exclude each other.
 
 The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld, in both feedback modes.
 An Automatic copy that is ready but whose first write has not started is withheld too. A staged Approve first copy expires after main's one day.
 A merge or a close withholds the copy, and a newer version replaces it.
 Nothing is posted in its place, the review stays complete, and the card offers **Request a new copy**.
+
+Approve first ended at the cutover (C8), so no new copy is staged.
 
 A missed deadline, a refusal or an expired approval can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
 ADR 0122 owns the deadline, and [Conversation core](./conversation-core.mdx#lifecycles) shows the states of a copy.
@@ -561,9 +570,9 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 | Readers of the work | The copy on the work, which names the work and its author | Exists |
 | The instance operator | Whatever its servers, database, backups and model endpoints hold | A fact that no application can change |
 
-Hephaestus has no per-person staff analytics.
-The monthly practice outcome is the only staff number that the design adds, and it counts a workspace, not a person.
-Every figure that staff, the steward or a research recipient sees follows one disclosure rule, with at least 5 people in each cell.
+Hephaestus has no per-person analytics for admins.
+The monthly practice outcome is the only admin number that the design adds, and it counts a workspace, not a person.
+Every figure that an admin, the steward or a research recipient sees follows one disclosure rule, with at least 5 people in each cell.
 The server applies it before any figure or dataset leaves. ADR 0125 owns the rule.
 
 Settings show **Who runs this server**, with the operator's name and a link to its statement.
@@ -603,7 +612,7 @@ This figure answers how a team learns from one review to the next. Look at who r
 In the proposed design, a current member of the team records the decision by an explicit act (ADR 0165, proposed).
 The record names that member.
 Hephaestus can propose a decision, but it never records one.
-A review of the next version is a same-work repair. A later, separate item is independent later work.
+A review of the next version is a same-work repair. A later, separate item is later work.
 
 The figure shows a FigJam selection ([FigJam status](/user/integrations#what-connects-to-a-workspace)).
 A team need not state a goal or record a decision to use reviews.
@@ -673,6 +682,189 @@ Three times stay distinct: when the event happened, when Hephaestus learned of i
 A plan creates no review, schedule, check-in, contact, provider write or model call.
 Only a rehearsal calls a model, on synthetic data (ADR 0169).
 A plan never changes who reads a review.
+
+## Person, team and project
+
+Hephaestus makes real work a place where people keep learning.
+Project work is the strong home of that learning, but a person does not need a project to learn.
+Three contexts take part, and each one keeps its own intent:
+
+- A person develops across contexts.
+- A team develops how it works together.
+- A project seeks outcomes.
+
+This section describes the target design, not a release plan.
+[ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) decides when Hephaestus can claim that a practice was applied.
+Each other rule cites the ADR that owns it.
+
+### Whose intent
+
+This table answers who owns each kind of intent. Look at the Home column: no two kinds share one record.
+
+| Intent | What it is | Owner | Home | Decided in | Status |
+| --- | --- | --- | --- | --- | --- |
+| Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Our work**. No review or answer reads it. |
+| Team goal | A shared commitment of a team | A member, by an explicit act | The team project | ADR 0162 decision 2 | Not built, and after January (ADR 0162, update of 2026-11-27) |
+| Team decision | What a team will try about one problem | The member who records it | The team project | ADR 0165 decision 8 | Built, off |
+| Course or project intent | What people do, when, and what counts as evidence | The author | A brief, or a mentoring plan | ADR 0168 | Direction |
+| Checkpoint | A one-off expectation in a plan version | The plan's author | A plan version | ADR 0168 decision 4 | Direction |
+| Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
+| Observation | What a review found in one version of the work | Practice Review | The review | ADR 0085 | Exists |
+
+- Nothing merges these kinds into one goal object. Each read names the owner of what it reads.
+- The context packet labels a checkpoint as the author's intent, never as the person's commitment (ADR 0168 decision 27).
+- A course or a project keeps its shared outcomes in its brief or its plan. A separate object needs a need that real use has shown first.
+- A checkpoint can set a one-off expectation without a new practice. Meeting a checkpoint does not show good practice.
+- A plan is optional. Without one, the brief, the evidence and the practices are enough.
+- An admin sets up a plan in the browser from a template or a brief. A preview and a scope come before publication.
+- An MCP client can draft and rehearse a plan. Only the browser publishes it (ADR 0169).
+- A personal goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
+
+### From observation to support
+
+A review observes. It does not decide what Hephaestus does ([ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) decision 3).
+A review can observe only authorized, versioned work.
+A chance to apply a practice can be real and still be out of view.
+
+This figure answers how an observation leads to support. Look at the state of each path: each state leads to a different act.
+
+```mermaid
+flowchart LR
+  accTitle: From observation to support
+  accDescr: Practice Review reads authorized, versioned work and records one outcome. Met can lead to a note of what went well, or to silence. Not met can lead to support. Does not apply leads to silence. Could not determine leads to a statement of what Hephaestus could not tell. Work in view whose review stopped leads to a statement that Hephaestus could not check it, and why. Work out of view leads to a question, a wait or silence. Support and questions end in a decision that a person or a team makes.
+  W[Authorized, versioned work] -->|Practice Review| O{Outcome}
+  O -->|Met| M[Name what went well, or stay silent]
+  O -->|Not met| S[Support in one form]
+  O -->|Does not apply| N[Stay silent]
+  O -->|Could not determine| C[Say what it could not tell]
+  X[Work in view, review stopped] --> K[Say it could not check, and why]
+  V[Work out of view] --> A[Ask, wait or stay silent]
+  S --> H[A person or a team decides]
+  A --> H
+```
+
+Out of view is not an outcome. It is the absence of reviewed later work, and Hephaestus never reads it as a practice not applied (ADR 0173 decision 5).
+A review that stopped on work in view is **Could not check**, not out of view. Hephaestus offers a new review only when the stop can be retried.
+
+Support takes one of six forms: a grounded explanation, a contrasting example, an experiment, a question, a handoff to a person, or silence.
+Hephaestus picks the smallest form that can help. [Mentoring behavior](./mentoring-behaviour.mdx#forms-of-support) owns the rules for each form.
+Support adds to the normal review and to answers on request. It adds no required step to anyone's work.
+
+### Routes into support
+
+Several routes lead to support. They do not establish the same claims, because a claim needs evidence from a task that can show it ([Mislevy et al. 2003](https://cresst.org/wp-content/uploads/R632.pdf)).
+[ADR 0124](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 4 owns the rule: three records support a claim, and everything else is context.
+
+| Route | What it can establish | Record |
+| --- | --- | --- |
+| Real work in a connected source, such as a pull request or a code review that the person wrote | A claim about one version of that work | Observation |
+| A version that a team submits | A claim about the team's version, never about one member | Observation of the team (ADR 0165) |
+| A private check of the person's own draft | A claim for its requester only | Private check outcome |
+| The person's own account of work elsewhere | What the person says. It never counts in a total. | Self-report |
+| A question in the conversation | Nothing about the work. The answer helps. | None |
+| An excerpt that the person pastes | Help with the excerpt only. It has no version and no proven author. | None |
+| A critique of a peer's work in the conversation | Practice in judging quality. No claim about the peer or about the critic's own work. | None |
+| A simulated case | Practice on synthetic work. No claim about real work. | None |
+
+A route with no record still has value. To judge the quality of work, one's own or another person's, is a capability of its own ([Tai et al. 2018](https://doi.org/10.1007/s10734-017-0220-3)).
+
+### Later work
+
+A repair of the same work shows that the person acted on the feedback. It does not show that they apply the practice on new work.
+A follow-up commit on the same pull request is such a repair ([Oliveira et al. 2026](https://doi.org/10.1145/3786580.3786956)).
+ADR 0173 sets these rules:
+
+- Only later work supports a claim of application. Later work is a different item that the provider created after the feedback's review sealed.
+- Later work is judged under the practice versions of its own workspace. Transfer depends on the context ([Barnett and Ceci 2002](https://doi.org/10.1037/0033-2909.128.4.612)).
+- The server records whether Hephaestus helped the person on the work before its review. Only the person's own private checks and turns count, and only the person reads the value.
+- Help fades only after later work with no recorded help. Performance with help can hide weaker performance without it ([Bastani et al. 2025](https://doi.org/10.1073/pnas.2422633122)).
+- Text says "with no help from Hephaestus on this work", never "unaided". Help outside Hephaestus is out of view.
+- When the review of later work stopped, Hephaestus says that it could not check that work, and why. It offers a new review only when the stop can be retried. A pair that the workspace chose not to review is out of view.
+- When later work is out of view, Hephaestus asks, waits or stays silent. An answer is a self-report. It can shape help, and it never counts.
+- An agreed dated goal follow-up still comes when no later work is in view. Its notice stays neutral, and the turn that the person opens can ask.
+- No mentoring claim, offer, contact or form of help compares people by how much of their work is in view. Workspace activity keeps its own rules (ADR 0125).
+
+### Why goals and continuity
+
+A strong review and one follow-up can do much of this without goals or history. That stays the default for a person with no goal.
+Goals and continuity add value in three places:
+
+1. **Focus.** A goal says which chances to practice matter to the person. Learners regulate their learning through goals, alone and in groups ([Järvelä and Hadwin 2013](https://doi.org/10.1080/00461520.2012.748006)).
+2. **Application.** Only history tells a repair of the same work from application on later work.
+3. **Fading.** Help can step back only when Hephaestus knows what help it gave before ([Collins, Brown and Holum 1991](https://www.aft.org/ae/winter1991/collins_brown_holum)).
+
+The repeat occasion often goes to someone else, or it happens outside the records.
+Then Hephaestus asks, waits or stays silent. It does not favour people whose work is easy to trace.
+
+### Continuity without a learner profile
+
+This table answers what continues, and for whom. Look at the last column: each context has its own readers.
+
+| Context | What continues | Where | Who reads it |
+| --- | --- | --- | --- |
+| A person | The personal goal, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
+| A team | Team decisions, team guidance and the review history | The team project (ADR 0162, ADR 0165) | Current members only (ADR 0167 and ADR 0165, amendments of 2026-12-07) |
+| A project | The brief or the plan, with its checkpoints | The workspace (ADR 0168) | Readers by authority (ADR 0168 decision 23) |
+
+The three rows keep self-regulation, co-regulation and shared regulation apart ([Järvelä and Hadwin 2013](https://doi.org/10.1080/00461520.2012.748006)).
+
+- Shared work never shows the contribution or the ability of one member (ADR 0165 decision 7).
+- No private intent reaches shared feedback, a channel or an admin view (ADR 0121, ADR 0164).
+- Access checks, revocation and erasure apply at the source and at each destination. This includes citations and derived text (ADR 0128, ADR 0163).
+- A private answer that uses team evidence is deleted only in two cases. The version ends, or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels (ADR 0165).
+- After the person edits a goal, an earlier answer stays visible, marked as given under an earlier goal. It is never current context again (ADR 0173 decision 4).
+- Hephaestus points to people. Development comes from a network of people, not from one mentor ([Higgins and Kram 2001](https://doi.org/10.5465/amr.2001.4378023)).
+
+These are outside the design:
+
+- A competency graph, a mastery engine, grades, or instruments for decisions about personnel
+- Ambient collection of activity
+- A required personal plan
+- Integrations with personal finance
+- Formal mastery. A course that needs a formal mastery model can use a tool that owns one, such as [Artemis Atlas](https://docs.artemis.tum.de/student/progress-analytics/adaptive-learning/).
+
+An explicit, curated reference to such a tool is an option if a real course needs formal alignment. This design does not include it.
+
+### Pressure tests
+
+Each case below tests the rules of this section. A new tool, client or kind of work must pass them without weaker rules.
+
+| Case | What is scarce | What holds |
+| --- | --- | --- |
+| A nine-day solo course | Time. Today's work goes on while yesterday's review waits. | A checkpoint waits for an earlier one only when the plan says so (ADR 0168 decision 4). A late review is feedback on its own version. |
+| A longer team project | Attribution | Team observations name no member. A revisit on later team work addresses the team. |
+| A thesis or a design studio | Evidence. Versions are few, and much work is out of view. | Hephaestus asks or waits. A self-report shapes help and never counts. No surface reads a gap as failure. |
+| A handoff at work, with a cause in the system | Control. The cause can be the process, not the person. | Feedback names the work, not the person. Hephaestus hands off to a person who can change the process. |
+| Communication without a project, or a rare simulated case | Real work | A question or a simulated case gets help. Neither one creates an observation or a count. |
+
+### One contract for every tool
+
+| Party | Owns |
+| --- | --- |
+| A tool | Its artifacts, such as a pull request, a board or a model |
+| An organization | Policy and assessment: the practices that apply, plans, and any grade outside Hephaestus |
+| A person or a team | Decisions |
+| Hephaestus | The common contract: which work and chances are eligible, the evidence, the audience, proportionate support and the revisit |
+
+A new tool or client enters through an adapter or an entry route of this contract (ADR 0165 decision 4).
+It adds no second review path, audience model or mentor runtime.
+The reuse of the contract across tools is an internal design test. It is not a product claim, and it is no reason for a universal event bus.
+The research on Hephaestus stays in software engineering. It measures later work locally where it can, and claims no effect across courses.
+
+### Status of this section
+
+| Part | Status | Evidence |
+| --- | --- | --- |
+| Personal goal | Exists | `PersonalGoalController` at `/user/personal-goal`, and the route `our-work.tsx` |
+| Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
+| Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
+| Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
+| Team decisions, team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamDecisionsAdapter`, `TeamPlaceWriter`, `TeamGuidanceReader` |
+| Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
+| Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
+| Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |
+| Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
+| Mentoring plans | Not built | ADR 0168, proposed |
 
 ## Research use
 

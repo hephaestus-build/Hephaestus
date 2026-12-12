@@ -162,6 +162,8 @@ public class AccountService {
         accountRepository.retainPublicActivityObjections(accountId);
         Long gitProviderId = target.getProviderId();
         target.setDisabledAt(clock.instant());
+        // A disconnected identity serves no team placement, so its identifier is not kept (J5).
+        target.setIdentifier(null);
         identityRepository.save(target);
         authEventLogger
                 .event(AuthEvent.EventType.IDENTITY_UNLINKED, AuthEvent.Result.SUCCESS)

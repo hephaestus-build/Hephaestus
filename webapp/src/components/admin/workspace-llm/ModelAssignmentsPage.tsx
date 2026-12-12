@@ -160,6 +160,7 @@ export function ModelAssignmentsPage({
 	...ready
 }: ModelAssignmentsPageProps) {
 	const ownProvider = usage === undefined ? undefined : purseCap(usage, "OWN_PROVIDER");
+	const failure = state.status === "error" ? state : refreshFailure;
 	return (
 		<PageLayout>
 			<PageHeader
@@ -198,11 +199,16 @@ export function ModelAssignmentsPage({
 					</div>
 				)}
 
-				{state.status === "error" && (
+				{failure !== undefined && (
 					<QueryErrorAlert
-						error={state.error}
-						title="We could not load AI models"
-						onRetry={state.onRetry}
+						error={failure.error}
+						title={
+							state.status === "error"
+								? "We could not load AI models"
+								: "We could not refresh AI models"
+						}
+						pending={failure.pending}
+						onRetry={failure.onRetry}
 					/>
 				)}
 				{state.status === "loading" && (
@@ -210,14 +216,6 @@ export function ModelAssignmentsPage({
 				)}
 				{state.status === "ready" && (
 					<>
-						{refreshFailure !== undefined && (
-							<QueryErrorAlert
-								error={refreshFailure.error}
-								title="We could not refresh AI models"
-								pending={refreshFailure.pending}
-								onRetry={refreshFailure.onRetry}
-							/>
-						)}
 						<PurposeGroups workspaceSlug={workspaceSlug} {...ready} />
 						{providerPanel}
 					</>

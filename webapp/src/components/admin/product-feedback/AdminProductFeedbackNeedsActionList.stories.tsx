@@ -142,7 +142,14 @@ export const Loading = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
+	args: {
+		state: {
+			pending: false,
+			status: "error",
+			error: new TypeError("Failed to fetch"),
+			onRetry: fn(),
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the reports that need action")).toBeVisible();
 	},

@@ -13,7 +13,7 @@ export const DRAFT_DESCRIPTION_MAX_LENGTH = 2000;
 export interface ProductFeedbackDraftFormProps {
 	/** The drafted issue the form starts from. Key the form on the report so a new report reseeds it. */
 	draft: EditProductFeedbackDraft;
-	saving: boolean;
+	pending: boolean;
 	/** Resolves to whether the server took the edit; the form closes only then. */
 	onSave: (draft: EditProductFeedbackDraft) => Promise<boolean>;
 	onCancel: () => void;
@@ -22,7 +22,7 @@ export interface ProductFeedbackDraftFormProps {
 /** Edits the drafted title and description of a held report before it is filed. */
 export function ProductFeedbackDraftForm({
 	draft,
-	saving,
+	pending,
 	onSave,
 	onCancel,
 }: ProductFeedbackDraftFormProps) {
@@ -33,11 +33,11 @@ export function ProductFeedbackDraftForm({
 	return (
 		<form
 			className="flex flex-col gap-3"
-			aria-busy={saving}
+			aria-busy={pending}
 			aria-label="Edit the issue"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!ready || saving) {
+				if (!ready || pending) {
 					return;
 				}
 				void onSave({ title: title.trim(), description: description.trim() }).then((saved) => {
@@ -49,35 +49,35 @@ export function ProductFeedbackDraftForm({
 		>
 			<FieldGroup className="gap-3">
 				<Field>
-					<FieldLabel htmlFor={`${id}-title`}>Issue title</FieldLabel>
+					<FieldLabel>Issue title</FieldLabel>
 					<Input
 						id={`${id}-title`}
 						value={title}
 						required
 						maxLength={DRAFT_TITLE_MAX_LENGTH}
-						disabled={saving}
+						disabled={pending}
 						onChange={(event) => setTitle(event.target.value)}
 					/>
 				</Field>
 				<Field>
-					<FieldLabel htmlFor={`${id}-description`}>Issue description</FieldLabel>
+					<FieldLabel>Issue description</FieldLabel>
 					<Textarea
 						id={`${id}-description`}
 						value={description}
 						required
 						rows={5}
 						maxLength={DRAFT_DESCRIPTION_MAX_LENGTH}
-						disabled={saving}
+						disabled={pending}
 						onChange={(event) => setDescription(event.target.value)}
 					/>
 				</Field>
 			</FieldGroup>
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button type="button" variant="outline" size="sm" disabled={saving} onClick={onCancel}>
+				<Button type="button" variant="outline" size="sm" disabled={pending} onClick={onCancel}>
 					Cancel
 				</Button>
-				<Button pending={saving} type="submit" size="sm" disabled={!ready || saving}>
-					{saving ? "Saving…" : "Save issue"}
+				<Button pending={pending} type="submit" size="sm" disabled={!ready || pending}>
+					{pending ? "Saving…" : "Save issue"}
 				</Button>
 			</div>
 		</form>

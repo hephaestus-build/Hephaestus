@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type { ConnectionDetail } from "@/api/types.gen";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
 
@@ -19,7 +19,7 @@ export const SCM_TOKEN_HEADING_ID = "scm-token-heading";
 interface WorkspaceScmTokenSettingsProps {
 	providerLabel: string;
 	reconnect?: boolean;
-	isSaving: boolean;
+	pending: boolean;
 	error: unknown;
 	tokenExpiresAt?: Date | string | null;
 	tokenExpiryCheckedAt?: Date | null;
@@ -32,7 +32,7 @@ interface WorkspaceScmTokenSettingsProps {
 export function WorkspaceScmTokenSettings({
 	providerLabel,
 	reconnect = false,
-	isSaving,
+	pending,
 	error,
 	onSave,
 	tokenExpiresAt,
@@ -42,9 +42,9 @@ export function WorkspaceScmTokenSettings({
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
 	const id = useId();
-	let buttonLabel = isSaving ? "Replacing token…" : "Replace token";
+	let buttonLabel = pending ? "Replacing token…" : "Replace token";
 	if (reconnect) {
-		buttonLabel = isSaving ? "Reconnecting…" : `Reconnect ${providerLabel}`;
+		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
 	}
 	const isGitLab = providerLabel === "GitLab";
 	const expiresAt = asDate(tokenExpiresAt);
@@ -64,7 +64,7 @@ export function WorkspaceScmTokenSettings({
 
 	const [token, setToken] = useState("");
 	const handleSave = async () => {
-		if (!token.trim() || isSaving) {
+		if (!token.trim() || pending) {
 			return;
 		}
 		if (await onSave(token.trim())) {
@@ -86,7 +86,7 @@ export function WorkspaceScmTokenSettings({
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{!reconnect && (
-					<div className="space-y-3">
+					<div className="flex flex-col gap-3">
 						{isLoadingTokenMetadata ? (
 							<Skeleton className="h-4 w-52" />
 						) : (
@@ -101,14 +101,16 @@ export function WorkspaceScmTokenSettings({
 								</AlertDescription>
 							</Alert>
 						)}
-						{isGitLab && attentionProblem === "CREDENTIAL_EXPIRING" && (
-							<Alert>
-								<AlertTitle>The GitLab token is about to expire</AlertTitle>
-								<AlertDescription>
-									Hephaestus could not rotate it. Replace it below to keep sync working.
-								</AlertDescription>
-							</Alert>
-						)}
+						<AlertRegion>
+							{isGitLab && attentionProblem === "CREDENTIAL_EXPIRING" && (
+								<Alert>
+									<AlertTitle>The GitLab token is about to expire</AlertTitle>
+									<AlertDescription>
+										Hephaestus could not rotate it. Replace it below to keep sync working.
+									</AlertDescription>
+								</Alert>
+							)}
+						</AlertRegion>
 					</div>
 				)}
 				<form
@@ -118,24 +120,23 @@ export function WorkspaceScmTokenSettings({
 						void handleSave();
 					}}
 				>
-					<Field>
-						<FieldLabel htmlFor={id}>New personal access token</FieldLabel>
+					<Field invalid={error != null}>
+						<FieldLabel>New personal access token</FieldLabel>
 						<Input
 							id={id}
 							type="password"
 							autoComplete="new-password"
 							value={token}
 							onChange={(event) => setToken(event.target.value)}
-							disabled={isSaving}
+							disabled={pending}
 							required
-							aria-describedby={`${id}-description${error == null ? "" : ` ${id}-error`}`}
 						/>
-						<FieldDescription id={`${id}-description`}>
+						<FieldDescription>
 							Use a token that can reach the same repositories and has the permissions that your
 							integration needs. Hephaestus never shows the current token.
 						</FieldDescription>
 						{error != null && (
-							<FieldError id={`${id}-error`}>
+							<FieldError match>
 								{problemDetailOf(
 									error,
 									reconnect
@@ -145,7 +146,7 @@ export function WorkspaceScmTokenSettings({
 							</FieldError>
 						)}
 					</Field>
-					<Button pending={isSaving} type="submit" disabled={!token.trim() || isSaving}>
+					<Button pending={pending} type="submit" disabled={!token.trim() || pending}>
 						{buttonLabel}
 					</Button>
 				</form>

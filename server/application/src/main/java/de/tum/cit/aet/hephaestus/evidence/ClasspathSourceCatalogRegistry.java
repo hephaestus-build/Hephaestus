@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -15,10 +14,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -26,6 +23,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public final class ClasspathSourceCatalogRegistry {
@@ -141,8 +139,12 @@ public final class ClasspathSourceCatalogRegistry {
 
     private static Map<String, JsonNode> decisionNodes(JsonNode document) {
         var nodes = new HashMap<String, JsonNode>();
-        document.path("decisions")
-                .forEach(decision -> nodes.put(decision.path("id").asString(), decision));
+        document.path("decisions").forEach(decision -> {
+            // expiresAt has no effect, so a later contract that leaves it out keeps the same decision.
+            var kept = decision.deepCopy();
+            if (kept instanceof ObjectNode object) object.remove("expiresAt");
+            nodes.put(decision.path("id").asString(), kept);
+        });
         return nodes;
     }
 
@@ -158,7 +160,7 @@ public final class ClasspathSourceCatalogRegistry {
         return catalog.source(kind).orElseThrow(() -> new IllegalArgumentException("Unknown source kind: " + kind));
     }
 
-    /** Only a reviewed, unexpired decision for this source and purpose permits a runtime read. */
+    /** Only a reviewed decision in effect for this source and purpose permits a runtime read. */
     public boolean isSourceUsePermitted(SourceKind kind, SourceUsePurpose purpose) {
         return requireSource(kind).useDecisionIds().stream()
                 .map(this::requireUseDecision)
@@ -176,14 +178,6 @@ public final class ClasspathSourceCatalogRegistry {
         SourceUseDecision decision = useDecisions.get(decisionId);
         if (decision == null) throw new IllegalArgumentException("Unknown source-use decision: " + decisionId);
         return decision;
-    }
-
-    public Optional<Instant> earliestUseDecisionExpiry(@Nullable SourceUsePurpose purpose) {
-        return useDecisions.values().stream()
-                .filter(decision -> purpose == null || decision.purpose() == purpose)
-                .map(SourceUseDecision::expiresAt)
-                .filter(Objects::nonNull)
-                .min(Instant::compareTo);
     }
 
     private static SourceCatalog checkVersion(SourceCatalog catalog) {

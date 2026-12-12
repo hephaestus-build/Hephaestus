@@ -1,21 +1,21 @@
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { HOST_KIND_LABELS, type HostKind } from "@/components/auth/host-kind";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useNow } from "@/components/common/use-now";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
 	FieldContent,
 	FieldDescription,
-	FieldError,
 	FieldLabel,
 	FieldTitle,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime, formatTime } from "@/lib/dates";
 
 /** One team project the member may connect the editor to. */
@@ -26,37 +26,40 @@ export interface PairingTeam {
 	teamName: string;
 }
 
-/** The pairing request that the typed code found. */
+/** The pending request that the editor opened this page for. */
 export interface PairingRequestView {
+	pairingId: string;
 	hostKind: HostKind;
 	createdAt: Date;
 	expiresAt: Date;
+	/** Three codes in display order: the one that the editor shows and two others. */
+	codeChoices: string[];
 	/** The member's current team projects, in every workspace. */
 	teams: PairingTeam[];
 }
 
-/** Why the server did not find a request for the code. `FAILED` is any answer the page cannot name. */
-export type PairingCodeRefusal = "CODE_UNKNOWN" | "ATTEMPT_LIMIT" | "RATE_LIMITED" | "FAILED";
-
-/** Why the server did not approve or refuse the request. */
-export type PairingAnswerRefusal = "ACCOUNT_NOT_ACTIVE" | "PAIRING_UNAVAILABLE" | "FAILED";
+/** Why the server did not take the answer. `FAILED` is any answer the page cannot name. */
+export type PairingAnswerRefusal =
+	| "ACCOUNT_NOT_ACTIVE"
+	| "PAIRING_UNAVAILABLE"
+	| "ATTEMPT_LIMIT"
+	| "RATE_LIMITED"
+	| "FAILED";
 
 export type PairingApprovalState =
-	| {
-			step: "code";
-			looking: boolean;
-			refusal?: { reason: PairingCodeRefusal; retryAt?: Date };
-			onLookup: (code: string) => void;
-	  }
+	/** The address names no request: the page only opens from an editor. */
+	| { step: "no-request" }
+	| { step: "loading" }
+	| { step: "error"; error: unknown; pending: boolean; onRetry: () => void }
+	/** No pending request has this id: it ended, expired or was answered. */
+	| { step: "unavailable" }
 	| {
 			step: "request";
 			request: PairingRequestView;
 			pending?: "approve" | "refuse";
-			refusal?: PairingAnswerRefusal;
-			onApprove: (team: PairingTeam) => void;
+			refusal?: { reason: PairingAnswerRefusal; retryAt?: Date };
+			onApprove: (answer: { team: PairingTeam; userCode: string }) => void;
 			onRefuse: () => void;
-			/** Back to the code field, to type another code. */
-			onRestart: () => void;
 	  }
 	| { step: "approved"; hostKind: HostKind; teamName: string }
 	| { step: "refused"; hostKind: HostKind };
@@ -65,25 +68,26 @@ export interface PairingApprovalPageProps {
 	state: PairingApprovalState;
 }
 
-/** The plugin shows the code as `BCDF-GHJK`: 8 consonants without look-alikes (RFC 8628 § 6.1). */
-const CODE_PATTERN = /^[BCDFGHJKLMNPQRSTVWXZ]{8}$/u;
-
-/** The server reads the code the same way, so what the member types may keep its case, spaces and dash. */
-function normalizeCode(typed: string): string {
-	return typed.toUpperCase().replaceAll(/[\s-]/gu, "");
+/** The editor shows its code as two groups of four, so the page shows the choices the same way. */
+function formatCode(code: string): string {
+	return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
 
 /**
- * Where a member lets an editor, such as the Figma plugin, act for one of their team projects (ADR 0166).
- * The member types the code that the editor shows: the page never takes it from the address, so a code
- * that someone else sent cannot be approved by one click.
+ * Where a member lets an editor, such as the Figma plugin, act for one of their team projects (ADR 0175).
+ * The editor opens this page for its own request. The member picks the code that the editor shows from
+ * three: a link that someone else sends names their request, whose code the member's editor does not show.
  */
 export function PairingApprovalPage({ state }: PairingApprovalPageProps) {
 	const id = useId();
 	return (
 		<PageLayout className="max-w-xl py-10">
 			<HephaestusLogo className="h-8 w-auto" />
-			<section aria-labelledby={`${id}-heading`} className="space-y-4">
+			<section
+				aria-labelledby={`${id}-heading`}
+				aria-busy={state.step === "loading"}
+				className="space-y-4"
+			>
 				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
 					Connect an editor
 				</h1>
@@ -98,132 +102,100 @@ function focusOnMount(node: HTMLElement | null) {
 	node?.focus();
 }
 
+function Notice({ title, children }: { title: string; children: string }) {
+	return (
+		<Alert role="none">
+			<AlertTitle ref={focusOnMount} tabIndex={-1}>
+				{title}
+			</AlertTitle>
+			<AlertDescription>{children}</AlertDescription>
+		</Alert>
+	);
+}
+
 function Step({ state }: PairingApprovalPageProps) {
 	switch (state.step) {
-		case "code": {
-			return <CodeStep {...state} />;
+		case "no-request": {
+			return (
+				<Notice title="Start from the editor">
+					In the editor, such as the Figma plugin, choose Request review. It opens this page for its
+					request.
+				</Notice>
+			);
+		}
+		case "loading": {
+			return <Skeleton className="h-64 w-full" />;
+		}
+		case "error": {
+			return (
+				<QueryErrorAlert
+					error={state.error}
+					title="We could not load this request"
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			);
+		}
+		case "unavailable": {
+			return (
+				<Notice title="This request is no longer open">
+					A request works for 5 minutes and can be answered once. Start again in the editor.
+				</Notice>
+			);
 		}
 		case "request": {
-			return <RequestStep {...state} />;
+			// A new request starts with nothing chosen: a code picked for the last one never reaches this one.
+			return <RequestStep key={state.request.pairingId} {...state} />;
 		}
 		case "approved": {
 			return (
-				<Alert role="none">
-					<AlertTitle ref={focusOnMount} tabIndex={-1}>
-						Connected to {state.teamName}
-					</AlertTitle>
-					<AlertDescription>
-						Go back to the {HOST_KIND_LABELS[state.hostKind]}. For the next 60 minutes, it can
-						submit work to {state.teamName} and show the team’s reviews. To end it sooner, revoke it
-						in Settings, under Connected editors.
-					</AlertDescription>
-				</Alert>
+				<Notice title={`Request approved for ${state.teamName}`}>
+					{`Return to the ${HOST_KIND_LABELS[state.hostKind]}. It connects when it picks up the approval. For 60 minutes, it can then submit work to ${state.teamName} and show the team’s reviews. To end it sooner, revoke it in Settings, under Connected editors.`}
+				</Notice>
 			);
 		}
 		case "refused": {
 			return (
-				<Alert role="none">
-					<AlertTitle ref={focusOnMount} tabIndex={-1}>
-						Request refused
-					</AlertTitle>
-					<AlertDescription>
-						The {HOST_KIND_LABELS[state.hostKind]} cannot use this request. If you did not start it,
-						you need to do nothing more.
-					</AlertDescription>
-				</Alert>
+				<Notice title="Request declined">
+					{`The ${HOST_KIND_LABELS[state.hostKind]} cannot use this request. If you did not start it, you need to do nothing more.`}
+				</Notice>
 			);
 		}
 	}
 }
 
-function codeRefusalText(
-	refusal: NonNullable<Extract<PairingApprovalState, { step: "code" }>["refusal"]>,
+function refusalNotice(
+	refusal: NonNullable<Extract<PairingApprovalState, { step: "request" }>["refusal"]>,
 ) {
 	const later =
 		refusal.retryAt === undefined
 			? "Try again later."
 			: `Try again after ${formatTime(refusal.retryAt)}.`;
 	switch (refusal.reason) {
-		case "CODE_UNKNOWN": {
-			return "No open request has this code. Check the code in the editor, or start again there: a code works for 5 minutes.";
+		case "ACCOUNT_NOT_ACTIVE": {
+			return {
+				title: "Your account cannot connect an editor",
+				text: "Your account is not active. Ask your instance admin.",
+			};
+		}
+		case "PAIRING_UNAVAILABLE": {
+			// One answer covers a wrong code, an ended request and a team project the member cannot use.
+			return {
+				title: "This request could not be answered",
+				text: "Start again in the editor.",
+			};
 		}
 		case "ATTEMPT_LIMIT": {
-			return `Too many wrong codes. ${later}`;
+			return { title: "Too many wrong codes", text: later };
 		}
 		case "RATE_LIMITED": {
-			return `Too many requests. ${later}`;
+			return { title: "Too many requests", text: later };
 		}
 		case "FAILED": {
-			return "We could not check this code. Try again.";
+			return { title: "We could not send your answer", text: "Try again." };
 		}
 	}
 }
-
-function CodeStep({ looking, refusal, onLookup }: Extract<PairingApprovalState, { step: "code" }>) {
-	const id = useId();
-	const [typed, setTyped] = useState("");
-	const [notACode, setNotACode] = useState(false);
-	let error: string | undefined;
-	if (notACode) {
-		error = "This is not a code from an editor. A code has 8 letters, such as BCDF-GHJK.";
-	} else if (refusal !== undefined) {
-		error = codeRefusalText(refusal);
-	}
-	return (
-		<form
-			className="space-y-4"
-			onSubmit={(event) => {
-				event.preventDefault();
-				const code = normalizeCode(typed);
-				// A typing error is caught here, so it does not count as a wrong code against the account.
-				if (!CODE_PATTERN.test(code)) {
-					setNotACode(true);
-					return;
-				}
-				onLookup(code);
-			}}
-		>
-			<p>Type the code that the editor shows. Approve only a request that you started yourself.</p>
-			<Field data-invalid={error !== undefined}>
-				<FieldLabel htmlFor={`${id}-code`}>Code</FieldLabel>
-				<Input
-					id={`${id}-code`}
-					value={typed}
-					onValueChange={(value) => {
-						setTyped(value);
-						setNotACode(false);
-					}}
-					autoComplete="off"
-					autoCapitalize="characters"
-					spellCheck={false}
-					maxLength={16}
-					className="max-w-48"
-					aria-invalid={error !== undefined}
-					aria-describedby={`${id}-help`}
-				/>
-				<FieldDescription id={`${id}-help`}>
-					Hephaestus never asks for this code by email or chat.
-				</FieldDescription>
-				<FieldError>{error}</FieldError>
-			</Field>
-			<Button type="submit" pending={looking} disabled={looking || typed.trim() === ""}>
-				Continue
-			</Button>
-		</form>
-	);
-}
-
-const ANSWER_REFUSALS: Record<PairingAnswerRefusal, { title: string; text: string }> = {
-	ACCOUNT_NOT_ACTIVE: {
-		title: "Your account cannot connect an editor",
-		text: "Your account is not active. Ask your instance admin.",
-	},
-	PAIRING_UNAVAILABLE: {
-		title: "This request is no longer open",
-		text: "It was answered or ended, or you are no longer a member of that team project. Start again in the editor.",
-	},
-	FAILED: { title: "We could not send your answer", text: "Try again." },
-};
 
 function RequestStep({
 	request,
@@ -231,38 +203,20 @@ function RequestStep({
 	refusal,
 	onApprove,
 	onRefuse,
-	onRestart,
 }: Extract<PairingApprovalState, { step: "request" }>) {
 	const id = useId();
 	const now = useNow();
+	const [userCode, setUserCode] = useState<string | null>(null);
 	const [teamId, setTeamId] = useState<string | null>(
 		request.teams.length === 1 ? (request.teams[0]?.teamId ?? null) : null,
 	);
 	const team = request.teams.find((candidate) => candidate.teamId === teamId);
 	const expired = now >= request.expiresAt.getTime();
+	// After that one answer the page cannot tell whether the request is still open, so it offers nothing more.
+	const ended = expired || refusal?.reason === "PAIRING_UNAVAILABLE";
 	const busy = pending !== undefined;
 	const host = HOST_KIND_LABELS[request.hostKind];
-	let notice: ReactNode;
-	if (expired) {
-		notice = (
-			<Alert>
-				<AlertTitle>This request has ended</AlertTitle>
-				<AlertDescription>
-					A request works for 5 minutes. Start again in the editor.
-				</AlertDescription>
-			</Alert>
-		);
-	} else if (request.teams.length === 0) {
-		notice = (
-			<Alert>
-				<AlertTitle>You are not in a team project</AlertTitle>
-				<AlertDescription>
-					Only a current member of a team project can connect an editor. Ask your course staff for
-					the team project’s join link.
-				</AlertDescription>
-			</Alert>
-		);
-	}
+	const notice = refusal === undefined ? undefined : refusalNotice(refusal);
 	return (
 		<div className="space-y-4">
 			<div>
@@ -274,8 +228,55 @@ function RequestStep({
 					{formatTime(request.expiresAt)}.
 				</p>
 			</div>
-			{notice ?? (
+			<AlertRegion>
+				{expired && (
+					<Alert>
+						<AlertTitle>This request has ended</AlertTitle>
+						<AlertDescription>
+							A request works for 5 minutes. Start again in the editor.
+						</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
+			{!ended && request.teams.length === 0 && (
+				<Alert>
+					<AlertTitle>You are not in a team project</AlertTitle>
+					<AlertDescription>
+						Only a current member of a team project can connect an editor. Ask a workspace admin for
+						the team project’s join link.
+					</AlertDescription>
+				</Alert>
+			)}
+			{!ended && request.teams.length > 0 && (
 				<>
+					<p id={`${id}-codes`} className="text-sm font-medium">
+						The code that the editor shows
+					</p>
+					<RadioGroup
+						value={userCode}
+						onValueChange={setUserCode}
+						disabled={busy}
+						aria-labelledby={`${id}-codes`}
+						aria-describedby={`${id}-codes-help`}
+						className="gap-3 sm:grid-cols-3"
+					>
+						{request.codeChoices.map((code) => (
+							<FieldLabel key={code} htmlFor={`${id}-code-${code}`}>
+								<Field orientation="horizontal">
+									<FieldContent>
+										<FieldTitle>
+											<span className="font-mono">{formatCode(code)}</span>
+										</FieldTitle>
+									</FieldContent>
+									<RadioGroupItem id={`${id}-code-${code}`} value={code} />
+								</Field>
+							</FieldLabel>
+						))}
+					</RadioGroup>
+					<p id={`${id}-codes-help`} className="text-sm text-muted-foreground">
+						Approve only a request that you started yourself. If the editor shows none of these
+						codes, decline.
+					</p>
 					<p id={`${id}-teams`} className="text-sm font-medium">
 						Team project
 					</p>
@@ -293,15 +294,12 @@ function RequestStep({
 										<FieldTitle id={`${id}-${candidate.teamId}-name`}>
 											{candidate.teamName}
 										</FieldTitle>
-										<FieldDescription id={`${id}-${candidate.teamId}-workspace`}>
-											{candidate.workspaceName}
-										</FieldDescription>
+										<FieldDescription>{candidate.workspaceName}</FieldDescription>
 									</FieldContent>
 									<RadioGroupItem
 										id={`${id}-${candidate.teamId}`}
 										value={candidate.teamId}
 										aria-labelledby={`${id}-${candidate.teamId}-name`}
-										aria-describedby={`${id}-${candidate.teamId}-workspace`}
 									/>
 								</Field>
 							</FieldLabel>
@@ -314,44 +312,39 @@ function RequestStep({
 					</p>
 				</>
 			)}
-			{/* The one announcer of an answer's outcome: it exists before a message lands in it. */}
-			<div aria-live="polite" aria-atomic="true">
-				{refusal !== undefined && (
-					<Alert role="none" variant="destructive">
-						<AlertTitle>{ANSWER_REFUSALS[refusal].title}</AlertTitle>
-						<AlertDescription>{ANSWER_REFUSALS[refusal].text}</AlertDescription>
+			<AlertRegion>
+				{notice !== undefined && (
+					<Alert variant="destructive">
+						<AlertTitle>{notice.title}</AlertTitle>
+						<AlertDescription>{notice.text}</AlertDescription>
 					</Alert>
 				)}
-			</div>
-			<div className="flex flex-wrap gap-2">
-				{expired || refusal === "PAIRING_UNAVAILABLE" ? (
-					<Button onClick={onRestart}>Type another code</Button>
-				) : (
-					<>
-						{request.teams.length > 0 && (
-							<Button
-								onClick={() => {
-									if (team !== undefined) {
-										onApprove(team);
-									}
-								}}
-								pending={pending === "approve"}
-								disabled={busy || team === undefined}
-							>
-								Approve
-							</Button>
-						)}
+			</AlertRegion>
+			{!ended && (
+				<div className="flex flex-wrap gap-2">
+					{request.teams.length > 0 && (
 						<Button
-							variant="outline"
-							onClick={onRefuse}
-							pending={pending === "refuse"}
-							disabled={busy}
+							onClick={() => {
+								if (team !== undefined && userCode !== null && !busy) {
+									onApprove({ team, userCode });
+								}
+							}}
+							pending={pending === "approve"}
+							disabled={busy || team === undefined || userCode === null}
 						>
-							Refuse
+							Approve
 						</Button>
-					</>
-				)}
-			</div>
+					)}
+					<Button
+						variant="outline"
+						onClick={onRefuse}
+						pending={pending === "refuse"}
+						disabled={busy}
+					>
+						Decline
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }

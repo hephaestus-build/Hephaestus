@@ -527,10 +527,14 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo("FEEDBACK")
                 .jsonPath("$.content[1].links[0].id")
                 .isEqualTo(shown.toString())
+                // Feedback the developer cannot read keeps only its kind and id: no words, practice or item.
+                .jsonPath("$.content[1].links[0].available")
+                .isEqualTo(false)
                 .jsonPath("$.content[1].links[0].text")
-                .isEqualTo("Name why.")
-                // Feedback the developer cannot read names no practice or item to link to.
+                .doesNotExist()
                 .jsonPath("$.content[1].links[0].practiceSlug")
+                .doesNotExist()
+                .jsonPath("$.content[1].links[0].itemId")
                 .doesNotExist()
                 .jsonPath("$.content[2].text")
                 .isEqualTo("That is all I saw.");
@@ -735,8 +739,8 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 // The second answer shows nothing: its only call was refused, so the app does not list it.
                 .jsonPath("$.content[*].kind")
                 .isEqualTo(List.of("USER", "ANSWER", "USER"))
-                .jsonPath("$.content[1].links[0].text")
-                .isEqualTo("Shown in the first turn.");
+                .jsonPath("$.content[1].links.length()")
+                .isEqualTo(1);
     }
 
     /** Claims turns until the submitted one starts; a turn of another test that starts first is left running. */

@@ -4,6 +4,9 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** the [amendment of 2026-12-05](#amendment-of-2026-12-05-disclose-processing-at-use-and-what-stays-when-access-ends). Felix accepted its AM-1 and C3 at the 12-05 call, and its decision 12 stays proposed.
+The [amendment of 2026-12-06](#amendment-of-2026-12-06-a-missing-origin-is-not-a-safeguard) is accepted: what decision 9 protects.
+
 **Builds on:** [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) (the personal space), [ADR 0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md) (provenance and revocation), [ADR 0130](0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) (portable practice identity)
 
 **Relates to:** ADR 0132 (proposed in #4865, the plain local save), [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md) (an authority narrowing bumps a generation)
@@ -101,6 +104,45 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - A fixture test fails when a destination uses a record that its source restriction forbids.
 - A fixture test fails when a noted record transfers without **Keep** and **Take along**.
 - Integration tests fail when Undo leaves the copy, or a recall leaves a copy outside `NEEDS_REVIEW`.
+
+## Amendment of 2026-12-05: disclose processing at use, and what stays when access ends
+
+**Status of this amendment:** Accepted (Felix, 12-05 call) for AM-1 and C3.
+Decision 12 is accepted with [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md). That is a coordinator decision of 2026-12-08.
+
+**Decision 12.** Hephaestus asks about a change at the point of use, as [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#decision) R3 defines for the personal scope.
+Each AI result has a receipt from the events in the call ledger, as R9 defines.
+It shows the purpose, processor organization and jurisdiction, model, payer, retention terms, audience and context used.
+
+**AM-1: a person's own records do not travel, because they already belong to the account.** [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05, makes them account-owned.
+
+- The two hops of decision 1 are retired for them. So are **Take along** (decision 8) and the copy into a personal space.
+- Nothing is copied to keep a record.
+- The export policy of decision 5 no longer decides whether the person keeps their own words. It still decides what a shared output may contain.
+- A record reaches only turns whose audience is the person ([ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md), amendment of 2026-12-06). Retrieval grants no delivery to another audience.
+- The portable download of decision 13 stays. An import goes to the account.
+- Decisions 3, 4, 6, 7, 10 and 11 describe copies into another workspace. They no longer apply to a person's own records, because nothing is copied.
+
+**C3: what stays when access to a source ends.**
+
+- The conversation, independent guidance, and a confirmed AI-assisted goal that stands on its own stay.
+- Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
+- A link or citation to the source shows "Source unavailable". New answers do not use the source.
+- Only a passage that would itself reveal restricted material is handled. Such a part has the source as its origin.
+  Examples are a quote block, an attachment or tool output ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md) decision 3).
+- New answers do not use that passage. The person's view hides it behind its "Source unavailable" mark.
+- No blanket deletion, no retroactive rewrite, no copy into a personal space and no wholesale redaction.
+- Erasure of a person keeps its own rules ([ADR 0140](0140-privacy-facts-go-to-a-journal-and-a-restore-reapplies-them.md)).
+
+## Amendment of 2026-12-06: a missing origin is not a safeguard
+
+**Status of this amendment:** Accepted (Felix, 12-05 call).
+
+- **Decision 9 protects the source team.** A turn does not learn which team a record came from when it does not need to. This is not the reason that a reuse is safe.
+- **The audience is the safeguard.** A person's own records and the sources of a turn reach only outputs whose readers may read them. Model text from one workspace never reaches a shared output of another workspace.
+- **A removed citation changes nothing.** Model text from one workspace never becomes safe for another audience because its citation or origin is gone.
+- **Automatic use is not a transfer.** A turn uses relevant sources that the person can access within a clear work context.
+  [ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md), amendment of 2026-12-06, decides this (C1). The turn copies nothing permanently, and the use stops when access ends.
 
 ## Revisit trigger
 

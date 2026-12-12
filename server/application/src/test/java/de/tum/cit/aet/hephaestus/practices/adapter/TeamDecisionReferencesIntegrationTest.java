@@ -159,12 +159,13 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"OWNER", "ADMIN"})
-    void shouldCiteForWorkspaceStaffWhoAreNotInTheTeam(String role) {
+    void shouldCiteForWorkspaceAdministratorsOnlyAsTeamMembers(String role) {
         UUID problem = problem(version, "TEAM", SEALED);
-        long outsider = account();
+        long reader = account(WorkspaceRole.valueOf(role));
 
-        assertCitable(problem, account(WorkspaceRole.valueOf(role)));
-        assertNotCitable(problem, outsider);
+        assertNotCitable(problem, reader);
+        teams.join(course, team, reader, JOINED);
+        assertCitable(problem, reader);
     }
 
     @Test

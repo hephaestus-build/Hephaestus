@@ -90,6 +90,84 @@ beforeEach(() => {
 });
 
 describe("audit read lifecycle", () => {
+	it("resumes a start-only date filter from its URL and restores it after Escape", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01");
+		await user.click(
+			await screen.findByRole("button", { name: "Changed: From 1 Jul 2026" }, ROUTE_RENDER_WAIT),
+		);
+		const end = await screen.findByRole("gridcell", { name: /\b2 July 2026/u });
+		await user.click(end);
+		const completedUrl = "/w/acme/admin/audit?from=2026-07-01&to=2026-07-02";
+		await waitFor(() => expect(router.state.location.href).toBe(completedUrl));
+
+		await user.click(screen.getByRole("gridcell", { name: /\b3 July 2026/u }));
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-03&to=2026-07-03"),
+		);
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(router.state.location.href).toBe(completedUrl));
+
+		await user.click(screen.getByRole("gridcell", { name: /\b5 July 2026/u }));
+		await user.click(screen.getByRole("gridcell", { name: /\b8 July 2026/u }));
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-05&to=2026-07-08"),
+		);
+	});
+
+	it("keeps a single audit day when the date picker closes on an outside click", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01&to=2026-07-24");
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Changed: 1 Jul – 24 Jul 2026" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		const popup = within(
+			await screen.findByRole("dialog", { name: "Choose a changed date range" }),
+		);
+		await user.click(popup.getByRole("gridcell", { name: /\b10 July 2026/u }));
+		await user.click(screen.getByRole("heading", { name: "Audit log" }));
+		await waitFor(() => {
+			expect(screen.queryByRole("dialog", { name: "Choose a changed date range" })).toBeNull();
+			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-10&to=2026-07-10");
+		});
+	});
+
+	it("keeps a single audit day picked twice when Escape closes the date picker", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/workspaces/acme/config-audit", () => HttpResponse.json(auditPage([configEntry]))),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/audit?from=2026-07-01&to=2026-07-24");
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "Changed: 1 Jul – 24 Jul 2026" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		const popup = within(
+			await screen.findByRole("dialog", { name: "Choose a changed date range" }),
+		);
+		const day = popup.getByRole("gridcell", { name: /\b10 July 2026/u });
+		await user.click(day);
+		await user.click(day);
+		await user.keyboard("{Escape}");
+		await waitFor(() => {
+			expect(screen.queryByRole("dialog", { name: "Choose a changed date range" })).toBeNull();
+			expect(router.state.location.href).toBe("/w/acme/admin/audit?from=2026-07-10&to=2026-07-10");
+		});
+	});
+
 	it("closes workspace A's selected settings detail before workspace B answers", async () => {
 		const user = userEvent.setup();
 		const nextWorkspace = deferred<Response>();
@@ -170,7 +248,7 @@ describe("audit read lifecycle", () => {
 		await screen.findByRole("button", { name: "Retry" });
 		expect.soft(screen.queryByRole("table")).not.toBeNull();
 		expect.soft(screen.queryByText("Audit-only Ada")).not.toBeNull();
-		expect.soft(screen.queryByRole("alert")).not.toBeNull();
+		expect.soft(within(screen.getByRole("main")).queryByRole("alert")).not.toBeNull();
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 
 		await screen.findByText("Audit-only Grace");

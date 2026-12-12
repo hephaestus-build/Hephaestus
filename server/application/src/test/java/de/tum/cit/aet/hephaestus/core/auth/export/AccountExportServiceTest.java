@@ -132,14 +132,14 @@ class AccountExportServiceTest extends BaseUnitTest {
                 gitProviderRegistry,
                 clock,
                 accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant()),
-                accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, false, true),
+                accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, true),
                 research,
                 passkeys,
                 passkeyJson);
 
         ExportBundle bundle = assembler.assemble(ACCOUNT_ID);
 
-        assertThat(bundle.schemaVersion()).isEqualTo("2.4");
+        assertThat(bundle.schemaVersion()).isEqualTo("2.5");
         // The worker reads them under the owner's export fence (ExportGenerationWorker).
         assertThat(bundle.conversationMessages()).isEmpty();
         assertThat(bundle.feedbackReceived()).isEmpty();

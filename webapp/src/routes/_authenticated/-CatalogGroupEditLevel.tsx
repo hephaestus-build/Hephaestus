@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -37,9 +38,7 @@ export function CatalogGroupEditLevel({
 	const groupOptions = getCatalogGroupOptions({ path: { slug: groupSlug } });
 	const groupQuery = useQuery(groupOptions);
 	useQueryReadRefusal(groupOptions.queryKey, groupQuery.isError, groupQuery.error);
-	const retry = () => {
-		void groupQuery.refetch();
-	};
+	const retry = readRetry(groupQuery);
 
 	let body: ReactNode;
 	// Denied reads hide cached drafts; transient refresh failures preserve them.
@@ -57,8 +56,7 @@ export function CatalogGroupEditLevel({
 						<QueryErrorAlert
 							error={groupQuery.error}
 							title="We could not refresh the group"
-							pending={groupQuery.isFetching}
-							onRetry={retry}
+							{...retry}
 						/>
 					) : undefined
 				}
@@ -68,11 +66,7 @@ export function CatalogGroupEditLevel({
 	} else if (groupQuery.isError) {
 		body = (
 			<DrawerBody>
-				<QueryErrorAlert
-					error={groupQuery.error}
-					title="We could not load the group"
-					onRetry={retry}
-				/>
+				<QueryErrorAlert error={groupQuery.error} title="We could not load the group" {...retry} />
 			</DrawerBody>
 		);
 	} else {
@@ -207,7 +201,7 @@ function LoadedCatalogGroupEditor({
 			mode="edit"
 			cancel={<LevelCancel />}
 			group={baseGroup}
-			isPending={updateGroup.isPending}
+			pending={updateGroup.isPending}
 			isResetPending={resetGroup.isPending}
 			isKeepPending={keepCurrentDefinition.isPending}
 			refreshAlert={refreshAlert}

@@ -3,36 +3,26 @@ package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceNamespaceReservation;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugService;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * The connections of workspaces installed on the person's own provider account. Their login is the namespace of the
  * workspace's repositories, like a repository's {@code owner/name}, so it stays while the workspace exists. Erasure
- * removes it from a purged workspace: its login, slug, display name and connection names give way to
- * {@code erased-<id>}, and {@link WorkspaceNamespaceReservation} tokens keep its slugs reserved.
+ * removes it from a purged workspace ({@link ErasedNamespaces}): at once when the workspace is already purged, and at
+ * its purge otherwise. A row key names the connection and its workspace, so a connection deleted before the step still
+ * names the workspace to erase.
  */
 final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
-    static final String ERASED_DISPLAY_NAME = "Erased workspace";
-
-    private final NamedParameterJdbcTemplate jdbc;
-    private final WorkspaceNamespaceReservation reservations;
-    private final WorkspaceSlugService slugs;
+    private final ErasedNamespaces namespaces;
 
     InstallationAccountPersonDataStore(
-            NamedParameterJdbcTemplate jdbc,
-            ObjectMapper mapper,
-            WorkspaceNamespaceReservation reservations,
-            WorkspaceSlugService slugs) {
+            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, ErasedNamespaces namespaces) {
         super(
                 jdbc,
                 mapper,
@@ -46,70 +36,27 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore {
                       AND lower(u.login)=lower(w.account_login))
                 """,
                 "id,workspace_id,kind,display_name",
-                "id",
+                "id,workspace_id",
                 "",
                 195);
-        this.jdbc = jdbc;
-        this.reservations = reservations;
-        this.slugs = slugs;
+        this.namespaces = namespaces;
     }
 
+    /**
+     * Erases the namespace of each selected workspace that is purged, and leaves the others to their purge. The upgrade
+     * named the workspace in every unfinished request's keys whose connection still existed, so a key without it names
+     * a connection that is gone, and nothing is left to erase through it.
+     */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        Map<Long, Namespace> purged = new LinkedHashMap<>();
-        for (JsonNode row : querySelected(
-                "json_build_object('connection',t.id,'workspace',w.id,'login',w.account_login,'slug',w.slug)::text",
-                "connection t JOIN workspace w ON w.id=t.workspace_id AND w.status='PURGED'",
-                selection)) {
-            purged.computeIfAbsent(
-                            row.path("workspace").asLong(),
-                            id -> new Namespace(
-                                    id,
-                                    row.path("login").asString(),
-                                    row.path("slug").asString()))
-                    .connections()
-                    .add(row.path("connection").asLong());
+        SortedMap<Long, List<Long>> byWorkspace = new TreeMap<>();
+        for (var row : selection.rows()) {
+            String workspace = row.columns().get("workspace_id");
+            if (workspace == null) continue;
+            byWorkspace
+                    .computeIfAbsent(Long.valueOf(workspace), id -> new ArrayList<>())
+                    .add(Long.valueOf(Objects.requireNonNull(row.columns().get("id"))));
         }
-        long erased = 0;
-        for (Namespace namespace : purged.values()) {
-            erased += erase(namespace);
-        }
-        return erased;
-    }
-
-    private long erase(Namespace namespace) {
-        String erasedSlug = slugs.allocate("erased-" + namespace.workspace(), String.valueOf(namespace.workspace()));
-        var parameters = Map.<String, Object>of(
-                "workspace",
-                namespace.workspace(),
-                "connections",
-                new SqlArrayValue("bigint", namespace.connections().toArray()),
-                "erasedSlug",
-                erasedSlug,
-                "displayName",
-                ERASED_DISPLAY_NAME);
-        // The slug trigger reserves the erased slug. The current slug and the slug that the login names, which
-        // an earlier slug may have been, keep their reservations as tokens.
-        jdbc.update(
-                "UPDATE workspace SET account_login=:erasedSlug, slug=:erasedSlug, display_name=:displayName"
-                        + " WHERE id=:workspace AND status='PURGED'",
-                parameters);
-        for (String reserved : new LinkedHashSet<>(List.of(namespace.slug(), slugs.label(namespace.login())))) {
-            var reservation = Map.of("reserved", reserved, "token", reservations.slugToken(reserved));
-            if (jdbc.update("DELETE FROM workspace_slug_reservation WHERE slug=:reserved", reservation) > 0) {
-                jdbc.update(
-                        "INSERT INTO workspace_slug_reservation(slug) VALUES (:token) ON CONFLICT DO NOTHING",
-                        reservation);
-            }
-        }
-        return jdbc.update(
-                "UPDATE connection SET display_name=:erasedSlug, config=config - 'orgLogin' WHERE id = ANY(:connections)",
-                parameters);
-    }
-
-    private record Namespace(long workspace, String login, String slug, List<Long> connections) {
-        Namespace(long workspace, String login, String slug) {
-            this(workspace, login, slug, new ArrayList<>());
-        }
+        return namespaces.eraseSelected(byWorkspace);
     }
 }

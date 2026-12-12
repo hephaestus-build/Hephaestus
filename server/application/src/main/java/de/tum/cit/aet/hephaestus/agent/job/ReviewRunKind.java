@@ -9,11 +9,13 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
@@ -240,13 +242,25 @@ public class ReviewRunKind implements AgentRunHandler {
                     job.getAttempt(),
                     now,
                     mapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
-            // Counted once the reaper's take-back commits; a run that another replica took back rolls this back.
+            // Counted and logged once the reaper's take-back commits; a run that another replica took back rolls this
+            // back.
             var counter = compositionUnconfirmed(reason);
-            TransactionCallbacks.afterCommit(counter::increment);
-        } else {
-            jobs.transitionStatusOwnedBy(
-                    job.getId(), ReviewJobStatus.FAILED, now, RETRIES_EXHAUSTED, run.id(), attempt(lastEpoch));
+            UUID reviewId = job.getReviewId();
+            UUID jobId = job.getId();
+            TransactionCallbacks.afterCommit(() -> {
+                counter.increment();
+                log.atWarn()
+                        .addKeyValue("event.name", "practice_review.composition.unconfirmed")
+                        .addKeyValue(StructuredLogKeys.REVIEW_ID, reviewId)
+                        .addKeyValue(StructuredLogKeys.JOB_ID, jobId)
+                        .addKeyValue(StructuredLogKeys.RUN_ID, run.id())
+                        .addKeyValue("run.stop_reason", reason.name())
+                        .log("A review's composition ended without its holder on its last attempt; its results stay");
+            });
+            return;
         }
+        jobs.transitionStatusOwnedBy(
+                job.getId(), ReviewJobStatus.FAILED, now, RETRIES_EXHAUSTED, run.id(), attempt(lastEpoch));
         log.info("Review run ended without its holder: jobId={}, reason={}", job.getId(), reason);
     }
 
@@ -290,8 +304,8 @@ public class ReviewRunKind implements AgentRunHandler {
             throw new IllegalStateException("A review whose producer is not LEGACY never composes");
         if (runs.end(fence, AgentRunStopReason.HANDED_OFF) != AgentRuns.EndOutcome.ENDED) return Optional.empty();
         AgentRunRef ended = new AgentRunRef(fence.runId(), fence.workspaceId());
-        AgentRunRef composing =
-                runs.continueAs(ended, fence.epoch(), AgentRunKind.REVIEW_COMPOSE, compositionExecutionWindow());
+        AgentRunRef composing = runs.continueAs(
+                ended, fence.epoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
         if (jobs.handOffToRun(jobId, fence.runId(), attempt(fence.epoch()), composing.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock, or it already handed off");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -314,7 +328,7 @@ public class ReviewRunKind implements AgentRunHandler {
         var ended = fence.run();
         var wait =
                 charge == AgentRuns.Charge.SPEND || delay == null ? AgentRuns.backoff(job.spentAttempts() + 1) : delay;
-        var next = runs.continueAfter(ended, fence.epoch(), charge, wait, compositionExecutionWindow());
+        var next = runs.continueAfter(ended, fence.epoch(), charge, wait, null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(jobId, fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -348,13 +362,48 @@ public class ReviewRunKind implements AgentRunHandler {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
         // A stale reaper may find no domain after the winner relinked it. Let the run CAS decide that race first.
         var delay = job == null ? Duration.ZERO : AgentRuns.backoff(job.spentAttempts() + 1);
-        var next = runs.continueExpired(fence, delay, compositionExecutionWindow());
+        var next = runs.continueExpired(fence, delay, null, ReviewCompositionBasis.RETENTION);
         if (job == null || !holds(job, fence))
             throw new IllegalStateException("The expired composition's domain does not hold its run");
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
         runs.retire(fence.run());
+        return new Continued(next);
+    }
+
+    /**
+     * Continues a composition whose run passed its deadline on a fresh run, with the reaper's take-back in this
+     * transaction. The attempt is spent, as a hand-on for a passing cause spends it: what earlier attempts prepared and
+     * decided stays with the review, so the next attempt composes only what is still open, and an attempt past the retry
+     * limit withholds it. A run that no admitted job still holds is not continued.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LossOutcome continueOverdueComposition(AgentRunFence fence) {
+        var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
+        if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return new End();
+        var next = runs.continueOverdue(
+                fence, AgentRuns.backoff(job.spentAttempts() + 1), null, ReviewCompositionBasis.RETENTION);
+        if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
+            throw new IllegalStateException("The attempt's job moved under its lock");
+        reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
+        runs.retire(fence.run());
+        // Apart from the hand-on of a loop that stopped for its deadline and closed in time: this run overran its
+        // close.
+        var handedOn = meters.counter(
+                AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "overrun_continued");
+        UUID reviewId = job.getReviewId();
+        UUID jobId = job.getId();
+        TransactionCallbacks.afterCommit(() -> {
+            handedOn.increment();
+            log.atWarn()
+                    .addKeyValue("event.name", "practice_review.composition.deadline_passed")
+                    .addKeyValue(StructuredLogKeys.REVIEW_ID, reviewId)
+                    .addKeyValue(StructuredLogKeys.JOB_ID, jobId)
+                    .addKeyValue(StructuredLogKeys.RUN_ID, fence.runId())
+                    .addKeyValue("run.next_id", next.id())
+                    .log("A review's composition passed its deadline before it closed; another attempt continues it");
+        });
         return new Continued(next);
     }
 
@@ -389,8 +438,8 @@ public class ReviewRunKind implements AgentRunHandler {
         // A review that composed on its review run, before composition had a run of its own, resumes on one. That run
         // ended COMPLETED long ago and does not change, so it is resumed work like any other, not a hand-off.
         // A repair is new work, requested now: it runs under the access of now, not of the review that it resumes.
-        AgentRunRef next =
-                runs.resume(ended, resumable.getEpoch(), AgentRunKind.REVIEW_COMPOSE, compositionExecutionWindow());
+        AgentRunRef next = runs.resume(
+                ended, resumable.getEpoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
         jobs.queueOnRun(resumable.getId(), workspaceId, next.id());
         reviewStart.requeue(workspaceId, reviewId);
         runs.retire(ended);
@@ -405,18 +454,22 @@ public class ReviewRunKind implements AgentRunHandler {
                 .register(meters);
     }
 
-    /** The run leaves time after composition to record its stop and close the attempt. */
-    public static Instant compositionRunDeadline(Instant workDeadline) {
-        return workDeadline.plus(COMPOSITION_CLOSE_WINDOW);
-    }
-
     /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */
     public static Instant compositionWorkDeadline(Instant runDeadline) {
         return runDeadline.minus(COMPOSITION_CLOSE_WINDOW);
     }
 
-    private Duration compositionExecutionWindow() {
-        return properties.compositionTimeout().plus(COMPOSITION_CLOSE_WINDOW);
+    /**
+     * Starts a composition's window at its first claim, so the time that its run waited in the queue does not count
+     * against its work. A later claim of the same run keeps the window: a deadline never moves later. A composition run
+     * is queued without a deadline for this reason. The run leaves time after its work to record its stop and close
+     * the attempt.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void startCompositionWindow(AgentRunLease lease) {
+        runs.limit(
+                lease.fence(),
+                lease.leasedAt().plus(properties.compositionTimeout()).plus(COMPOSITION_CLOSE_WINDOW));
     }
 
     /** Whether the claim of {@code fence} still runs the job. */

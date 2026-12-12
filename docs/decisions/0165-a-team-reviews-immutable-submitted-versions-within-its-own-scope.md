@@ -6,7 +6,8 @@
 
 **Amends:** [ADR 0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow)
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow). The [amendment of 2026-12-02](#amendment-of-2026-12-02-a-private-answer-from-team-evidence) (accepted, Felix 2026-12-02): when a private answer from team evidence is deleted.
+The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-work) (accepted, Felix 2026-12-07, voice): only current team members read team work.
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
 
@@ -212,3 +213,28 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 - After a member leaves, the team still reads the versions that the member submitted.
 - Another current member withdraws a version. The version and its feedback are hidden at once, and the cleanup deletes them. The decision stays.
 - No team step writes to Slack.
+
+## Amendment of 2026-12-07: only current team members read team work
+
+**Status of this amendment:** Accepted (Felix, 2026-12-07, voice). The rest of this ADR stays proposed.
+[ADR 0167](0167-a-project-has-one-reviews-workflow.md), amendment of 2026-12-07, owns the read rule. This amendment applies it to this ADR.
+
+- **Readers.** The current members of a team project read its shared work: its versions, reviews, feedback, decisions, discussion and guidance.
+  Each cited source must still allow the read. The date of a join does not limit the read.
+- **Coaches.** A coach who belongs to the team is a member. A workspace admin who is a member reads as a member.
+- **A workspace admin outside the team reads no team content.** The admin sets up the team and sees the run status of its reviews, with no content.
+- **This replaces these clauses:**
+  - § Decision drivers: "and the workspace's staff".
+  - § What this does not decide: staff visibility is no longer one of the open questions.
+  - Decision 3: "For a read, the staff role also passes".
+  - Decision 7: no staff view of team observations exists.
+  - § Confirmation: a staff route returns no team observation.
+  - § The team place: "The workspace's staff also read it" and "or the staff role".
+  - § Open until the maintainer and the course owner decide: "Staff" is replaced by these rules. "New members" (the full history) is decided as written.
+  - § Confirmation of this update: staff who are not members are outsiders.
+
+## Amendment of 2026-12-02: a private answer from team evidence
+
+**Status of this amendment:** Accepted (Felix, 2026-12-02). The rest of this ADR stays proposed.
+
+- A private answer that uses team evidence is deleted only in two cases. The version ends (withdrawn or expired), or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels. The control that asks privately about a team review does not ship in 1.0.

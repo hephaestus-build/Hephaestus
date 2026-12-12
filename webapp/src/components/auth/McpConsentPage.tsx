@@ -6,7 +6,7 @@ import {
 } from "@/components/auth/ConfirmAccessDialog";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -98,7 +98,8 @@ export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
 					Connect an MCP client
 				</h1>
-				<Body state={state} />
+				<AlertRegion>{state.status === "gone" && <Body state={state} />}</AlertRegion>
+				{state.status !== "gone" && <Body state={state} />}
 			</section>
 			{confirmAccess !== undefined && <ConfirmAccessDialog {...confirmAccess} />}
 		</PageLayout>

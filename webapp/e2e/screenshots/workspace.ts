@@ -540,6 +540,14 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/practices/review-settings`, () => HttpResponse.json(feedbackModes.settings)),
 	http.get(`${ws}/practices/feedback-modes`, () => HttpResponse.json(feedbackModes.rollup)),
 	http.get(`${ws}/practices/reviews/feedback`, () => HttpResponse.json(noReviewFeedback)),
+	http.get(`${ws}/practices/reviews/tab-counts`, () =>
+		HttpResponse.json({
+			reviews: 0,
+			results: 0,
+			problems: 0,
+			feedback: noReviewFeedback.totalElements,
+		}),
+	),
 	http.get(`${ws}/members/me`, () => HttpResponse.json(membership(role))),
 	http.get(`${ws}/onboarding/me`, () => HttpResponse.json(onboarding)),
 	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),

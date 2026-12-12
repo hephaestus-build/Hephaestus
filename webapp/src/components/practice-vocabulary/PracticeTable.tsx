@@ -63,7 +63,7 @@ interface PracticeTableBody<TRow> {
 	 * table's own sections hold the rows instead, so no empty state claims there are none.
 	 */
 	empty: { icon: ReactNode; title: string; description: string } | null;
-	isLoading?: boolean;
+	loading?: boolean;
 	/**
 	 * One skeleton row, drawn a few times while loading; without one the body stays empty until
 	 * then.
@@ -97,13 +97,13 @@ export function PracticeTableFrame<TRow>({
 	rowKey,
 	renderRow,
 	empty,
-	isLoading = false,
+	loading = false,
 	loadingRow,
 	tableClassName,
 	sections,
 }: PracticeTableFrameProps<TRow>) {
 	let body: ReactNode;
-	if (isLoading) {
+	if (loading) {
 		body =
 			loadingRow !== undefined &&
 			Array.from({ length: LOADING_ROWS }, (_, index) => (
@@ -137,7 +137,7 @@ export function PracticeTableFrame<TRow>({
 			<Table
 				aria-label={label}
 				aria-describedby={describedBy}
-				aria-busy={isLoading || undefined}
+				aria-busy={loading || undefined}
 				className={cn("min-w-152", tableClassName)}
 			>
 				<TableHeader>

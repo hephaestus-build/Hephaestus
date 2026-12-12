@@ -7,6 +7,7 @@ import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { Button } from "@/components/ui/button";
+import { TimelineTitle } from "@/components/ui/timeline";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatShortDay, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
@@ -132,19 +133,24 @@ function ReviewedItem({ item, tone }: { item: ItemRef; tone: "head" | "line" }) 
 	const identity = item.label;
 	const isHead = tone === "head";
 	const typography = isHead ? "text-sm font-medium" : "text-xs";
+	// The review's event takes its name from the work it reviewed, so a screen reader moving by event
+	// hears the item, then the day. The title is the text inside the link: the link's own "(opens in a
+	// new tab)" is not part of the event's name.
 	const name = hasText(item.url) ? (
 		<Tooltip>
 			<TooltipTrigger
 				render={
 					<InlineLink href={item.url} external className={cn("flex min-w-0", typography)}>
-						<span className="truncate">{identity}</span>
+						<TimelineTitle render={<span className="truncate" />}>{identity}</TimelineTitle>
 					</InlineLink>
 				}
 			/>
 			<TooltipContent className="max-w-80 text-pretty">{identity}</TooltipContent>
 		</Tooltip>
 	) : (
-		<span className={cn("truncate", typography)}>{identity}</span>
+		<TimelineTitle render={<span className={cn("truncate", typography)} />}>
+			{identity}
+		</TimelineTitle>
 	);
 
 	if (isHead) {

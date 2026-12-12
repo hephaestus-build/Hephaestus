@@ -16,6 +16,10 @@ import org.springframework.data.repository.query.Param;
 
 @WorkspaceAgnostic("SCM activity actors are selected through explicit account membership and exact identity")
 public interface ScmMemberRepository extends Repository<User, Long>, MembershipSearch {
+    /**
+     * A member whose erasure runs or failed is listed without a name, so no search matches them by one. The status is
+     * the whole suppression set for accounts here: admission moves the account to DELETING with its restrictions.
+     */
     @Override
     @Query("""
         SELECT m FROM Membership m JOIN Account a ON a.id=m.id.accountId
@@ -23,9 +27,12 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
           SELECT i.id FROM Identity i WHERE i.account.id=m.id.accountId AND i.disabledAt IS NULL
             AND i.teamKey='' AND i.providerId=u.provider.id AND i.providerUserKey=CAST(u.nativeId AS string))
         WHERE m.workspace.id=:workspaceId
-          AND (CAST(:query AS string) IS NULL OR LOCATE(LOWER(CAST(:query AS string)),LOWER(a.displayName))>0
-            OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.login))>0
-            OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.name))>0)
+          AND (CAST(:query AS string) IS NULL OR (a.status NOT IN (
+              de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,
+              de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)
+            AND (LOCATE(LOWER(CAST(:query AS string)),LOWER(a.displayName))>0
+              OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.login))>0
+              OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.name))>0)))
           AND (:teamId IS NULL OR EXISTS (SELECT tm.id FROM TeamMembership tm
             WHERE tm.user.id=u.id AND tm.team.id=:teamId AND tm.team.provider.id=:providerId
               AND LOWER(tm.team.organization)=LOWER(m.workspace.accountLogin)))

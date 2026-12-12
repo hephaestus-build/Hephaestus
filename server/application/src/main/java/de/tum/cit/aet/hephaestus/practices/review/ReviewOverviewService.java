@@ -35,26 +35,39 @@ public class ReviewOverviewService {
     private final ReviewOverviewRepository counts;
     private final PracticeRepository practices;
     private final Clock clock;
-    private final TeamReaders readers;
+    private final TeamContentReader teamContent;
 
     public TimeRange allTime(long ws, @Nullable Instant to) {
         var now = clock.instant();
         var end = to == null || to.isAfter(now) ? now : to;
-        return new TimeRange(counts.first(ws).filter(t -> t.isBefore(end)).orElse(end), end);
+        var first = counts.first(ws, teamContent.read(ws).teamsParameter());
+        return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
     }
 
     public ReviewOverviewDTO overview(long ws, TimeBuckets buckets) {
         var range = buckets.range();
-        // Staff count a team's results and feedback, as they read them (ADR 0167 decision 3); no figure names a person.
-        var teams = TeamReaders.parameter(readers.readableTeams(ws));
-        var outcomes = counts.outcomes(ws, range.from(), range.to(), teams);
-        var feedback = counts.feedback(ws, range.from(), range.to(), teams);
-        var incorrect = counts.incorrect(ws, range.from(), range.to(), teams);
-        var status = counts.statuses(ws, range.from(), range.to()).stream()
+        // Run totals cover the workspace, and count a hidden review on its UTC day. Outcome and feedback counts follow
+        // the reader's team memberships.
+        var content = teamContent.read(ws);
+        var outcomes = counts.outcomes(
+                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
+        var feedback = counts.feedback(
+                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
+        var incorrect = counts.incorrect(
+                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
+        var status = counts.statuses(ws, range.from(), range.to(), content.teamsParameter()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
-        var groupedBuckets = counts.buckets(ws, range.from(), range.to(), buckets.epochSeconds(), teams).stream()
+        var groupedBuckets = counts
+                .buckets(
+                        ws,
+                        range.from(),
+                        range.to(),
+                        buckets.epochSeconds(),
+                        content.teamsParameter(),
+                        content.endedReviewsParameter())
+                .stream()
                 .collect(Collectors.toMap(ReviewOverviewRepository.BucketCount::getBucket, b -> b));
         var timeline = IntStream.range(0, buckets.starts().size())
                 .mapToObj(i -> {

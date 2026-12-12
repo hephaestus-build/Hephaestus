@@ -51,8 +51,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             "SELECT c.sha FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
     Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
 
-    void deleteByRepositoryId(Long repositoryId);
-
     /** Distinct author emails on commits with no linked user yet ({@code author_id IS NULL}). */
     @Query(value = """
         SELECT DISTINCT gc.author_email FROM git_commit gc

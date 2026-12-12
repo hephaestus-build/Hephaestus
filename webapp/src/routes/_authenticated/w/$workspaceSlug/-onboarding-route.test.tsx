@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { deferred } from "@/test/async";
@@ -13,6 +13,8 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { authClient } from "@/runtime/auth/auth-client";
+import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(
@@ -27,10 +29,13 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-function mockWorkspace(data: WorkspaceOnboarding) {
+function mockWorkspace(data: WorkspaceOnboarding, practicesEnabled = false) {
 	server.use(
 		http.get("*/workspaces", () =>
-			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+			HttpResponse.json([
+				workspaceListItem("acme", { practicesEnabled }),
+				workspaceListItem("other"),
+			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("MEMBER")),
@@ -71,6 +76,22 @@ const checkedBox = (name: string) =>
 	screen.getByRole("checkbox", { name }).getAttribute("aria-checked") === "true";
 const ASK_ON_FIRST_VISIT = "Ask members to set up on their first visit";
 const disabled = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
+
+it("keeps Get started Retry focused while the practice overview loads again", async () => {
+	mockWorkspace(workspaceOnboarding(), true);
+	const read = holdReadRetry("*/workspaces/acme/practice-profile/overview", () =>
+		HttpResponse.json(OVERVIEW_FIXTURE),
+	);
+	renderRouteAtWithRouter("/w/acme/onboarding");
+	const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
+	const retry = await within(section).findByRole("button", { name: "Try again" });
+	try {
+		await expectPendingRetry(retry, read.readCount);
+	} finally {
+		read.finish();
+	}
+	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
 
 describe("workspace member onboarding route", () => {
 	it("stands alone while setup is owed, and is a page of the app once it is done", async () => {
@@ -482,7 +503,9 @@ describe("workspace member onboarding route", () => {
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
-		const alert = await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const alert = await within(
+			await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
+		).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		expect(alert.textContent).toContain("We could not save your AI choice");
 		expect(
 			queryClient.getQueryData<WorkspaceOnboarding>(

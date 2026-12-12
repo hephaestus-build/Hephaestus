@@ -47,15 +47,20 @@ Ask the provider's administrator for a client with these values:
 4. Enter the **Issuer URL**.
 5. Enter the client ID and the client secret.
 6. Leave **Scopes** blank to use `openid profile email`. Scopes must contain `openid`.
-7. Select **Add provider**.
+7. To record an identifier at sign-in, enter the exact ID token claim name in **Identifier claim**, for example `uid`.
+8. Select **Add provider**.
 
 Hephaestus reads the discovery document before it saves the provider. If it cannot read the document, or the document names another issuer or an endpoint that is not HTTPS, it saves nothing and shows the reason.
+
+Use an identifier that only the provider can set. Add any scopes that the provider needs to include the claim in the ID token.
+Hephaestus updates the identifier at each sign-in and clears it if the claim is missing or invalid.
+If you change or clear **Identifier claim**, Hephaestus clears every stored identifier of the provider. Each person's next sign-in records it again.
 
 You cannot change the issuer of a saved provider. Each person's account is keyed on it. For another issuer, add another provider.
 
 ### Add it from the Helm chart instead
 
-On Kubernetes, the server can add the provider at its first start, with no admin sign-in. The registration ID is the key under `config.auth.oidcProviders`. It starts with a lowercase letter and has 2 to 31 lowercase letters and digits, with no hyphen, because it becomes part of an environment variable name.
+On Kubernetes, the server can add the provider at its first start, with no admin sign-in. The chart cannot set **Identifier claim**: set it in **Instance administration → Login providers** after the first start. The registration ID is the key under `config.auth.oidcProviders`. It starts with a lowercase letter and has 2 to 31 lowercase letters and digits, with no hyphen, because it becomes part of an environment variable name.
 
 ```yaml
 config:

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Practice, ReviewedBy } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { mockPracticeOf } from "@/components/admin/practices/fixtures";
-import { Toaster } from "@/components/ui/sonner";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { useBulkReviewerChange } from "./use-bulk-reviewer-change";
@@ -62,7 +62,7 @@ function renderChange() {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	render(<Toaster />);
+	render(<ToastHost />);
 	return renderHook(() => useBulkReviewerChange("acme"), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>

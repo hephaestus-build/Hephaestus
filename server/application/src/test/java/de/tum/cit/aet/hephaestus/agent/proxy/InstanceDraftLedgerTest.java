@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -52,7 +53,8 @@ class InstanceDraftLedgerTest extends BaseUnitTest {
                 mock(ProxyBudgetGate.class),
                 new ObjectMapper(),
                 new SimpleMeterRegistry(),
-                transactions);
+                transactions,
+                mock(MentorCallSources.class));
         UUID report = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         UUID run = UUID.randomUUID();

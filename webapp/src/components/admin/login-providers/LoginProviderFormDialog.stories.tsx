@@ -3,6 +3,11 @@ import preview from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
+import {
+	expectControlOnScreen,
+	expectDialogBodyScrolls,
+	expectDialogFitsViewport,
+} from "@/stories/reflow";
 
 import { LoginProviderFormDialog } from "./LoginProviderFormDialog";
 
@@ -53,7 +58,7 @@ const meta = preview.meta({
 		open: true,
 		onOpenChange: fn(),
 		editing: null,
-		isSubmitting: false,
+		pending: false,
 		onCreate: fn(),
 		onUpdate: fn(),
 	},
@@ -64,6 +69,45 @@ export const Create = meta.story({
 		await expectSettledVisible(await screen.findByText("Add login provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeEnabled();
 		screen.getByLabelText("Instance base URL");
+	},
+});
+
+export const InvalidAt320Pixels = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args }) => {
+		const dialog = await screen.findByRole("dialog", { name: "Add login provider" });
+		await expectSettledVisible(dialog);
+		await expect(window.innerWidth).toBe(320);
+		const registrationId = screen.getByRole("textbox", { name: "Registration ID" });
+		const baseUrl = screen.getByRole("textbox", { name: "Instance base URL" });
+		const submit = screen.getByRole("button", { name: "Add provider" });
+		const footerTop = submit.getBoundingClientRect().top;
+
+		await userEvent.type(registrationId, "GitLab Acme");
+		await userEvent.type(baseUrl, "http://gitlab.example.com");
+		await userEvent.type(screen.getByLabelText("Client ID"), "client");
+		await userEvent.type(screen.getByLabelText("Client secret"), "secret");
+		await userEvent.click(submit);
+
+		await expect(registrationId).toHaveFocus();
+		await expect(registrationId).toHaveAttribute("aria-invalid", "true");
+		await expect(registrationId).toHaveAccessibleDescription(
+			/The stable ID in the OAuth callback path.*Use lowercase letters, digits, and hyphens\. Start with a letter\./u,
+		);
+		await expect(baseUrl).toHaveAttribute("aria-invalid", "true");
+		await expect(baseUrl).toHaveAccessibleDescription(/Enter an HTTPS URL\./u);
+		await expect(args.onCreate).not.toHaveBeenCalled();
+		await expectDialogFitsViewport(dialog);
+		await expectDialogBodyScrolls(dialog);
+		await expectControlOnScreen(submit);
+		await expectControlOnScreen(screen.getByRole("button", { name: "Cancel" }));
+		await expect(Math.abs(submit.getBoundingClientRect().top - footerTop)).toBeLessThan(1);
+
+		await userEvent.clear(registrationId);
+		await userEvent.type(registrationId, "gitlab-acme");
+		await expect(registrationId).toBeValid();
+		await expect(registrationId).not.toHaveAccessibleDescription(/Start with a letter/u);
+		await expect(baseUrl).toHaveAttribute("aria-invalid", "true");
 	},
 });
 
@@ -107,7 +151,7 @@ export const Edit = meta.story({
 	},
 });
 
-const editingOidc: LoginProviderView = {
+const editingOidc = {
 	registrationId: "school",
 	type: "OIDC",
 	displayName: "School Login",
@@ -118,6 +162,7 @@ const editingOidc: LoginProviderView = {
 	redirectUri: "https://hephaestus.example.com/api/login/oauth2/code/school",
 	createdAt: new Date("2026-11-27T00:00:00Z"),
 	updatedAt: new Date("2026-11-27T00:00:00Z"),
+	identifierClaim: "uid",
 };
 
 /** An OpenID Connect provider asks for its issuer and names the client settings to register. */
@@ -127,6 +172,7 @@ export const CreateOpenIdConnect = meta.story({
 		await userEvent.click(await screen.findByRole("option", { name: /OpenID Connect/iu }));
 
 		await expect(screen.getByLabelText("Issuer URL")).toBeEnabled();
+		await expect(screen.getByRole("textbox", { name: "Identifier claim" })).toHaveValue("");
 		screen.getByText(/PKCE \(S256\)/u);
 		await expect(screen.getByLabelText("Scopes")).toHaveAttribute(
 			"placeholder",
@@ -141,11 +187,29 @@ export const EditOpenIdConnect = meta.story({
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
 		await expect(screen.getByLabelText("Issuer URL")).toBeDisabled();
+		await expect(screen.getByRole("textbox", { name: "Identifier claim" })).toHaveValue("uid");
 		await userEvent.type(screen.getByLabelText("Display name"), " for students");
 		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await expect(args.onUpdate).toHaveBeenCalledWith(
 			"school",
 			expect.objectContaining({ baseUrl: undefined }),
 		);
+	},
+});
+
+export const InvalidIdentifierClaim = meta.story({
+	args: { editing: editingOidc },
+	play: async () => {
+		const claim = await screen.findByRole("textbox", { name: "Identifier claim" });
+		await userEvent.type(claim, " name");
+		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		await expect(claim).toHaveAttribute("aria-invalid", "true");
+	},
+});
+
+export const SavingOpenIdConnect = meta.story({
+	args: { editing: editingOidc, pending: true },
+	play: async () => {
+		await expect(await screen.findByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
 });

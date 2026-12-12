@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796270292296-1" author="hephaestus">
+        <comment>An approved pairing request names the one team project that its approval chose (ADR 0175 rule 3). Both columns are set exactly when the request is approved. The team's delete cascades to the request, so redemption never meets a team that is gone. A request also keeps the three codes that the approval page shows, in display order: the host's code and two others. No released server reads or writes these columns: none has a pairing route, and the table has no rows.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.host_pairing
+    ADD COLUMN workspace_id BIGINT,
+    ADD COLUMN team_id UUID,
+    ADD COLUMN code_choices VARCHAR(26) NOT NULL,
+    ADD CONSTRAINT ck_host_pairing_code_choices CHECK (
+        code_choices ~ '^[BCDFGHJKLMNPQRSTVWXZ]{8},[BCDFGHJKLMNPQRSTVWXZ]{8},[BCDFGHJKLMNPQRSTVWXZ]{8}$'),
+    ADD CONSTRAINT ck_host_pairing_team CHECK (
+        (status = 'APPROVED') = (workspace_id IS NOT NULL) AND (status = 'APPROVED') = (team_id IS NOT NULL)),
+    -- The team key comes first, so the request's team and workspace are one pair.
+    ADD CONSTRAINT sfk_host_pairing_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE;
+CREATE INDEX idx_host_pairing_team ON public.host_pairing (team_id, workspace_id);
+]]></sql>
+        <rollback>
+DROP INDEX public.idx_host_pairing_team;
+ALTER TABLE public.host_pairing
+    DROP CONSTRAINT sfk_host_pairing_team,
+    DROP CONSTRAINT ck_host_pairing_team,
+    DROP CONSTRAINT ck_host_pairing_code_choices,
+    DROP COLUMN code_choices,
+    DROP COLUMN team_id,
+    DROP COLUMN workspace_id;
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
@@ -101,6 +102,19 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     void shouldSkipAPermanentRequestConflictWithoutReportingACaptureFailure() {
         assertThat(refusal(ReviewRequestRejected.Reason.REQUEST_CONFLICT))
                 .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+    }
+
+    @Test
+    void shouldSkipOnePersonsWorkWhoseAiChoiceKeepsEveryModelWithoutPausingTheBatch() {
+        assertThat(refusal(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED))
+                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped());
+    }
+
+    @Test
+    void shouldPauseTheBatchWhenTheWorkspaceHasNoReadyModel() {
+        assertThat(refusal(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE))
+                .isEqualTo(
+                        new ReviewBatchSubmitter.SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND));
     }
 
     private ReviewBatchSubmitter.SubmissionOutcome refusal(ReviewRequestRejected.Reason reason) {

@@ -91,6 +91,17 @@ The higher module then writes both rows in one transaction through the lower mod
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key against an edge.
 Main's earlier foreign keys against an edge are listed in `legacy-foreign-keys.txt`. A key that touches a mentoring module has no exception ([System design § Mentoring modules](./system-design#mentoring-modules)).
 
+## Personal-data map
+
+For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.
+The Architecture job runs `PersonalDataInventoryArchTest` without a database.
+If it fails, check the Java paths in the map.
+Declare each store on one `PersonDataCatalog` with `@PersonDataStores`.
+List the store once in the implementation inventory.
+Cite the Java file of its owner in both the export and erasure columns.
+
+The [review shard](./ci-cd.mdx#integration-shards) runs `PersonalDataMapArchTest` against the migrated schema and the registered stores.
+Classify each new table in the map or add it to `NOT_PERSONAL_DATA` if it holds no personal data.
 A column that references a person needs an erasure action that reaches it.
 `PersonalDataMapArchTest` reads the erasure actions from the stores in the `PersonDataRegistry`.
 A store that is not registered erases nothing for the test.
@@ -346,8 +357,8 @@ A request that a server froze before the upgrade lacks the keys of the new store
 A live store (`selectionMustStayUnchanged()` is false) then takes an empty selection and erases its current matches, so the request finishes and loses nothing.
 A store whose selection must stay unchanged needs the frozen keys of each request, so a new store must be live.
 
-Do not remove a store from the inventory while a request names it.
-A release that removes a store finishes or fails every open erasure before the upgrade.
+A store leaves the inventory only when erasure no longer needs to remove its rows.
+Its migration removes the store's key from the selections, counts and receipts of every request, so that an open request continues without it.
 
 The changelog compatibility guard checks each changelog that the latest release tag does not have.
 That tag is the latest published release merged into the head, a release candidate such as `v1.0.0-rc.1` included, but not a tag on the head itself.
@@ -450,6 +461,16 @@ Empty-database replay cannot prove that existing rows satisfy a new `NOT NULL` o
 and it does not exercise rollback. Preconditions run during replay, but only against the states that
 replay reaches. The JPA diff cannot establish equivalence for objects Hibernate does not model, such
 as triggers, partitioning and partial-index predicates. Verify those through database-level tests.
+
+The [upgrade floor](#the-10-baseline) applies to the supported operator upgrade: the migrate run of the chart's migration Job.
+A local or e2e server that migrates at start skips it.
+When the upgrade floor contains a change set, no supported upgrade runs that change set on populated tables.
+No supported rollback goes back past it either.
+
+Delete the migration test of such a change set only when each assertion checks the conversion of old rows or the old schema.
+A test that checks a guard of the current schema, such as a check, a trigger or a foreign key, stays while the guard exists.
+You can move such a test to a test of the migrated schema instead.
+Delete the conversion seed of such a change set.
 
 ### Conversion seeds
 

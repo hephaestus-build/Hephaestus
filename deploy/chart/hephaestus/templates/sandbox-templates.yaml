@@ -50,6 +50,12 @@ spec:
       {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- if eq $kind "conversation" }}
+      {{- /* A conversation's driver stops on SIGTERM, and a turn abandons its attempt: the server owns the turn, and a
+      cut attempt ends through its lease. A short grace frees a retired sandbox's slot quickly. A review sandbox keeps
+      the default, so its runner can upload its outputs after SIGTERM. */}}
+      terminationGracePeriodSeconds: 5
+      {{- end }}
       priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" $ "tier" $tier) }}
       {{- with $runtime.nodeSelector }}
       nodeSelector:
@@ -65,6 +71,14 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+        {{- /* No group may open an ICMP echo socket, whatever default the node's runtime sets. gVisor
+        ignores this sysctl; the sandbox nodes drop the echo requests (docs/admin/sandboxes.mdx
+        § Sandbox prerequisites). */}}
+        {{- if ne $class "gvisor" }}
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "1 0"
+        {{- end }}
       containers:
         - name: agent
           image: {{ include "hephaestus.image" (dict "root" $ "name" "agent") | quote }}

@@ -115,6 +115,13 @@ public class Account {
     @Column(name = "ai_personal_scope_at")
     private @Nullable Instant aiPersonalScopeAt;
 
+    /**
+     * When the person last saved or declined the first agreement card. {@code null} until then, so the conversation
+     * offers the card once; the person opens it again from Our work.
+     */
+    @Column(name = "first_agreement_answered_at")
+    private @Nullable Instant firstAgreementAnsweredAt;
+
     @Column(name = "feedback_delivery_enabled", nullable = false)
     @ColumnDefault("true")
     private boolean feedbackDeliveryEnabled = true;

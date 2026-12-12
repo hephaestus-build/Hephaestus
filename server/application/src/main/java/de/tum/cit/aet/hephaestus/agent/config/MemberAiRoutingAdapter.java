@@ -68,12 +68,26 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return routePeople(workspaceId, purpose, people);
     }
 
+    /**
+     * Whether the workspace has a ready model for {@code purpose}, and the AI choice of a person (none made, No AI,
+     * or a tier ceiling that no ready model is within) keeps every one of them from the review. It is false when the
+     * workspace has no ready model at all, which no person can change, and when a person is under erasure: that
+     * person's choice is not the cause, and the claim cancels the job with the erasure reason.
+     */
+    @Transactional(readOnly = true)
+    public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
+        if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person))) return false;
+        return routePeople(workspaceId, purpose, people).isEmpty()
+                && routePeople(workspaceId, purpose, Collections.singletonList(null))
+                        .isPresent();
+    }
+
     private Optional<WorkspaceModelAssignment> routePeople(
             long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
         if (people.isEmpty())
             throw new IllegalArgumentException("A review must declare its subjects, including nobody");
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
-                .filter(models::isAvailable)
+                .filter(this::ready)
                 .filter(row -> people.stream()
                         .allMatch(person -> permitsModel(workspaceId, person, models.connectionRef(row))));
         var ordered = candidates

@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
+import { recordScrollIntoView } from "@/stories/motion-preference";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {
 	detailPractices,
@@ -82,6 +83,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
+		pending: false,
 		path: {
 			behind: [
 				{ label: "Practice profile", depth: 0 },
@@ -98,7 +100,7 @@ const meta = preview.meta({
 		tab: DEFAULT_PRACTICE_TAB,
 		onTabChange: fn(),
 		skeletonRows: 3,
-		isLoading: false,
+		loading: false,
 		onRetry: fn(),
 	},
 	argTypes: {
@@ -346,7 +348,7 @@ export const SelectedObservationWhileHistoryLoads = meta.story({
 export const SelectedObservationWhenHistoryFailed = meta.story({
 	args: {
 		...selectedArgs,
-		feed: { status: "error", error: new Error("offline"), onRetry: fn() },
+		feed: { status: "error", pending: false, error: new Error("offline"), onRetry: fn() },
 		observationFilter: { observationId: detailResult.id },
 	},
 	play: async () => {
@@ -373,6 +375,24 @@ export const SelectedObservationStillLoading = meta.story({
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
 		screen.getByText("Loading the observation you opened…");
 		await expect(screen.queryByText("No observations match your filters")).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * The observation a card opened could not be read, for instance because its sources are no longer
+ * readable: the tab says so and shows nothing of it.
+ */
+export const SelectedObservationRefused = meta.story({
+	args: {
+		...selectedArgs,
+		feed: { ...readyFeed, reviews: [], hasMore: false },
+		observationFilter: { observationId: detailResult.id },
+		selectedObservation: { status: "error", error: { status: 404 }, onRetry: fn(), pending: false },
+	},
+	play: async () => {
+		// The own read answers an observation the reader may not read as not found.
+		await expectSettledVisible(await screen.findByText("We could not find this observation"));
+		await expect(screen.queryByText(newestSummary)).not.toBeInTheDocument();
 	},
 });
 
@@ -426,7 +446,10 @@ export const FilterByWork = meta.story({
 		await expect(within(history).queryByText(newestSummary)).not.toBeInTheDocument();
 		// The tab's name carries the count; a screen reader hears it in a status of its own.
 		await expect(screen.getByRole("tab", { name: "Observations 1" })).toBeVisible();
-		await expect(screen.getByRole("status")).toHaveTextContent("1 observation shown.");
+		const observationsPanel = screen.getByRole("tabpanel", { name: /^Observations/u });
+		await expect(within(observationsPanel).getByRole("status")).toHaveTextContent(
+			"1 observation shown.",
+		);
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
 		// Every observation the search found wears the accent's bar; none claims to be the current one,
 		// which only a link's observation is.
@@ -745,14 +768,22 @@ export const FeedbackEmpty = meta.story({
 
 export const FeedbackOnTheWorkOnly = meta.story({
 	args: { tab: "feedback", feedbackCards: [] },
-	play: async () => {
+	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
-		await userEvent.click(screen.getByRole("tab", { name: "Observations 3" }));
-		await expect(screen.getByRole("tab", { name: "Observations 3" })).toHaveAttribute(
-			"aria-selected",
-			"true",
-		);
-		await expect(screen.getAllByText(newestSummary)).not.toHaveLength(0);
+		const tabs = within(screen.getByRole("tablist", { name: "Practice" }));
+		const feedback = tabs.getByRole("tab", { name: "Feedback 0" });
+		const observations = tabs.getByRole("tab", { name: "Observations 3" });
+		feedback.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		await waitFor(async () => expect(observations).toHaveFocus());
+		await expect(args.onTabChange).toHaveBeenLastCalledWith("results");
+		const panel = await screen.findByRole("tabpanel", { name: "Observations 3" });
+		await expect(within(panel).getAllByText(newestSummary)).not.toHaveLength(0);
+
+		await userEvent.keyboard("{ArrowLeft}");
+		await waitFor(async () => expect(feedback).toHaveFocus());
+		await expect(args.onTabChange).toHaveBeenLastCalledWith("feedback");
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: "Feedback 0" }));
 	},
 });
 
@@ -895,7 +926,7 @@ export const NotReviewed = meta.story({
  * lands: a feedback card by default.
  */
 export const Loading = meta.story({
-	args: { isLoading: true, practice: undefined },
+	args: { loading: true, practice: undefined },
 	play: async () => {
 		await screen.findByText("Loading feedback…");
 		await expect(screen.queryByRole("tab")).toBeNull();
@@ -903,7 +934,7 @@ export const Loading = meta.story({
 });
 
 export const LoadingObservations = meta.story({
-	args: { isLoading: true, practice: undefined, tab: "results" },
+	args: { loading: true, practice: undefined, tab: "results" },
 	play: async () => {
 		await screen.findByText("Loading reviews…");
 		await expect(screen.queryByRole("tab")).toBeNull();
@@ -943,7 +974,7 @@ export const GuidanceOnly = meta.story({
 export const Missing = meta.story({
 	args: {
 		practice: undefined,
-		guidance: { status: "error", error: { status: 404 }, onRetry: fn() },
+		guidance: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() },
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText(/We could not find this practice\./u));
@@ -955,7 +986,7 @@ export const Missing = meta.story({
 export const MissingLoadFailed = meta.story({
 	args: {
 		practice: undefined,
-		guidance: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
+		guidance: { status: "error", pending: false, error: new Error("Unavailable"), onRetry: fn() },
 	},
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("We could not load this practice"));
@@ -1076,6 +1107,7 @@ export const ObservationError = meta.story({
 			<QueryErrorAlert
 				error={{ status: 503 }}
 				title="We could not load this observation"
+				pending={false}
 				onRetry={fn()}
 			/>
 		),
@@ -1105,5 +1137,47 @@ export const CompleteObservationPhone = meta.story({
 			throw new Error("The observation belongs to a drawer");
 		}
 		await expectNoPanelOverflow(panel);
+	},
+});
+
+const feedbackScroll = recordScrollIntoView();
+
+async function expectFeedbackArrival(behavior: ScrollBehavior) {
+	const panel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
+	const card = within(panel).getByRole("article", { name: oldestDescribedCard?.headline });
+	const target = card.closest<HTMLElement>("[data-marked-feedback]");
+	const viewport = card.closest<HTMLElement>('[data-slot="drawer-body"]');
+	if (target === null || viewport === null) {
+		throw new Error("The linked feedback must be marked inside the practice drawer");
+	}
+
+	await expect(feedbackScroll.behaviorsFor(target)).toEqual([behavior]);
+	await waitFor(async () => {
+		const view = viewport.getBoundingClientRect();
+		const box = card.getBoundingClientRect();
+		await expect(viewport.scrollTop).toBeGreaterThan(0);
+		await expect(box.top + box.height / 2).toBeGreaterThanOrEqual(view.top);
+		await expect(box.top + box.height / 2).toBeLessThanOrEqual(view.bottom);
+	});
+}
+
+export const MarkedFeedbackGlides = meta.story({
+	args: {
+		tab: "feedback",
+		practice: describedPractice,
+		markedFeedbackId: oldestDescribedCard?.feedbackId,
+	},
+	beforeEach: feedbackScroll.beforeEach(false),
+	play: async () => {
+		await expectFeedbackArrival("smooth");
+	},
+});
+
+export const MarkedFeedbackUnderReducedMotion = meta.story({
+	...MarkedFeedbackGlides.input,
+	beforeEach: feedbackScroll.beforeEach(true),
+	play: async () => {
+		// The root scroll-behavior e2e test proves that auto jumps under reduced motion.
+		await expectFeedbackArrival("auto");
 	},
 });

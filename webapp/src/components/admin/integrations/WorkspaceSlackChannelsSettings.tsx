@@ -58,13 +58,14 @@ export interface WorkspaceSlackChannelsSettingsProps {
 	hasSlackConnection: boolean;
 	channels: SlackMonitoredChannel[];
 	channelCandidates: readonly SlackChannelCandidate[];
-	isLoading: boolean;
+	loading: boolean;
 	/** The channel list could not be read — show why instead of the empty state. */
 	isError?: boolean;
 	/** The thrown error behind `isError`, when the container has it; feeds the alert's detail. */
 	error?: unknown;
 	/** Re-run the failed channel list query. */
 	onRetry?: () => void;
+	pending: boolean;
 	/** Reading the channels again failed; the channels last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	/** The channels Slack lists for the picker are still loading. */
@@ -136,10 +137,11 @@ export function WorkspaceSlackChannelsSettings({
 	hasSlackConnection,
 	channels,
 	channelCandidates,
-	isLoading,
+	loading,
 	isError = false,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	candidatesLoading = false,
 	candidatesFailure,
@@ -191,9 +193,10 @@ export function WorkspaceSlackChannelsSettings({
 
 					<ChannelsContent
 						hasSlackConnection={hasSlackConnection}
-						isLoading={isLoading}
+						loading={loading}
 						isError={isError}
 						error={error}
+						pending={pending}
 						onRetry={onRetry}
 						refreshFailure={refreshFailure}
 						hasChannels={channels.length > 0}
@@ -291,17 +294,18 @@ export function WorkspaceSlackChannelsSettings({
 
 function ChannelsContent({
 	hasSlackConnection,
-	isLoading,
+	loading,
 	isError,
 	error,
 	onRetry,
+	pending,
 	refreshFailure,
 	hasChannels,
 	onAddChannel,
 	children,
 }: Pick<
 	WorkspaceSlackChannelsSettingsProps,
-	"hasSlackConnection" | "isLoading" | "error" | "onRetry" | "refreshFailure"
+	"hasSlackConnection" | "loading" | "error" | "onRetry" | "pending" | "refreshFailure"
 > & {
 	isError: boolean;
 	hasChannels: boolean;
@@ -324,7 +328,7 @@ function ChannelsContent({
 			</Empty>
 		);
 	}
-	if (isLoading) {
+	if (loading) {
 		return (
 			<Table aria-label="Slack channels">
 				<ChannelsTableHeader />
@@ -337,6 +341,7 @@ function ChannelsContent({
 			<QueryErrorAlert
 				error={error}
 				title="We could not load the monitored channels"
+				pending={pending}
 				onRetry={onRetry}
 			/>
 		);

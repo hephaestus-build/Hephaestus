@@ -47,10 +47,11 @@ class SlackNoticeAdapter implements ActionAdapter {
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
+        long workspaceId = Objects.requireNonNull(attempt.workspaceId());
         var recipient = attempt.nativeRecipient();
         if (recipient == null
                 || connections
-                        .findSlackConfig(Objects.requireNonNull(attempt.workspaceId()))
+                        .findSlackConfig(workspaceId)
                         .filter(config -> Objects.equals(config.teamId(), recipient.teamId()))
                         .isEmpty())
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
@@ -65,6 +66,8 @@ class SlackNoticeAdapter implements ActionAdapter {
                         new SlackPostAdapter.Destination(
                                 notice.channelId(), notice.threadTs(), notice.messageTs(), null),
                         blocks,
-                        notice.text()));
+                        notice.text()),
+                false,
+                1);
     }
 }

@@ -658,6 +658,12 @@ public class ReviewIntegrationData {
 
     @Transactional
     public UUID job(Result result) {
+        return job(result, null);
+    }
+
+    /** A completed job of the result's review, whose run became available at {@code availableAt}, or now. */
+    @Transactional
+    public UUID job(Result result, @Nullable Instant availableAt) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
@@ -667,7 +673,7 @@ public class ReviewIntegrationData {
                 .param(
                         "run",
                         RuntimeJobTestData.insertRun(
-                                jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", 1))
+                                jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", 1, availableAt))
                 .param("review", result.getReviewId())
                 .param("ws", result.getWorkspaceId())
                 .param("trace", id.toString().replace("-", ""))

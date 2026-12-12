@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.List;
@@ -26,32 +27,44 @@ public class AccountReferenceService {
     private final AccountIdentityQuery identities;
     private final AccountDirectory accounts;
     private final GitProviderRegistry providers;
+    private final PersonProcessingSuppression suppression;
 
     @Transactional(readOnly = true)
     public AccountRefDTO reference(long workspaceId, long accountId) {
         var account = accounts.find(accountId).orElseThrow(() -> new EntityNotFoundException("Account", accountId));
+        if (suppression.suppressedAccountIds(List.of(accountId)).contains(accountId)) {
+            return suppressedReference(account);
+        }
         var links = identities.activeLinksForAccount(accountId);
         var visibleProviders = visibleProviders(workspaceId, links);
-        return describe(accountId, account, links, visibleProviders, profiles(links, visibleProviders));
+        return describe(account, links, visibleProviders, profiles(links, visibleProviders));
     }
 
     @Transactional(readOnly = true)
     public Map<Long, AccountRefDTO> references(long workspaceId, Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
         var pageAccounts = accounts.findAll(accountIds);
-        var pageIdentities = identities.activeLinksForAccounts(accountIds);
+        var suppressed = suppression.suppressedAccountIds(accountIds);
+        var visibleAccountIds =
+                accountIds.stream().filter(id -> !suppressed.contains(id)).toList();
+        var pageIdentities = identities.activeLinksForAccounts(visibleAccountIds);
         var links = pageIdentities.values().stream().flatMap(List::stream).toList();
         var visibleProviders = visibleProviders(workspaceId, links);
         var profiles = profiles(links, visibleProviders);
         return pageAccounts.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(
                         Map.Entry::getKey,
-                        entry -> describe(
-                                entry.getKey(),
-                                entry.getValue(),
-                                pageIdentities.getOrDefault(entry.getKey(), List.of()),
-                                visibleProviders,
-                                profiles)));
+                        entry -> suppressed.contains(entry.getKey())
+                                ? suppressedReference(entry.getValue())
+                                : describe(
+                                        entry.getValue(),
+                                        pageIdentities.getOrDefault(entry.getKey(), List.of()),
+                                        visibleProviders,
+                                        profiles)));
+    }
+
+    private static AccountRefDTO suppressedReference(AccountDirectory.AccountView account) {
+        return new AccountRefDTO(Long.toString(account.id()), account.status(), null, null, List.of());
     }
 
     private Map<Long, String> visibleProviders(long workspaceId, List<AccountIdentityQuery.IdentityView> links) {
@@ -76,7 +89,6 @@ public class AccountReferenceService {
     }
 
     private AccountRefDTO describe(
-            long accountId,
             AccountDirectory.AccountView account,
             List<AccountIdentityQuery.IdentityView> links,
             Map<Long, String> visibleProviders,
@@ -97,6 +109,7 @@ public class AccountReferenceService {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        return new AccountRefDTO(Long.toString(accountId), account.status(), account.displayName(), avatar, profiles);
+        return new AccountRefDTO(
+                Long.toString(account.id()), account.status(), account.displayName(), avatar, profiles);
     }
 }

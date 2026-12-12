@@ -155,6 +155,34 @@ public class LlmAdmissionService {
         throw modelUnavailable();
     }
 
+    /**
+     * Freezes the model and rates of a call on a workspace's route that has no binding row or run of its own: a mentor
+     * attempt's call on the route its attempt froze. The model must still be enabled on the route's connection.
+     */
+    @Transactional
+    public ProbeCharge admitRoute(LlmModelResolver.ConnectionRef ref) {
+        Long modelId = ref.modelId();
+        Long workspaceId = ref.workspaceId();
+        if (modelId == null || workspaceId == null) throw modelUnavailable();
+        if (ref.scope() == UsageFundingSource.INSTANCE) {
+            var model = modelRepository.findByIdForUpdate(modelId).orElseThrow(LlmAdmissionService::modelUnavailable);
+            if (!model.isEnabled()
+                    || !model.getConnection().isEnabled()
+                    || !model.getConnection().getId().equals(ref.connectionId())) throw modelUnavailable();
+            return new ProbeCharge(model.getUpstreamModelId(), instancePrice(modelId));
+        }
+        if (ref.scope() == UsageFundingSource.WORKSPACE) {
+            var model = workspaceModelRepository
+                    .findByIdAndWorkspaceIdForUpdate(modelId, workspaceId)
+                    .orElseThrow(LlmAdmissionService::modelUnavailable);
+            if (!model.isEnabled()
+                    || !model.getConnection().isEnabled()
+                    || !model.getConnection().getId().equals(ref.connectionId())) throw modelUnavailable();
+            return new ProbeCharge(model.getUpstreamModelId(), workspacePrice(modelId, workspaceId));
+        }
+        throw modelUnavailable();
+    }
+
     private static UsagePricingState probePricingState(PricingMode mode) {
         return switch (mode) {
             case PRICED -> UsagePricingState.PRICED;
@@ -166,8 +194,17 @@ public class LlmAdmissionService {
     private LlmPriceSnapshot instancePrice(Long modelId) {
         return priceRepository
                 .findByModelIdAndEffectiveToIsNull(modelId)
-                .map(price -> snapshot(price.getPricingMode(), UsageFundingSource.INSTANCE, price.getId(), null, price))
+                .map(LlmAdmissionService::instanceSnapshot)
                 .orElseThrow(() -> new LlmModelUnavailableException("The configured model has no usable price"));
+    }
+
+    /**
+     * The rates of an instance model's price row, as a call freezes them.
+     *
+     * @throws LlmModelUnavailableException for an unpriced row, which has no usable price
+     */
+    public static LlmPriceSnapshot instanceSnapshot(LlmModelPrice price) {
+        return snapshot(price.getPricingMode(), UsageFundingSource.INSTANCE, price.getId(), null, price);
     }
 
     private LlmPriceSnapshot workspacePrice(Long modelId, Long workspaceId) {

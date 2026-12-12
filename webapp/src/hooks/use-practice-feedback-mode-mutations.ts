@@ -88,7 +88,11 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 			try {
 				await setPracticeFeedbackMode.mutateAsync({
 					path: { workspaceSlug, practiceSlug },
-					body: { feedbackMode },
+					// Handing the practice back to its inherited mode also clears its choice about posting on the work.
+					body:
+						feedbackMode === null
+							? { feedbackMode, workCopyEnabled: true }
+							: { feedbackMode, workCopyEnabled: null },
 				});
 			} catch {
 				failed += 1;

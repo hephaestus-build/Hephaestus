@@ -82,6 +82,8 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	OUTSIDE_CURRENT_SCOPE: "POLICY",
 	PUBLIC_SUBJECT_INELIGIBLE: "POLICY",
 	APPROVAL_STALE: "POLICY",
+	APPROVAL_RETIRED: "POLICY",
+	WORK_COPY_OFF: "POLICY",
 	NO_AI: "DEVELOPER_CHOICE",
 	DELIVERY_OFF: "DEVELOPER_CHOICE",
 	PERSON_SUPPRESSED: "DEVELOPER_CHOICE",
@@ -101,6 +103,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	NOT_COMPOSED: "HOUSEKEEPING",
 	STEP_LIMIT: "HOUSEKEEPING",
 	DEADLINE_PASSED: "HOUSEKEEPING",
+	RESTORE_HELD: "HOUSEKEEPING",
 };
 
 /**
@@ -137,6 +140,9 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 		"The developer, repository, or base branch is no longer in the review scope.",
 	PUBLIC_SUBJECT_INELIGIBLE: "This destination gets only feedback about the author’s own work.",
 	APPROVAL_STALE: "The approved copies no longer match the content or destination being sent.",
+	APPROVAL_RETIRED:
+		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its results and private feedback stay.",
+	WORK_COPY_OFF: "Posting on the work is off here, so no copy went to the work.",
 	NO_AI: "The developer has not agreed to practice feedback.",
 	DELIVERY_OFF: "The developer turned this kind of delivery off.",
 	PERSON_SUPPRESSED: "Feedback to this person is turned off in this workspace.",
@@ -162,6 +168,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	STEP_LIMIT: "The review reached its correction limit. Copies already posted stay on the work.",
 	DEADLINE_PASSED:
 		"It could not start posting within two hours of the review, so it was never posted.",
+	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
@@ -45,6 +46,10 @@ public class ScanCallGuard {
     static final String ATTEMPT_WORK_SPENT =
             "This review attempt has used the most model work that its practices may take; it makes no more model calls.";
     private final ScanCallLeases leases;
+    private final MentorCallSources mentorCalls;
+
+    /** How many model calls a mentor attempt makes in one lease epoch: its runner asks once per claim. */
+    static final int MENTOR_CALLS_PER_EPOCH = 1;
 
     /** How long a call waits before it asks again for the lease that its attempt's previous call holds. */
     static final Duration LEASE_POLL = Duration.ofMillis(200);
@@ -55,6 +60,10 @@ public class ScanCallGuard {
         if (workspace == null
                 || attempt.sourceType() == UsageSourceType.CONVERSATION_TURN
                 || attempt.sourceType() == UsageSourceType.PROBE) return Optional.empty();
+        if (attempt.sourceType() == UsageSourceType.MENTOR_ATTEMPT) {
+            requireWithinMentorWork(route, workspace);
+            return Optional.empty();
+        }
         var job = jobs.findCall(attempt.sourceId(), workspace).orElseThrow(ScanCallGuard::refused);
         var review = reviews.find(workspace, job.reviewId()).orElseThrow(ScanCallGuard::refused);
         if (review.kind() != ReviewKind.SCAN) {
@@ -138,6 +147,31 @@ public class ScanCallGuard {
         if (used.getCalls() >= WORK_MARGIN * practices * practiceReview.practiceModelCalls()
                 || used.getOutputTokens() >= WORK_MARGIN * practices * practiceReview.practiceOutputTokens()
                 || used.getInputTokens() >= WORK_MARGIN * practices * practiceReview.practiceInputTokens())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, ATTEMPT_WORK_SPENT);
+    }
+
+    /**
+     * A mentor attempt's call has no review job: it answers the sealed review that its attempt's request names, a
+     * person's own review in this workspace. The workspace's budget and usage rules hold it as they hold the review's own
+     * calls: the ledger opens its row only under the workspace's cap ({@link ProxyCallLedger}), and the request policy
+     * checks the person's AI choice. This bound holds the runner, which asks once per lease epoch: the epoch's calls,
+     * counted from the same ledger rows, take at most {@link #WORK_MARGIN} times that.
+     */
+    private void requireWithinMentorWork(ProxyRouting route, long workspace) {
+        var attempt = route.attempt();
+        // A lapsed lease or a team's attempt: the ownership check and the request policy refuse it with their own
+        // reason.
+        if (!(mentorCalls.source(attempt.sourceId(), attempt.number()).orElse(null)
+                instanceof MentorCallSources.Source.Personal personal)) return;
+        UUID review = personal.reviewId();
+        if (review == null
+                || !Objects.equals(personal.workspaceId(), workspace)
+                || reviews.find(workspace, review)
+                        .filter(found -> found.kind() != ReviewKind.SCAN)
+                        .isEmpty()) throw refused();
+        if (usage.countAttemptCalls(
+                        workspace, UsageSourceType.MENTOR_ATTEMPT.name(), attempt.sourceId(), attempt.number())
+                >= (long) WORK_MARGIN * MENTOR_CALLS_PER_EPOCH)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, ATTEMPT_WORK_SPENT);
     }
 

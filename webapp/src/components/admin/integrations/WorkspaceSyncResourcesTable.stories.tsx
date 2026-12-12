@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 
 import type { SyncResourceState } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
 import { SCM_CLASS_KEYS, WorkspaceSyncResourcesTable } from "./WorkspaceSyncResourcesTable";
@@ -303,6 +304,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		pending: false,
 		resourceNoun: "repository",
 		resourceNounPlural: "repositories",
 		syncIntervalSeconds: SYNC_INTERVAL_SECONDS,
@@ -460,13 +462,69 @@ export const NoCadence = meta.story({
 	},
 });
 
-export const FilteredEmpty = meta.story({
-	args: { resources },
+export const FilteredRepository = meta.story({
+	args: {
+		resources: ["acme/platform/api", "acme/platform/app", "acme/staging/api"].map(
+			(name, index): SyncResourceState => ({
+				id: index + 1,
+				name,
+				externalId: name,
+				type: "REPOSITORY",
+				state: "SYNCED",
+				counts: scmCounts(minutesBefore(4)),
+				lastSyncedAt: minutesBefore(4),
+			}),
+		),
+		search: { query: "acme/platform/api", onChange: fn() },
+	},
+	render: renderWithSearch,
 	play: async ({ canvas }) => {
-		await userEvent.type(canvas.getByRole("searchbox"), "zzz-no-such-repo");
-		canvas.getByText(/no repositories match/iu);
+		await expect(canvas.getByRole("searchbox")).toHaveValue("acme/platform/api");
+		canvas.getByRole("cell", { name: "acme/platform/api" });
+		await expect(canvas.queryByRole("cell", { name: "acme/platform/app" })).toBeNull();
+		await expect(canvas.queryByRole("cell", { name: "acme/staging/api" })).toBeNull();
+	},
+});
 
-		await userEvent.click(canvas.getByRole("button", { name: /clear filter/iu }));
+function renderWithSearch(args: ComponentProps<typeof WorkspaceSyncResourcesTable>) {
+	return (
+		<Stateful initial={args.search?.query ?? ""}>
+			{(query, setQuery) => (
+				<WorkspaceSyncResourcesTable
+					{...args}
+					search={{
+						query,
+						onChange: (next) => {
+							args.search?.onChange(next);
+							setQuery(next);
+						},
+					}}
+				/>
+			)}
+		</Stateful>
+	);
+}
+
+const missingRepositorySearch = { resources, search: { query: "acme/missing", onChange: fn() } };
+
+export const FilteredEmpty = meta.story({
+	args: missingRepositorySearch,
+	globals: { viewport: { value: "reflow" } },
+	render: renderWithSearch,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("searchbox")).toHaveValue("acme/missing");
+		canvas.getByText("No repositories match “acme/missing”.");
+	},
+});
+
+export const ClearedRepositorySearch = meta.story({
+	args: missingRepositorySearch,
+	render: renderWithSearch,
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+		await expect(args.search?.onChange).toHaveBeenCalledWith("");
+		await expect(canvas.getByRole("searchbox")).toHaveValue("");
+		await expect(canvas.queryByText(/no repositories match/iu)).toBeNull();
 		canvas.getByText("ls1intum/Artemis");
 	},
 });
@@ -507,7 +565,7 @@ export const AttentionFacetFallsBackWhenCleared = meta.story({
 
 export const LongNames = meta.story({ args: { resources: longNames } });
 
-export const Loading = meta.story({ args: { resources: [], isLoading: true } });
+export const Loading = meta.story({ args: { resources: [], loading: true } });
 
 export const ErrorState = meta.story({
 	args: { resources: [], isError: true, error: new Error("Network error"), onRetry: fn() },
@@ -529,6 +587,15 @@ export const RefreshFailed = meta.story({
 		await expect(
 			canvas.queryByText("We could not load the repository sync state"),
 		).not.toBeInTheDocument();
+
+		await userEvent.type(canvas.getByRole("searchbox"), "-missing");
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
+		canvas.getByText(/none of the repositories last read match/iu);
+		await expect(canvas.queryByText(/no repositories match/iu)).toBeNull();
+
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+		await expect(canvas.getByRole("searchbox")).toHaveValue("");
+		canvas.getByText("ls1intum/Artemis");
 	},
 });
 

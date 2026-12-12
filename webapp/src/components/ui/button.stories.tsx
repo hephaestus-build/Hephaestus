@@ -25,6 +25,8 @@ export const Destructive = meta.story({
 	args: { variant: "destructive", children: "Delete workspace" },
 	play: async ({ args, canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Delete workspace" });
+		// The variant is in the DOM, so the confirm sweep finds each destructive button.
+		await expect(button).toHaveAttribute("data-variant", "destructive");
 		await expect(getComputedStyle(button).color).toBe(
 			themeColor(button, "destructive-foreground", "color"),
 		);

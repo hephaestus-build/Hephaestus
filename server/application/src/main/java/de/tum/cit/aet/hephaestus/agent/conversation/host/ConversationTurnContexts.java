@@ -31,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
@@ -128,7 +130,12 @@ public class ConversationTurnContexts {
      * A built context and the sources outside the conversation that its documents archive holds. The handoff that
      * releases the context binds them ({@link #bindSources}).
      */
-    record Prepared(Context context, List<ConversationBasis.Source> sources) {}
+    record Prepared(Context context, List<ConversationBasis.Source> sources) {
+        /** Whether the archive holds a repository's words, so its handoff marks the sandbox ({@link ConversationTurns#read}). */
+        boolean carriesRepository() {
+            return sources.stream().anyMatch(source -> source.kind() == BasisSourceEdge.SourceKind.REPOSITORY);
+        }
+    }
 
     /**
      * The turn's context: its path, situation, model and documents. Each part reads in a short transaction of its own.
@@ -192,15 +199,50 @@ public class ConversationTurnContexts {
     }
 
     /**
+     * A fetched document and the repositories whose words it holds. The handoff that answers the fetch binds them
+     * ({@link #bindFetch}).
+     */
+    record Fetched(String document, Set<Long> repositories) {}
+
+    /**
      * Reads an item document from its owning source, with that source's workspace and developer checks. Like
      * {@link #context}, it refuses a caller in a transaction.
      */
-    public Optional<byte[]> document(TurnAttempt turn, String path) {
+    Optional<Fetched> document(TurnAttempt turn, String path) {
         requireNoTransaction();
+        Set<Long> repositories = new TreeSet<>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void outlineDocument(long documentId, String file) {
+                // No Outline document is fetched by its path: Outline sends its documents in the archive.
+                throw new IllegalStateException("An Outline document is not fetched");
+            }
+
+            @Override
+            public void repository(long repositoryId, String file) {
+                repositories.add(repositoryId);
+            }
+        };
         return ContextFolderPaths.requestedDocument(path)
-                .flatMap(relative -> contextBuilder.read(turn.workspaceId(), turn.accountId(), relative))
-                .map(item -> mapper.writerWithDefaultPrettyPrinter()
-                        .writeValueAsBytes(ContextTimes.local(item, zone(turn))));
+                .flatMap(relative -> contextBuilder.read(turn.workspaceId(), turn.accountId(), relative, sources))
+                .map(item -> new Fetched(
+                        mapper.writerWithDefaultPrettyPrinter()
+                                .writeValueAsString(ContextTimes.local(item, zone(turn))),
+                        Set.copyOf(repositories)));
+    }
+
+    /** Binds the repositories of a fetched document, in the handoff that answers the fetch ({@link ConversationTurns#read}). */
+    void bindFetch(TurnAttempt turn, Fetched fetched) {
+        turns.bindFetch(
+                turn.workspaceId(), turn.turnId(), BasisSourceEdge.SourceKind.REPOSITORY, fetched.repositories());
+    }
+
+    /**
+     * Binds a loaded repository and its commit, in the last handoff before its archive streams ({@link
+     * ConversationTurns#write}).
+     */
+    void bindLoad(TurnAttempt turn, long repositoryId, String commit) {
+        turns.bindLoad(turn.workspaceId(), turn.turnId(), BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, commit);
     }
 
     private byte[] pretty(byte[] document) {
@@ -285,8 +327,19 @@ public class ConversationTurnContexts {
                 turn.accountId(),
                 turn.conversationId(),
                 questionEntryId,
-                (documentId, file) -> sources.add(
-                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file))));
+                new ConversationContextRequest.Sources() {
+                    @Override
+                    public void outlineDocument(long documentId, String file) {
+                        sources.add(new ConversationBasis.Source(
+                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file));
+                    }
+
+                    @Override
+                    public void repository(long repositoryId, String file) {
+                        sources.add(new ConversationBasis.Source(
+                                BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, file));
+                    }
+                }));
         Map<String, byte[]> local = new LinkedHashMap<>();
         built.forEach((key, bytes) -> local.put(key, local(bytes, zone)));
         return local;

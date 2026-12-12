@@ -84,17 +84,17 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     }
 
     @Override
-    public List<FeedbackHistoryEntry> forItem(long workspaceId, long itemId, long viewerAccountId, int limit) {
-        if (!memberships.isActiveVisibleMember(workspaceId, viewerAccountId)) return List.of();
+    public List<FeedbackHistoryEntry> deliveredOnWork(
+            long workspaceId, long itemId, long developerAccountId, UUID excludedReviewId, int limit) {
+        if (!memberships.isActiveVisibleMember(workspaceId, developerAccountId)) return List.of();
         Specification<Feedback> selected = (row, query, cb) -> cb.and(
                 cb.equal(row.get("workspaceId"), workspaceId),
                 cb.equal(row.get("itemId"), itemId),
-                cb.or(
-                        cb.equal(row.get("developerId"), viewerAccountId),
-                        cb.and(
-                                cb.equal(row.get("destination"), FeedbackDestination.ON_WORK),
-                                cb.isNotNull(row.get("deliveredAt")))));
-        return read(workspaceId, selected, viewerAccountId, limit, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                cb.equal(row.get("developerId"), developerAccountId),
+                cb.equal(row.get("destination"), FeedbackDestination.ON_WORK),
+                cb.isNotNull(row.get("deliveredAt")),
+                cb.notEqual(row.get("reviewId"), excludedReviewId));
+        return read(workspaceId, selected, developerAccountId, limit, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
     }
 
     @Override
@@ -210,8 +210,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                         selected.and(TeamAudience.feedbackShown()),
                         PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .getContent();
-        // A read across viewers, which one transaction may make for several: it reads no conversation, as each
-        // conversation has one owner.
+        // Only feedback on the work, so the page reads no conversation, which has one owner.
         var page = new Page(workspaceId, rows, viewerAccountId, purpose, false);
         return rows.stream().map(row -> page.facts(row).entry()).toList();
     }
@@ -506,7 +505,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             : List.of(),
                     threads.get(row.getId()),
                     complete,
-                    publicHistory);
+                    publicHistory,
+                    textAllowed);
             return new Facts(visible, support, authorized, withdrawn);
         }
     }

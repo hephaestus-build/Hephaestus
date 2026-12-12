@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * {@code GetGroupDescendants} query.
  *
  * @param id          GitLab Global ID (e.g., {@code gid://gitlab/Group/42})
- * @param fullPath    fully qualified group path (e.g., {@code ase/introcourse/group1})
+ * @param fullPath    fully qualified group path (e.g., {@code training.fixture.invalid/workshop/group1})
  * @param name        display name (e.g., "group1")
  * @param description group description (nullable)
  * @param webUrl      web URL for the group

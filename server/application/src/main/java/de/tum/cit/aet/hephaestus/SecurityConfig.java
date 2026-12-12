@@ -237,16 +237,27 @@ public class SecurityConfig {
     }
 
     /**
+     * The two host routes that a host calls before it holds a grant (ADR 0166 rule 7): creating a pairing request and
+     * redeeming it. Exact patterns, so no other method or path shape inherits the exemption.
+     */
+    private static final RequestMatcher HOST_PAIRING_WITHOUT_GRANT = new OrRequestMatcher(
+            ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings"),
+            ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings/{pairingId}/grant"));
+
+    /**
      * The host API (ADR 0166 rules 1, 5 and 7): one path prefix that accepts a team grant only as {@code Authorization:
      * Bearer}. A request that carries the session cookie is refused before any credential is read. Any origin may call
-     * it, without credentials. Every request needs a grant: CORS answers a preflight before authorization. Without
-     * the authenticator (no server role) it denies everything. No other chain authenticates with a team grant: the app
-     * chain's decoder reads only its own JWTs.
+     * it, without credentials. Every request but {@link #HOST_PAIRING_WITHOUT_GRANT} needs a grant: CORS answers a
+     * preflight before authorization. Without the authenticator (no server role) it denies everything. No other chain
+     * authenticates with a team grant: the app chain's decoder reads only its own JWTs.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 7)
     SecurityFilterChain hostSecurityFilterChain(
-            HttpSecurity http, ObjectProvider<HostGrantAuthenticator> authenticatorProvider) throws Exception {
+            HttpSecurity http,
+            ObjectProvider<HostGrantAuthenticator> authenticatorProvider,
+            ObjectProvider<AuthRateLimitFilter> authRateLimitFilterProvider)
+            throws Exception {
         HostGrantAuthenticator authenticator = authenticatorProvider.getIfAvailable();
         http.securityMatcher(ApiPath.of("/host/**"))
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -259,6 +270,7 @@ public class SecurityConfig {
                         requests.anyRequest().denyAll();
                         return;
                     }
+                    requests.requestMatchers(HOST_PAIRING_WITHOUT_GRANT).permitAll();
                     requests.anyRequest().authenticated();
                 })
                 // Before CORS, which answers a preflight itself and ends it: a preflight with the cookie is refused
@@ -267,6 +279,10 @@ public class SecurityConfig {
         if (authenticator != null) {
             // After CORS, so a refused grant still carries the CORS headers that let the host read the problem.
             http.addFilterBefore(new HostGrantAuthenticationFilter(authenticator), AnonymousAuthenticationFilter.class);
+        }
+        AuthRateLimitFilter authRateLimitFilter = authRateLimitFilterProvider.getIfAvailable();
+        if (authRateLimitFilter != null) {
+            http.addFilterBefore(authRateLimitFilter, AuthorizationFilter.class);
         }
         securityHeaders.apply(http);
         return http.build();
@@ -314,7 +330,8 @@ public class SecurityConfig {
 
     /**
      * Reads the team grant from {@code Authorization: Bearer} and checks rule 5 at this request. A request without the
-     * header is left to the entry point (401). An ended or unknown grant answers 401, a grant whose account is no
+     * header is left to the entry point (401). A pairing route never reads it: a host that pairs again may still send
+     * the grant that ended. An ended or unknown grant answers 401, a grant whose account is no
      * longer a member answers like an unknown team (404), and a standing grant becomes the request's principal.
      */
     private static final class HostGrantAuthenticationFilter extends OncePerRequestFilter {
@@ -329,7 +346,8 @@ public class SecurityConfig {
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-            if (header == null
+            if (HOST_PAIRING_WITHOUT_GRANT.matches(request)
+                    || header == null
                     || header.length() <= BEARER.length()
                     || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
                 chain.doFilter(request, response);

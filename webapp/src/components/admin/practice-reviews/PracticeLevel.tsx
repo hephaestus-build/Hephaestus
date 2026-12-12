@@ -114,6 +114,7 @@ export function PracticeLevel({
 						<QueryErrorAlert
 							error={state.error}
 							title="We could not load this practice"
+							pending={state.pending}
 							onRetry={state.onRetry}
 						/>
 					) : (
@@ -163,6 +164,7 @@ export function PracticeLevel({
 							<QueryErrorAlert
 								error={versions.error}
 								title="We could not load the versions of this practice"
+								pending={versions.pending}
 								onRetry={versions.onRetry}
 							/>
 						)}

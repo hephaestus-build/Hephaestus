@@ -155,7 +155,7 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    /** The batch reads name, for the same rows, exactly the teams that the single reads accept. */
+    /** The batch read returns exactly the teams for which the single read confirms membership. */
     @Test
     void shouldNameInOneReadEachTeamThatTheSingleReadsAccept() {
         join(otherCourse, student, WorkspaceRole.MEMBER);
@@ -178,11 +178,6 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                         .filter(candidate -> teams.isCurrentMember(id(course), candidate, student))
                         .toList())
                 .containsExactly(team);
-        assertThat(teams.standingTeams(id(course)))
-                .containsExactlyInAnyOrderElementsOf(candidates.stream()
-                        .filter(candidate -> teams.isStandingTeam(id(course), candidate))
-                        .toList())
-                .containsExactlyInAnyOrder(team, left, neighbours);
         assertThat(teams.currentTeams(id(otherCourse), student))
                 .as("another workspace")
                 .containsExactly(elsewhere);

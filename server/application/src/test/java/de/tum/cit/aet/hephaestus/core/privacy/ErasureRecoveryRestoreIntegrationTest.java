@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.account.adapter.PersonalGoalRecoveryAdapter;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
@@ -10,32 +13,47 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
+import de.tum.cit.aet.hephaestus.core.event.RepositoryWithdrawnFromWorkspaceEvent;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredPersonalContextGrants;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRepositoryRemovals;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredResearch;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.InstallationCredential;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobTrigger;
@@ -45,16 +63,30 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRep
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,11 +103,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
@@ -155,6 +189,51 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private OutlineDocumentErasure outlineErasure;
+
+    @Autowired
+    private SharedEventRecorder events;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @Autowired
+    private IdentityProviderRepository identityProviders;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private SyncTargetProvider syncTargets;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private PracticeVersionService practiceVersions;
+
+    @Autowired
+    private ReviewRepository reviews;
+
+    @Autowired
+    private ReviewPracticeRepository assignments;
+
+    @Autowired
+    private ReviewItemRepository reviewItems;
+
+    @Autowired
+    private ItemIndexService items;
+
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private FeedbackRepository feedbacks;
+
+    @Autowired
+    private FeedbackBasisRepository feedbackBases;
 
     private Workspace workspace;
     private Connection connection;
@@ -841,6 +920,325 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(mirrored(collectionId)).isZero();
     }
 
+    /** Row 30: the opt-out, and what the live opt-out erases of a person whom the restored identity link names. */
+    @Test
+    void shouldWithdrawAgainASlackParticipantWhoseWordsARestoreBroughtBack() throws Exception {
+        long linked = slackAccount("U-opted-out");
+        slackMessageBy("1700000201.000100", "U-opted-out", "Words of a participant who opted out");
+        slackMessageBy("1700000202.000100", "U-staying", "Words of a participant who stays");
+        long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
+        var conversation = SlackThreadTestSupport.seedBoundConversation(
+                reviews,
+                assignments,
+                reviewItems,
+                items,
+                results,
+                feedbacks,
+                feedbackBases,
+                workspace.getId(),
+                SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-practice"),
+                thread,
+                linked);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
+                  "slackUserId":"U-opted-out","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                """.formatted(workspace.getId());
+        assertThat(slackMessagesOf("U-opted-out"))
+                .as("the restore brought the words back")
+                .isOne();
+        assertThat(feedbacks.findById(conversation.feedbackId()))
+                .as("the restore brought the conversation feedback back")
+                .isPresent();
+
+        recover(manifest);
+
+        assertThat(slackMessagesOf("U-opted-out")).isZero();
+        assertThat(slackMessagesOf("U-staying")).isOne();
+        assertThat(jdbc.queryForList(
+                        "SELECT ingestion_opted_out FROM slack_participant_consent"
+                                + " WHERE workspace_id = ? AND slack_user_id = 'U-opted-out'",
+                        Boolean.class,
+                        workspace.getId()))
+                .as("the opt-out is stored again, so ingestion skips the participant")
+                .containsExactly(true);
+        assertThat(feedbacks.findById(conversation.feedbackId()))
+                .as("the feedback about the linked account is erased, as the live opt-out erases it")
+                .isEmpty();
+        assertThat(results.findById(conversation.resultId())).isEmpty();
+        assertThat(threadParticipants(thread))
+                .as("the thread no longer names the person")
+                .doesNotContain(linked);
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(slackMessagesOf("U-opted-out")).isZero();
+    }
+
+    /** Row 29, a repository that the monitor list held. */
+    @Test
+    void shouldTakeAMonitoredRepositoryOffTheListAgain() throws Exception {
+        long monitorId =
+                monitors.findByWorkspaceId(workspace.getId()).getFirst().getId();
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"monitorId":%d}}]}
+                """.formatted(workspace.getId(), monitorId);
+        assertThat(monitors.findById(monitorId))
+                .as("the restore brought the monitor back")
+                .isPresent();
+
+        recover(manifest);
+
+        assertThat(monitors.findById(monitorId)).isEmpty();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(monitors.findById(monitorId)).isEmpty();
+    }
+
+    /** Row 29, the kept work of a repository that the workspace's scope excludes. */
+    @Test
+    void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
+        long repositoryId = Math.abs(System.nanoTime());
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
+                """.formatted(workspace.getId(), repositoryId);
+
+        recover(manifest);
+
+        assertThat(withdrawals(repositoryId))
+                .as("the workspace withdraws what it kept of the repository, as the live removal does")
+                .isNotEmpty();
+    }
+
+    /** Row 29, a repository that another workspace monitors too: only the remover's index item goes. */
+    @Test
+    void shouldUnindexARepositoryOnlyForTheWorkspaceThatRemovedItWhenAnotherWorkspaceMonitorsItToo() throws Exception {
+        var removing = gitLabWorkspace();
+        var keeping = gitLabWorkspace();
+        var repository = gitLabRepository(removing.getAccountLogin() + "/shared-" + System.nanoTime());
+        long removingMonitor = monitorAndIndex(removing, repository);
+        monitorAndIndex(keeping, repository);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"monitorId":%d}}]}
+                """.formatted(removing.getId(), removingMonitor);
+        assertThat(repositoryItemActive(removing, repository)).isTrue();
+        assertThat(repositoryItemActive(keeping, repository)).isTrue();
+
+        recover(manifest);
+
+        assertThat(repositoryItemActive(removing, repository))
+                .as("the workspace that removed the repository holds no indexed work of it")
+                .isFalse();
+        assertThat(repositoryItemActive(keeping, repository))
+                .as("the other workspace keeps its own")
+                .isTrue();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(repositoryItemActive(keeping, repository)).isTrue();
+    }
+
+    /** Row 29, the kept work of a GitLab project that the restore holds no stop for. */
+    @Test
+    void shouldStopAndRemoveAgainAGitLabProjectThatTheRestoreHoldsNoStopFor() throws Exception {
+        var gitLabWorkspace = gitLabWorkspace();
+        var gitLab = gitLabRepository(gitLabWorkspace.getAccountLogin() + "/restored-project");
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                gitLabWorkspace, gitLab.getNameWithOwner(), gitLab.getNativeId()));
+        UUID receipt = UUID.randomUUID();
+        String manifest = stoppedProjectRemoved(receipt, gitLabWorkspace, gitLab.getId(), gitLab.getNativeId());
+        assertThat(gitLabExclusions(gitLabWorkspace).excludes(gitLab.getNativeId()))
+                .isFalse();
+
+        recover(manifest);
+
+        assertThat(gitLabExclusions(gitLabWorkspace).excludes(gitLab.getNativeId()))
+                .as("the project is stopped, so a sync does not add it again")
+                .isTrue();
+        assertThat(gitLabExclusions(gitLabWorkspace).stopReceipt(gitLab.getNativeId()))
+                .as("the removal spent the receipt")
+                .isEmpty();
+        assertThat(monitors.findByWorkspaceIdAndNativeId(gitLabWorkspace.getId(), gitLab.getNativeId()))
+                .isEmpty();
+        assertThat(repositories.findById(gitLab.getId())).isEmpty();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(gitLabExclusions(gitLabWorkspace).excludes(gitLab.getNativeId()))
+                .isTrue();
+    }
+
+    /** Row 29, a GitLab project that the backup lacks: the fact's native ID writes the stop again. */
+    @Test
+    void shouldStopAGitLabProjectFromTheFactWhenTheBackupHoldsNoRepositoryRow() throws Exception {
+        var gitLabWorkspace = gitLabWorkspace();
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        String manifest = stoppedProjectRemoved(UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId);
+        assertThat(repositories.findById(absentRepository)).isEmpty();
+        assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isFalse();
+
+        recover(manifest);
+
+        assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId))
+                .as("the stop is written again, so the next group sync skips the project")
+                .isTrue();
+        assertThat(gitLabExclusions(gitLabWorkspace).stopReceipt(nativeId)).isEmpty();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isTrue();
+    }
+
+    /** Row 29, a fact of an earlier release names no native ID: recovery counts the stop that it cannot write. */
+    @Test
+    void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
+        var gitLabWorkspace = gitLabWorkspace();
+        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
+                """.formatted(
+                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, Math.abs(System.nanoTime()));
+
+        var events = recovering(manifest);
+
+        assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
+                .as("an operator reads the count and stops the project by hand")
+                .isEqualTo(1);
+        assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED");
+    }
+
+    /** Row 24: a person who left stays out. */
+    @Test
+    void shouldKeepAPersonOutWhoLeftTheWorkspaceThemselves() throws Exception {
+        long leaver = member();
+        String manifest = membershipEnded(leaver, "\"endedBy\":\"PERSON\",");
+
+        recover(manifest);
+
+        assertThat(membership(leaver))
+                .containsEntry("role_source", "PERSON")
+                .extractingByKey("left_at")
+                .as("the membership ended, and provider sync does not add the person again")
+                .isNotNull();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(membership(leaver)).containsEntry("role_source", "PERSON");
+    }
+
+    /** Row 25: a provider departure ends the membership, and a later provider rejoin still works. */
+    @Test
+    void shouldEndAProviderDepartureAndLetTheProviderAddThePersonAgain() throws Exception {
+        long departed = member();
+        long removedByAdministrator = member();
+
+        recover(membershipEnded(departed, "\"endedBy\":\"PROVIDER\","));
+        recover(membershipEnded(removedByAdministrator, "\"endedBy\":\"ADMIN\","));
+
+        for (long account : List.of(departed, removedByAdministrator)) {
+            assertThat(membership(account))
+                    .containsEntry("role_source", "PROVIDER")
+                    .extractingByKey("left_at")
+                    .isNotNull();
+        }
+    }
+
+    /** A fact of an earlier release names no one who ended the membership: it replays as a departure only, as it did. */
+    @Test
+    void shouldLeaveAMembershipAloneWhenItsEndedFactNamesNoOneWhoEndedIt() throws Exception {
+        long member = member();
+
+        recover(membershipEnded(member, ""));
+
+        assertThat(membership(member)).extractingByKey("left_at").isNull();
+    }
+
+    /** Row 31, the removal that the research steward owed and recorded after the recovery point. */
+    @Test
+    void shouldOweAndRecordTheRemovalOfAReleasedRowAgain() throws Exception {
+        UUID dataset = disclosure();
+        subject(dataset, ROW_OWED, ownerAccount);
+        subject(dataset, ROW_RECORDED, member());
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"RESEARCH_REMOVAL_OWED","recordedAt":"2026-02-01T00:00:00Z",
+                  "refs":{"datasetId":"%1$s","rowKey":"%2$s","reason":"CONSENT_WITHDRAWN"}},
+                 {"kind":"RESEARCH_REMOVAL_OWED","recordedAt":"2026-02-01T00:00:00Z",
+                  "refs":{"datasetId":"%1$s","rowKey":"%3$s","reason":"ACCOUNT_ERASED"}},
+                 {"kind":"RESEARCH_REMOVAL_RECORDED",
+                  "refs":{"datasetId":"%1$s","rowKeys":["%3$s"],"removedAt":"2026-02-02T00:00:00Z"}}]}
+                """.formatted(dataset, ROW_OWED, ROW_RECORDED);
+
+        recover(manifest);
+
+        assertThat(subjectState(dataset, ROW_OWED))
+                .containsEntry("removal_reason", "CONSENT_WITHDRAWN")
+                .containsEntry("removed_at", null);
+        assertThat(subjectState(dataset, ROW_RECORDED))
+                .containsEntry("removal_reason", "ACCOUNT_ERASED")
+                .containsEntry("account_id", null)
+                .extractingByKey("removed_at")
+                .isNotNull();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(subjectState(dataset, ROW_OWED)).containsEntry("removal_reason", "CONSENT_WITHDRAWN");
+    }
+
+    /** Row 31, the closure of a disclosure whose subject mapping was erased after the recovery point. */
+    @Test
+    void shouldEraseAgainTheSubjectMappingOfAClosedDisclosure() throws Exception {
+        UUID dataset = disclosure();
+        subject(dataset, ROW_OWED, ownerAccount);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"RESEARCH_MAPPING_ERASED",
+                  "refs":{"datasetId":"%s","closure":"DESTROYED","closedAt":"2026-02-03T00:00:00Z"}}]}
+                """.formatted(dataset);
+
+        recover(manifest);
+
+        assertThat(jdbc.queryForMap("SELECT closure FROM research_disclosure WHERE id = ?", dataset))
+                .containsEntry("closure", "DESTROYED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM research_disclosure_subject WHERE disclosure_id = ?",
+                        Integer.class,
+                        dataset))
+                .as("the restore's identifying links are gone")
+                .isZero();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(jdbc.queryForMap("SELECT closure FROM research_disclosure WHERE id = ?", dataset))
+                .containsEntry("closure", "DESTROYED");
+    }
+
+    /** Row 32: a release whose disclosure the restore lacks is counted and named, and recovery goes on. */
+    @Test
+    void shouldCompleteWithUnknownReleasesWhenTheRestoreLacksTheDisclosureOfARelease() throws Exception {
+        UUID unknown = UUID.randomUUID();
+        UUID known = disclosure();
+        double before = unknownReleases();
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%1$s","workspaceId":%3$d,
+                  "receiptDigest":"%4$s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
+                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}},
+                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%2$s","workspaceId":%3$d,
+                  "receiptDigest":"%4$s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
+                  "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}}]}
+                """.formatted(unknown, known, workspace.getId(), "a".repeat(64));
+
+        var events = recovering(manifest);
+
+        assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED_WITH_UNKNOWN_RELEASES");
+        assertThat(completionValue(events, "person_data.recovery.releases.without_disclosure"))
+                .isEqualTo(1);
+        assertThat(unknownReleases() - before).isEqualTo(1.0);
+        assertThat(events.stream().map(ILoggingEvent::getKeyValuePairs).flatMap(List::stream))
+                .anyMatch(pair -> pair.key.equals("research.dataset.id") && unknown.equals(pair.value))
+                .noneMatch(pair -> pair.key.equals("research.dataset.id") && known.equals(pair.value));
+    }
+
     @Test
     void shouldLeaveTheSameRowsWhenTheSameManifestIsAppliedTwice() throws Exception {
         // The rows that a restore brought back, of every kind but a workspace purge, which would erase the rest.
@@ -1015,6 +1413,224 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
     }
 
+    private static final String GITLAB_URL = "https://gitlab.example.test";
+    private static final String ROW_OWED = "p_aaaaaaaaaaaaaaaaaaaaaaaaab";
+    private static final String ROW_RECORDED = "p_aaaaaaaaaaaaaaaaaaaaaaaaac";
+
+    private long slackMessageBy(String ts, String author, String text) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
+                        + " author_slack_user_id, text, ingested_at)"
+                        + " VALUES (?, 'T-restore', 'C-restore', ?, ?, ?, now()) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                ts,
+                author,
+                text));
+    }
+
+    private long slackMessagesOf(String author) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM slack_message WHERE workspace_id = ? AND author_slack_user_id = ?",
+                Long.class,
+                workspace.getId(),
+                author));
+    }
+
+    private List<RepositoryWithdrawnFromWorkspaceEvent> withdrawals(long repositoryId) {
+        return events.of(
+                RepositoryWithdrawnFromWorkspaceEvent.class,
+                event -> event.repositoryIds().contains(repositoryId) ? event.workspaceId() : null,
+                workspace.getId());
+    }
+
+    private Repository gitLabRepository(String nameWithOwner) {
+        IdentityProvider provider = identityProviders
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB_URL)
+                .orElseGet(() ->
+                        identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
+        var repository = new Repository();
+        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        repository.setProvider(provider);
+        repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
+        repository.setNameWithOwner(nameWithOwner);
+        repository.setHtmlUrl(GITLAB_URL + "/" + nameWithOwner);
+        repository.setDefaultBranch("main");
+        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository.setCreatedAt(Instant.now());
+        repository.setUpdatedAt(Instant.now());
+        return repositories.saveAndFlush(repository);
+    }
+
+    /** A workspace of its own: the test's workspace already holds its one active source-control connection. */
+    private Workspace gitLabWorkspace() {
+        String slug = "restore-gitlab-" + System.nanoTime();
+        return WorkspaceTestFixtures.persistGitLabWorkspace(
+                beans.getBean(WorkspaceRepository.class),
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
+                GITLAB_URL);
+    }
+
+    /** The journal's fact for a stopped project's removal, as the writer records it: the receipt is the entry ID. */
+    private static String stoppedProjectRemoved(
+            UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
+                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, Math.abs(System.nanoTime()), nativeId);
+    }
+
+    /** Monitors the repository in the workspace and indexes it, as the live monitor list does. */
+    private long monitorAndIndex(Workspace gitLabWorkspace, Repository repository) {
+        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                gitLabWorkspace, repository.getNameWithOwner(), repository.getNativeId()));
+        syncTargets.reconcileSyncTargetIdentity(
+                monitor.getId(), repository.getNativeId(), repository.getNameWithOwner());
+        return monitor.getId();
+    }
+
+    private boolean repositoryItemActive(Workspace gitLabWorkspace, Repository repository) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT removed_at IS NULL FROM item WHERE workspace_id = ? AND kind = 'scm.repository'"
+                        + " AND source_id = ?",
+                Boolean.class,
+                gitLabWorkspace.getId(),
+                repository.getId()));
+    }
+
+    /** An account that the restored identity link ties to the Slack user in the test's Slack team. */
+    private long slackAccount(String slackUserId) {
+        IdentityProvider provider = identityProviders
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> identityProviders.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        // A member: the conversation's result names its developer through the workspace's membership.
+        long member = member();
+        var identity = new Identity();
+        identity.setAccount(accounts.getReferenceById(member));
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(slackUserId);
+        identity.setTeamKey("T-restore");
+        identity.setLinkedVia(Identity.LinkedVia.MANUAL);
+        identities.saveAndFlush(identity);
+        return member;
+    }
+
+    private List<Long> threadParticipants(long thread) {
+        Long[] participants = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT participant_account_ids FROM slack_thread WHERE id = ?",
+                (rs, n) -> (Long[]) rs.getArray(1).getArray(),
+                thread));
+        return List.of(participants);
+    }
+
+    private long slackThread(String threadTs, long participant) {
+        new SlackThreadTestSupport(jdbc)
+                .seedThread(workspace.getId(), "C-restore", threadTs, threadTs, 1, "{" + participant + "}");
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = 'C-restore'"
+                        + " AND slack_thread_ts = ?",
+                Long.class,
+                workspace.getId(),
+                threadTs));
+    }
+
+    private ConnectionConfig.GitLabProjectExclusions gitLabExclusions(Workspace gitLabWorkspace) {
+        var config = connections
+                .findActive(gitLabWorkspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow()
+                .getConfig();
+        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab.projectExclusions();
+        throw new IllegalStateException("The workspace has no GitLab connection");
+    }
+
+    /** A member of the workspace, standing. */
+    private long member() {
+        var user = persistUser("restore-member-" + System.nanoTime());
+        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
+        return accountId(user);
+    }
+
+    private Map<String, @Nullable Object> membership(long account) {
+        return jdbc.queryForMap(
+                "SELECT role_source, left_at FROM membership WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
+    }
+
+    /** A fact of the journal, as it is recorded, with the field that names who ended the membership or without it. */
+    private String membershipEnded(long account, String endedBy) {
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{%s"workspaceId":%d,"accountId":%d}}]}
+                """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), endedBy, workspace.getId(), account);
+    }
+
+    /** A released dataset's disclosure, as the restore holds it. */
+    private UUID disclosure() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO research_disclosure (id, workspace_id, purpose, schema_name, schema_version, window_from,
+                    window_to, cutoff_at, notice_version, research_organization, created_at, content_sha256,
+                    participant_count, result_count, problem_count, feedback_count, feedback_excluded_count, use_until)
+                VALUES (?, ?, 'RESEARCH_PARTICIPATION', 'hephaestus.research-dataset', 1,
+                    TIMESTAMPTZ '2025-12-01T00:00:00Z', TIMESTAMPTZ '2025-12-31T00:00:00Z',
+                    TIMESTAMPTZ '2025-12-31T00:00:00Z', 'v1', 'Research organization', TIMESTAMPTZ '2026-01-01T00:00:00Z',
+                    ?, 0, 0, 0, 0, 0, TIMESTAMPTZ '2026-06-01T00:00:00Z')
+                """, id, workspace.getId(), "b".repeat(64));
+        return id;
+    }
+
+    private void subject(UUID dataset, String rowKey, long account) {
+        jdbc.update("""
+                INSERT INTO research_disclosure_subject
+                    (id, workspace_id, disclosure_id, participant_key, account_id, grant_decision_id)
+                VALUES (?, ?, ?, ?, ?, 1)
+                """, UUID.randomUUID(), workspace.getId(), dataset, rowKey, account);
+    }
+
+    private Map<String, @Nullable Object> subjectState(UUID dataset, String rowKey) {
+        return jdbc.queryForMap(
+                "SELECT removal_reason, removed_at, account_id FROM research_disclosure_subject"
+                        + " WHERE disclosure_id = ? AND participant_key = ?",
+                dataset,
+                rowKey);
+    }
+
+    private double unknownReleases() {
+        return meters.counter(CoreMetrics.PRIVACY_RECOVERY_RELEASES_WITHOUT_DISCLOSURE)
+                .count();
+    }
+
+    /** The log events of one recovery. */
+    private List<ILoggingEvent> recovering(String content) throws Exception {
+        var logger = (Logger) LoggerFactory.getLogger(PersonDataRecovery.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        var research = (Logger) LoggerFactory.getLogger(RecoveryResearchSteps.class);
+        research.addAppender(appender);
+        try {
+            recover(content);
+        } finally {
+            logger.detachAppender(appender);
+            research.detachAppender(appender);
+        }
+        return List.copyOf(appender.list);
+    }
+
+    private static @Nullable Object completionValue(List<ILoggingEvent> events, String key) {
+        return events.stream()
+                .filter(event -> event.getFormattedMessage().equals("Erasure recovery completed"))
+                .flatMap(event -> event.getKeyValuePairs().stream())
+                .filter(pair -> pair.key.equals(key))
+                .map(pair -> pair.value)
+                .findFirst()
+                .orElseThrow();
+    }
+
     private void recover(String content) throws Exception {
         Path manifest = Files.writeString(directory.resolve("recovery-" + UUID.randomUUID() + ".json"), content);
         var environment = new MockEnvironment()
@@ -1047,7 +1663,15 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             beans.getBean(RestoredTeamProjects.class)),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
-                                    beans.getBean(RestoredAccounts.class)),
+                                    beans.getBean(RestoredAccounts.class),
+                                    beans.getBean(RestoredPersonalContextGrants.class)),
+                            new RecoveryWorkspaceSteps(
+                                    beans.getBean(RestoredWorkspacePurges.class),
+                                    beans.getBean(RestoredSlackParticipants.class),
+                                    beans.getBean(RestoredRepositoryRemovals.class),
+                                    beans.getBean(RestoredMemberships.class)),
+                            new RecoveryResearchSteps(
+                                    beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                             new RecoveryJournal(
                                     jdbc,
                                     new TransactionTemplate(transactions),

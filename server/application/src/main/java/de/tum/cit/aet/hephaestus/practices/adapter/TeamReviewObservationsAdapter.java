@@ -43,6 +43,9 @@ class TeamReviewObservationsAdapter implements TeamReviewObservations {
                 result.problems().stream()
                         .map(problem ->
                                 new Problem(problem.id(), problem.severity().name(), problem.summary()))
+                        .toList(),
+                result.anchors().stream()
+                        .map(anchor -> new Anchor(anchor.versionId(), anchor.snapshotId(), anchor.elementId()))
                         .toList());
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AgentActions {
     private final ActionStore store;
+    private final ActionUncertainty uncertainty;
 
     /**
      * Enqueues the effect in the caller's transaction, if there is one, so it exists exactly when the caller's change
@@ -68,16 +69,43 @@ public class AgentActions {
         return store.holds(attempt.id(), attempt.epoch());
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean writeStarted(long workspaceId, ActionAttempt attempt) {
+        return store.writeStarted(workspaceId, attempt.id(), attempt.epoch());
+    }
+
     /** The newest action of a workspace's lane, read under the lock of the lane's domain row. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
         return store.newestInLane(workspaceId, laneKey);
     }
 
+    /** The newest action of one owner, when multiple owners share an execution lane. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
+        return store.newestWithKeyPrefix(workspaceId, prefix);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix) {
+        return uncertainty.unresolvedWithKeyPrefix(workspaceId, prefix);
+    }
+
+    /** Records proof or an explicit reconciliation without changing the original outcome. */
+    @Transactional
+    public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
+        return uncertainty.resolveUncertainty(workspaceId, id, resolution);
+    }
+
     /** Cancels the lane's actions that have not started, in the caller's transaction. Their adapter is not told. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancelPending(long workspaceId, String laneKey) {
         return store.cancelPending(workspaceId, laneKey);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
+        return store.cancelPendingWithKeyPrefix(workspaceId, prefix);
     }
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */

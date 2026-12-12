@@ -16,6 +16,7 @@ import {
 import { authClient } from "@/runtime/auth/auth-client";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { ObserverStub } from "@/test/observers";
+import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/", "/about", "/login"), ROUTE_RENDER_WAIT.timeout);
@@ -139,7 +140,7 @@ describe("contextual sign-in", () => {
 	it("uses the generic error for inherited object-property names", async () => {
 		renderRouteAtWithRouter("/login?error=__proto__");
 		await screen.findByText("We could not sign you in", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("alert").textContent).toContain(
+		expect(within(screen.getByRole("main")).getByRole("alert").textContent).toContain(
 			"Try again. If it keeps failing, contact your instance operator.",
 		);
 	});
@@ -190,18 +191,21 @@ describe("contextual sign-in", () => {
 		).toBe(false);
 	});
 
-	it("retries provider discovery in place", async () => {
-		server.use(http.get("*/identity-providers", () => new HttpResponse(null, { status: 503 })));
-		renderRouteAtWithRouter("/login");
-		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
-		server.use(
-			http.get("*/identity-providers", () =>
-				HttpResponse.json([
-					{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
-				]),
-			),
+	it("keeps Retry focused while sign-in options load again", async () => {
+		const { readCount, finish } = holdReadRetry("*/identity-providers", () =>
+			HttpResponse.json([
+				{ registrationId: "gitlab", displayName: "GitLab", providerType: "GITLAB" },
+			]),
 		);
-		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+		renderRouteAtWithRouter("/login");
+		const main = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
+		await main.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		const retry = await main.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		try {
+			await expectPendingRetry(retry, readCount);
+		} finally {
+			finish();
+		}
 		await screen.findByRole("button", { name: "Continue with GitLab" });
 	});
 });

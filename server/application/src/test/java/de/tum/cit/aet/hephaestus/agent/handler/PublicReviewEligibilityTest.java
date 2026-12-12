@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
@@ -50,8 +51,12 @@ class PublicReviewEligibilityTest {
     @Test
     void shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport() {
         review(pinned(10, 4, AboutRole.AUTHOR), pinned(11, 5, AboutRole.REVIEWER));
-        when(modes.effectiveModes(anyLong(), any()))
-                .thenReturn(Map.of(10L, FeedbackMode.APPROVE_FIRST, 11L, FeedbackMode.APPROVE_FIRST));
+        when(modes.effectivePlaces(anyLong(), any()))
+                .thenReturn(Map.of(
+                        10L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
+                        11L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC)));
         var author = admitted(10, 4, 2, 6L);
         var reviewer = admitted(11, 5, 2, 7L);
         var unpinned = admitted(10, 99, 2, 6L);
@@ -76,12 +81,34 @@ class PublicReviewEligibilityTest {
         var automatic = admitted(11, 5, 2, 6L);
         var off = admitted(12, 6, 2, 6L);
         var unresolved = admitted(13, 7, 2, 6L);
-        when(modes.effectiveModes(1, List.of(10L, 11L, 12L, 13L)))
-                .thenReturn(
-                        Map.of(10L, FeedbackMode.APPROVE_FIRST, 11L, FeedbackMode.AUTOMATIC, 12L, FeedbackMode.OFF));
+        when(modes.effectivePlaces(1, List.of(10L, 11L, 12L, 13L)))
+                .thenReturn(Map.of(
+                        10L,
+                        FeedbackPlaces.of(FeedbackMode.APPROVE_FIRST),
+                        11L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
+                        12L,
+                        FeedbackPlaces.of(FeedbackMode.OFF)));
 
         assertThat(eligibility.publicResultIds(job(), List.of(approveFirst, automatic, off, unresolved)))
                 .containsExactlyInAnyOrder(approveFirst.id(), automatic.id());
+    }
+
+    // A work copy turned off for the scope keeps the result recorded and in private feedback, never on the work.
+    @Test
+    void shouldKeepResultsOfAPracticeWithTheWorkCopyOffOutOfPublicFeedback() {
+        review(pinned(10, 4, AboutRole.AUTHOR), pinned(11, 5, AboutRole.AUTHOR));
+        var workCopyOff = admitted(10, 4, 2, 6L);
+        var workCopyOn = admitted(11, 5, 2, 6L);
+        when(modes.effectivePlaces(1, List.of(10L, 11L)))
+                .thenReturn(Map.of(
+                        10L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC, false),
+                        11L,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC, true)));
+
+        assertThat(eligibility.publicResultIds(job(), List.of(workCopyOff, workCopyOn)))
+                .containsExactly(workCopyOn.id());
     }
 
     private void review(PinnedPractice... practices) {

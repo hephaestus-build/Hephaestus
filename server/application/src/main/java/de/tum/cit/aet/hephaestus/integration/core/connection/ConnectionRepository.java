@@ -193,10 +193,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
-    @WorkspaceAgnostic("Provider uninstall guard checks whether another workspace still uses the same installation")
-    boolean existsByKindAndInstanceKeyAndStateNotAndIdNot(
-            IntegrationKind kind, String instanceKey, IntegrationState state, Long id);
-
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
@@ -258,6 +254,26 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("instanceKey") String instanceKey,
             @Param("state") IntegrationState state,
             Limit limit);
+
+    /** A live connection of a provider instance: its workspace and whether it is ACTIVE or SUSPENDED. */
+    record LiveOwner(long workspaceId, IntegrationState state) {}
+
+    /**
+     * The ACTIVE and SUSPENDED connections of one provider instance, ACTIVE first, in one snapshot, so a connection that
+     * changes state while a caller decides counts once. Cross-workspace by design, like the read above.
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository$LiveOwner(
+                c.workspace.id, c.state)
+              FROM Connection c
+             WHERE c.kind = :kind AND c.instanceKey = :instanceKey
+               AND c.state IN (de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE,
+                               de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.SUSPENDED)
+             ORDER BY CASE WHEN c.state = de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState.ACTIVE
+                           THEN 0 ELSE 1 END, c.workspace.id
+            """)
+    List<LiveOwner> findLiveOwners(
+            @Param("kind") IntegrationKind kind, @Param("instanceKey") String instanceKey, Limit limit);
 
     /**
      * Resolves the ACTIVE Outline Connection that registered {@code subscriptionId} — a single
@@ -372,4 +388,31 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("id") Long id, @Param("workspaceId") Long workspaceId, @Param("ciphertext") byte[] ciphertext);
 
     boolean existsByWorkspace_IdInAndCredentialsEncryptedIsNotNull(List<Long> workspaceIds);
+
+    @Query(
+            value = "SELECT display_name FROM connection WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[])) AND display_name IS NOT NULL",
+            nativeQuery = true)
+    List<String> findDisplayNamesForErasure(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = "UPDATE connection SET display_name = :label, config = config - 'orgLogin', version = version + 1"
+                    + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))"
+                    + " AND (display_name IS DISTINCT FROM :label OR config->'orgLogin' IS NOT NULL)",
+            nativeQuery = true)
+    int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
+
+    @Query(
+            value = "SELECT count(*) FROM connection WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[])) AND kind IN ('GITHUB', 'GITLAB')",
+            nativeQuery = true)
+    long countScmConnections(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    /** Whether any connection of the workspace, also an uninstalled one, belongs to a GitLab group. */
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM connection WHERE workspace_id = :workspaceId AND kind = 'GITLAB'"
+                    + " AND config->>'gitlabGroupId' IS NOT NULL)",
+            nativeQuery = true)
+    boolean hasGitLabGroupConnection(@Param("workspaceId") long workspaceId);
 }

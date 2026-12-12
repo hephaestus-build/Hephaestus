@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.nimbusds.jwt.SignedJWT;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.JwtPrincipalFactory;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.sql.Timestamp;
 import java.text.ParseException;
@@ -421,12 +423,92 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 accountId, TokenConstraints.session(Instant.now().plusSeconds(3600), null), null);
         String successor = refreshAndReadNewCookie(held.value(), fetchCsrfToken());
 
-        sessions.revokeSession(otherId, held.jti());
+        assertThatThrownBy(() -> sessions.revokeSession(otherId, held.jti()))
+                .isInstanceOf(EntityNotFoundException.class);
         getUser(held.value()).expectStatus().isOk().expectBody(Void.class);
         sessions.revokeSession(accountId, held.jti());
 
         getUser(held.value()).expectStatus().isUnauthorized().expectBody(Void.class);
         getUser(successor).expectStatus().isUnauthorized().expectBody(Void.class);
+    }
+
+    @Test
+    void aBrowserSessionKeepsItsIdAcrossRefreshes() {
+        Long accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("Steady Stella")).getId());
+        var signIn = jwtIssuer.issue(
+                accountId, TokenConstraints.session(Instant.now().plusSeconds(3600), null), null);
+        String csrf = fetchCsrfToken();
+        UUID sessionId = onlySession(accountId).sessionId();
+
+        String second = refreshAndReadNewCookie(signIn.value(), csrf);
+        getUser(second).expectStatus().isOk().expectBody(Void.class);
+        String third = refreshAndReadNewCookie(second, csrf);
+        getUser(third).expectStatus().isOk().expectBody(Void.class);
+
+        AuthSessionService.SessionEntry entry = onlySession(accountId);
+        assertThat(sessionId).isEqualTo(signIn.jti());
+        assertThat(entry.sessionId()).isEqualTo(sessionId);
+        assertThat(entry.jti()).isNotEqualTo(signIn.jti());
+    }
+
+    @Test
+    void signingOutABrowserByItsSessionIdAfterARefreshEndsEveryTokenOfIt() {
+        Long accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("Signed-out Sam")).getId());
+        var signIn = jwtIssuer.issue(
+                accountId, TokenConstraints.session(Instant.now().plusSeconds(3600), null), null);
+        String csrf = fetchCsrfToken();
+        String second = refreshAndReadNewCookie(signIn.value(), csrf);
+        getUser(second).expectStatus().isOk().expectBody(Void.class);
+        // The browser asked again and has not used the answer yet: an unused successor of the same session.
+        String unused = refreshAndReadNewCookie(second, csrf);
+
+        sessions.revokeSession(accountId, onlySession(accountId).sessionId());
+
+        getUser(second).expectStatus().isUnauthorized().expectBody(Void.class);
+        getUser(unused).expectStatus().isUnauthorized().expectBody(Void.class);
+        assertThat(sessions.activeSessions(accountId)).isEmpty();
+    }
+
+    @Test
+    void aBrowserSessionKeepsItsIdAndCanBeSignedOutAfterTheCleanupRemovesItsFirstToken() {
+        Long accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("Swept Sue")).getId());
+        var signIn = jwtIssuer.issue(
+                accountId, TokenConstraints.session(Instant.now().plusSeconds(3600), null), null);
+        String csrf = fetchCsrfToken();
+        String second = refreshAndReadNewCookie(signIn.value(), csrf);
+        getUser(second).expectStatus().isOk().expectBody(Void.class);
+        String third = refreshAndReadNewCookie(second, csrf);
+        getUser(third).expectStatus().isOk().expectBody(Void.class);
+
+        // The first token expires and the daily cleanup removes it while the session goes on.
+        jdbc.update(
+                "UPDATE issued_jwt SET expires_at = ? WHERE jti = ?",
+                Timestamp.from(Instant.now().minus(Duration.ofDays(2))),
+                signIn.jti());
+        tx.executeWithoutResult(status -> issuedJwtRepository.deleteExpiredBefore(Instant.now()));
+        assertThat(issuedJwtRepository.findById(signIn.jti())).isEmpty();
+
+        assertThat(onlySession(accountId).sessionId()).isEqualTo(signIn.jti());
+        sessions.revokeSession(accountId, signIn.jti());
+        getUser(third).expectStatus().isUnauthorized().expectBody(Void.class);
+    }
+
+    @Test
+    void signingOutAnUnknownSessionIdIsNotFound() {
+        Long accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("Unknown Uma")).getId());
+
+        assertThatThrownBy(() -> sessions.revokeSession(accountId, UUID.randomUUID()))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    private AuthSessionService.SessionEntry onlySession(Long accountId) {
+        List<AuthSessionService.SessionEntry> active = sessions.activeSessions(accountId);
+        assertThat(active).hasSize(1);
+        return active.getFirst();
     }
 
     private void assertUserExpiryNear(String token, long expectedEpochSeconds) {

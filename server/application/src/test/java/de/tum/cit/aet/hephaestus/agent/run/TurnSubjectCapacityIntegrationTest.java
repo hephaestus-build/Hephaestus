@@ -120,12 +120,15 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
     private AgentSandboxes.LiveSandbox sandbox(String subject) {
         var requested = sandboxes.ensure(workspace, subject, AgentSandboxKind.CONVERSATION);
         return sandboxes
-                .authenticate(new SandboxJwt(
-                        requested.id(),
-                        workspace,
-                        subject,
-                        "test",
-                        Instant.now().plusSeconds(300)))
+                .authenticate(
+                        new SandboxJwt(
+                                requested.id(),
+                                workspace,
+                                subject,
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
                 .orElseThrow();
     }
 

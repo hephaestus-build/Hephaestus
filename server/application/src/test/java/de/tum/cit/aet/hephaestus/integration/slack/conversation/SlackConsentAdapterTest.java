@@ -33,6 +33,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
+    private static final String KEY = "channel:v1:" + "ab".repeat(20);
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
@@ -58,6 +59,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 WS,
                 ActionKind.SLACK_CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WS, 42L),
+                KEY,
                 mapper.valueToTree(new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", retry)),
                 started ? 2 : 1,
                 1L,
@@ -76,7 +78,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .postAdmitted(
                         eq(WS),
                         argThat(post -> CHANNEL.equals(post.channelId())
-                                && SlackConversationPosts.noticeMetadata(MARKER).equals(post.metadata())),
+                                && SlackConversationPosts.noticeMetadata(KEY).equals(post.metadata())),
                         any());
     }
 
@@ -96,7 +98,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .thenAnswer(inv -> {
                     Predicate<Message> matches = inv.getArgument(4);
                     var notice = new Message();
-                    notice.setMetadata(SlackConversationPosts.noticeMetadata(MARKER));
+                    notice.setMetadata(SlackConversationPosts.noticeMetadata(KEY));
                     assertThat(matches.test(notice)).isTrue();
                     return new SlackMessageService.Matches(List.of("101.123456"), false);
                 });

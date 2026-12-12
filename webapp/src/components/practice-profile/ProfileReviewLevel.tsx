@@ -96,6 +96,7 @@ export function ProfileReviewLevel({
 			<QueryErrorAlert
 				error={state.error}
 				title="We could not load this review"
+				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
 		);

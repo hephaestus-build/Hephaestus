@@ -10,11 +10,17 @@ import {
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
 import { InlineLink } from "@/components/common/InlineLink";
-import { combinePanelStates, queryLoadState } from "@/components/common/panel-state";
+import {
+	combinePanelStates,
+	panelState,
+	queryLoadState,
+	readRetry,
+} from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { PageBack } from "@/components/layout/PageBack";
 import { isFocusSwitchStep } from "@/components/practice-focus/practice-focus";
 import { ProfileFocusFooter } from "@/components/practice-focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/components/practice-focus/use-practice-focus-switch";
@@ -49,6 +55,7 @@ import {
 	type PracticeProfilePageProps,
 } from "@/components/practice-profile/PracticeProfilePage";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
+import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
 import {
 	ObservationDetailSkeleton,
@@ -199,15 +206,30 @@ function PracticeProfile() {
 	// that is open stays underneath. A practice whose standing this workspace does not carry opens
 	// alone and the level says so. A tab asked for, such as a card's "Learn more" asking for the
 	// guide, is the practice level's own search; without one the level opens on its default tab.
-	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) => {
+	const pushPractice = (practiceSlug: string, levelSearch?: Partial<PracticeProfileSearch>) => {
 		const groupSlug = practiceStandings.find((entry) => entry.slug === practiceSlug)?.groupSlug;
 		void stackControls.push(
 			[...(hasText(groupSlug) ? [practiceGroupLevel(groupSlug)] : []), practiceLevel(practiceSlug)],
-			practiceTab === undefined ? undefined : { practiceTab },
+			levelSearch,
 		);
 	};
+	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
+		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+	// A card's piece of work opens the observation that recorded it, as a review row's "Open
+	// observation" does. The own result read checks it again when it opens.
+	const openObservation = (practiceSlug: string, work: WorkObservation) =>
+		pushPractice(practiceSlug, {
+			practiceTab: "results",
+			...observationLinkSearch({ id: work.observationId, item: work.ref }),
+		});
 
 	const pageProps = {
+		back:
+			detailStack.length === 0 ? (
+				<PageBack
+					parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}/activity`, name: "Activity" }}
+				/>
+			) : undefined,
 		latestReview: composed.latestReview,
 		practices: practiceStandings,
 		groups,
@@ -215,6 +237,7 @@ function PracticeProfile() {
 		ratingProps: feedback.ratingProps,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
+		onOpenObservation: openObservation,
 		feedbackTab: search.feedback,
 		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
 		firstRun:
@@ -255,6 +278,7 @@ function PracticeProfile() {
 				feedbackCards={feedback.cards}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
+				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
 				markedFeedbackId={search.feedbackCard}
@@ -361,30 +385,22 @@ function selectedObservationState(
 	if (resultId === undefined || practiceSlug === undefined) {
 		return undefined;
 	}
-	if (query.isError) {
-		return {
-			status: "error",
-			error: query.error,
-			onRetry: () => {
-				void query.refetch();
-			},
-		};
-	}
-	if (query.isPending) {
-		return { status: "loading" };
-	}
-	return query.data.id === resultId && query.data.practiceSlug === practiceSlug
-		? { status: "ready", result: listedResultOf(query.data) }
-		: { status: "elsewhere" };
+	return panelState(query, (result): SelectedObservationState =>
+		result.id === resultId && result.practiceSlug === practiceSlug
+			? { status: "ready", result: listedResultOf(result) }
+			: { status: "elsewhere" },
+	);
 }
 
-/** A review row's "Open observation": the practice level filtered to its work, with it open. */
+/** An observation link opens the result and filters the practice level to its work. */
 function observationLinkSearch(result: Pick<ResultList, "id" | "item">) {
 	const filter = observationLinkFilter(result);
 	return {
 		observation: filter.observationId,
 		observationQuery: filter.query,
 		observationWork: filter.workId,
+		observationOutcome: undefined,
+		observationSince: undefined,
 	};
 }
 
@@ -407,9 +423,7 @@ function OwnObservationDetail({
 			<QueryErrorAlert
 				error={result.error}
 				title="We could not load this observation"
-				onRetry={() => {
-					void result.refetch();
-				}}
+				{...readRetry(result)}
 			/>
 		);
 	}

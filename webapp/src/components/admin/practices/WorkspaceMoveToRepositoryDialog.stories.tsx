@@ -49,6 +49,29 @@ export const Confirm = meta.story({
 	},
 });
 
+/** Long repository details stay readable on a narrow screen. */
+export const LongRepositoryDetails = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		control: {
+			...control,
+			repository: {
+				...control.repository,
+				nameWithOwner: `acme/${"practice-catalog".repeat(8)}`,
+				defaultBranch: `practice-version-${"W".repeat(95)}`,
+				directory: `.hephaestus/${"practice-library".repeat(8)}`,
+			},
+		},
+	},
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog");
+		await expectSettledVisible(dialog);
+		await expect(window.innerWidth).toBe(320);
+		// The popup is fixed: checking the page width would miss its overflow.
+		await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+	},
+});
+
 export const Cancel = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog");

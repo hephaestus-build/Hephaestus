@@ -15,9 +15,7 @@ public enum EmailKind {
     /** Instance admin, or a workspace OWNER or ADMIN role, was granted or removed. */
     ROLE_CHANGED("role-changed", false),
     PRODUCT_FEEDBACK("product-feedback", true),
-    PRODUCT_FEEDBACK_UPDATE("product-feedback-update", true),
-    /** The note that a weekly digest is ready, when the developer has no Slack identity. */
-    WEEKLY_DIGEST("weekly-digest", true);
+    PRODUCT_FEEDBACK_UPDATE("product-feedback-update", true);
 
     private final String templateName;
     private final boolean optional;

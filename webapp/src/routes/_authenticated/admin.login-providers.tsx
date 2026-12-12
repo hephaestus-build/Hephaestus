@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -173,12 +174,10 @@ function AdminLoginProvidersPage() {
 
 			<LoginProvidersTable
 				providers={providers}
-				isLoading={listQuery.isLoading}
+				loading={listQuery.isLoading}
 				isError={listQuery.isError}
 				error={listQuery.error}
-				onRetry={() => {
-					void listQuery.refetch();
-				}}
+				{...readRetry(listQuery)}
 				mutatingIds={mutatingIds}
 				onEdit={openEdit}
 				onToggleEnabled={handleToggleEnabled}
@@ -191,7 +190,7 @@ function AdminLoginProvidersPage() {
 				open={form.open}
 				onOpenChange={(open) => setForm({ ...form, open })}
 				editing={form.editing}
-				isSubmitting={
+				pending={
 					(createMutation.isPending && createMutation.context === form) ||
 					(updateMutation.isPending && updateMutation.context === form)
 				}
@@ -211,6 +210,7 @@ function AdminLoginProvidersPage() {
 				loading={confirmAccess.loading}
 				error={confirmAccess.error}
 				onRetry={confirmAccess.retry}
+				retrying={confirmAccess.retrying}
 				onSignIn={confirmAccess.signIn}
 			/>
 		</PageLayout>

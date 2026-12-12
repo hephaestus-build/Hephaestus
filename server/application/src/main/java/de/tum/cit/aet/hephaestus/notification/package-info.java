@@ -6,9 +6,6 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Notification",
         allowedDependencies = {
-            // The weekly digest's email note: the event it answers, the subscription port it implements, and whether
-            // a digest can be written for the account (shown in User settings).
-            "agent::weekly-digest",
             "config",
             "core",
             "core::action",

@@ -60,4 +60,21 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         assertThat(rejected.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER))
                 .isFalse();
     }
+
+    /** A retry cannot pass until the person chooses, so the refusal is 422 and no client retries it. */
+    @Test
+    void shouldAnswerARefusalForAnAiChoiceWith422AndNoRetry() {
+        var refusal = ReviewPlanner.aiChoiceRefusal();
+
+        assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED);
+        assertThat(refusal.reason().transientReason()).isFalse();
+        assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.MEMBER_AI_DECLINED);
+        assertThat(refusal.getBody().getProperties())
+                .containsEntry("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
+        assertThat(new ReviewRequestRejected(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, DETAIL).getStatusCode())
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE.transientReason())
+                .isTrue();
+    }
 }

@@ -7,6 +7,7 @@ import { formatDateTime, formatTime } from "~/components/common/format";
 import { CommentList } from "~/components/report/CommentList";
 import { INDENT, ListSkeleton } from "~/components/report/report-parts";
 import {
+	hasUnknownReviewStatus,
 	type Loadable,
 	type ReportState,
 	type ReportSummary,
@@ -54,10 +55,16 @@ export interface PageReportProps {
 
 /** When the work was last reviewed, precisely, and at which commit: the line says how long ago. */
 function reviewedSentence(context: ReadyContext): string {
-	const reviewed = reviewedAt(context);
+	if (context.trace === undefined) {
+		return "We could not load your review status.";
+	}
 	if (context.trace === null) {
 		return "No review history is available for your account on this work.";
 	}
+	if (hasUnknownReviewStatus(context)) {
+		return "Review status unavailable.";
+	}
+	const reviewed = reviewedAt(context);
 	if (reviewed === undefined) {
 		return "No completed practice review recorded.";
 	}
