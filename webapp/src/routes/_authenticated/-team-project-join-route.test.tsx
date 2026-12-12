@@ -6,10 +6,11 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 
+import * as joinToken from "@/routes/-team-project-join-token";
 import { readJoinToken, storeJoinToken } from "@/routes/-team-project-join-token";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
-import { deferred } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,
 	loadRouteCode,
@@ -74,6 +75,8 @@ function recordRequestUrls(): string[] {
 
 const stored = (storage: Storage) => JSON.stringify(Object.entries(storage));
 
+const JOIN_URL = "*/team-project-joins/acme";
+
 beforeAll(async () => loadRouteCode(PAGE, "/login"), ROUTE_RENDER_WAIT.timeout);
 
 beforeEach(() => {
@@ -129,7 +132,7 @@ describe("team project join page", () => {
 			},
 		});
 		// As in the app: the list that the sign-in gate read when the page opened is still fresh at the join.
-		const { queryClient } = renderRouteAtWithRouter(
+		const { queryClient, router } = renderRouteAtWithRouter(
 			LINK,
 			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 		);
@@ -142,9 +145,9 @@ describe("team project join page", () => {
 
 		const open = await screen.findByRole("link", { name: "Open the workspace" });
 		expect(open.getAttribute("href")).toBe("/w/acme");
-		// The workspace gate finds the new member's workspace in that list, so the link stays on it.
-		fireEvent.click(open);
 		// The workspace gate reads this same list, so it finds the new member's workspace and stays on it.
+		fireEvent.click(open);
+		await waitFor(() => expect(router.state.location.pathname).toContain("/w/acme"));
 		const gateList = await queryClient.query(workspaceListGateOptions());
 		expect(gateList.map((workspace) => workspace.workspaceSlug)).toContain("acme");
 		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
@@ -258,6 +261,132 @@ describe("team project join page", () => {
 		screen.getByRole("button", { name: "Join" });
 	});
 
+	it("links the newer join to the workspace when an older join's answer arrives after it", async () => {
+		const olderAnswer = deferred();
+		const listAnswer = deferred();
+		let listReads = 0;
+		serveJoin();
+		// The first join to reach the server is the older one, and its answer comes last.
+		server.use(
+			http.post(
+				JOIN_URL,
+				async () => {
+					await olderAnswer.promise;
+					return joined();
+				},
+				{ once: true },
+			),
+		);
+		const { router } = renderRouteAtWithRouter(
+			LINK,
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByRole("button", { name: "Joining…" });
+		await router.navigate({ href: `/join/acme#${OTHER}` });
+		const newer = await screen.findByRole("button", { name: "Join" });
+		// From now on the server lists the workspace, and answers the list late.
+		server.use(
+			http.get("*/workspaces", async () => {
+				listReads += 1;
+				await listAnswer.promise;
+				return HttpResponse.json([workspaceListItem("acme", { displayName: "Acme Lab" })]);
+			}),
+		);
+		fireEvent.click(newer);
+		await waitFor(() => expect(listReads).toBe(1));
+
+		// The older join's answer stops the newer join's read, and reads the list itself.
+		olderAnswer.resolve();
+		await waitFor(() => expect(listReads).toBe(2));
+		await nextFrame();
+		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
+		listAnswer.resolve();
+
+		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		fireEvent.click(open);
+		await waitFor(() => expect(router.state.location.pathname).toContain("/w/acme"));
+	});
+
+	it("keeps saying that the join is not confirmed when a later attempt gets an answer below 500", async () => {
+		const secondAnswer = deferred();
+		serveJoin({
+			join: async () => {
+				await secondAnswer.promise;
+				return HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 });
+			},
+		});
+		// The first attempt gets no answer, and the server may have joined the person.
+		server.use(http.post(JOIN_URL, () => HttpResponse.error(), { once: true }));
+		renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByText("We could not confirm that you joined");
+
+		fireEvent.click(screen.getByRole("button", { name: "Join" }));
+		await screen.findByRole("button", { name: "Joining…" });
+		secondAnswer.resolve();
+
+		await screen.findByRole("button", { name: "Join" });
+		screen.getByText("We could not confirm that you joined");
+		expect(screen.queryByText("You did not join")).toBeNull();
+	});
+
+	it("sends the second join of a reopened page only after the first join has settled", async () => {
+		const firstArrived = deferred();
+		const firstAnswer = deferred();
+		const calls = serveJoin();
+		server.use(
+			http.post(
+				JOIN_URL,
+				async () => {
+					firstArrived.resolve();
+					await firstAnswer.promise;
+					return joined();
+				},
+				{ once: true },
+			),
+		);
+		const { queryClient, router } = renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await firstArrived.promise;
+		const confirmation = router.state.location.href;
+
+		// The person leaves the page and opens the same link again while the first join is in flight.
+		cleanup();
+		renderRouteAtWithRouter(confirmation, queryClient);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByRole("button", { name: "Joining…" });
+		await nextFrame();
+		await nextFrame();
+		expect(calls.join).toStrictEqual([]);
+		firstAnswer.resolve();
+
+		await screen.findByRole("link", { name: "Open the workspace" });
+		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
+	});
+
+	it("still says that the person joined when the page opens again after the join", async () => {
+		const calls = serveJoin();
+		const { router } = renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		await screen.findByRole("link", { name: "Open the workspace" });
+		const { arrival } = router.state.location.search;
+		const confirmation = router.state.location.href;
+
+		// A reload: a new page, a new query client, the same tab and the same address.
+		cleanup();
+		renderRouteAtWithRouter(confirmation);
+
+		const open = await screen.findByRole("link", { name: "Open the workspace" }, ROUTE_RENDER_WAIT);
+		expect(open.getAttribute("href")).toBe("/w/acme");
+		screen.getByText("Team Lighthouse");
+		expect(screen.queryByText("This link does not work")).toBeNull();
+		expect(calls.preview).toHaveLength(1);
+		expect(calls.join).toHaveLength(1);
+		expect(readJoinToken("acme", arrival)).toBeUndefined();
+		expect(stored(sessionStorage)).not.toContain(TOKEN);
+	});
+
 	it("never sends a token that outlived its lifetime while the preview stayed open", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		onTestFinished(() => {
@@ -272,6 +401,27 @@ describe("team project join page", () => {
 
 		await screen.findByText("This link does not work");
 		expect(calls.join).toStrictEqual([]);
+		expect(stored(sessionStorage)).not.toContain(TOKEN);
+	});
+
+	it("sends no preview when the token expired between the first render and the effect", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const calls = serveJoin();
+		const arrival = storeJoinToken("acme", TOKEN);
+		// The render reads the token, and the clock passes its lifetime right after that read.
+		const readAtRender = joinToken.readJoinToken;
+		vi.spyOn(joinToken, "readJoinToken").mockImplementationOnce((...args) => {
+			const value = readAtRender(...args);
+			vi.setSystemTime(AFTER_LIFETIME);
+			return value;
+		});
+		renderRouteAtWithRouter(`${PAGE}?arrival=${arrival}`);
+
+		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		expect(calls.preview).toStrictEqual([]);
 		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
 

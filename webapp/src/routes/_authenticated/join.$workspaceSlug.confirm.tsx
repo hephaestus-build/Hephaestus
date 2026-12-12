@@ -1,4 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+	CancelledError,
+	type QueryClient,
+	useMutation,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,7 +21,12 @@ import {
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
-import { forgetJoinToken, readJoinToken } from "@/routes/-team-project-join-token";
+import {
+	forgetJoinToken,
+	readJoinToken,
+	readJoined,
+	rememberJoin,
+} from "@/routes/-team-project-join-token";
 
 /** A malformed token and a link that leads nowhere get the same answer. */
 const refuses = (error: unknown) => {
@@ -27,14 +37,45 @@ const refuses = (error: unknown) => {
 /**
  * What a join that failed says. A server answer below 500 rejected the change, so the person did not join. No answer,
  * or a server failure, can come after the server committed the join, so the page does not claim that the person did
- * not join. Joining again is safe: the server answers a repeat with the same membership.
+ * not join. A later answer below 500 does not undo that doubt: the earlier attempt may have joined the person, so
+ * `unconfirmedBefore` keeps the page from claiming that they did not. Joining again is safe: the server answers a
+ * repeat with the same membership.
  */
-const joinProblemOf = (error: unknown): TeamProjectJoinProblem => {
+const joinProblemOf = (error: unknown, unconfirmedBefore: boolean): TeamProjectJoinProblem => {
 	const status = problemStatusOf(error);
-	return status !== undefined && status < 500
+	return status !== undefined && status < 500 && !unconfirmedBefore
 		? { kind: "rejected", message: problemDetailOf(error, "Something went wrong. Try again.") }
-		: { kind: "unconfirmed", message: problemDetailOf(error, "The server did not answer.") };
+		: {
+				kind: "unconfirmed",
+				message: problemDetailOf(error, "We got no answer that we could read."),
+			};
 };
+
+/**
+ * Reads the workspace list fresh, after a join. The person may be a workspace member only now. The workspace gate
+ * reads this list, so read it before the page links to the workspace: nothing observes it here, and an invalidation
+ * alone would leave the old list for the gate, which sends a non-member to another workspace.
+ * A read that began before the join shares its request with a new one, and its answer can lack the new workspace, so
+ * that read stops first. Another join's answer can stop this read in turn. A stopped read rejects when no list is
+ * cached, and otherwise resolves with the list from before it began, so only a rise of the query's update count shows
+ * that a read ended. A read that starts after this join's answer cannot lack the new workspace, so a stopped read
+ * starts again without stopping others: two joins that stopped each other's reads would never read. Any other
+ * failure ends the wait, because the join itself succeeded.
+ */
+async function readWorkspacesAfterJoin(queryClient: QueryClient) {
+	const queryKey = listWorkspacesQueryKey();
+	await queryClient.cancelQueries({ queryKey });
+	let stopped = true;
+	while (stopped) {
+		const updatesBefore = queryClient.getQueryState(queryKey)?.dataUpdateCount;
+		stopped = await queryClient
+			.query({ ...listWorkspacesOptions(), staleTime: 0, retry: false })
+			.then(
+				() => queryClient.getQueryState(queryKey)?.dataUpdateCount === updatesBefore,
+				(error: unknown) => error instanceof CancelledError,
+			);
+	}
+}
 
 /**
  * The join page that a team project join link opens through its public entry, `/join/<workspaceSlug>`. That entry
@@ -79,6 +120,8 @@ function TeamProjectJoinFlow({
 	const queryClient = useQueryClient();
 	// Read once per arrival: forgetting the token after the join must not change what this arrival shows.
 	const [token] = useState(() => readJoinToken(workspaceSlug, arrival));
+	// A reload after the join finds the join's answer in place of the token. Read once, like the token.
+	const [joinedBefore] = useState(() => readJoined(workspaceSlug, arrival));
 	// The page can stay open longer than the token lives. Every send reads the token again.
 	const [expired, setExpired] = useState(false);
 	const tokenToSend = () => {
@@ -90,6 +133,8 @@ function TeamProjectJoinFlow({
 	};
 	// Two activations can come before the page renders the pending button, so the state of the request is too late.
 	const joining = useRef(false);
+	// An attempt without an answer may have joined the person, so a later answer below 500 must not deny it.
+	const [unconfirmed, setUnconfirmed] = useState(false);
 	const forgetOnRefusal = (error: unknown) => {
 		if (refuses(error)) {
 			forgetJoinToken(workspaceSlug, arrival);
@@ -104,32 +149,38 @@ function TeamProjectJoinFlow({
 	});
 	const join = useMutation({
 		...joinTeamProjectMutation(),
-		onSuccess: async () => {
-			forgetJoinToken(workspaceSlug, arrival);
-			// The person may be a workspace member only now. The workspace gate reads this list, so read it fresh
-			// before the page links to the workspace: nothing observes it here, and an invalidation alone would
-			// leave the old list for the gate, which sends a non-member to another workspace.
-			// A read that began before the join shares its request with a new one, and its answer can lack the
-			// new workspace, so that read stops first.
-			// The join itself succeeded, so a list that cannot be read must not turn it into a failure.
-			await queryClient
-				.cancelQueries({ queryKey: listWorkspacesQueryKey() })
-				.then(async () =>
-					queryClient.query({ ...listWorkspacesOptions(), staleTime: 0, retry: false }),
-				)
-				.catch(() => undefined);
+		// Joins of one arrival run one after another: a reopened page cannot race a join that is still in flight.
+		scope: { id: `team-project-join:${workspaceSlug}:${arrival ?? ""}` },
+		onSuccess: async (answer) => {
+			rememberJoin(workspaceSlug, arrival, answer);
+			await readWorkspacesAfterJoin(queryClient);
 		},
-		onError: forgetOnRefusal,
+		onError: (error) => {
+			forgetOnRefusal(error);
+			if (joinProblemOf(error, false).kind === "unconfirmed") {
+				setUnconfirmed(true);
+			}
+		},
 	});
 	const { mutate: loadPreview } = preview;
 	useEffect(() => {
-		if (token !== undefined) {
-			loadPreview({ path: { workspaceSlug }, body: { token } });
+		if (token === undefined) {
+			return;
 		}
-	}, [loadPreview, token, workspaceSlug]);
+		// The token captured at render can expire before this effect runs, so the send reads it again.
+		const current = readJoinToken(workspaceSlug, arrival);
+		if (current === undefined) {
+			// oxlint-disable-next-line react/set-state-in-effect -- Only this read, after the render, can see that the token expired in between.
+			setExpired(true);
+			return;
+		}
+		loadPreview({ path: { workspaceSlug }, body: { token: current } });
+	}, [arrival, loadPreview, token, workspaceSlug]);
 
 	let state: TeamProjectJoinState;
-	if (token === undefined || expired || (preview.isError && refuses(preview.error))) {
+	if (joinedBefore !== undefined) {
+		state = { status: "joined", team: joinedBefore };
+	} else if (token === undefined || expired || (preview.isError && refuses(preview.error))) {
 		state = { status: "refused" };
 	} else if (join.isSuccess) {
 		state = { status: "joined", team: join.data };
@@ -151,7 +202,7 @@ function TeamProjectJoinFlow({
 			status: "preview",
 			team: preview.data,
 			pending: join.isPending,
-			joinProblem: join.isError ? joinProblemOf(join.error) : undefined,
+			joinProblem: join.isError ? joinProblemOf(join.error, unconfirmed) : undefined,
 			onJoin: () => {
 				const current = joining.current ? undefined : tokenToSend();
 				if (current === undefined) {

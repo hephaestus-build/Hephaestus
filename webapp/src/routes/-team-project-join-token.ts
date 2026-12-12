@@ -1,9 +1,14 @@
 import { z } from "zod";
 
+import type { TeamProjectJoin } from "@/api/types.gen";
+import { zTeamProjectJoin } from "@/api/zod.gen";
+
 /**
  * The token of a team project join link, out of the URL. The link carries it in its fragment. The link's public entry
  * moves it here at once, before any sign-in, consent or passkey step copies the address into a `returnTo`. Session
  * storage belongs to this tab and this origin. The token waits there for the person's own act on the join page.
+ * After the join, the same entry holds the join answer and no token, so that a reload of the page still says that the
+ * person joined.
  */
 const KEY_PREFIX = "hephaestus-team-join:";
 
@@ -23,6 +28,9 @@ const storedSchema = z.object({
 
 /** The token that a link brought to this tab, the arrival that brought it, and when. */
 export type StoredJoinToken = z.infer<typeof storedSchema>;
+
+/** What a join leaves in place of the token. It holds no secret, so it needs no lifetime. */
+const joinedSchema = z.object({ arrival: z.uuid(), joined: zTeamProjectJoin });
 
 const keyOf = (workspaceSlug: string) => `${KEY_PREFIX}${workspaceSlug}`;
 
@@ -49,15 +57,17 @@ export function storeJoinToken(workspaceSlug: string, fragment: string): string 
 	return arrival;
 }
 
-function stored(workspaceSlug: string): StoredJoinToken | undefined {
-	let value: unknown = null;
+function entry(workspaceSlug: string): unknown {
 	try {
-		value = JSON.parse(sessionStorage.getItem(keyOf(workspaceSlug)) ?? "null");
+		return JSON.parse(sessionStorage.getItem(keyOf(workspaceSlug)) ?? "null");
 	} catch {
-		// Storage can be unavailable, and a stored value need not be JSON. Then no token waits.
+		// Storage can be unavailable, and a stored value need not be JSON. Then nothing waits.
+		return null;
 	}
-	return storedSchema.safeParse(value).data;
 }
+
+const stored = (workspaceSlug: string): StoredJoinToken | undefined =>
+	storedSchema.safeParse(entry(workspaceSlug)).data;
 
 /**
  * The token that this arrival stored, while it is recent. A later link to the same workspace replaced the token of
@@ -82,8 +92,8 @@ export function readJoinToken(
 }
 
 /**
- * Forgets this arrival's token once the person joined or the server refused it. A late answer for an older arrival
- * leaves a newer link's token alone.
+ * Forgets this arrival's token once the server refused it. A late answer for an older arrival leaves a newer link's
+ * token alone.
  */
 export function forgetJoinToken(workspaceSlug: string, arrival: string | undefined): void {
 	if (stored(workspaceSlug)?.arrival !== arrival) {
@@ -94,4 +104,32 @@ export function forgetJoinToken(workspaceSlug: string, arrival: string | undefin
 	} catch {
 		// Storage can be unavailable; then nothing was stored.
 	}
+}
+
+/**
+ * Replaces this arrival's token with the join answer once the person joined, under the same guard as
+ * `forgetJoinToken`: a late answer for an older arrival leaves a newer link's token alone.
+ */
+export function rememberJoin(
+	workspaceSlug: string,
+	arrival: string | undefined,
+	joined: TeamProjectJoin,
+): void {
+	if (stored(workspaceSlug)?.arrival !== arrival) {
+		return;
+	}
+	try {
+		sessionStorage.setItem(keyOf(workspaceSlug), JSON.stringify({ arrival, joined }));
+	} catch {
+		// Storage can be unavailable; then a reload finds no join, and the page says that the link does not work.
+	}
+}
+
+/** The answer of the join that this arrival made, so that a reload of the page still says that the person joined. */
+export function readJoined(
+	workspaceSlug: string,
+	arrival: string | undefined,
+): TeamProjectJoin | undefined {
+	const held = joinedSchema.safeParse(entry(workspaceSlug)).data;
+	return held !== undefined && held.arrival === arrival ? held.joined : undefined;
 }
