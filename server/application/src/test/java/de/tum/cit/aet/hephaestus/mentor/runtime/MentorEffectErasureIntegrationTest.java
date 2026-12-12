@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -51,6 +53,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorEffects effects;
+
+    @Autowired
+    private MentorEffectProof proofs;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -284,6 +289,29 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("owner_kind", "TEAM")
                 .containsEntry("team_id", team)
                 .containsEntry("account_id", member);
+    }
+
+    /**
+     * The proof binds a team retract's owner to settle it, and writes no effect of its own. A person's erasure waits only
+     * for their own retracts, so a team retract, settled or not, never holds it.
+     */
+    @Test
+    void shouldSettleATeamRetractUnderTheTeamAndWriteNoEffect() {
+        UUID team = team();
+        UUID request = request("TEAM", team);
+        UUID answer = effect("TEAM", team, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        settle(answer, "DELIVERED", "1700000001.000600", null);
+        UUID retract = retractOf(erasure.retractForErasure(member), answer);
+        UUID action = (UUID) Objects.requireNonNull(row(retract).get("action_id"));
+        int effectsBefore = count("SELECT count(*) FROM mentor_effect");
+
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> proofs.settleAction(action, new EffectOutcome.Delivered("1700000001.000600")));
+
+        assertThat(row(retract)).containsEntry("outcome", "DELIVERED");
+        assertThat(count("SELECT count(*) FROM mentor_effect")).isEqualTo(effectsBefore);
+        assertThat(erasure.personal(member)).isEmpty();
     }
 
     @Test
