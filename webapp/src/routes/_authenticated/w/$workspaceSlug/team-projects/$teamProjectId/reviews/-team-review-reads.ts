@@ -13,7 +13,7 @@ import type {
 	ReviewSummary,
 	TeamEntry,
 } from "@/api/types.gen";
-import { type PanelState, panelState } from "@/components/common/panel-state";
+import { type PanelState, panelState, readInFlight } from "@/components/common/panel-state";
 import type { ProjectComparisonState } from "@/components/team-place/ProjectReviewComparison";
 import type {
 	ProjectDiscussionState,
@@ -157,7 +157,8 @@ export function teamDiscussionEntry(entry: TeamEntry): TeamEntryData | undefined
 /**
  * The review's discussion, every page of it, oldest first, and whether a read of it is running. The server redacts what
  * this reader may not read, so the page maps what arrives and filters nothing by itself. A refetch keeps the cached
- * messages as `ready`, so `fetching` says that the discussion may still change.
+ * messages as `ready`, so `fetching` says that the discussion may still change. A retry that waits for the tab to
+ * regain focus is paused, not fetching, and still counts.
  */
 export function useTeamDiscussion(
 	workspaceSlug: string,
@@ -175,7 +176,7 @@ export function useTeamDiscussion(
 	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
 
 	return {
-		fetching: isFetching,
+		fetching: enabled && readInFlight(discussion),
 		discussion: panelState(discussion, (data): ProjectDiscussionState =>
 			hasNextPage
 				? { status: "loading" }

@@ -1,3 +1,4 @@
+import { focusManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,8 +19,14 @@ import type {
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
-import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	loadRouteCode,
+	renderRouteAtWithRouter,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const OTHER_TEAM = "7a000000-0000-4000-8000-000000000002";
@@ -868,9 +875,14 @@ describe("the review's discussion", () => {
 		it("shows the evidence-gone line with the discussion once its read answers", async () => {
 			const answer = await holdDiscussionRead();
 
-			answer.resolve(
-				HttpResponse.json(discussion([memberEntry(1, "A message that was cached.", TURING)])),
-			);
+			try {
+				await waitFor(() => expect(screen.queryByText("A message that was cached.")).toBeNull());
+				expect(screen.queryByText("Evidence no longer available")).toBeNull();
+			} finally {
+				answer.resolve(
+					HttpResponse.json(discussion([memberEntry(1, "A message that came after.", TURING)])),
+				);
+			}
 
 			const observations = await screen.findByRole(
 				"region",
@@ -878,7 +890,60 @@ describe("the review's discussion", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			await within(observations).findByText("Evidence no longer available", {}, ROUTE_RENDER_WAIT);
-			await screen.findByText("A message that was cached.", {}, ROUTE_RENDER_WAIT);
+			await screen.findByText("A message that came after.", {}, ROUTE_RENDER_WAIT);
+			expect(screen.queryByText("A message that was cached.")).toBeNull();
+		});
+
+		it("waits through a discussion retry that the hidden tab pauses, then not found", async () => {
+			serve([memberEntry(1, "A message that was cached.", TURING)]);
+			const { queryClient } = renderRouteAtWithRouter(
+				`${PAGE}/${SECOND}`,
+				testQueryClient({ retry: retryQuery }),
+			);
+			const region = await screen.findByRole("region", { name: "Discussion" }, ROUTE_RENDER_WAIT);
+			await within(region).findByText("A message that was cached.", {}, ROUTE_RENDER_WAIT);
+
+			// A retryable 500 first, then the 404 that the ended work gives once the tab is back.
+			let discussionReads = 0;
+			let observationReads = 0;
+			server.use(
+				http.get(`${REVIEW}/results`, () => {
+					observationReads += 1;
+					return gone();
+				}),
+				http.get(DISCUSSION, () => {
+					discussionReads += 1;
+					return notFound();
+				}),
+			);
+			server.use(
+				http.get(
+					DISCUSSION,
+					() => {
+						discussionReads += 1;
+						return HttpResponse.json({ status: 500, detail: "Try again." }, { status: 500 });
+					},
+					{ once: true },
+				),
+			);
+			focusManager.setFocused(false);
+			try {
+				void queryClient.invalidateQueries();
+				await waitFor(() => expect(observationReads).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
+				await waitFor(() => expect(discussionReads).toBe(1), ROUTE_RENDER_WAIT);
+				await waitFor(() => expect(screen.queryByText("A message that was cached.")).toBeNull());
+				expect(screen.queryByText("Evidence no longer available")).toBeNull();
+			} finally {
+				focusManager.setFocused(undefined);
+			}
+
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(discussionReads).toBe(2);
+			expect(screen.queryByText("Evidence no longer available")).toBeNull();
 		});
 	});
 
