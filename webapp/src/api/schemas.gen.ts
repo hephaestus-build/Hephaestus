@@ -19244,7 +19244,12 @@ export const TeamProjectSchema = {
 export const TeamProjectDisclosureSchema = {
 	type: "string",
 	description: "A fact that the page states before and after a person joins a team project",
-	enum: ["TEAM_HISTORY_IS_SHARED", "COURSE_AI_RULE", "PERSONAL_CONVERSATIONS_STAY_PRIVATE"],
+	enum: [
+		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
+		"TEAM_HISTORY_IS_SHARED",
+		"COURSE_AI_RULE",
+		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+	],
 } as const;
 
 export const TeamProjectJoinSchema = {
@@ -19269,18 +19274,25 @@ export const TeamProjectJoinSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		workspace: {
+			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
+		},
 	},
-	required: ["disclosures", "joinedAt", "name", "teamId"],
+	required: ["disclosures", "joinedAt", "name", "teamId", "workspace"],
 } as const;
 
 export const TeamProjectJoinLinkSchema = {
 	type: "object",
-	description:
-		"A team project's join link. Any current member of the workspace who has it can join the team",
+	description: "A team project's join link. A signed-in person who has it can join the team",
 	properties: {
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		onlyCurrentMembersCanJoin: {
+			type: "boolean",
+			description:
+				"Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run",
 		},
 		token: {
 			type: "string",
@@ -19288,7 +19300,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "token"],
+	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {
@@ -19309,8 +19321,11 @@ export const TeamProjectJoinPreviewSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		workspace: {
+			$ref: "#/components/schemas/TeamProjectJoinWorkspace",
+		},
 	},
-	required: ["disclosures", "name", "teamId"],
+	required: ["disclosures", "name", "teamId", "workspace"],
 } as const;
 
 export const TeamProjectJoinRequestSchema = {
@@ -19324,6 +19339,22 @@ export const TeamProjectJoinRequestSchema = {
 		},
 	},
 	required: ["token"],
+} as const;
+
+export const TeamProjectJoinWorkspaceSchema = {
+	type: "object",
+	description: "The workspace of the team project that a join link leads to",
+	properties: {
+		name: {
+			type: "string",
+			description: "The workspace's name, as its members see it",
+		},
+		slug: {
+			type: "string",
+			description: "The workspace's slug, for its links",
+		},
+	},
+	required: ["name", "slug"],
 } as const;
 
 export const TeamProjectMemberSchema = {

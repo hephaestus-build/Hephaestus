@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.workspace.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -37,6 +38,7 @@ public final class WorkspacePortFixtures {
                 memberships,
                 mock(WorkspaceRepository.class),
                 mock(MembershipService.class),
+                mock(MembershipByLink.class),
                 Clock.systemUTC(),
                 mock(ConfigAuditPort.class));
     }

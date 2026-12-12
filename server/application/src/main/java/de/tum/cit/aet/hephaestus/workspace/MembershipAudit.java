@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.core.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
+import de.tum.cit.aet.hephaestus.workspace.spi.MemberRemovalContributor;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +25,16 @@ class MembershipAudit {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final PrivacyJournal journal;
+    // The project module records an admin's removal; a runtime role without it records none.
+    private final ObjectProvider<MemberRemovalContributor> removalContributors;
+
+    /**
+     * Records an admin's removal of the member, or the confirmation of a removal that ended the membership before, for
+     * every module that keeps one. The caller holds the workspace row locked for update.
+     */
+    void removedByAdmin(long workspaceId, long accountId) {
+        removalContributors.orderedStream().forEach(contributor -> contributor.removedByAdmin(workspaceId, accountId));
+    }
 
     /** Records unchanged roles and the initial provider roster, without a role-change event. */
     void record(ConfigAuditEntry entry) {

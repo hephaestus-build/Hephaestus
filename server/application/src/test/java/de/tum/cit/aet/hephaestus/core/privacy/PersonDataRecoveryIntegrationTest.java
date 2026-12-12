@@ -1747,6 +1747,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID elsewhere = teamVersion(other, student);
         UUID removed = teamOf(ofRemovedTeam);
         UUID left = teamOf(ofRemovedMember);
+        // The restore holds an admin's removal of the classmate from the team that the manifest removes again.
+        for (UUID blocked : List.of(removed, teamOf(kept))) {
+            jdbc.update(
+                    "INSERT INTO team_join_block(id, workspace_id, account_id, team_id)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?)",
+                    teamWorkspaceId,
+                    classmate,
+                    blocked);
+        }
         // A team that the restore lacks, and a team or a member that another workspace names, change nothing.
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
@@ -1775,6 +1784,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(versionState(teamWorkspaceId, ofRemovedTeam)).isEqualTo("WITHDRAWN");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_join_block WHERE team_id = ?", Long.class, removed))
+                .as("the removed team's join blocks go with it")
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_join_block WHERE team_id = ?", Long.class, teamOf(kept)))
+                .as("a team that the manifest does not list keeps its blocks")
+                .isOne();
         // A removed member's work stays with the team, without their note.
         assertThat(versionState(teamWorkspaceId, ofRemovedMember)).isEqualTo("AVAILABLE");
         assertThat(notes(teamWorkspaceId, ofRemovedMember)).isZero();

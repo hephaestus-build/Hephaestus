@@ -6176,10 +6176,35 @@ export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
  * A fact that the page states before and after a person joins a team project
  */
 export const zTeamProjectDisclosure = z.enum([
+	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 	"TEAM_HISTORY_IS_SHARED",
 	"COURSE_AI_RULE",
 	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 ]);
+
+/**
+ * A team project's join link. A signed-in person who has it can join the team
+ */
+export const zTeamProjectJoinLink = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	onlyCurrentMembersCanJoin: z.boolean(),
+	token: z.string(),
+});
+
+/**
+ * The token of a team project's join link
+ */
+export const zTeamProjectJoinRequest = z.object({
+	token: z.string().regex(/[A-Za-z0-9_-]{43}/),
+});
+
+/**
+ * The workspace of the team project that a join link leads to
+ */
+export const zTeamProjectJoinWorkspace = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
 
 /**
  * The team project that the person is a member of now, and what that means
@@ -6189,14 +6214,7 @@ export const zTeamProjectJoin = z.object({
 	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	name: z.string(),
 	teamId: z.uuid(),
-});
-
-/**
- * A team project's join link. Any current member of the workspace who has it can join the team
- */
-export const zTeamProjectJoinLink = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	token: z.string(),
+	workspace: zTeamProjectJoinWorkspace,
 });
 
 /**
@@ -6206,13 +6224,7 @@ export const zTeamProjectJoinPreview = z.object({
 	disclosures: z.array(zTeamProjectDisclosure),
 	name: z.string(),
 	teamId: z.uuid(),
-});
-
-/**
- * The token of a team project's join link
- */
-export const zTeamProjectJoinRequest = z.object({
-	token: z.string().regex(/[A-Za-z0-9_-]{43}/),
+	workspace: zTeamProjectJoinWorkspace,
 });
 
 /**
