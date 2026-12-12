@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
 
 import {
 	joinTeamProjectMutation,
@@ -13,6 +14,7 @@ import {
 	listWorkspacesQueryKey,
 	previewTeamProjectJoinMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { TeamProjectDisclosure } from "@/api/types.gen";
 import {
 	TeamProjectJoinPage,
 	type TeamProjectJoinProblem,
@@ -23,10 +25,31 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 import {
 	forgetJoinToken,
+	joinEntry,
 	readJoinToken,
-	readJoined,
 	rememberJoin,
 } from "@/routes/-team-project-join-token";
+
+/**
+ * What a join leaves in place of the token. The generated `zTeamProjectJoin` would load every generated schema with
+ * this page. The page skips a fact that it does not know, so a fact needs only to be a string.
+ */
+const joinedSchema = z.object({
+	arrival: z.uuid(),
+	joined: z.object({
+		disclosures: z.array(z.custom<TeamProjectDisclosure>((value) => typeof value === "string")),
+		joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+		name: z.string(),
+		teamId: z.uuid(),
+		workspace: z.object({ name: z.string(), slug: z.string() }),
+	}),
+});
+
+/** The answer of the join that this arrival made, so that a reload of the page still says that the person joined. */
+const readJoined = (workspaceSlug: string, arrival: string | undefined) => {
+	const held = joinedSchema.safeParse(joinEntry(workspaceSlug)).data;
+	return held !== undefined && held.arrival === arrival ? held.joined : undefined;
+};
 
 /** A malformed token and a link that leads nowhere get the same answer. */
 const refuses = (error: unknown) => {

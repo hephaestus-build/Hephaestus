@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import type { TeamProjectJoin } from "@/api/types.gen";
-import { zTeamProjectJoin } from "@/api/zod.gen";
 
 /**
  * The token of a team project join link, out of the URL. The link carries it in its fragment. The link's public entry
@@ -29,9 +28,6 @@ const storedSchema = z.object({
 /** The token that a link brought to this tab, the arrival that brought it, and when. */
 export type StoredJoinToken = z.infer<typeof storedSchema>;
 
-/** What a join leaves in place of the token. It holds no secret, so it needs no lifetime. */
-const joinedSchema = z.object({ arrival: z.uuid(), joined: zTeamProjectJoin });
-
 const keyOf = (workspaceSlug: string) => `${KEY_PREFIX}${workspaceSlug}`;
 
 /**
@@ -57,7 +53,11 @@ export function storeJoinToken(workspaceSlug: string, fragment: string): string 
 	return arrival;
 }
 
-function entry(workspaceSlug: string): unknown {
+/**
+ * What this tab holds for a workspace, unchecked. After a join it is the join answer and the arrival, with no secret
+ * and no lifetime. The join page checks that against the generated schema, which the public entry must not load.
+ */
+export function joinEntry(workspaceSlug: string): unknown {
 	try {
 		return JSON.parse(sessionStorage.getItem(keyOf(workspaceSlug)) ?? "null");
 	} catch {
@@ -67,7 +67,7 @@ function entry(workspaceSlug: string): unknown {
 }
 
 const stored = (workspaceSlug: string): StoredJoinToken | undefined =>
-	storedSchema.safeParse(entry(workspaceSlug)).data;
+	storedSchema.safeParse(joinEntry(workspaceSlug)).data;
 
 /**
  * The token that this arrival stored, while it is recent. A later link to the same workspace replaced the token of
@@ -123,13 +123,4 @@ export function rememberJoin(
 	} catch {
 		// Storage can be unavailable; then a reload finds no join, and the page says that the link does not work.
 	}
-}
-
-/** The answer of the join that this arrival made, so that a reload of the page still says that the person joined. */
-export function readJoined(
-	workspaceSlug: string,
-	arrival: string | undefined,
-): TeamProjectJoin | undefined {
-	const held = joinedSchema.safeParse(entry(workspaceSlug)).data;
-	return held !== undefined && held.arrival === arrival ? held.joined : undefined;
 }
