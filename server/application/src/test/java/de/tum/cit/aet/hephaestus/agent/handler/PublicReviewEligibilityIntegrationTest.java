@@ -151,8 +151,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
             var piece = piece(destination, FeedbackState.READY, null);
             bind(piece, onRequest);
-            assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION)
-                            .reason())
+            assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION).reason())
                     .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
         }
     }

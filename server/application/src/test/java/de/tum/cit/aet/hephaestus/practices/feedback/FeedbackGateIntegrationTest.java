@@ -616,8 +616,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldRefuseOptedOutDeveloperWhenTheNativeAccountChoiceChanges() {
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
-        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).reason())
-                .isEqualTo(FeedbackStopReason.NO_AI);
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).reason()).isEqualTo(FeedbackStopReason.NO_AI);
     }
 
     @Test

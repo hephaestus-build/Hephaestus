@@ -360,15 +360,6 @@ export type AppliesWhenClause = {
 	merged?: boolean;
 };
 
-/**
- * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
- * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
- */
-export type ApprovalRequiredCard = {
-	copyState: "APPROVAL_REQUIRED";
-	item: ItemRef;
-};
-
 export type AssignRoleRequest = {
 	accountId: string;
 	role: MembershipWorkspaceRole;
@@ -1677,7 +1668,6 @@ export type CreateCheckInRequest = {
 
 export type CreateFeedbackDecisionRequest = {
 	action: FeedbackDecisionAction;
-	contentDigest?: string;
 	note?: string;
 	reasonCode?: FeedbackDecisionReason;
 };
@@ -2363,9 +2353,6 @@ export type FeedbackCard =
 	| ({
 			copyState: "STAGED";
 	  } & StagedCard)
-	| ({
-			copyState: "APPROVAL_REQUIRED";
-	  } & ApprovalRequiredCard)
 	| ({
 			copyState: "POSTING" | "READBACK_FAILED";
 	  } & WriteStartedCard)
@@ -4049,10 +4036,6 @@ export type McpTokenResponse = {
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export type MemberReviewReadiness = {
-	/**
-	 * Whether a workspace admin approves feedback from at least one of those practices before it is posted on the work
-	 */
-	approvalBeforePosting: boolean;
 	/**
 	 * The first reason, in the enum's order, why no review of the member's work runs now; null when work activity can start one. Repository coverage and a practice's state filters depend on the work and are not judged here.
 	 */
@@ -6918,7 +6901,6 @@ export type ReviewFeedback = {
 };
 
 export type ReviewFeedbackCounts = {
-	awaitingApproval: number;
 	delivered: number;
 	failed: number;
 	ready: number;

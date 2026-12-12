@@ -389,7 +389,6 @@ export const FeedbackCountsOpenTheirFeedback = meta.story({
 		review: ready({
 			...reviewDetailCompleted,
 			feedback: {
-				awaitingApproval: 0,
 				ready: 0,
 				delivered: 2,
 				unconfirmed: 0,

@@ -17,7 +17,6 @@ const READY: MemberReviewReadiness = {
 		"scm.pull_request.ready",
 		"scm.pull_request_review.submitted",
 	],
-	approvalBeforePosting: false,
 };
 
 const blocked = (blocker: MemberReviewReadiness["blocker"]): MemberReviewReadiness => ({

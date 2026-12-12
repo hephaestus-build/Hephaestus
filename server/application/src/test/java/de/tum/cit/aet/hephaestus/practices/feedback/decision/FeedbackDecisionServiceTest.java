@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
@@ -103,10 +102,7 @@ class FeedbackDecisionServiceTest {
     void shouldRefuseNewDecisionTextDuringActorErasure() {
         when(privacy.holdForAccountWrite(3)).thenReturn(false);
         assertThatThrownBy(() -> service.decide(
-                        1,
-                        id,
-                        3,
-                        new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this.")))
+                        1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this.")))
                 .isInstanceOf(ResponseStatusException.class);
         verify(decisions, never()).save(any());
     }
@@ -166,8 +162,7 @@ class FeedbackDecisionServiceTest {
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(
                         FeedbackCopy.builder().state(FeedbackCopyState.POSTED).build()));
-        service.decide(
-                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw it."));
+        service.decide(1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw it."));
         verify(actions, never()).enqueue(any());
     }
 }

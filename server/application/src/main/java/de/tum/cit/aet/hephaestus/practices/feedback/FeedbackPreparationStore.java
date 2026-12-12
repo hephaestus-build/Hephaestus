@@ -280,8 +280,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (proposal.destination() == FeedbackDestination.ON_WORK
                 && !Objects.equals(proposal.itemId(), review.getItemId()))
             throw conflict("The feedback must address this review's item.");
-        if (proposal.state() != FeedbackState.READY
-                && proposal.state() != FeedbackState.WITHHELD)
+        if (proposal.state() != FeedbackState.READY && proposal.state() != FeedbackState.WITHHELD)
             throw new IllegalArgumentException("Preparation cannot claim a provider write.");
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
             throw new IllegalArgumentException("Withheld feedback needs a reason.");

@@ -32,7 +32,6 @@ beforeAll(
 );
 
 const NO_COUNTS = {
-	awaitingApproval: 0,
 	delivered: 0,
 	failed: 0,
 	ready: 0,

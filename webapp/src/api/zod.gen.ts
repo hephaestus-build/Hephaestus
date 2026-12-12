@@ -1100,10 +1100,6 @@ export const zFeedbackDecisionReason = z.enum([
 
 export const zCreateFeedbackDecisionRequest = z.object({
 	action: zFeedbackDecisionAction,
-	contentDigest: z
-		.string()
-		.regex(/^[0-9a-f]{64}$/)
-		.optional(),
 	note: z.string().min(0).max(500).optional(),
 	reasonCode: zFeedbackDecisionReason.optional(),
 });
@@ -1897,15 +1893,6 @@ export const zItemRef = z.object({
 	removedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	title: z.string().optional(),
 	url: z.string().optional(),
-});
-
-/**
- * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
- * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
- */
-export const zApprovalRequiredCard = z.object({
-	copyState: z.enum(["APPROVAL_REQUIRED"]),
-	item: zItemRef,
 });
 
 export const zDeliveredWorkFeedback = z.object({
@@ -4321,10 +4308,6 @@ export const zReviewExcludedFile = z.object({
 });
 
 export const zReviewFeedbackCounts = z.object({
-	awaitingApproval: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	delivered: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4576,7 +4559,6 @@ export const zReviewReadinessBlocker = z.enum([
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export const zMemberReviewReadiness = z.object({
-	approvalBeforePosting: z.boolean(),
 	blocker: zReviewReadinessBlocker.nullable(),
 	events: z.array(z.string()),
 });
@@ -8391,7 +8373,6 @@ export const zWriteStartedCard = z.object({
 export const zFeedbackCard = z.discriminatedUnion("copyState", [
 	zNoCopyCard.extend({ copyState: z.literal("NONE") }),
 	zStagedCard.extend({ copyState: z.literal("STAGED") }),
-	zApprovalRequiredCard.extend({ copyState: z.literal("APPROVAL_REQUIRED") }),
 	zWriteStartedCard.extend({ copyState: z.literal("POSTING") }),
 	zWriteStartedCard.extend({ copyState: z.literal("READBACK_FAILED") }),
 	zPostedCard.extend({ copyState: z.literal("POSTED") }),

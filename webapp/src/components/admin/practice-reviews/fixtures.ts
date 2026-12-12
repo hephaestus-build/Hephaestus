@@ -1735,7 +1735,6 @@ const COUNT_OF: Record<FeedbackState, keyof ReviewFeedbackCounts | undefined> = 
 
 export function feedbackCounts(states: readonly string[]): ReviewFeedbackCounts {
 	const counts: ReviewFeedbackCounts = {
-		awaitingApproval: 0,
 		ready: 0,
 		delivered: 0,
 		unconfirmed: 0,
@@ -3030,7 +3029,6 @@ export const practiceCounts: ReviewPracticeCounts[] = [
 	countsOf("tests-name-the-behaviour", outcomeCounts(9, 2, 3, 0), { delivered: 2 }),
 	countsOf("the-change-explains-itself", outcomeCounts(2, 4, 1, 1), {
 		delivered: 1,
-		awaitingApproval: 0,
 		withheld: 1,
 	}),
 	countsOf("product-language", outcomeCounts(0, 1, 1, 0), {}),
@@ -3078,7 +3076,6 @@ export const practiceReviewOverview: ReviewOverview = {
 	feedback: {
 		...ZERO_FEEDBACK,
 		delivered: 14,
-		awaitingApproval: 0,
 		withheld: 3,
 		failed: 1,
 		ready: 1,

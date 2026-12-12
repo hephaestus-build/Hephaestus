@@ -1,0 +1,3 @@
+# #PR Approve first has ended, so the review counts no longer carry a count of feedback awaiting approval.
+# The approval queue is gone. A stored row that still waits for approval is no longer counted.
+in API GET /workspaces/{workspaceSlug}/practices/reviews removed the required property `content/items/feedback/awaitingApproval` from the response with the `200` status

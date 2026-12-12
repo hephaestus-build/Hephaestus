@@ -231,7 +231,6 @@ const overview: Wire<PracticeProfileOverview> = {
 	reviewReadiness: {
 		blocker: null,
 		events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-		approvalBeforePosting: false,
 	},
 	changes: [
 		{

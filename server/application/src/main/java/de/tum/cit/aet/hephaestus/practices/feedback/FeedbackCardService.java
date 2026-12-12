@@ -180,7 +180,8 @@ public class FeedbackCardService {
                         ? new FeedbackCardDTO.WriteStarted("POSTING", item, started.get())
                         : new FeedbackCardDTO.Staged(item, deadline(row), words(row, own), problems(row));
             case WITHHELD -> {
-                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason)) yield new FeedbackCardDTO.NoCopy(item);
+                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason))
+                    yield new FeedbackCardDTO.NoCopy(item);
                 yield reason == FeedbackStopReason.DEADLINE_PASSED
                         ? new FeedbackCardDTO.DeadlinePassed(item, words(row, own))
                         : new FeedbackCardDTO.Withheld(item, reason.name());

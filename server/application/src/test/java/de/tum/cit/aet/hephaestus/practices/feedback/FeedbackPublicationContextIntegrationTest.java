@@ -721,8 +721,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(
-                        FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         UUID nextReview = review();
