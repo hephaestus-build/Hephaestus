@@ -150,8 +150,6 @@
   "work.reason.item-not-visible": "Hephaestus no longer has access to the work.",
   "work.reason.item-state-ineligible": "The current state of the work prevents delivery.",
   "work.reason.lease-lost-after-write": "The attempt ended before it could confirm the change.",
-  "work.reason.legacy-failure": "The earlier review was cancelled without a recorded reason.",
-  "work.reason.legacy-scope-unknown": "The earlier review did not record its scope.",
   "work.reason.limit-reached": "The limit for model calls was reached.",
   "work.reason.malformed-candidate": "The proposed result has an invalid format.",
   "work.reason.member-ai-declined": "The AI settings do not allow this review.",

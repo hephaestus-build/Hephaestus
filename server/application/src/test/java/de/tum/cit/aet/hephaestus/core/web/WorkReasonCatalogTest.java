@@ -42,7 +42,10 @@ class WorkReasonCatalogTest {
         register(registered, MentorAttempt.EndReason.values());
         register(registered, MentorEvent.Reason.values());
         register(registered, ReviewJobCancellationReason.values());
-        register(registered, ReviewStopReason.values());
+        // These two values describe old rows only. HistoryOnlyValuesTest keeps them out of new work.
+        var currentReviewReasons = EnumSet.complementOf(
+                EnumSet.of(ReviewStopReason.LEGACY_FAILURE, ReviewStopReason.LEGACY_SCOPE_UNKNOWN));
+        for (var reason : currentReviewReasons) registered.add(WorkReason.valueOf(reason.name()));
         register(registered, ScriptStopReason.values());
         register(registered, FeedbackStopReason.values());
         register(registered, CandidateRefusal.values());

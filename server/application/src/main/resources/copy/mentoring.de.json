@@ -150,8 +150,6 @@
   "work.reason.item-not-visible": "Hephaestus hat keinen Zugriff mehr auf die Arbeit.",
   "work.reason.item-state-ineligible": "Der aktuelle Stand der Arbeit lässt keine Zustellung zu.",
   "work.reason.lease-lost-after-write": "Der Versuch endete, bevor er die Änderung bestätigen konnte.",
-  "work.reason.legacy-failure": "Die frühere Prüfung wurde ohne Angabe eines Grundes abgebrochen.",
-  "work.reason.legacy-scope-unknown": "Die frühere Prüfung hat ihren Umfang nicht erfasst.",
   "work.reason.limit-reached": "Das Limit für Modellaufrufe ist erreicht.",
   "work.reason.malformed-candidate": "Das vorgeschlagene Ergebnis hat ein ungültiges Format.",
   "work.reason.member-ai-declined": "Die KI-Einstellungen lassen diese Prüfung nicht zu.",
