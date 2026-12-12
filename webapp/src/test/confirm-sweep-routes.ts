@@ -138,6 +138,18 @@ export const GITLAB_WORKSPACE_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+/**
+ * Review settings lists a feedback mode for every practice, so it has the most controls of any page.
+ * Its own file sweeps them in shares, which a test shard can run apart from the other practice pages.
+ */
+export const PRACTICE_REVIEW_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
+		url: "/w/acme/admin/practices/review",
+		heading: "Review settings",
+		parts: 12,
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
@@ -146,10 +158,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
 		url: "/w/acme/admin/practices/releases",
 		heading: "Catalog updates",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
-		url: "/w/acme/admin/practices/review",
-		heading: "Review settings",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
@@ -236,6 +244,7 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
+	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
 ].flatMap((group) => Object.keys(group));
 
@@ -266,6 +275,7 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
+	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
 ].flatMap((group) => Object.values<SweptRoute>(group));
 
