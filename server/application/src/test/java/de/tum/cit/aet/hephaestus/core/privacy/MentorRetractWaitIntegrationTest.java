@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
@@ -36,6 +38,8 @@ import org.springframework.web.server.ResponseStatusException;
  */
 class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String POSTED = "1700000001.000200";
+    /** The threshold of {@code HephaestusPersonErasureStuck} in {@code deploy/chart/hephaestus/files/hephaestus-alerts.yml}. */
+    private static final double STUCK_ALERT_SECONDS = 90_000;
 
     @Autowired
     private PersonDataService personData;
@@ -45,6 +49,9 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ConversationService conversations;
+
+    @Autowired
+    private JdbcTemplate applicationJdbc;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -363,9 +370,8 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /**
-     * A pass that fails for a temporary reason waits for nothing, so it clears the wait and sets the retry code. The next
-     * pass reaches the gate again and waits for the retract. A temporary failure is a query cancel (57014) from a trigger
-     * on the removal table, which only this test installs.
+     * A pass that fails for a temporary reason waits for nothing, so it ends the wait and sets the retry code. The next
+     * pass reaches the gate again and waits for the retract.
      */
     @Test
     void shouldClearTheWaitOnAFailedPassAndWaitAgainOnTheNextPass() {
@@ -374,6 +380,63 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         // Without a live action the runner runs the full pass instead of only postponing it.
         endAction(retractOf(answer));
+        failPass(request);
+
+        assertState(request, "ERASING", null);
+        assertThat(owner.queryForObject(
+                        "SELECT failure_code FROM person_data_request WHERE id = ?", String.class, request))
+                .isEqualTo("STORE_ERASURE_RETRY_PENDING");
+
+        personData.run(request);
+
+        assertState(request, "ERASING", "MENTOR_RETRACT");
+    }
+
+    /**
+     * A failed pass ends the wait but not its start: the next pass waits on from the first start, so the oldest-wait
+     * gauge and {@code HephaestusPersonErasureStuck} fire at the deadline of the first wait, not a full bound later.
+     */
+    @Test
+    void shouldKeepTheWaitStartAcrossAFailedPassSoTheStuckAlertFiresOnTime() {
+        UUID answer = deliveredAnswer();
+        UUID request = erase();
+        assertState(request, "ERASING", "MENTOR_RETRACT");
+        endAction(retractOf(answer));
+        // The wait began just past the alert's threshold, as a wait that never ends reaches it.
+        owner.update(
+                "UPDATE person_data_request SET waiting_since = clock_timestamp() - make_interval(secs => ?)"
+                        + " WHERE id = ?",
+                STUCK_ALERT_SECONDS + 60,
+                request);
+        var since = owner.queryForObject(
+                "SELECT waiting_since FROM person_data_request WHERE id = ?", Timestamp.class, request);
+
+        failPass(request);
+
+        assertState(request, "ERASING", null);
+        assertThat(owner.queryForObject(
+                        "SELECT waiting_since FROM person_data_request WHERE id = ?", Timestamp.class, request))
+                .as("the failed pass keeps the wait's start")
+                .isEqualTo(since);
+
+        personData.run(request);
+
+        assertState(request, "ERASING", "MENTOR_RETRACT");
+        assertThat(owner.queryForObject(
+                        "SELECT waiting_since FROM person_data_request WHERE id = ?", Timestamp.class, request))
+                .as("the next pass waits on from the first start")
+                .isEqualTo(since);
+        var meters = new SimpleMeterRegistry();
+        new PersonDataErasureWaitMetrics(applicationJdbc, meters);
+        assertThat(meters.get(CoreMetrics.PERSON_DATA_ERASURE_WAITING_OLDEST)
+                        .gauge()
+                        .value())
+                .as("the stuck alert reads the first start and fires at its deadline")
+                .isGreaterThan(STUCK_ALERT_SECONDS);
+    }
+
+    /** Fails one pass for a temporary reason: a query cancel (57014) from a trigger that only these tests install. */
+    private void failPass(UUID request) {
         owner.execute("""
                 CREATE FUNCTION test_cancel_removal_update() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'temporary' USING ERRCODE = '57014'; END $$
@@ -386,15 +449,6 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
             owner.execute("DROP TRIGGER test_cancel_removal_update ON person_data_external_removal");
             owner.execute("DROP FUNCTION test_cancel_removal_update()");
         }
-
-        assertState(request, "ERASING", null);
-        assertThat(owner.queryForObject(
-                        "SELECT failure_code FROM person_data_request WHERE id = ?", String.class, request))
-                .isEqualTo("STORE_ERASURE_RETRY_PENDING");
-
-        personData.run(request);
-
-        assertState(request, "ERASING", "MENTOR_RETRACT");
     }
 
     /** A recovery run has no outbox: an open removal with no live action left needs the administrator. */

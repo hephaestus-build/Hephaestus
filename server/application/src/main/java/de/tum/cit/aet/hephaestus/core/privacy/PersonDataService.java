@@ -593,7 +593,7 @@ public class PersonDataService {
                     if (retryPending) {
                         r.setFailureCode("STORE_ERASURE_RETRY_PENDING");
                         // A failed pass waits for nothing. Recovery counts only a request that still waits.
-                        r.stopWaiting();
+                        r.pauseWaiting();
                     } else
                         r.fail(
                                 isSelectionIncomplete(exception)
