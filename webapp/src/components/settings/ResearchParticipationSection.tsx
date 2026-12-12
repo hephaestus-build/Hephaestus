@@ -8,22 +8,24 @@ export interface ResearchParticipationSectionProps {
 	organization: string;
 	participateInResearch: boolean;
 	onToggleResearch: (checked: boolean) => void;
-	isLoading?: boolean;
+	loading?: boolean;
+	pending?: boolean;
 	isError?: boolean;
 	error?: unknown;
 	onRetry?: () => void;
-	pending: boolean;
+	retryPending: boolean;
 }
 
 export function ResearchParticipationSection({
 	organization,
 	participateInResearch,
 	onToggleResearch,
-	isLoading = false,
+	loading = false,
+	pending = false,
 	isError = false,
 	error,
 	onRetry,
-	pending,
+	retryPending,
 }: ResearchParticipationSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="research-heading">
@@ -40,7 +42,7 @@ export function ResearchParticipationSection({
 				<QueryErrorAlert
 					title="We could not load your research choice"
 					error={error}
-					pending={pending}
+					pending={retryPending}
 					onRetry={onRetry}
 				/>
 			) : (
@@ -63,8 +65,9 @@ export function ResearchParticipationSection({
 								details.cancel();
 								onToggleResearch(checked);
 							}}
-							disabled={isLoading}
-							aria-busy={isLoading}
+							disabled={loading}
+							pending={pending}
+							aria-busy={loading || pending}
 							aria-describedby="research-summary"
 							data-agent-hidden
 							data-agent-confirm="Gives or withdraws your consent to research use of your data."
