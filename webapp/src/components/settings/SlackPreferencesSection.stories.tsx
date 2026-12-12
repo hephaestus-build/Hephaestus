@@ -68,9 +68,7 @@ export const PersonalContextOn = meta.story({
 			name: "Use my personal context in Slack DMs with hephaestus-test",
 		});
 		await expect(grant).toBeChecked();
-		await expect(
-			canvas.getByRole("switch", { name: "Use your new channel messages" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toBeVisible();
 		await userEvent.click(grant);
 		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
 	},
@@ -328,7 +326,7 @@ export const PausedWorkspace = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Slack is paused")).toBeVisible();
 		await expect(
-			canvas.queryByRole("switch", { name: "Use your new channel messages" }),
+			canvas.queryByRole("switch", { name: "Use your channel messages" }),
 		).not.toBeInTheDocument();
 	},
 });
