@@ -433,6 +433,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, reviewId))
                 .isZero();
         assertThat(runs(work)).isZero();
+        assertNoClaim(work, reviewId);
     }
 
     @Test
@@ -468,6 +469,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(membership(reviewId, assignee))
                 .containsEntry("state", "WITHHELD")
                 .containsEntry("reason", "ROLE_UNAVAILABLE");
+        assertThat(practicesWithResults(work, reviewId))
+                .as("Write a result only for the ready practice. See docs/contributor/practice-review-pipeline.mdx.")
+                .containsExactly(ready.getId());
         assertThat(reviewRow(reviewId))
                 .as("a practice withheld on purpose is not a runtime that fell short")
                 .containsEntry("status", "PARTIAL")
@@ -475,9 +479,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The mirror has not read the whole discussion, so a practice that requires it whole is not ready at capture. */
-    @Test
-    void shouldCompleteTheAttemptWithoutASandboxWhenCaptureReadinessWithholdsEveryPractice() {
-        var work = work(IdentityProviderType.GITHUB);
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCompleteTheAttemptWithoutASandboxWhenCaptureReadinessWithholdsEveryPractice(
+            IdentityProviderType provider) {
+        var work = work(provider);
         var whole = wholeDiscussion(work);
         sandbox.prepare(() -> {});
         int providerRequests = runtime.modelRequests();
@@ -493,6 +501,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+        assertNoClaim(work, reviewId);
     }
 
     /** Selection withholds one practice for its role, and capture withholds the other: the review was not ready. */
@@ -517,6 +526,32 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+        assertNoClaim(work, reviewId);
+    }
+
+    private List<@Nullable Long> practicesWithResults(Work work, UUID reviewId) {
+        return jdbc.queryForList(
+                "SELECT practice_id FROM result WHERE workspace_id = ? AND review_id = ?",
+                Long.class,
+                work.workspace().getId(),
+                reviewId);
+    }
+
+    private void assertNoClaim(Work work, UUID reviewId) {
+        assertThat(practicesWithResults(work, reviewId))
+                .as(
+                        "Record the refusal on review %s without a result. See docs/contributor/practice-review-pipeline.mdx.",
+                        reviewId)
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM feedback WHERE workspace_id = ? AND review_id = ?",
+                        Long.class,
+                        work.workspace().getId(),
+                        reviewId))
+                .as(
+                        "Skip feedback when every practice is withheld on review %s. See docs/contributor/practice-review-pipeline.mdx.",
+                        reviewId)
+                .isZero();
     }
 
     @Test

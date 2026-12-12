@@ -554,6 +554,10 @@ An example is a retry after a restart lost an attempt whose practices were all w
 The attempt seals what earlier attempts ended, its job completes with no error, and it spends no retry.
 The review then takes its reason from its withheld practices ([Select a review](#select-a-review)).
 
+`ReviewEndToEndIntegrationTest` checks reviews in which selection or capture withholds every practice.
+Keep the reason on each withheld practice.
+When all practices are withheld, do not write a result or feedback.
+
 When the seal takes results that an earlier attempt staged, the attempt hands them on to the run that composes their feedback.
 Staging kept the inputs that this composition reads, so the attempt does not capture the work again.
 Thus, the staged results are sealed also when the work moved on since.
