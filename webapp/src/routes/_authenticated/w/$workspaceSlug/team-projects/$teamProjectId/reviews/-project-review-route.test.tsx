@@ -3,7 +3,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getTeamReviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getTeamDiscussionInfiniteQueryKey,
+	getTeamReviewQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewAnchor,
 	ReviewComparison,
@@ -639,6 +642,16 @@ const gone = () =>
 	);
 
 /** Shows a populated discussion, then makes the observations answer 410 and holds the discussion's next read. */
+/** Both panels show their skeleton: the page claims nothing about the evidence or the discussion yet. */
+function expectBothPanelsLoading() {
+	for (const name of ["Observations", "Discussion"]) {
+		const panel = screen.getByRole("region", { name });
+		expect(panel.querySelector('[data-slot="skeleton"]'), name).not.toBeNull();
+	}
+	expect(screen.queryByText("A message that was cached.")).toBeNull();
+	expect(screen.queryByText("Evidence no longer available")).toBeNull();
+}
+
 async function holdDiscussionRead() {
 	serve([memberEntry(1, "A message that was cached.", TURING)]);
 	const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
@@ -876,8 +889,7 @@ describe("the review's discussion", () => {
 			const answer = await holdDiscussionRead();
 
 			try {
-				await waitFor(() => expect(screen.queryByText("A message that was cached.")).toBeNull());
-				expect(screen.queryByText("Evidence no longer available")).toBeNull();
+				await waitFor(expectBothPanelsLoading, ROUTE_RENDER_WAIT);
 			} finally {
 				answer.resolve(
 					HttpResponse.json(discussion([memberEntry(1, "A message that came after.", TURING)])),
@@ -930,9 +942,19 @@ describe("the review's discussion", () => {
 			try {
 				void queryClient.invalidateQueries();
 				await waitFor(() => expect(observationReads).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
-				await waitFor(() => expect(discussionReads).toBe(1), ROUTE_RENDER_WAIT);
-				await waitFor(() => expect(screen.queryByText("A message that was cached.")).toBeNull());
-				expect(screen.queryByText("Evidence no longer available")).toBeNull();
+				const discussionKey = getTeamDiscussionInfiniteQueryKey({
+					path: { workspaceSlug: "acme", reviewId: SECOND },
+				});
+				await waitFor(
+					() =>
+						expect(
+							queryClient.getQueryCache().find({ queryKey: discussionKey, exact: false })?.state
+								.fetchStatus,
+						).toBe("paused"),
+					ROUTE_RENDER_WAIT,
+				);
+				expect(discussionReads).toBe(1);
+				await waitFor(expectBothPanelsLoading, ROUTE_RENDER_WAIT);
 			} finally {
 				focusManager.setFocused(undefined);
 			}
