@@ -40,9 +40,11 @@ class FeedbackRestoreWrites {
         if (!evidence.recovered().isEmpty()) {
             recoverPosted(row, evidence);
             // A send that reconciles an uncertain write ends here, not in its own finish: the recovered copies resolve
-            // that write, or its work-target lane stays blocked for every later copy.
-            PriorWrites.resolve(
-                    actions, workspaceId, check.payload(), copies.lockByFeedbackId(workspaceId, row.getId()));
+            // that write, or its work-target lane stays blocked for every later copy. Only copies found by their own
+            // key prove it: a part found by its lane alone leaves the write to the send's readback.
+            if (evidence.byOwnKey())
+                PriorWrites.resolve(
+                        actions, workspaceId, check.payload(), copies.lockByFeedbackId(workspaceId, row.getId()));
         }
         var adoption = evidence.adoption();
         if (adoption != null)

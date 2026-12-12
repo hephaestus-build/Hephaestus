@@ -42,12 +42,17 @@ public class FeedbackRestoreCheck {
 
     record Floor(long accountId, String lane, int generation) {}
 
+    /**
+     * @param byOwnKey every recovered part carries the copy's own delivery key. A part recovered by its lane alone
+     *     may be a later feedback's copy, so it never settles the write that the send reconciles.
+     */
     record Evidence(
             UUID feedbackId,
             long accountId,
             String target,
             List<Floor> floors,
             Map<String, DeliveryMarkers.Marker> recovered,
+            boolean byOwnKey,
             @Nullable Adoption adoption)
             implements RestoreFollowUp.Data {}
 
@@ -138,14 +143,18 @@ public class FeedbackRestoreCheck {
             Map<String, DeliveryMarkers.Marker> newest) {
         var reply = exact.get("reply");
         if (reply != null && reply.lane() == null)
-            return result(new CheckResult.Found(reply.nativeRef()), snapshot, floors, Map.of(), null);
+            return result(new CheckResult.Found(reply.nativeRef()), snapshot, floors, Map.of(), true, null);
         if (deliveryKey.startsWith("reply:v1:"))
-            return result(new CheckResult.Absent(), snapshot, floors, Map.of(), null);
+            return result(new CheckResult.Absent(), snapshot, floors, Map.of(), true, null);
 
         var recovered = new HashMap<String, DeliveryMarkers.Marker>();
+        boolean byOwnKey = true;
         for (String part : snapshot.expectedParts()) {
             var marker = exact.get(part);
-            if (marker == null && !exact.isEmpty()) marker = newest.get(part);
+            if (marker == null && !exact.isEmpty()) {
+                marker = newest.get(part);
+                if (marker != null) byOwnKey = false;
+            }
             if (marker != null) recovered.put(part, marker);
         }
         if (!exact.isEmpty() && exact.keySet().containsAll(snapshot.expectedParts())) {
@@ -156,6 +165,7 @@ public class FeedbackRestoreCheck {
                     snapshot,
                     floors,
                     recovered,
+                    byOwnKey,
                     null);
         }
         if (exact.isEmpty() && !newest.isEmpty()) {
@@ -172,9 +182,10 @@ public class FeedbackRestoreCheck {
                             entry.getValue().threadRef(),
                             entry.getValue().key()))
                     .toList();
-            return result(new CheckResult.Located(), snapshot, floors, Map.of(), new Adoption(lane, maximum, parts));
+            return result(
+                    new CheckResult.Located(), snapshot, floors, Map.of(), true, new Adoption(lane, maximum, parts));
         }
-        return result(new CheckResult.Absent(), snapshot, floors, recovered, null);
+        return result(new CheckResult.Absent(), snapshot, floors, recovered, byOwnKey, null);
     }
 
     private static CheckResult.WithFollowUp result(
@@ -182,6 +193,7 @@ public class FeedbackRestoreCheck {
             FeedbackRestoreLookup.Snapshot snapshot,
             List<Floor> floors,
             Map<String, DeliveryMarkers.Marker> recovered,
+            boolean byOwnKey,
             @Nullable Adoption adoption) {
         return new CheckResult.WithFollowUp(
                 decision,
@@ -191,6 +203,7 @@ public class FeedbackRestoreCheck {
                         snapshot.providerTarget(),
                         List.copyOf(floors),
                         Map.copyOf(recovered),
+                        byOwnKey,
                         adoption));
     }
 }

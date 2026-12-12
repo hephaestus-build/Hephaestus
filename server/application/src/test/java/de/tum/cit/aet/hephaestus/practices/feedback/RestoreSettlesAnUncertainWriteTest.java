@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,19 +34,12 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         String lane = (String) Objects.requireNonNull(action(uncertain).get("lane_key"));
         assertThat(lane).isEqualTo("work-target:" + workspace.getId() + ":" + TARGET);
         assertThat(action(uncertain)).containsEntry("state", "UNCERTAIN");
-
-        barrier(false);
-        store.recheck(workspace.getId(), feedbackId, developerId);
-        var reconciling = jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE workspace_id=? AND payload->>'reconciles'=?",
-                UUID.class,
-                workspace.getId(),
-                uncertain.toString());
+        var reconciling = reconcilingSend(uncertain);
         var summary = startedMarker(children().getFirst());
         var note = startedMarker(children().get(1));
         markHistory(TARGET, everyCopyFound ? List.of(summary, note) : List.of(summary));
 
-        settle(Objects.requireNonNull(reconciling), () -> {}).run();
+        settle(reconciling, () -> {}).run();
 
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         if (!everyCopyFound) {
@@ -67,6 +61,35 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                         new ActionRequest.Options(developerId, 8, null, null, new RestoreScope.Target(TARGET, AT)))));
         assertThat(ActionTestSupport.claimLane(jdbc, mapper, lane, context))
                 .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
+    }
+
+    @Test
+    void shouldLeaveTheUncertainWriteUnresolvedWhenOnlyTheLaneMatchesTheLostNote() {
+        prepare(true);
+        var uncertain = leaveBothCopiesUncertain();
+        var reconciling = reconcilingSend(uncertain);
+        var summary = startedMarker(children().getFirst());
+        var note = startedMarker(children().get(1));
+        // A later feedback's note in the same copy lane, whose rows the restore lost: its key is unknown here.
+        var laterNote = marker(
+                TARGET, "later-key", Objects.requireNonNull(note.gen()) + 1, Objects.requireNonNull(note.part()));
+        markHistory(TARGET, List.of(summary, laterNote));
+
+        settle(reconciling, () -> {}).run();
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(resolution(uncertain)).isNull();
+    }
+
+    /** Holds the restore barrier, rechecks the feedback, and returns the send that reconciles {@code uncertain}. */
+    private UUID reconcilingSend(UUID uncertain) {
+        barrier(false);
+        store.recheck(workspace.getId(), feedbackId, developerId);
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id=? AND payload->>'reconciles'=?",
+                UUID.class,
+                workspace.getId(),
+                uncertain.toString()));
     }
 
     /** Starts both copies and ends the send on its last attempt without a receipt, so its write stays uncertain. */

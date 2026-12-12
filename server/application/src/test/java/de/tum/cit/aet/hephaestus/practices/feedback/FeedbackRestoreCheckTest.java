@@ -84,10 +84,11 @@ class FeedbackRestoreCheckTest {
                         marker(KEY, "summary", lane(WS, SUBJECT), 1, false),
                         new DeliveryMarkers.Marker(
                                 KEY, "line-ref", "thread", lane(WS, SUBJECT), 1, "line-1", null, List.of(), false))));
-        assertThat(restore.check(action))
-                .isInstanceOfSatisfying(
-                        CheckResult.WithFollowUp.class,
-                        result -> assertThat(result.decision()).isInstanceOf(CheckResult.Found.class));
+        assertThat(restore.check(action)).isInstanceOfSatisfying(CheckResult.WithFollowUp.class, result -> {
+            assertThat(result.decision()).isInstanceOf(CheckResult.Found.class);
+            assertThat(((FeedbackRestoreCheck.Evidence) result.data()).byOwnKey())
+                    .isTrue();
+        });
     }
 
     @Test
@@ -120,9 +121,10 @@ class FeedbackRestoreCheckTest {
         var result = (CheckResult.WithFollowUp) restore.check(action);
 
         assertThat(result.decision()).isInstanceOf(CheckResult.Absent.class);
-        assertThat(((FeedbackRestoreCheck.Evidence) result.data()).recovered())
-                .containsEntry("line-1", note)
-                .containsEntry("summary", summary);
+        var evidence = (FeedbackRestoreCheck.Evidence) result.data();
+        assertThat(evidence.recovered()).containsEntry("line-1", note).containsEntry("summary", summary);
+        // The note's key is not this copy's: it may be a later feedback's note, so it settles no prior write.
+        assertThat(evidence.byOwnKey()).isFalse();
     }
 
     /** An earlier feedback's copy in the same lane is never this copy's lost post (#6333 review). */
