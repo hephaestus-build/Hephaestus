@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounter;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -121,7 +122,7 @@ class MentorReviewRunner {
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     /** The attempt step's failures. It is bound here, so its alert has a series that reads 0 before a failure. */
-    private final MentorCounter runFailures;
+    private final MentorCounts counts;
 
     MentorReviewRunner(
             MentorAttempts attempts,
@@ -150,7 +151,7 @@ class MentorReviewRunner {
         this.meters = meters;
         this.teamAttempts = teamAttempts;
         this.teamWork = teamWork;
-        this.runFailures = MentorCounter.of(meters, MentorMetrics.REVIEW_PASS_FAILURES, "step", "run");
+        this.counts = new MentorCounts(meters);
     }
 
     /**
@@ -166,7 +167,7 @@ class MentorReviewRunner {
             intake.due(SLOTS * 4).forEach(account -> due.add(new ReviewScope.Personal(account)));
             due.addAll(places.due(SLOTS * 4));
         } catch (RuntimeException failed) {
-            runFailures.increment();
+            counts.increment(MentorCount.REVIEW_RUN_FAILED);
             log.warn("The mentor's review runner could not list the due owners; the next tick tries again", failed);
             if (due.isEmpty()) return;
         }
@@ -181,7 +182,7 @@ class MentorReviewRunner {
                         case ReviewScope.Team ignored -> 0;
                     };
                 } catch (RuntimeException failed) {
-                    runFailures.increment();
+                    counts.increment(MentorCount.REVIEW_RUN_FAILED);
                     log.warn(
                             "The mentor's review attempt failed for one owner; its lease lapses and a later claim"
                                     + " tries it again",
@@ -208,7 +209,7 @@ class MentorReviewRunner {
             try {
                 page = teamAttempts.teams(after, MentorReviewPass.OWNERS_PER_PAGE);
             } catch (RuntimeException failed) {
-                runFailures.increment();
+                counts.increment(MentorCount.REVIEW_RUN_FAILED);
                 log.warn("The mentor's review runner could not list the teams; the next tick tries again", failed);
                 return;
             }
@@ -223,7 +224,7 @@ class MentorReviewRunner {
                     } catch (TeamReviewEndings.Busy _) {
                         log.debug("A team's refused review found its rows held; the next tick tries it again");
                     } catch (RuntimeException failed) {
-                        runFailures.increment();
+                        counts.increment(MentorCount.REVIEW_RUN_FAILED);
                         log.warn(
                                 "The mentor's review attempt failed for one team; its lease lapses and a later claim"
                                         + " tries it again",
