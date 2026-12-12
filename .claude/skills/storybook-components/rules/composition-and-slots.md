@@ -134,7 +134,7 @@ Copy `webapp/src/components/common/StatusBadge.tsx`.
 
 The kit has no `timeline`, no `stepper`, and no `data-table`.
 None is worth a dependency.
-A vertical rail of steps is a border and rounded spans (`webapp/src/components/practice-vocabulary/DeliveryTrace.tsx`).
+Build a rail of steps with spans and borders. See `webapp/src/components/practice-vocabulary/FeedbackWorkTimeline.tsx`.
 
 `webapp/src/components/ui/` is our primitive layer (ADR 0171), not a registry install.
 Fix a defect there once, with its story, rather than at each call site.

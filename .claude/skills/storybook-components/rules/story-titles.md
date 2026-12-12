@@ -2,7 +2,7 @@
 
 A story has no `title`.
 Storybook files it by its path below `src/components/`.
-`.storybook/main.ts` strips that prefix.
+`webapp/.storybook/main.ts` strips that prefix.
 Thus, `webapp/src/components/admin/workspace-llm/ModelPicker.stories.tsx` becomes `admin/workspace-llm/ModelPicker`.
 The sidebar's top level is `admin/…`, `common/…`, `ui/…`.
 
@@ -12,7 +12,7 @@ Thus, `FeatureFlagDevTools.stories.tsx` is `runtime/feature-flags/FeatureFlagDev
 `webapp/scripts/export-assets.ts` carry. `hephaestus/prefer-auto-story-title` rejects any explicit
 `title`.
 
-`.storybook/manager.ts` renders each segment in start case: *Admin › AI › Model Picker*.
+`webapp/.storybook/manager.ts` renders each segment in start case: *Admin › AI › Model Picker*.
 A map in that file spells the acronyms and brands that the filename rule writes as words.
 Examples include `LLM`, `SCM`, `UI`, and `GitLab`. A new acronym in a directory or component name goes into the map, or it
 reads as *Sso*.

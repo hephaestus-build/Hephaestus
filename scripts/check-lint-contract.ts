@@ -301,37 +301,31 @@ function effectiveLintConfig(scope: string) {
 	return asRecord(JSON.parse(result.stdout), `${scope} effective lint config`);
 }
 
-function writeScratchProject(project: string) {
-	// Inlined the way the webapp's own Vite config inlines it, so the scratch project exercises the
+function writeScratchProject(project: string, scope: "webapp" | "extension", cases: Fixture[]) {
+	const app = path.join(REPO_ROOT, scope);
+	// Inlined the way each app's own Vite config inlines it, so the scratch project exercises the
 	// same object Vite+ hands oxlint, under the options Vite+ actually resolves for that tree.
 	const lint: Record<string, unknown> = {
-		...loadLintConfig(pathToFileURL(path.join(WEBAPP, ".oxlintrc.json"))),
-		options: effectiveLintConfig("webapp").options,
+		...loadLintConfig(pathToFileURL(path.join(app, ".oxlintrc.json"))),
+		options: effectiveLintConfig(scope).options,
 	};
-	// Resolved from the webapp, since the scratch project cannot reach `./tools` or the webapp's
+	// Resolved from the app, since the scratch project cannot reach local plugins or the app's
 	// dependencies by name; the list stays the config's so a plugin added there is exercised here.
-	assert.ok(Array.isArray(lint.jsPlugins), "jsPlugins must list the webapp plugins");
-	const require = createRequire(path.join(WEBAPP, "package.json"));
+	assert.ok(Array.isArray(lint.jsPlugins), `jsPlugins must list the ${scope} plugins`);
+	const require = createRequire(path.join(app, "package.json"));
 	lint.jsPlugins = lint.jsPlugins.map((plugin: unknown) => {
 		assert.equal(typeof plugin, "string");
 		return require.resolve(String(plugin));
 	});
-	const components = asRecord(
-		JSON.parse(readFileSync(path.join(WEBAPP, "components.json"), "utf8")),
-		"components.json",
-	);
-	const tailwind = asRecord(components.tailwind, "components.tailwind");
-	components.tailwind = { ...tailwind, css: path.join(WEBAPP, String(tailwind.css)) };
-	writeFileSync(path.join(project, "components.json"), JSON.stringify(components));
 	writeFileSync(
 		path.join(project, "package.json"),
 		`${JSON.stringify({ name: "lint-contract", private: true, type: "module" }, null, "\t")}\n`,
 	);
 	writeFileSync(path.join(project, "pnpm-workspace.yaml"), "packages:\n  - .\n");
-	// The type-aware rules see the webapp's own compiler options.
+	// The type-aware rules see the app's own compiler options.
 	const { compilerOptions } = asRecord(
-		parse(readFileSync(path.join(WEBAPP, "tsconfig.json"), "utf8")),
-		"webapp/tsconfig.json",
+		parse(readFileSync(path.join(app, "tsconfig.json"), "utf8")),
+		`${scope}/tsconfig.json`,
 	);
 	writeFileSync(
 		path.join(project, "tsconfig.json"),
@@ -350,28 +344,43 @@ function writeScratchProject(project: string) {
 	// Fixture imports resolve as app source, while the config still resolves root-owned Vite+.
 	mkdirSync(path.join(project, "src"), { recursive: true });
 	symlinkSync(
-		path.join(WEBAPP, "node_modules"),
+		path.join(app, "node_modules"),
 		path.join(project, "src", "node_modules"),
 		process.platform === "win32" ? "junction" : "dir",
 	);
-	// The rules read a component's variants from its source, so the fixtures see the real files.
-	mkdirSync(path.join(project, "src/components/ui"), { recursive: true });
-	for (const primitive of ["button.tsx", "card.tsx"]) {
+	if (scope === "webapp") {
+		const components = asRecord(
+			JSON.parse(readFileSync(path.join(WEBAPP, "components.json"), "utf8")),
+			"components.json",
+		);
+		const tailwind = asRecord(components.tailwind, "components.tailwind");
+		components.tailwind = { ...tailwind, css: path.join(WEBAPP, String(tailwind.css)) };
+		writeFileSync(path.join(project, "components.json"), JSON.stringify(components));
+		// The rules read a component's variants from its source, so the fixtures see the real files.
+		mkdirSync(path.join(project, "src/components/ui"), { recursive: true });
+		for (const primitive of ["button.tsx", "card.tsx"]) {
+			writeFileSync(
+				path.join(project, "src/components/ui", primitive),
+				readFileSync(path.join(WEBAPP, "src/components/ui", primitive)),
+			);
+		}
+	} else {
+		mkdirSync(path.join(project, "src/api"), { recursive: true });
 		writeFileSync(
-			path.join(project, "src/components/ui", primitive),
-			readFileSync(path.join(WEBAPP, "src/components/ui", primitive)),
+			path.join(project, "src/api/sdk.gen.ts"),
+			"export const getOwnPracticePageFeedback = () => {};\nexport const exchangeClientSignIn = () => {};\n",
 		);
 	}
-	for (const fixture of fixtures) {
+	for (const fixture of cases) {
 		mkdirSync(path.join(project, path.dirname(fixture.path)), { recursive: true });
 		writeFileSync(path.join(project, fixture.path), `${fixture.source}\n`);
 	}
 }
 
-void test("vp lint preserves house rules, design-system checks and type-aware diagnostics", () => {
+function assertLintFixtures(scope: "webapp" | "extension", cases: Fixture[]) {
 	const project = mkdtempSync(path.join(tmpdir(), "lint-contract-"));
 	try {
-		writeScratchProject(project);
+		writeScratchProject(project, scope, cases);
 		const result = spawnSync(
 			process.execPath,
 			[
@@ -381,7 +390,7 @@ void test("vp lint preserves house rules, design-system checks and type-aware di
 				"lint",
 				"--format",
 				"json",
-				...fixtures.map((fixture) => fixture.path),
+				...cases.map((fixture) => fixture.path),
 			],
 			{ encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES },
 		);
@@ -399,11 +408,11 @@ void test("vp lint preserves house rules, design-system checks and type-aware di
 						`${String(diagnostic.filename).replaceAll("\\", "/")} ${String(diagnostic.code ?? diagnostic.message)} ${String(diagnostic.severity)}`,
 				),
 		);
-		for (const fixture of fixtures) {
+		for (const fixture of cases) {
 			if (fixture.code === null) {
 				assert.ok(
 					![...reported].some((entry) => entry.startsWith(`${fixture.path} `)),
-					`Valid theme usage was rejected: ${fixture.path}\n${output}`,
+					`Valid lint fixture was rejected: ${fixture.path}\n${output}`,
 				);
 				continue;
 			}
@@ -415,6 +424,69 @@ void test("vp lint preserves house rules, design-system checks and type-aware di
 	} finally {
 		rmSync(project, { recursive: true, force: true });
 	}
+}
+
+void test("vp lint preserves house rules, design-system checks and type-aware diagnostics", () => {
+	assertLintFixtures("webapp", fixtures);
+});
+
+void test("extension lint rejects the delivery-triggering practice-page operation", () => {
+	assertLintFixtures("extension", [
+		...["~/api/sdk.gen", "@/api/sdk.gen", "./api/sdk.gen.js"].map((source, index) => ({
+			path: `src/lint-contract-practice-page-${index}.ts`,
+			code: "eslint(no-restricted-imports)",
+			source: `import { getOwnPracticePageFeedback as deliver } from "${source}";\n\nexport function load() { deliver(); }`,
+		})),
+		{
+			path: "src/background/lint-contract-sign-in.ts",
+			code: null,
+			source:
+				'import { exchangeClientSignIn } from "~/api/sdk.gen";\n\nexport function signIn() { exchangeClientSignIn(); }',
+		},
+	]);
+});
+
+void test("webapp lint rejects hand-written fetch mocks in tests", () => {
+	assertLintFixtures("webapp", [
+		...[
+			'vi.stubGlobal("fetch", vi.fn());',
+			'vi.spyOn(globalThis, "fetch");',
+			'vi.spyOn(window, "fetch");',
+			"globalThis.fetch = async () => Promise.resolve(new Response());",
+			"window.fetch = async () => Promise.resolve(new Response());",
+		].map((statement, index) => ({
+			path: `src/lint-contract-fetch-${index}.test.ts`,
+			code: "hephaestus(no-fetch-mock)",
+			source: `${index < 3 ? 'import { vi } from "vitest";\n\n' : ""}export function mockFetch() { ${statement} }`,
+		})),
+		{
+			path: "src/lint-contract-fetch-aliased.test.ts",
+			code: "hephaestus(no-fetch-mock)",
+			source:
+				'import { vi as mocks } from "vitest";\n\nexport function mockFetch() { mocks.spyOn(window, "fetch"); }',
+		},
+		{
+			path: "src/lint-contract-fetch-valid.test.ts",
+			code: null,
+			source: `import { expect, it, vi as mocks } from "vitest";
+
+it("can stub other globals and spy on a local client", () => {
+	const client = { fetch() { return "data"; } };
+	mocks.stubGlobal("matchMedia", mocks.fn());
+	mocks.spyOn(client, "fetch");
+	mocks.spyOn(window, "matchMedia");
+	expect(client.fetch()).toBe("data");
+});
+
+export function spyOnLocalWindow(window: { fetch: () => string }) {
+	return mocks.spyOn(window, "fetch");
+}
+
+export function stubOnLocalObject(vi: { stubGlobal: (name: string) => void }) {
+	vi.stubGlobal("fetch");
+}`,
+		},
+	]);
 });
 
 void test("webapp, docs and extension use the same lint engine options", () => {
