@@ -100,6 +100,8 @@ After that, the server ignores the client ID and secret of the chart for account
    Hephaestus reads no message of the channel before that confirmation.
    Then the channel shows **Monitoring**, and Hephaestus reads its messages.
    It also reads earlier messages within the [message retention period](./data-retention.mdx).
+   It leaves out the earlier messages of people who left the channel.
+   They could not see the announcement.
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
    Select **Retry activation** in the actions menu of the channel.
 

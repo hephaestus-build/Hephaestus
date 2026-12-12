@@ -554,6 +554,10 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   After that, a window that one run's request budget cannot read sets it.
   A thread that started at or before it is captured as truncated.
   A review thus never reads it as a whole conversation.
+  The first read keeps only the authors who are in the channel now (`conversations.members`).
+  What it leaves out for that reason counts as a gap too.
+  It also closes the first read at its floor.
+  A thread that began before the floor is thus never a whole conversation.
 - **A resume never reads the pause.** Resume of a PAUSED channel stamps the watermark to the resume instant.
   It also records a history gap up to that instant.
   A later activation reads one retention window again, with the messages of an earlier pause.
