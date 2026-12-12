@@ -341,6 +341,9 @@ Scheduled sync cannot recover every event in the gap.
    It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
    The recovery replays them as version 6 facts. Add a missing fact and run the recovery again.
    Do this before access or delivery resumes.
+
+   If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
+   Do this also if the recovery manifest has a gap in its default project end evidence.
    Then remove the limit of step 1 from the public address.
    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
    Its page stays off from step 6 until then.
