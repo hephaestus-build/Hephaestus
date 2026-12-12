@@ -223,6 +223,37 @@ If you fix a call site or query in either baseline, remove its baseline entry in
 
 ## Webhook fixtures and tooling
 
+### Replay an adapter exchange
+
+`ScmAdapterReplayIntegrationTest` replays the same milestone changes through GitHub and GitLab.
+The files in `server/application/src/test/resources/adapter-kit/<provider>/` contain synthetic data.
+Each `.derived.json` file names the provider, API version, date and scrubber version.
+It supplies webhook headers and bodies and the final HTTP responses to GraphQL queries.
+
+The test signs GitHub deliveries at run time.
+For GitLab, it uses the test profile’s server URL and issues a route credential.
+Do not store credentials in a recording.
+
+The test posts each webhook to the application, claims the row from the inbox and calls the registered handler.
+The GitLab route fixture supplies the project confirmation.
+The GraphQL client reads the recorded responses without a network call.
+The test checks the cursor on each request.
+The `.golden.json` file shows the result, the events that the core received and the stored milestones after each step.
+It omits database IDs and local timestamps.
+
+To check the files, run `./gradlew :application:integrationTest --tests ScmAdapterReplayIntegrationTest --rerun` from `server/`.
+After an intentional change, run this command from the same directory to update both files.
+
+```sh
+UPDATE_ADAPTER_GOLDENS=1 ./gradlew :application:integrationTest --tests ScmAdapterReplayIntegrationTest --rerun
+```
+
+Review the diff and run the check again without the variable.
+An expected failure names an issue and checks the current result even when you update the files.
+When the fix ships, replace that check with the required result and update the golden files.
+
+### Record a webhook
+
 Reusable webhook JSON lives in `server/application/src/test/resources/github` and `…/gitlab`, named after the event it records. Load one with a `ClassPathResource`.
 
 Available examples include `label.created`, `repository.created`, `create`, `push`, and more – consult the folder before recording new payloads.
