@@ -41,10 +41,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Then that writer's owner expression is allowed here.
  *
  * <p>This is a tripwire against honest mistakes, not a parser of every SQL form. It cannot see SQL that code
- * concatenates at runtime, a write through a Liquibase {@code sql} change that does not spell the statement out, or a
- * PL/pgSQL {@code EXECUTE} of built text. A database check that allows only {@code 'PERSONAL'} would see those too,
- * but the enum column rule ({@code EnumColumnConstraintIntegrationTest}) requires the check to list every kind, and
- * the first team writer would have to drop it again.
+ * concatenates at runtime, a write through a Liquibase {@code sql} change that does not spell the statement out, a
+ * PL/pgSQL {@code EXECUTE} of built text, a {@code MERGE} into the table, or a Liquibase {@code tableName} in single
+ * quotes. It trips on every {@code COPY} of the table, also one that only reads it. A database check that allows only
+ * {@code 'PERSONAL'} would see every write, but the enum column rule ({@code EnumColumnConstraintIntegrationTest})
+ * requires the check to list every kind, and the first team writer would have to drop it again.
  */
 class MentorTeamEffectTripwireTest extends HephaestusArchitectureTest {
     private static final List<Path> SOURCES = List.of(Path.of("src/main/java"), Path.of("src/main/resources"));
