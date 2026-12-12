@@ -249,11 +249,6 @@ export interface SweptRoute {
 }
 
 /**
- * Renders a signed-in route, lists every entry of `query({ closed: true })` and runs each action of
- * each entry through the production `allow` (ADR 0170 § Confirmation). A control that saves on a
- * change and carries no `data-agent-confirm` then sends its write, and the report names it.
- */
-/**
  * Opening a section that is a route's search state remounts its panel, so a control that `query`
  * found there has a new ref, and the step that failed on the old ref left the section open. Acts once
  * more on the one control on the page with the same component and label, or on none if that is not
@@ -280,6 +275,11 @@ async function actOnRemounted(
 		: undefined;
 }
 
+/**
+ * Renders a signed-in route, lists every entry of `query({ closed: true })` and runs each action of
+ * each entry through the production `allow` (ADR 0170 § Confirmation). A control that saves on a
+ * change and carries no `data-agent-confirm` then sends its write, and the report names it.
+ */
 export async function sweepRoute(
 	{ url: path, heading, parts = 1 }: SweptRoute,
 	share = 0,
