@@ -273,7 +273,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNeverListAWorkspaceOfAnotherAccount() {
         var two = twoWorkspaces();
-        var third = data.inAnotherWorkspace(two.first());
+        var third = data.scenario();
         lookup.monitorToo(third.workspace(), IdentityProviderType.GITHUB, two.mirrored(), true);
 
         assertThat(slugs(resolve(two.token(), two.url())))
@@ -461,7 +461,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         assertThat(withOne).isLessThanOrEqualTo(reviewContext + ownTrace + 5);
 
         for (int i = 0; i < 2; i++) {
-            var other = data.inAnotherWorkspace(onWork);
+            var other = data.inAnotherWorkspace(one);
             join(one.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
             var ref = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored, true);
             data.result(
