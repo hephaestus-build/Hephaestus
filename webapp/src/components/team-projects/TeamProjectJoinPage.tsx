@@ -151,7 +151,8 @@ function Preview({
 	return (
 		<div className="space-y-4">
 			<TeamName team={team} />
-			<p>Nothing changes until you select Join.</p>
+			{/* After a join without an answer the person may be a member already, so this promise no longer holds. */}
+			{joinProblem === undefined && <p>Nothing changes until you select Join.</p>}
 			<Facts team={team} />
 			<div className="space-y-1">
 				<h2 className="font-medium">If you change your mind</h2>
@@ -198,14 +199,18 @@ function TeamName({ team }: { team: TeamProjectJoinView }) {
 }
 
 function Facts({ team }: { team: TeamProjectJoinView }) {
-	if (team.disclosures.length === 0) {
+	// A newer server can send a value that this client has no sentence for. It shows no line, not an empty one.
+	const disclosures = team.disclosures.filter((disclosure) =>
+		Object.hasOwn(DISCLOSURES, disclosure),
+	);
+	if (disclosures.length === 0) {
 		return null;
 	}
 	return (
 		<div className="space-y-1">
 			<h2 className="font-medium">As a member of the team</h2>
 			<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-				{team.disclosures.map((disclosure) => (
+				{disclosures.map((disclosure) => (
 					<li key={disclosure}>{DISCLOSURES[disclosure]}</li>
 				))}
 			</ul>
