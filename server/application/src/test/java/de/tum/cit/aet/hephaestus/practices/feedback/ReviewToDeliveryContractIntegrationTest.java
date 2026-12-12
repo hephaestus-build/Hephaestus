@@ -3365,11 +3365,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
             var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            UUID feedbackId = admission
-                    .publishPackage(review.identity(), composition(response, SUMMARY, context))
-                    .pieces()
-                    .getFirst()
-                    .feedbackId();
+            assertThat(admission
+                            .publishPackage(review.identity(), composition(response, SUMMARY, context))
+                            .pieces())
+                    .isNotEmpty();
             var sealedIds = resultIds(review);
             var originalReport = mapper.createObjectNode().put("sealedReport", "retained");
             RuntimeJobTestData.updateJobs(
