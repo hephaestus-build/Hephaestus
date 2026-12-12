@@ -1,7 +1,12 @@
+import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { TeamProjectJoinPage, type TeamProjectJoinView } from "./TeamProjectJoinPage";
+import {
+	TeamProjectJoinPage,
+	type TeamProjectJoinState,
+	type TeamProjectJoinView,
+} from "./TeamProjectJoinPage";
 
 const team: TeamProjectJoinView = {
 	name: "Team Lighthouse",
@@ -13,6 +18,18 @@ const team: TeamProjectJoinView = {
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 };
+
+/** A parent that answers Join the way a route does: the outcome replaces the preview, and its button with it. */
+function JoinFlow({ outcome }: { outcome: "joined" | "refused" }) {
+	const [state, setState] = useState<TeamProjectJoinState>({
+		status: "preview",
+		team,
+		onJoin: () => {
+			setState(outcome === "joined" ? { status: "joined", team } : { status: "refused" });
+		},
+	});
+	return <TeamProjectJoinPage state={state} />;
+}
 
 const meta = preview.meta({
 	component: TeamProjectJoinPage,
@@ -157,5 +174,44 @@ export const LongTeamName = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Join" })).toBeVisible();
+	},
+});
+
+/** The Join button leaves the page when the join succeeds, so focus moves to the result and a screen reader reads it. */
+export const JoinMovesFocusToResult = meta.story({
+	render: () => <JoinFlow outcome="joined" />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await expect(canvas.getByRole("heading", { name: "You joined the team" })).toHaveFocus();
+	},
+});
+
+/** The link stops working between the preview and the join: the same move of focus. */
+export const RefusedAfterJoinMovesFocus = meta.story({
+	render: () => <JoinFlow outcome="refused" />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await expect(canvas.getByRole("heading", { name: "Join a team project" })).toHaveFocus();
+	},
+});
+
+/** A name with no spaces breaks inside the 320 px reflow width instead of widening the page. */
+export const UnbrokenNames = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		state: {
+			status: "preview",
+			team: {
+				...team,
+				name: "Interdisciplinary".repeat(6),
+				workspace: { name: "Accessibility".repeat(8), slug: "practice-lab" },
+			},
+			onJoin: fn(),
+		},
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvas.getByRole("button", { name: "Join" })).toBeVisible();
+		const page = canvasElement.ownerDocument.documentElement;
+		await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 	},
 });
