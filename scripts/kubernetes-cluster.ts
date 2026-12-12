@@ -2807,6 +2807,7 @@ const SLACK_READS = new Set([
 	"auth.test",
 	"conversations.history",
 	"conversations.info",
+	"conversations.members",
 	"conversations.replies",
 	"team.info",
 	"users.info",
