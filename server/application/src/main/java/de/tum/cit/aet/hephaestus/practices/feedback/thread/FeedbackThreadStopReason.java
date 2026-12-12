@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback.thread;
 
+import de.tum.cit.aet.hephaestus.core.WorkReason;
+
 /** Why Hephaestus stopped changing a thread. */
 public enum FeedbackThreadStopReason {
     /** A person resolved or reopened the thread, or Hephaestus could not prove the change its own. Final. */
@@ -20,6 +22,15 @@ public enum FeedbackThreadStopReason {
     PERSON_SUPPRESSED,
     /** The provider did not confirm the change within the action's attempts. */
     FAILED;
+
+    /** A provider that did not confirm a thread change may still have made it. */
+    public WorkReason workReason() {
+        return switch (this) {
+            case FAILED -> WorkReason.THREAD_UNCONFIRMED;
+            case UNAVAILABLE -> WorkReason.THREAD_UNAVAILABLE;
+            default -> WorkReason.valueOf(name());
+        };
+    }
 
     /** Whether no later decision may change the thread again. */
     public boolean isFinal() {

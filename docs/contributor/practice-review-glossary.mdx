@@ -332,6 +332,28 @@ It is not `EVIDENCE_TOO_LARGE`: there the record exists, and it is too large for
 
 ## Runtime terms
 
+A **conclusion** says how an operation ended.
+A **reason** says why it ended.
+A review result still has its own outcome, such as Met or Not met.
+
+| Conclusion | Meaning |
+| --- | --- |
+| `DONE` | The operation finished. |
+| `NOTHING_TO_DO` | The check found no work to do. |
+| `WITHHELD` | A rule stopped the operation. |
+| `FAILED` | The operation failed before it could have an effect. |
+| `CANCELLED` | A person or a later event stopped the operation. |
+| `UNKNOWN` | Hephaestus cannot confirm whether the operation had an effect. |
+
+Register each new reason for ending work in `core.WorkReason`.
+Give it one conclusion and a fixed `work.reason.*` label in both `copy/mentoring.en.json` and `copy/mentoring.de.json`.
+`WorkReasonCatalogTest` checks the codes and both catalogs.
+A wait that has a retry time has no conclusion.
+
+Select the code that the reader may see before you look up its label.
+For example, staff see `NOT_SENT_AGAIN` for several reasons that could otherwise disclose a person's response.
+The catalog grants no access to the underlying decision.
+
 | Term                           | Meaning                                                                                                   | Identifier                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | **Job**                        | Execution of a review in a sandbox, with attempts and costs.                                              | review_job                     |
