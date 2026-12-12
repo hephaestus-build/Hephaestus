@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -49,7 +49,7 @@ import org.springframework.web.server.ResponseStatusException;
 @WorkspaceScopedController
 @TeamOnly
 @ConditionalOnServerRole
-@RequireAtLeastWorkspaceAdmin
+@RequireWorkspaceAdminMembership
 @RequestMapping("/practices/reviews")
 @RequiredArgsConstructor
 @Validated

@@ -55,7 +55,8 @@ public class ReviewContextService {
                 workspaces.findById(workspaceId).orElseThrow().slug(),
                 references.items(workspaceId, List.of(item.itemId())).get(item.itemId()),
                 allowed,
-                access.isAdmin(),
+                // The review details are staff reads of personal records, which elevation does not open.
+                access.isAdminWithoutElevation(),
                 allowed ? null : "Only the author or an assignee, or a workspace admin, can request this review.");
     }
 }

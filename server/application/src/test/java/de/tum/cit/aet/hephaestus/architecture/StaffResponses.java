@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
@@ -56,6 +57,7 @@ final class StaffResponses {
     private static boolean isStaff(AnnotatedElement element) {
         if (AnnotatedElementUtils.hasAnnotation(element, RequireInstanceAdmin.class)
                 || AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
+                || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceAdminMembership.class)
                 || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) {
             return true;
         }

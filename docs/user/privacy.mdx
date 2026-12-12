@@ -16,9 +16,9 @@ If the notice or the contact is missing, ask the organization that runs your ins
 
 | Your data | Other members | Workspace admins | Instance admins | Anyone |
 | --- | --- | --- | --- | --- |
-| Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | In a workspace that they open as an admin, the same as workspace admins | No |
-| Practice observations | Only inside unnamed counts | With no name, but each result still shows the work it is about | In a workspace that they open as an admin, the same as workspace admins | No |
-| Your answers to feedback | No | The reason for a **Disagree**, for 30 days after you wrote it, on the result it is about. Not your rating or notes. One held-back note on the work can show more, as described below. | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your answers and ratings. | No |
+| Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
+| Practice observations | Only inside unnamed counts | With no name, but each result still shows the work it is about | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
+| Your answers to feedback | No | The reason for a **Disagree**, for 30 days after you wrote it, on the result it is about. Not your rating or notes. One held-back note on the work can show more, as described below. | Only with their own admin or owner role in the workspace, the same as workspace admins. If you allow research use, a research dataset also holds your answers and ratings. | No |
 | Your conversation with Hephaestus | No | No | Only a question and its answers that you share with one of them, until the share ends | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
 | Activity: your work in workspace repositories | Yes | Yes | Yes | Only if you choose to show on a public activity page |
@@ -59,7 +59,10 @@ If the notice or the contact is missing, ask the organization that runs your ins
   A restricted recovery record, which a restore needs, keeps a copy of the link for longer.
 - **Scan reports** quote repository files, and a quote can contain a name.
   An instance admin can export one from a workspace that they open as an admin.
-- **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did. Instance admins also read your product feedback reports.
+- **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did.
+  The staff views for results, problems, feedback and item traces require a workspace admin or owner role.
+  Settings and the review queue remain available to instance admins.
+  Instance admins also read your product feedback reports.
 - **Your instance operator** can reach stored data to run the instance and to answer privacy requests.
 - **A public activity page** shows only work in public repositories, and only for people who chose to show. [Public activity page](./public-activity.mdx) explains the choice.
 - **Hephaestus in numbers** shows totals of the whole server once each half-year, to anyone, if your operator turned it on. You can be one of the developers that it counts. It names no person and no workspace. It shows figures for a half-year only if at least 5 developers and 5 workspaces took part. The link **Hephaestus in numbers** in the app footer opens it.

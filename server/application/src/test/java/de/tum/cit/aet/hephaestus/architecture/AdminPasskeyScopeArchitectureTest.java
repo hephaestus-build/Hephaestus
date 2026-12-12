@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.core.AdminAccess;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
 import java.util.Arrays;
@@ -34,6 +35,7 @@ class AdminPasskeyScopeArchitectureTest extends HephaestusArchitectureTest {
     void shouldCarryAssuranceScopeWhenAnAnnotationComposesAdministrativeAccess() {
         assertThat(scope(RequireInstanceAdmin.class)).isEqualTo(AdminAccess.Scope.INSTANCE);
         assertThat(scope(RequireAtLeastWorkspaceAdmin.class)).isEqualTo(AdminAccess.Scope.WORKSPACE);
+        assertThat(scope(RequireWorkspaceAdminMembership.class)).isEqualTo(AdminAccess.Scope.WORKSPACE);
         assertThat(scope(RequireWorkspaceOwner.class)).isEqualTo(AdminAccess.Scope.WORKSPACE);
     }
 

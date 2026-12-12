@@ -179,4 +179,6 @@ This amendment changes decision 3 for validation and states the target permissio
    - Team observations reach only the team's members. An admin outside the team reads none ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07). Operational reviews, such as scans and trials, do not change.
    - This replaces the **Approve first** bullet of decision 3 and its 14-day history.
    - Current code does not yet match this rule in every staff read. The cutover closes the difference, and the user-facing privacy text says the same as this rule.
+     The staff routes of results, problems, feedback and item traces need an admin or owner membership.
+     Thus elevation does not read them through these routes ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-06-an-operator-is-not-a-default-reader), amendment of 2026-12-06).
 6. **Quality investigation stays inside existing access.** An authorized person searches across the reviews and evidence that they may read. Nobody gets a new read of private content for it.

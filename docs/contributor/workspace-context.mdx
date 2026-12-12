@@ -34,14 +34,15 @@ scope their operations to the supplied workspace.
 
 ## What You Get
 
-| Annotation                      | Effect                                                  |
-| ------------------------------- | ------------------------------------------------------- |
-| `@WorkspaceScopedController`    | Adds `/workspaces/{workspaceSlug}` prefix to all routes |
-| `@TeamOnly`                     | Serves team workspaces only                             |
-| `@PersonalAllowed`              | Also serves a personal space, to its owner              |
-| `WorkspaceContext` parameter    | Auto-injected with workspace ID, slug, and user's roles |
-| `@RequireAtLeastWorkspaceAdmin` | Requires ADMIN or OWNER role                            |
-| `@RequireWorkspaceOwner`        | Requires OWNER role only                                |
+| Annotation                         | Effect                                                  |
+| ---------------------------------- | ------------------------------------------------------- |
+| `@WorkspaceScopedController`       | Adds `/workspaces/{workspaceSlug}` prefix to all routes |
+| `@TeamOnly`                        | Serves team workspaces only                             |
+| `@PersonalAllowed`                 | Also serves a personal space, to its owner              |
+| `WorkspaceContext` parameter       | Auto-injected with workspace ID, slug, and user's roles |
+| `@RequireAtLeastWorkspaceAdmin`    | Requires ADMIN or OWNER role                            |
+| `@RequireWorkspaceAdminMembership` | Requires an ADMIN or OWNER membership, not elevation    |
+| `@RequireWorkspaceOwner`           | Requires OWNER role only                                |
 
 ## Person-owned tables
 
@@ -63,6 +64,11 @@ Elevation does not grant OWNER. An explicit OWNER membership still permits owner
 Elevation does not make them a member either.
 
 Declare member-only features, such as Hephaestus, with `@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")`.
+
+Declare staff reads of review records about a person's work with `@RequireWorkspaceAdminMembership`.
+It admits only an ADMIN or OWNER membership.
+Elevation keeps configuration, membership repair and the review queue ([ADR 0164](../decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-06).
+An instance admin whose own membership is MEMBER does not pass it either.
 
 `@PreAuthorize("@workspaceSecure.isMember()")` admits any effective role, including elevation, but never anonymous access.
 The Activity endpoints use this check.
