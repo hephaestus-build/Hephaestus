@@ -54,7 +54,7 @@ export const Preview = meta.story({
 		// Only the person presses Join, so a browser assistant says what it does (ADR 0170 decision 3).
 		await expect(canvas.getByRole("button", { name: "Join" })).toHaveAttribute(
 			"data-agent-confirm",
-			"Joins you to Team Lighthouse and makes you a member of Practice Lab.",
+			"Joins you to Team Lighthouse in Practice Lab.",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
 		if (args.state.status === "preview") {

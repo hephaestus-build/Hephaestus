@@ -185,7 +185,7 @@ function Preview({
 			<Button
 				onClick={onJoin}
 				pending={pending}
-				data-agent-confirm={`Joins you to ${team.name} and makes you a member of ${team.workspace.name}.`}
+				data-agent-confirm={`Joins you to ${team.name} in ${team.workspace.name}.`}
 			>
 				{pending ? "Joining…" : "Join"}
 			</Button>
