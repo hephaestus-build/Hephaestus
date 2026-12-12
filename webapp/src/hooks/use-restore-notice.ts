@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import {
@@ -17,6 +17,19 @@ const FIVE_MINUTES_MS = 5 * 60_000;
 /** Every read but the notice's own: it holds the restore that was just seen. */
 function isNotTheNotice(query: { queryKey: readonly unknown[] }): boolean {
 	return queryOperationId(query.queryKey) !== "getRestoreNotice";
+}
+
+/**
+ * Drops what a tab read before a restore. A request still in flight can carry a result from before the
+ * restore, so every one is cancelled first. A read on screen then loads again and keeps its data until
+ * then, so the person stays signed in and an open form keeps its input. Every other read is dropped.
+ */
+async function dropReadsFromBeforeTheRestore(queryClient: QueryClient): Promise<void> {
+	await queryClient.cancelQueries({ predicate: isNotTheNotice });
+	await Promise.all([
+		queryClient.resetQueries({ predicate: isNotTheNotice, type: "inactive" }),
+		queryClient.invalidateQueries({ predicate: isNotTheNotice, type: "active" }),
+	]);
 }
 
 /** The client reads a 204 as an empty object: the instance was never restored, or the account is newer. */
@@ -42,8 +55,8 @@ export interface RestoreNotice {
 }
 
 /**
- * The notice of the last restore, and the cache drop that goes with it. It reads on focus and every
- * five minutes. A tab that reads a restore that it did not see before drops every cached read, also
+ * The notice of the last restore, and the cache drop that goes with it. It reads on every focus, and
+ * every five minutes while the tab is in front. A tab that reads a restore that it did not see before drops every cached read, also
  * when the person dismissed the notice on another device: the data came from before the restore.
  * {@link onNewRestore} then reloads what the router's loaders hold, which no query covers.
  * A failed read shows no banner: the notice is a note, and the next read tries again.
@@ -54,6 +67,8 @@ export function useRestoreNotice(onNewRestore?: () => void): RestoreNotice {
 		...getRestoreNoticeOptions(),
 		refetchInterval: FIVE_MINUTES_MS,
 		refetchOnWindowFocus: true,
+		// Every focus checks: a return within the client's default freshness window would skip the read.
+		staleTime: 0,
 	});
 	const dismiss = useMutation({
 		...dismissRestoreNoticeMutation(),
@@ -71,10 +86,7 @@ export function useRestoreNotice(onNewRestore?: () => void): RestoreNotice {
 			return;
 		}
 		if (noteRestore(restoredAtMs === undefined ? undefined : new Date(restoredAtMs)).changed) {
-			// A read on screen loads again and keeps its data until then, so the person stays signed in and
-			// an open form keeps its input. Every other read is dropped.
-			void queryClient.resetQueries({ predicate: isNotTheNotice, type: "inactive" });
-			void queryClient.invalidateQueries({ predicate: isNotTheNotice, type: "active" });
+			void dropReadsFromBeforeTheRestore(queryClient);
 			onNewRestore?.();
 		}
 	}, [notice.isSuccess, restoredAtMs, queryClient, onNewRestore]);

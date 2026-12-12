@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getRestoreNoticeQueryKey, listCheckInsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice } from "@/api/types.gen";
@@ -150,7 +150,36 @@ describe("useRestoreNotice", () => {
 		await waitFor(() =>
 			expect(client.isFetching({ queryKey: getRestoreNoticeQueryKey() })).toBe(0),
 		);
+		expect(client.getQueryData(getRestoreNoticeQueryKey())).toMatchObject({ dismissed: true });
 		expect(result.current.banner.status).toBe("empty");
+	});
+
+	it("drops a first read that was in flight when the restore was seen, so its old result never shows", async () => {
+		noteRestore(new Date(FIRST));
+		server.use(http.get("*/user/restore-notice", () => HttpResponse.json(notice(SECOND, true))));
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const beforeTheRestore = deferred<string>();
+		const read = vi
+			.fn<() => Promise<string>>()
+			.mockReturnValueOnce(beforeTheRestore.promise)
+			.mockResolvedValueOnce("after the restore");
+		const { result } = renderHook(
+			() => {
+				useRestoreNotice();
+				return useQuery({ queryKey: listCheckInsQueryKey(), queryFn: read });
+			},
+			{
+				wrapper: ({ children }: { children: ReactNode }) => (
+					<QueryClientProvider client={client}>{children}</QueryClientProvider>
+				),
+			},
+		);
+
+		await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+		beforeTheRestore.resolve("before the restore");
+
+		await waitFor(() => expect(client.isFetching({ queryKey: listCheckInsQueryKey() })).toBe(0));
+		expect(result.current.data).toBe("after the restore");
 	});
 
 	it("reloads what the router's loaders hold once, when this tab first sees a newer restore", async () => {
