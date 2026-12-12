@@ -1999,6 +1999,163 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A restore to a backup from before an erasure writes the mentor's retract of its Slack post again. No outbox runs
+     * during recovery, so the erasure waits for the retract with its hold, and startup continues: the post must not stay
+     * in Slack with no row that lists it.
+     */
+    @Test
+    void shouldWriteTheMentorRetractOfADeliveredPostAgainBeforeProcessingStarts() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long personId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Mentor asker")).getId());
+        long workspaceId = Objects.requireNonNull(workspace("mentor-restore").getId());
+        UUID answer = deliveredMentorPost(owner, workspaceId, personId);
+        // The erasure that the backup lacks: its retract commits in its own transaction, so a restore removes it again.
+        var transactions = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
+        var recovery = Objects.requireNonNull(transactions.execute(status -> {
+            var id = service.preview(administratorId, personId, List.of())
+                    .request()
+                    .getId();
+            service.requestErasure(id, administratorId, false, false);
+            var refs = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT refs::text FROM privacy_journal WHERE entry_id = ? AND kind = 'PERSON_ERASED'",
+                    String.class,
+                    id));
+            status.setRollbackOnly();
+            return refs;
+        }));
+        String key = "retract:" + answer;
+        owner.update("DELETE FROM mentor_effect WHERE retracts_effect_id = ?", answer);
+        owner.update("DELETE FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?", workspaceId, key);
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        Integer.class,
+                        workspaceId,
+                        key))
+                .as("the restore holds no retract of the post")
+                .isZero();
+
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest(personFacts(administratorId, recovery)), processing)) {
+            context.registerBean(
+                    "retractBeforeProcessing",
+                    Runnable.class,
+                    () -> () -> assertThat(owner.queryForObject(
+                                    "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                                    Integer.class,
+                                    workspaceId,
+                                    key))
+                            .as("the replay wrote the retract before the first read, so a barrier raise marks it")
+                            .isOne());
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+        assertThat(owner.queryForMap(
+                        "SELECT state, waiting_for FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                        Long.toString(personId)))
+                .as("the erasure waits for the retract after start")
+                .containsEntry("state", "ERASING")
+                .containsEntry("waiting_for", "MENTOR_RETRACT");
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_effect WHERE id = ? OR retracts_effect_id = ?",
+                        Integer.class,
+                        answer,
+                        answer))
+                .as("the post and its retract keep their rows until the retract ends")
+                .isEqualTo(2);
+    }
+
+    /**
+     * A restored erasure that waits for the mentor's retract keeps a retry code that an earlier failed pass left. A
+     * replayed fact names the person. Recovery counts it as waiting for the removal, and startup goes on; the code of
+     * the earlier pass is no failure of this one.
+     */
+    @Test
+    void shouldKeepStartingWhenAWaitingErasureCarriesTheRetryCodeOfAnEarlierPass() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long personId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Mentor asker")).getId());
+        long workspaceId = Objects.requireNonNull(workspace("mentor-retry-code").getId());
+        deliveredMentorPost(owner, workspaceId, personId);
+        // The erasure that the backup holds: it waits for its retract, with the retry code of an earlier failed pass.
+        UUID id =
+                service.preview(administratorId, personId, List.of()).request().getId();
+        service.requestErasure(id, administratorId, false, false);
+        service.run(id);
+        var refs = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT refs::text FROM privacy_journal WHERE entry_id = ? AND kind = 'PERSON_ERASED'",
+                String.class,
+                id));
+        owner.update("UPDATE person_data_request SET failure_code = 'STORE_ERASURE_RETRY_PENDING' WHERE id = ?", id);
+        assertThat(owner.queryForMap("SELECT state, waiting_for FROM person_data_request WHERE id = ?", id))
+                .containsEntry("state", "ERASING")
+                .containsEntry("waiting_for", "MENTOR_RETRACT");
+
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest(personFacts(administratorId, refs)), processing)) {
+            context.refresh();
+            assertThat(processing).as("startup goes on").isTrue();
+        }
+        assertThat(owner.queryForMap("SELECT state, waiting_for FROM person_data_request WHERE id = ?", id))
+                .as("the erasure still waits for its retract")
+                .containsEntry("state", "ERASING")
+                .containsEntry("waiting_for", "MENTOR_RETRACT");
+    }
+
+    /** A mentor answer in the person's Slack direct message, delivered, with the request it answers. */
+    private static UUID deliveredMentorPost(JdbcTemplate owner, long workspaceId, long accountId) {
+        UUID source = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
+                    producer, revision, state, transport, owner_kind, team_id)
+                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', 'SLACK', 'PERSONAL', NULL)
+                """, source, accountId, workspaceId, UUID.randomUUID().toString());
+        UUID request = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
+                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
+                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
+                    owner_kind, team_id, workspace_id)
+                VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
+                    '1700000000.000100', 'provider-event:1', 0, 'PERSONAL', NULL, ?)
+                """, request, accountId, source, workspaceId);
+        UUID effect = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                    request_version, effect_key, kind, audience_transport, audience_container_id, transport,
+                    route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
+                    route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
+                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                VALUES (?, ?, 'PERSONAL', NULL, ?, ?, 1, ?, 'ANSWER', 'SLACK', 'D1', 'SLACK',
+                    'T1', 'D1', '1700000000.000100', 7, ?, 'U1', ?, 1, 1, 1, 'SLACK', now() + interval '1 hour', ?, 0,
+                    now())
+                """,
+                effect,
+                accountId,
+                workspaceId,
+                request,
+                "request:" + request + ":terminal",
+                accountId,
+                "f".repeat(64),
+                "m".repeat(64));
+        owner.update("""
+                UPDATE mentor_effect SET outcome = 'DELIVERED', outcome_provider_ref = '1700000001.000200',
+                    settled_at = now()
+                WHERE id = ?
+                """, effect);
+        return effect;
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"FAILED", "ERASING"})
     void shouldResumeAnInterruptedErasureBeforeProcessingStarts(String state) throws Exception {

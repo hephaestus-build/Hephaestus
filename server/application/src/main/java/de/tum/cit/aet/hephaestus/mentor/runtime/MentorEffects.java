@@ -380,6 +380,12 @@ class MentorEffects {
         return effects.memberTeams(account);
     }
 
+    /** The person's own erasure retracts, read under the person's binding. */
+    @Transactional(readOnly = true)
+    public List<MentorEffectRepository.PersonalRetract> personalErasureRetracts(long account) {
+        return effects.personalErasureRetracts(account);
+    }
+
     /** How each original's erasure retract stands, read by ids only, whoever owns it. */
     @Transactional(readOnly = true)
     public List<MentorEffectRepository.RetractState> retractStates(Collection<EffectRef> originals) {

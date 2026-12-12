@@ -144,7 +144,9 @@ public class PersonDataRequest {
     @Schema(name = "PersonDataWaitingFor")
     public enum WaitingFor {
         /** Slack has not answered every delete of Hephaestus's own replies yet. */
-        SLACK_REPLY_DELETION
+        SLACK_REPLY_DELETION,
+        /** The mentor has not finished removing each of the person's own Slack posts yet. */
+        MENTOR_RETRACT
     }
 
     private void moveTo(State next) {

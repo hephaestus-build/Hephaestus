@@ -34,7 +34,8 @@ class PersonDataErasureWaitMetrics {
     PersonDataErasureWaitMetrics(JdbcTemplate jdbc, MeterRegistry meters) {
         this.jdbc = jdbc;
         Gauge.builder(CoreMetrics.PERSON_DATA_ERASURE_WAITING, this, owner -> owner.sample("waiting"))
-                .description("Erasing requests that wait for Slack to answer their reply deletes")
+                .description(
+                        "Erasing requests that wait for Slack to answer their reply deletes or for the mentor's post removals")
                 .register(meters);
         Gauge.builder(CoreMetrics.PERSON_DATA_ERASURE_WAITING_OLDEST, this, owner -> owner.sample("oldest"))
                 .description("Seconds since the oldest waiting erasure started to wait; 0 when none waits")

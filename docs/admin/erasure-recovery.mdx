@@ -346,6 +346,18 @@ What each fact does:
   Some pages can still show the data until an administrator resolves the erasure.
   The `person_data.recovery.completed` record counts these erasures as `erasures.waiting_for_administrator`.
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+- If the mentor posted to the person in Slack, recovery requests the removal of each post again.
+  No removal runs during recovery, so the erasure waits with its hold, and startup continues.
+  The completion record counts these erasures as `erasures.waiting_for_removal`.
+  The page shows **Waiting for Slack to confirm deletion** meanwhile, as [Person data requests](./person-data-requests) describes.
+  - Slack refuses each removal while silent mode is on.
+    The removal runs after step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation) turns silent mode off, and then the erasure finishes.
+  - A removal has 24 hours from its request.
+    A restore keeps that time when the backup holds the request.
+    Otherwise, the 24 hours count from the request that recovery writes again.
+    If it does not confirm in that time, the erasure stops for an administrator instead.
+    It also stops when recovery finds no running removal for it.
+    Step 13 of the restore finds it, and you resume it there.
 - Recovery deletes no Slack reply. A reply that the restored database does not show as deleted or resolved needs evidence:
   - A replayed resolution covers a reply whose delete already failed in the restored database.
   - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact that names that reply.
